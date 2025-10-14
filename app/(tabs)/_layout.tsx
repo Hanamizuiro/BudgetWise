@@ -1,35 +1,28 @@
-import { Tabs } from 'expo-router';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import React from 'react';
 
-import { HapticTab } from '@/components/haptic-tab';
-import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Colors } from '@/constants/theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+// Import your screens
+import  MapScreen from '@/app/(tabs)/Map';
+import FavoritesScreen from '@/app/(tabs)/FavoriteScreen';
+import ProfileScreen from '@/app/(tabs)/ProfileScreen';
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+const Tab = createBottomTabNavigator();
 
-  return (
-    <Tabs
-      screenOptions={{
-        tabBarActiveTintColor: Colors[colorScheme ?? 'light'].tint,
-        headerShown: false,
-        tabBarButton: HapticTab,
-      }}>
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: 'Home',
-          tabBarIcon: ({ color }) => <IconSymbol size={28} name="house.fill" color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="explore"
-        options={{
-          title: 'Explore',
-          tabBarIcon: ({ color }) => <IconSymbol size={28} name="paperplane.fill" color={color} />,
-        }}
-      />
-    </Tabs>
-  );
+export default function MainTabs() {
+    return (
+        <Tab.Navigator
+            screenOptions={{
+                headerShown: false, // Hides the header for all screens in the tab navigator
+                tabBarActiveTintColor: '#4CAF50', // Your primary green
+                tabBarInactiveTintColor: '#757575',
+                tabBarStyle: {
+                    backgroundColor: '#ffffff',
+                },
+            }}
+        >
+            <Tab.Screen name="Map" component={MapScreen} options={{ tabBarLabel: 'Discover' }}/>
+            <Tab.Screen name="Favorites" component={FavoritesScreen} />
+            <Tab.Screen name="Profile" component={ProfileScreen} />
+        </Tab.Navigator>
+    );
 }
