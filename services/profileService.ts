@@ -1,0 +1,219 @@
+import { supabase } from './supabase';
+import * as ImagePicker from 'expo-image-picker';
+import { decode } from 'base64-arraybuffer';
+
+export type UserProfile = {
+  id: string;
+  email: string;
+  full_name: string | null;
+  avatar_url: string | null;
+  default_budget: number | null;
+  preferences: Record<string, any>;
+  created_at: string;
+  updated_at: string;
+};
+
+export type UpdateProfileData = {
+  full_name?: string;
+  avatar_url?: string;
+  default_budget?: number;
+  preferences?: Record<string, any>;
+};
+
+export const updateProfile = async (
+  userId: string,
+  updates: UpdateProfileData
+): Promise<{ data: UserProfile | null; error: Error | null }> => {
+  try {
+    const { data, error } = await supabase
+      .from('users_profiles')
+      .update(updates)
+      .eq('id', userId)
+      .select()
+      .single();
+
+    if (error) {
+      console.error('Error updating profile:', error);
+      return { data: null, error: new Error(error.message) };
+    }
+
+    return { data: data as UserProfile, error: null };
+  } catch (error) {
+    console.error('Unexpected error updating profile:', error);
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Failed to update profile'),
+    };
+  }
+};
+
+export const uploadAvatar = async (
+  userId: string,
+  imageUri: string
+): Promise<{ url: string | null; error: Error | null }> => {
+  try {
+    const response = await fetch(imageUri);
+    const blob = await response.blob();
+    const arrayBuffer = await new Response(blob).arrayBuffer();
+    const fileExt = imageUri.split('.').pop()?.toLowerCase() || 'jpg';
+    const fileName = `${userId}/${Date.now()}.${fileExt}`;
+
+    const { data: uploadData, error: uploadError } = await supabase.storage
+      .from('avatars')
+      .upload(fileName, arrayBuffer, {
+        contentType: `image/${fileExt}`,
+        upsert: true,
+      });
+
+    if (uploadError) {
+      console.error('Error uploading avatar:', uploadError);
+      return { url: null, error: new Error(uploadError.message) };
+    }
+
+    const { data: publicUrlData } = supabase.storage
+      .from('avatars')
+      .getPublicUrl(uploadData.path);
+
+    return { url: publicUrlData.publicUrl, error: null };
+  } catch (error) {
+    console.error('Unexpected error uploading avatar:', error);
+    return {
+      url: null,
+      error: error instanceof Error ? error : new Error('Failed to upload avatar'),
+    };
+  }
+};
+
+export const pickAndUploadAvatar = async (
+  userId: string
+): Promise<{ url: string | null; error: Error | null }> => {
+  try {
+    const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+    if (!permissionResult.granted) {
+      return {
+        url: null,
+        error: new Error('Permission to access media library is required'),
+      };
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.8,
+    });
+
+    if (result.canceled) {
+      return { url: null, error: new Error('Image selection canceled') };
+    }
+
+    const imageUri = result.assets[0].uri;
+    return await uploadAvatar(userId, imageUri);
+  } catch (error) {
+    console.error('Unexpected error picking/uploading avatar:', error);
+    return {
+      url: null,
+      error: error instanceof Error ? error : new Error('Failed to pick/upload avatar'),
+    };
+  }
+};
+
+export const deleteAvatar = async (
+  avatarUrl: string
+): Promise<{ error: Error | null }> => {
+  try {
+    const path = avatarUrl.split('/avatars/')[1];
+
+    if (!path) {
+      return { error: new Error('Invalid avatar URL') };
+    }
+
+    const { error } = await supabase.storage.from('avatars').remove([path]);
+
+    if (error) {
+      console.error('Error deleting avatar:', error);
+      return { error: new Error(error.message) };
+    }
+
+    return { error: null };
+  } catch (error) {
+    console.error('Unexpected error deleting avatar:', error);
+    return {
+      error: error instanceof Error ? error : new Error('Failed to delete avatar'),
+    };
+  }
+};
+
+export const updateDefaultBudget = async (
+  userId: string,
+  budget: number
+): Promise<{ error: Error | null }> => {
+  try {
+    const { error } = await supabase
+      .from('users_profiles')
+      .update({ default_budget: budget })
+      .eq('id', userId);
+
+    if (error) {
+      console.error('Error updating default budget:', error);
+      return { error: new Error(error.message) };
+    }
+
+    return { error: null };
+  } catch (error) {
+    console.error('Unexpected error updating default budget:', error);
+    return {
+      error: error instanceof Error ? error : new Error('Failed to update default budget'),
+    };
+  }
+};
+
+export const updatePreferences = async (
+  userId: string,
+  preferences: Record<string, any>
+): Promise<{ error: Error | null }> => {
+  try {
+    const { error } = await supabase
+      .from('users_profiles')
+      .update({ preferences })
+      .eq('id', userId);
+
+    if (error) {
+      console.error('Error updating preferences:', error);
+      return { error: new Error(error.message) };
+    }
+
+    return { error: null };
+  } catch (error) {
+    console.error('Unexpected error updating preferences:', error);
+    return {
+      error: error instanceof Error ? error : new Error('Failed to update preferences'),
+    };
+  }
+};
+
+export const getProfile = async (
+  userId: string
+): Promise<{ data: UserProfile | null; error: Error | null }> => {
+  try {
+    const { data, error } = await supabase
+      .from('users_profiles')
+      .select('*')
+      .eq('id', userId)
+      .single();
+
+    if (error) {
+      console.error('Error fetching profile:', error);
+      return { data: null, error: new Error(error.message) };
+    }
+
+    return { data: data as UserProfile, error: null };
+  } catch (error) {
+    console.error('Unexpected error fetching profile:', error);
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error('Failed to fetch profile'),
+    };
+  }
+};
