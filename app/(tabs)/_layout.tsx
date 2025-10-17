@@ -1,35 +1,78 @@
-import { Tabs } from 'expo-router';
+import { useTheme } from '@/contexts/ThemeContext';
+import { Ionicons } from '@expo/vector-icons';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import React from 'react';
 
-import { HapticTab } from '@/components/haptic-tab';
-import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Colors } from '@/constants/theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+// Import your screens
+import DiscussionScreen from '@/app/(tabs)/DiscussionScreen';
+import FavoritesScreen from '@/app/(tabs)/FavoriteScreen';
+import MapScreen from '@/app/(tabs)/Map';
+import ProfileScreen from '@/app/(tabs)/ProfileScreen';
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+const Tab = createBottomTabNavigator();
 
-  return (
-    <Tabs
-      screenOptions={{
-        tabBarActiveTintColor: Colors[colorScheme ?? 'light'].tint,
-        headerShown: false,
-        tabBarButton: HapticTab,
-      }}>
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: 'Home',
-          tabBarIcon: ({ color }) => <IconSymbol size={28} name="house.fill" color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="explore"
-        options={{
-          title: 'Explore',
-          tabBarIcon: ({ color }) => <IconSymbol size={28} name="paperplane.fill" color={color} />,
-        }}
-      />
-    </Tabs>
-  );
+export default function MainTabs() {
+    const { theme } = useTheme();
+    
+    return (
+        <Tab.Navigator
+            screenOptions={{
+                headerShown: false,
+                tabBarActiveTintColor: theme.colors.primary,
+                tabBarInactiveTintColor: theme.colors.textSecondary,
+                tabBarStyle: {
+                    backgroundColor: theme.colors.surface,
+                    borderTopColor: theme.colors.border,
+                    paddingBottom: 8,
+                    paddingTop: 8,
+                    height: 60,
+                },
+                tabBarLabelStyle: {
+                    fontSize: 12,
+                    fontWeight: '600',
+                },
+            }}
+        >
+            <Tab.Screen 
+                name="Map" 
+                component={MapScreen} 
+                options={{ 
+                    tabBarLabel: 'Discover',
+                    tabBarIcon: ({ color, size }) => (
+                        <Ionicons name="map-outline" size={size} color={color} />
+                    ),
+                }}
+            />
+            <Tab.Screen 
+                name="Favorites" 
+                component={FavoritesScreen} 
+                options={{ 
+                    tabBarLabel: 'Favorites',
+                    tabBarIcon: ({ color, size }) => (
+                        <Ionicons name="heart-outline" size={size} color={color} />
+                    ),
+                }}
+            />
+            <Tab.Screen 
+                name="Discussion" 
+                component={DiscussionScreen} 
+                options={{ 
+                    tabBarLabel: 'Community',
+                    tabBarIcon: ({ color, size }) => (
+                        <Ionicons name="chatbubbles-outline" size={size} color={color} />
+                    ),
+                }}
+            />
+            <Tab.Screen 
+                name="Profile" 
+                component={ProfileScreen} 
+                options={{ 
+                    tabBarLabel: 'Profile',
+                    tabBarIcon: ({ color, size }) => (
+                        <Ionicons name="person-outline" size={size} color={color} />
+                    ),
+                }}
+            />
+        </Tab.Navigator>
+    );
 }

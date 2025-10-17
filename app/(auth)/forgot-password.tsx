@@ -1,0 +1,245 @@
+import { ThemedButton, ThemedCard, ThemedInput, ThemedText } from '@/components/ui/ThemedComponents';
+import { useTheme } from '@/contexts';
+import { resetPassword } from '@/services/authService';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import React, { useState } from 'react';
+import {
+    Alert,
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    TouchableOpacity,
+    View,
+} from 'react-native';
+import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+
+export default function ForgotPasswordScreen() {
+  const router = useRouter();
+  const [email, setEmail] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [emailSent, setEmailSent] = useState(false);
+
+  const validateEmail = (email: string) => {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    return emailRegex.test(email);
+  };
+
+  const handleResetPassword = async () => {
+    if (!email.trim()) {
+      Alert.alert('Missing Information', 'Please enter your email address');
+      return;
+    }
+
+    if (!validateEmail(email)) {
+      Alert.alert('Invalid Email', 'Please enter a valid email address');
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const { error } = await resetPassword(email);
+
+      if (error) {
+        Alert.alert(
+          'Reset Failed',
+          error.message || 'Could not send reset email. Please try again.'
+        );
+      } else {
+        setEmailSent(true);
+        // Show success message
+        Alert.alert(
+          'Check Your Email 📧',
+          `We've sent a password reset link to ${email}. Please check your inbox and follow the instructions.`,
+          [
+            {
+              text: 'OK',
+              onPress: () => router.back(),
+            },
+          ]
+        );
+      }
+    } catch (error) {
+      Alert.alert('Error', 'An unexpected error occurred. Please try again.');
+      console.error(error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const navigateBack = () => {
+    router.back();
+  };
+
+  const { theme } = useTheme();
+  const colors = theme.colors;
+
+  return (
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      style={[styles.container, { backgroundColor: colors.background }]}
+    >
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <Animated.View 
+          entering={FadeInDown.duration(600).springify()}
+          style={styles.content}
+        >
+          {/* Icon/Header Section */}
+          <Animated.View 
+            entering={FadeIn.delay(200).duration(500)}
+            style={styles.header}
+          >
+            <View style={[styles.iconContainer, theme.shadows.lg]}>
+              <Ionicons name="lock-open-outline" size={48} color="#FFFFFF" />
+            </View>
+            <ThemedText variant="h2" style={styles.title}>Forgot Password?</ThemedText>
+            <ThemedText variant="body" color="secondary" style={styles.subtitle}>
+              No worries! Enter your email address and we&apos;ll send you instructions to reset your password.
+            </ThemedText>
+          </Animated.View>
+
+          {/* Form Section */}
+          <Animated.View 
+            entering={FadeInDown.delay(400).duration(600).springify()}
+            style={styles.formContainer}
+          >
+            {/* Email Input */}
+            <ThemedInput
+              label="Email Address"
+              placeholder="Enter your email"
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoComplete="email"
+              editable={!isLoading && !emailSent}
+              autoFocus
+              leftIcon={<Ionicons name="mail-outline" size={20} color={colors.textSecondary} />}
+            />
+
+            {/* Reset Button */}
+            <ThemedButton
+              variant="primary"
+              size="large"
+              onPress={handleResetPassword}
+              disabled={isLoading || emailSent}
+              loading={isLoading}
+              fullWidth
+              icon="paper-plane-outline"
+              style={styles.resetButton}
+            >
+              Send Reset Link
+            </ThemedButton>
+
+            {/* Success Message */}
+            {emailSent && (
+              <Animated.View entering={FadeIn} style={[styles.successContainer, { backgroundColor: colors.successBackground }]}>
+                <Ionicons name="checkmark-circle" size={24} color={colors.success} />
+                <ThemedText variant="body" weight="semiBold" style={{ color: colors.success, flex: 1, marginLeft: 12 }}>
+                  Reset link sent! Please check your email.
+                </ThemedText>
+              </Animated.View>
+            )}
+
+            {/* Info Box */}
+            <ThemedCard style={styles.infoBox}>
+              <View style={styles.infoContent}>
+                <Ionicons name="information-circle-outline" size={20} color={colors.primary} />
+                <ThemedText variant="caption" color="secondary" style={styles.infoText}>
+                  The reset link will expire in 1 hour. Make sure to check your spam folder if you don&apos;t see it.
+                </ThemedText>
+              </View>
+            </ThemedCard>
+
+            {/* Back to Login */}
+            <View style={styles.backToLoginContainer}>
+              <TouchableOpacity
+                onPress={navigateBack}
+                disabled={isLoading}
+                style={styles.backToLoginButton}
+              >
+                <Ionicons name="arrow-back-outline" size={18} color={colors.primary} />
+                <ThemedText variant="body" color="primary" weight="semiBold" style={{ marginLeft: 8 }}>
+                  Back to Login
+                </ThemedText>
+              </TouchableOpacity>
+            </View>
+          </Animated.View>
+        </Animated.View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
+  },
+  content: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    paddingVertical: 48,
+    paddingTop: Platform.OS === 'ios' ? 100 : 80,
+  },
+  header: {
+    alignItems: 'center',
+    marginBottom: 40,
+  },
+  iconContainer: {
+    width: 80,
+    height: 80,
+    backgroundColor: '#4CAF50',
+    borderRadius: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 20,
+  },
+  title: {
+    marginBottom: 12,
+  },
+  subtitle: {
+    textAlign: 'center',
+    paddingHorizontal: 10,
+  },
+  formContainer: {
+    width: '100%',
+  },
+  resetButton: {
+    marginBottom: 20,
+  },
+  successContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 20,
+  },
+  infoBox: {
+    marginBottom: 24,
+  },
+  infoContent: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  infoText: {
+    flex: 1,
+    marginLeft: 12,
+  },
+  backToLoginContainer: {
+    alignItems: 'center',
+  },
+  backToLoginButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+  },
+});

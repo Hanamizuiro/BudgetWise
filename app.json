@@ -30,7 +30,7 @@
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/favicon.png",
       "bundler": "metro"
     },
     "plugins": [
@@ -50,7 +50,7 @@
       [
         "@rnmapbox/maps",
         {
-          "RNMapboxMapsDownloadToken": "sk.eyJ1IjoiaGFuYW1penVpcm8iLCJhIjoiY21ncDc3M3g2MXdmMDJrcXdyOG0zM3Y2eSJ9.xl3PCt-vcWA6R4oai7au9A"
+          "RNMAPBOX_MAPS_DOWNLOAD_TOKEN": "sk.eyJ1IjoiaGFuYW1penVpcm8iLCJhIjoiY21ncDc3M3g2MXdmMDJrcXdyOG0zM3Y2eSJ9.xl3PCt-vcWA6R4oai7au9A"
         }
       ],
       [
@@ -58,11 +58,24 @@
         {
           "locationWhenInUsePermission": "Show current location on map."
         }
-      ]
+      ],
+      "expo-font"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "3db7e316-51ea-40a5-b2ba-dcb15f8dab2b"
+      }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/3db7e316-51ea-40a5-b2ba-dcb15f8dab2b"
     }
   }
 }
