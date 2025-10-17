@@ -6,8 +6,8 @@ import { Alert, StyleSheet, TouchableOpacity, View } from 'react-native';
 
 // Import services and components
 import NavigationPanel from '@/components/features/map/NavigationPanel';
-import RestaurantBottomSheet from '@/components/features/restaurant/RestaurantBottomSheet';
 import SearchBar from '@/components/features/map/SearchBar';
+import RestaurantBottomSheet from '@/components/features/restaurant/RestaurantBottomSheet';
 import { useTheme } from '@/contexts/ThemeContext';
 import { DiningSpot, getDiningSpots, SortOption } from '@/services/restaurantService';
 
