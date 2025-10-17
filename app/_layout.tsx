@@ -8,7 +8,7 @@ import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
 
-import LoadingScreen from '@/components/LoadingScreen';
+import LoadingScreen from '@/components/common/LoadingScreen';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { FavoritesProvider } from '@/contexts/FavoritesContext';
 import { ThemeProvider } from '@/contexts/ThemeContext';

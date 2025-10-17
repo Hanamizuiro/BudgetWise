@@ -1,50 +1,121 @@
-# Welcome to your Expo app 👋
+# BudgetWise 💰
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+A React Native app that helps you discover and manage dining spots within your budget, featuring advanced navigation, reviews, and community features.
 
-## Get started
+## ✨ Features
 
-1. Install dependencies
+- 🗺️ **Interactive Map** - Discover restaurants with Mapbox integration
+- 🧭 **3D Navigation** - Google Maps-like turn-by-turn directions
+- 🌓 **Dark Mode** - Complete theme system with light/dark support
+- ⭐ **Reviews & Ratings** - Write and manage restaurant reviews
+- 💖 **Favorites** - Save and organize your favorite spots
+- 👤 **User Profiles** - Manage your profile and budget preferences
+- 🔐 **Authentication** - Secure login with Supabase
+- 📱 **Cross-Platform** - Works on iOS and Android
+
+## 🚀 Quick Start
+
+1. **Install dependencies**
 
    ```bash
    npm install
    ```
 
-2. Start the app
+2. **Set up environment variables**
+
+   Create a `.env` file in the root directory:
+
+   ```bash
+   EXPO_PUBLIC_SUPABASE_URL=your_supabase_url
+   EXPO_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
+   EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN=your_mapbox_token
+   ```
+
+3. **Start the development server**
 
    ```bash
    npx expo start
    ```
 
-In the output, you'll find options to open the app in a
+4. **Run on device**
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+   - Press `i` for iOS simulator
+   - Press `a` for Android emulator
+   - Scan QR code with Expo Go app
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+## 📁 Project Structure
 
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```
+app/                    # Expo Router screens
+├── (auth)/            # Authentication screens
+├── (tabs)/            # Main tab navigation
+components/            # React components
+├── common/            # Shared components
+├── features/          # Feature-specific components
+│   ├── map/          # Map & navigation
+│   ├── restaurant/   # Restaurant details
+│   └── reviews/      # Review management
+└── ui/               # Reusable UI components
+contexts/              # React Context providers
+services/              # API and business logic
+constants/             # Theme and configuration
+docs/                  # Documentation
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+## 🛠️ Tech Stack
 
-## Learn more
+- **Framework**: React Native + Expo SDK 54
+- **Router**: Expo Router (file-based routing)
+- **Database**: Supabase (PostgreSQL + Auth)
+- **Maps**: Mapbox (@rnmapbox/maps)
+- **State**: React Context API
+- **Styling**: StyleSheet with custom theming
+- **TypeScript**: Full type safety
 
-To learn more about developing your project with Expo, look at the following resources:
+## 📖 Documentation
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+- [Technical Documentation](./docs/TECHNICAL_DOCUMENTATION.md) - Complete technical guide
+- [Component Structure](./components/README.md) - Component organization
+- [Database Schemas](./docs/PROFILE_SCHEMA.md) - Supabase table schemas
+- [Quick Start Guide](./docs/QUICK_START_AUTH.md) - Authentication setup
 
-## Join the community
+## 🏗️ Building for Production
 
-Join our community of developers creating universal apps.
+### Using EAS Build
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+```bash
+# Install EAS CLI
+npm install -g eas-cli
+
+# Build Android APK
+eas build -p android --profile preview
+
+# Build for production
+eas build -p android --profile production
+```
+
+### Using Expo Dashboard
+
+1. Visit https://expo.dev
+2. Navigate to your project
+3. Click "Builds" → "Create build"
+4. Select platform and profile
+
+## 🤝 Contributing
+
+1. Fork the repository
+2. Create a feature branch (`git checkout -b feature/amazing-feature`)
+3. Commit your changes (`git commit -m 'Add amazing feature'`)
+4. Push to branch (`git push origin feature/amazing-feature`)
+5. Open a Pull Request
+
+## 📄 License
+
+This project is licensed under the MIT License.
+
+## 🙏 Acknowledgments
+
+- [Expo](https://expo.dev) - React Native framework
+- [Mapbox](https://www.mapbox.com) - Map and navigation
+- [Supabase](https://supabase.com) - Backend and authentication
+- [React Navigation](https://reactnavigation.org) - Navigation library

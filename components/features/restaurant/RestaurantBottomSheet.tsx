@@ -1,7 +1,7 @@
-import ReviewForm from '@/components/ReviewForm';
-import DiscussionTab from '@/components/tabs/DiscussionTab';
-import OverviewTab from '@/components/tabs/OverviewTab';
-import ReviewsTab from '@/components/tabs/ReviewsTab';
+import ReviewForm from '@/components/features/reviews/ReviewForm';
+import DiscussionTab from '@/components/features/restaurant/tabs/DiscussionTab';
+import OverviewTab from '@/components/features/restaurant/tabs/OverviewTab';
+import ReviewsTab from '@/components/features/restaurant/tabs/ReviewsTab';
 import { useFavorites } from '@/contexts/FavoritesContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { DiningSpot } from '@/services/restaurantService';

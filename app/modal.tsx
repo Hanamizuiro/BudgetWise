@@ -1,17 +1,18 @@
+import { ThemedText } from '@/components/ui/ThemedComponents';
+import { useTheme } from '@/contexts/ThemeContext';
 import { Link } from 'expo-router';
-import { StyleSheet } from 'react-native';
-
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
+import { StyleSheet, View } from 'react-native';
 
 export default function ModalScreen() {
+  const { theme } = useTheme();
+  
   return (
-    <ThemedView style={styles.container}>
-      <ThemedText type="title">This is a modal</ThemedText>
+    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+      <ThemedText variant="h1">This is a modal</ThemedText>
       <Link href="/" dismissTo style={styles.link}>
-        <ThemedText type="link">Go to home screen</ThemedText>
+        <ThemedText variant="body" style={{ color: theme.colors.primary }}>Go to home screen</ThemedText>
       </Link>
-    </ThemedView>
+    </View>
   );
 }
 

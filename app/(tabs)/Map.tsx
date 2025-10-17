@@ -5,11 +5,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, StyleSheet, TouchableOpacity, View } from 'react-native';
 
 // Import services and components
-import NavigationPanel from '@/components/NavigationPanel';
-import RestaurantBottomSheet from '@/components/RestaurantBottomSheet'; // Adjust path
-import SearchBar from '@/components/SearchBar'; // Adjust path
+import NavigationPanel from '@/components/features/map/NavigationPanel';
+import RestaurantBottomSheet from '@/components/features/restaurant/RestaurantBottomSheet';
+import SearchBar from '@/components/features/map/SearchBar';
 import { useTheme } from '@/contexts/ThemeContext';
-import { DiningSpot, getDiningSpots, SortOption } from '@/services/restaurantService'; // Adjust path
+import { DiningSpot, getDiningSpots, SortOption } from '@/services/restaurantService';
 
 Mapbox.setAccessToken(process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN || '');
 
