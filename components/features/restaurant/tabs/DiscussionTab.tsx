@@ -1,17 +1,21 @@
 import { useTheme } from '@/contexts/ThemeContext';
 import { Ionicons } from '@expo/vector-icons';
+import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import React from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 interface DiscussionTabProps {
-    diningSpotId: string;
+    restaurantId: string;
 }
 
-export default function DiscussionTab({ diningSpotId }: DiscussionTabProps) {
+export default function DiscussionTab({ restaurantId }: DiscussionTabProps) {
     const { theme } = useTheme();
     
     return (
-        <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+        <BottomSheetScrollView 
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.container}
+        >
             <View style={styles.comingSoonContainer}>
                 <Ionicons name="chatbubbles-outline" size={64} color={theme.colors.textSecondary} />
                 <Text style={[styles.comingSoonTitle, { color: theme.colors.text }]}>Community Discussions</Text>
@@ -25,15 +29,13 @@ export default function DiscussionTab({ diningSpotId }: DiscussionTabProps) {
                 <Ionicons name="arrow-forward-circle-outline" size={20} color={theme.colors.primary} />
                 <Text style={[styles.fullDiscussionText, { color: theme.colors.primary }]}>View All Discussions</Text>
             </TouchableOpacity>
-        </ScrollView>
+        </BottomSheetScrollView>
     );
 }
 
 const styles = StyleSheet.create({
     container: {
-        flex: 1,
-    },
-    content: {
+        width: '100%',
         alignItems: 'center',
         justifyContent: 'center',
         paddingVertical: 60,

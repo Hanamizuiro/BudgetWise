@@ -2,18 +2,26 @@ import { supabase } from './supabase'; // Assuming supabase.ts is in the same di
 
 // Define and export a type for your data for app-wide type safety
 export type DiningSpot = {
-    dining_spot_id: string;
+    id: string;                          // Changed from dining_spot_id
     name: string;
-    description: string;
+    description: string | null;
+    address: string | null;              // NEW: Restaurant address
     longitude: number;
     latitude: number;
-    average_price: number;
-    primary_photo_url: string;
-    average_rating?: number; // Added for sorting
-    total_reviews?: number; // Added for sorting
+    price_range: number;                 // Changed from average_price (1-4 scale: $, $$, $$$, $$$$)
+    cuisine_type: string | null;         // NEW: Type of cuisine
+    image_url: string | null;            // Changed from primary_photo_url
+    logo_image: string | null;           // NEW: Restaurant logo URL (different from main image)
+    phone: string | null;                // NEW: Phone number
+    website: string | null;              // NEW: Website URL
+    hours: string | null;                // NEW: Operating hours
+    average_rating: number;              // Auto-calculated by database trigger
+    total_reviews: number;               // Auto-calculated by database trigger
+    created_at: string;
+    updated_at: string;
 };
 
-export type SortOption = 'none' | 'closest' | 'highest-rated';
+export type SortOption = 'none' | 'closest' | 'highest-rated' | 'budget' | 'moderate' | 'upscale' | 'fine-dining';
 
 /**
  * Calculate distance between two coordinates using Haversine formula
@@ -36,17 +44,28 @@ export const calculateDistance = (
     return R * c;
 };
 
-// Updated function to filter by budget with sorting options
+// Updated function to filter by price range with sorting options
 export const getDiningSpots = async (
-    budget?: string,
+    maxPriceRange?: number,              // Changed: now expects 1-4 (price range scale)
     sortBy: SortOption = 'none',
     userLocation?: { latitude: number; longitude: number }
 ): Promise<DiningSpot[]> => {
     let query = supabase.from('dining_spots').select('*');
 
-    // If a valid budget is provided, apply the filter
-    if (budget && !isNaN(parseFloat(budget)) && parseFloat(budget) > 0) {
-        query = query.lte('average_price', parseFloat(budget));
+    // Filter by price_range (1=$ 2=$$ 3=$$$ 4=$$$$)
+    if (maxPriceRange && maxPriceRange >= 1 && maxPriceRange <= 4) {
+        query = query.lte('price_range', maxPriceRange);
+    }
+
+    // Filter by price category from sort option
+    if (sortBy === 'budget') {
+        query = query.eq('price_range', 1);
+    } else if (sortBy === 'moderate') {
+        query = query.eq('price_range', 2);
+    } else if (sortBy === 'upscale') {
+        query = query.eq('price_range', 3);
+    } else if (sortBy === 'fine-dining') {
+        query = query.eq('price_range', 4);
     }
 
     const { data, error } = await query;
@@ -76,4 +95,53 @@ export const getDiningSpots = async (
     }
 
     return spots;
+};
+
+/**
+ * Get nearby dining spots using PostGIS earth_distance function
+ * This uses the database's spatial functions for accurate distance calculation
+ */
+export const getNearbyDiningSpots = async (
+    latitude: number,
+    longitude: number,
+    radiusMiles: number = 5,
+    limit: number = 20
+): Promise<(DiningSpot & { distance_miles: number })[]> => {
+    const { data, error } = await supabase.rpc('get_nearby_dining_spots', {
+        user_latitude: latitude,
+        user_longitude: longitude,
+        radius_miles: radiusMiles,
+        result_limit: limit,
+    });
+
+    if (error) {
+        console.error('Error fetching nearby dining spots:', error);
+        return [];
+    }
+
+    return data || [];
+};
+
+/**
+ * Search dining spots by name, price range, and minimum rating
+ */
+export const searchDiningSpots = async (
+    searchQuery?: string,
+    maxPriceRange?: number,
+    minRating?: number,
+    limit: number = 20
+): Promise<DiningSpot[]> => {
+    const { data, error } = await supabase.rpc('search_dining_spots', {
+        search_query: searchQuery || null,
+        max_price_range: maxPriceRange || null,
+        min_rating: minRating || null,
+        result_limit: limit,
+    });
+
+    if (error) {
+        console.error('Error searching dining spots:', error);
+        return [];
+    }
+
+    return data || [];
 };

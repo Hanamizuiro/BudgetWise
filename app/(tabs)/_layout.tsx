@@ -4,7 +4,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import React from 'react';
 
 // Import your screens
-import DiscussionScreen from '@/app/(tabs)/DiscussionScreen';
+// import DiscussionScreen from '@/app/(tabs)/DiscussionScreen';
 import FavoritesScreen from '@/app/(tabs)/FavoriteScreen';
 import MapScreen from '@/app/(tabs)/Map';
 import ProfileScreen from '@/app/(tabs)/ProfileScreen';
@@ -53,7 +53,8 @@ export default function MainTabs() {
                     ),
                 }}
             />
-            <Tab.Screen 
+            {/* Community tab commented out - no functionality yet */}
+            {/* <Tab.Screen 
                 name="Discussion" 
                 component={DiscussionScreen} 
                 options={{ 
@@ -62,7 +63,7 @@ export default function MainTabs() {
                         <Ionicons name="chatbubbles-outline" size={size} color={color} />
                     ),
                 }}
-            />
+            /> */}
             <Tab.Screen 
                 name="Profile" 
                 component={ProfileScreen} 

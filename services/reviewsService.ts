@@ -1,0 +1,214 @@
+import { supabase } from './supabase';
+
+export type Review = {
+  id: string;
+  user_id: string;
+  restaurant_id: string;
+  rating: number;          // 1-5 stars
+  title: string | null;
+  comment: string | null;
+  visit_date: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ReviewWithProfile = Review & {
+  user_name: string | null;
+  user_avatar: string | null;
+};
+
+/**
+ * Get all reviews for a restaurant using the view with user info
+ */
+export const getRestaurantReviews = async (restaurantId: string): Promise<ReviewWithProfile[]> => {
+  const { data, error } = await supabase
+    .from('reviews_with_profiles')
+    .select('*')
+    .eq('restaurant_id', restaurantId)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    console.error('Error fetching reviews:', error);
+    return [];
+  }
+
+  return data || [];
+};
+
+/**
+ * Get current user's review for a restaurant
+ */
+export const getUserReviewForRestaurant = async (restaurantId: string): Promise<Review | null> => {
+  const { data: { user } } = await supabase.auth.getUser();
+  
+  if (!user) return null;
+
+  const { data, error } = await supabase
+    .from('reviews')
+    .select('*')
+    .eq('user_id', user.id)
+    .eq('restaurant_id', restaurantId)
+    .single();
+
+  if (error) {
+    if (error.code === 'PGRST116') {
+      // No review found - this is not an error
+      return null;
+    }
+    console.error('Error fetching user review:', error);
+    return null;
+  }
+
+  return data;
+};
+
+/**
+ * Create a new review
+ * Note: Rating stats are automatically updated by database trigger
+ */
+export const createReview = async (
+  restaurantId: string,
+  rating: number,
+  title?: string,
+  comment?: string,
+  visitDate?: string
+): Promise<{ success: boolean; error?: string }> => {
+  const { data: { user } } = await supabase.auth.getUser();
+  
+  if (!user) {
+    return { success: false, error: 'User not authenticated' };
+  }
+
+  // Validate rating
+  if (rating < 1 || rating > 5) {
+    return { success: false, error: 'Rating must be between 1 and 5' };
+  }
+
+  const { error } = await supabase
+    .from('reviews')
+    .insert({
+      user_id: user.id,
+      restaurant_id: restaurantId,
+      rating,
+      title: title || null,
+      comment: comment || null,
+      visit_date: visitDate || null,
+    });
+
+  if (error) {
+    // Check if user already reviewed this restaurant
+    if (error.code === '23505') {
+      return { success: false, error: 'You have already reviewed this restaurant' };
+    }
+    console.error('Error creating review:', error);
+    return { success: false, error: error.message };
+  }
+
+  return { success: true };
+};
+
+/**
+ * Update existing review
+ * Note: Rating stats are automatically updated by database trigger
+ */
+export const updateReview = async (
+  reviewId: string,
+  updates: {
+    rating?: number;
+    title?: string;
+    comment?: string;
+    visit_date?: string;
+  }
+): Promise<{ success: boolean; error?: string }> => {
+  const { data: { user } } = await supabase.auth.getUser();
+  
+  if (!user) {
+    return { success: false, error: 'User not authenticated' };
+  }
+
+  // Validate rating if provided
+  if (updates.rating && (updates.rating < 1 || updates.rating > 5)) {
+    return { success: false, error: 'Rating must be between 1 and 5' };
+  }
+
+  const { error } = await supabase
+    .from('reviews')
+    .update(updates)
+    .eq('id', reviewId)
+    .eq('user_id', user.id); // Ensure user owns this review
+
+  if (error) {
+    console.error('Error updating review:', error);
+    return { success: false, error: error.message };
+  }
+
+  return { success: true };
+};
+
+/**
+ * Delete review
+ * Note: Rating stats are automatically updated by database trigger
+ */
+export const deleteReview = async (reviewId: string): Promise<{ success: boolean; error?: string }> => {
+  const { data: { user } } = await supabase.auth.getUser();
+  
+  if (!user) {
+    return { success: false, error: 'User not authenticated' };
+  }
+
+  const { error } = await supabase
+    .from('reviews')
+    .delete()
+    .eq('id', reviewId)
+    .eq('user_id', user.id); // Ensure user owns this review
+
+  if (error) {
+    console.error('Error deleting review:', error);
+    return { success: false, error: error.message };
+  }
+
+  return { success: true };
+};
+
+/**
+ * Get all reviews by current user
+ */
+export const getUserReviews = async (): Promise<ReviewWithProfile[]> => {
+  const { data: { user } } = await supabase.auth.getUser();
+  
+  if (!user) return [];
+
+  const { data, error } = await supabase
+    .from('reviews_with_profiles')
+    .select('*')
+    .eq('user_id', user.id)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    console.error('Error fetching user reviews:', error);
+    return [];
+  }
+
+  return data || [];
+};
+
+/**
+ * Get review statistics for a restaurant
+ */
+export const getReviewStats = async (restaurantId: string) => {
+  const { data, error } = await supabase
+    .from('dining_spots')
+    .select('average_rating, total_reviews')
+    .eq('id', restaurantId)
+    .single();
+
+  if (error) {
+    console.error('Error fetching review stats:', error);
+    return { average_rating: 0, total_reviews: 0 };
+  }
+
+  return {
+    average_rating: data.average_rating || 0,
+    total_reviews: data.total_reviews || 0,
+  };
+};

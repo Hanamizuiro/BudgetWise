@@ -1,4 +1,5 @@
-import DiscussionTab from '@/components/features/restaurant/tabs/DiscussionTab';
+// import DiscussionTab from '@/components/features/restaurant/tabs/DiscussionTab';
+import MenuTab from '@/components/features/restaurant/tabs/MenuTab';
 import OverviewTab from '@/components/features/restaurant/tabs/OverviewTab';
 import ReviewsTab from '@/components/features/restaurant/tabs/ReviewsTab';
 import ReviewForm from '@/components/features/reviews/ReviewForm';
@@ -6,9 +7,9 @@ import { useFavorites } from '@/contexts/FavoritesContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { DiningSpot } from '@/services/restaurantService';
 import { Ionicons } from '@expo/vector-icons';
-import { BottomSheetView } from '@gorhom/bottom-sheet';
+import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 interface RestaurantBottomSheetProps {
     spot: DiningSpot | null;
@@ -17,7 +18,7 @@ interface RestaurantBottomSheetProps {
     hasRoute?: boolean;
 }
 
-type TabType = 'overview' | 'reviews' | 'discussion';
+type TabType = 'overview' | 'menu' | 'reviews'; // 'discussion' commented out
 
 export default function RestaurantBottomSheet({ 
     spot, 
@@ -36,21 +37,15 @@ export default function RestaurantBottomSheet({
         return null;
     }
 
-    const favorite = isFavorite(spot.dining_spot_id);
+    const favorite = isFavorite(spot.id);
 
     const handleToggleFavorite = async () => {
         setIsTogglingFavorite(true);
         try {
-            const success = await toggleFavorite(spot);
-            if (success) {
-                const message = favorite ? 'Removed from favorites' : 'Added to favorites';
-                Alert.alert('Success', message);
-            } else {
-                Alert.alert('Error', 'Failed to update favorites. Please try again.');
-            }
+            await toggleFavorite(spot.id);
+            // Silent success - no alert needed
         } catch (error) {
             console.error('Error toggling favorite:', error);
-            Alert.alert('Error', 'An unexpected error occurred');
         } finally {
             setIsTogglingFavorite(false);
         }
@@ -61,15 +56,22 @@ export default function RestaurantBottomSheet({
         setActiveTab('reviews');
     };
 
+    // Reordered: Overview, Menu, Reviews (Discussion commented out - no functionality yet)
     const tabs: { id: TabType; label: string; icon: string }[] = [
         { id: 'overview', label: 'Overview', icon: 'information-circle-outline' },
+        { id: 'menu', label: 'Menu', icon: 'restaurant-outline' },
         { id: 'reviews', label: 'Reviews', icon: 'star-outline' },
-        { id: 'discussion', label: 'Discussion', icon: 'chatbubbles-outline' },
+        // { id: 'discussion', label: 'Discussion', icon: 'chatbubbles-outline' },
     ];
 
     return (
         <>
-            <BottomSheetView style={[styles.contentContainer, { backgroundColor: theme.colors.surface }]}>
+            <BottomSheetScrollView 
+                style={{ backgroundColor: theme.colors.surface }}
+                contentContainerStyle={styles.container}
+                showsVerticalScrollIndicator={false}
+            >
+                {/* Header */}
                 <View style={styles.header}>
                     <Text style={[styles.name, { color: theme.colors.text }]} numberOfLines={2}>
                         {spot.name}
@@ -118,6 +120,7 @@ export default function RestaurantBottomSheet({
                     </View>
                 </View>
 
+                {/* Tab Bar */}
                 <View style={[styles.tabBar, { borderBottomColor: theme.colors.border }]}>
                     {tabs.map((tab) => {
                         const isActive = activeTab === tab.id;
@@ -150,23 +153,26 @@ export default function RestaurantBottomSheet({
                     })}
                 </View>
 
+                {/* Tab Content */}
                 <View style={styles.tabContent}>
                     {activeTab === 'overview' && <OverviewTab spot={spot} />}
+                    {activeTab === 'menu' && <MenuTab restaurantId={spot.id} />}
                     {activeTab === 'reviews' && (
                         <ReviewsTab
                             key={refreshKey}
-                            diningSpotId={spot.dining_spot_id}
+                            restaurantId={spot.id}
                             onWriteReview={() => setReviewFormVisible(true)}
                         />
                     )}
-                    {activeTab === 'discussion' && <DiscussionTab diningSpotId={spot.dining_spot_id} />}
+                    {/* Discussion tab commented out - no functionality yet */}
+                    {/* {activeTab === 'discussion' && <DiscussionTab restaurantId={spot.id} />} */}
                 </View>
-            </BottomSheetView>
+            </BottomSheetScrollView>
 
             <ReviewForm
                 visible={reviewFormVisible}
-                diningSpotId={spot.dining_spot_id}
-                diningSpotName={spot.name}
+                restaurantId={spot.id}
+                restaurantName={spot.name}
                 onClose={() => setReviewFormVisible(false)}
                 onSuccess={handleReviewSuccess}
             />
@@ -175,16 +181,19 @@ export default function RestaurantBottomSheet({
 }
 
 const styles = StyleSheet.create({
-    contentContainer: {
-        flex: 1,
+    container: {
         paddingHorizontal: 20,
-        paddingBottom: 20,
+        paddingBottom: 150,
+    },
+    tabContent: {
+        minHeight: 400,
     },
     header: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'flex-start',
         marginBottom: 16,
+        paddingTop: 8,
     },
     name: {
         flex: 1,
@@ -227,7 +236,5 @@ const styles = StyleSheet.create({
         fontSize: 14,
         fontWeight: '500',
     },
-    tabContent: {
-        flex: 1,
-    },
+
 });

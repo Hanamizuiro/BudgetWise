@@ -1,7 +1,6 @@
-import { getCurrentSession, getCurrentUser, getUserProfile, handleOAuthCallback, UserProfile } from '@/services/authService';
+import { getCurrentSession, getCurrentUser, getUserProfile, UserProfile } from '@/services/authService';
 import { supabase } from '@/services/supabase';
 import { Session, User } from '@supabase/supabase-js';
-import * as Linking from 'expo-linking';
 import React, { createContext, ReactNode, useContext, useEffect, useState } from 'react';
 
 interface AuthContextType {
@@ -40,8 +39,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
       setSession(null);
       setUser(null);
       setProfile(null);
+      // Force reload to trigger navigation logic
+      if (typeof window !== 'undefined') {
+        window.location.reload();
+      }
     } catch (error) {
       console.error('Error signing out:', error);
+      throw error;
     }
   };
 
@@ -71,32 +75,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
     initializeAuth();
 
-    // Deep link listener for OAuth callbacks
-    const handleUrl = async ({ url }: { url: string }) => {
-      try {
-        if (url && url.includes('budgetwisev10://')) {
-          // Let the auth service process the callback and upsert profile
-          await handleOAuthCallback();
-
-          // Refresh session and profile
-          const currentSession = await getCurrentSession();
-          setSession(currentSession);
-          if (currentSession?.user) {
-            const currentUser = await getCurrentUser();
-            setUser(currentUser);
-            if (currentUser) {
-              const userProfile = await getUserProfile(currentUser.id);
-              setProfile(userProfile);
-            }
-          }
-        }
-      } catch (err) {
-        console.error('Error handling deep link:', err);
-      }
-    };
-
-    const subscription = Linking.addEventListener('url', handleUrl);
-
     // Listen for auth changes
     const { data: authListener } = supabase.auth.onAuthStateChange(
       async (event, newSession) => {
@@ -116,12 +94,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
     );
 
-    // Cleanup subscriptions
+    // Cleanup subscription
     return () => {
       authListener.subscription.unsubscribe();
-      if (subscription && typeof (subscription as any).remove === 'function') {
-        (subscription as any).remove();
-      }
     };
   }, []);
 

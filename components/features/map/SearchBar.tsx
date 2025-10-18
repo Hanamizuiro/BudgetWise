@@ -22,8 +22,12 @@ export default function SearchBar({
 
     const sortOptions: { value: SortOption; label: string; icon: string }[] = [
         { value: 'none', label: 'Default', icon: 'list-outline' },
-        { value: 'closest', label: 'Closest', icon: 'navigate-outline' },
-        { value: 'highest-rated', label: 'Highest Rated', icon: 'star-outline' },
+        // { value: 'closest', label: 'Closest', icon: 'navigate-outline' },
+        // { value: 'highest-rated', label: 'Highest Rated', icon: 'star-outline' },
+        { value: 'budget', label: 'Budget (₱100-200)', icon: 'cash-outline' },
+        { value: 'moderate', label: 'Moderate (₱200-400)', icon: 'cash-outline' },
+        { value: 'upscale', label: 'Upscale (₱500-1000)', icon: 'restaurant-outline' },
+        { value: 'fine-dining', label: 'Fine Dining (₱1000-2000)', icon: 'wine-outline' },
     ];
 
     const currentOption = sortOptions.find(opt => opt.value === currentSort) || sortOptions[0];
@@ -39,14 +43,15 @@ export default function SearchBar({
                 backgroundColor: theme.colors.surface,
                 ...theme.shadows.md 
             }]}>
-                <Ionicons name="search" size={20} color={theme.colors.textSecondary} />
+                <Ionicons name="cash-outline" size={20} color={theme.colors.primary} />
+                <Text style={[styles.currencySymbol, { color: theme.colors.text }]}>₱</Text>
                 <TextInput
-                    style={[styles.input, { color: theme.colors.text }]}
-                    placeholder="Enter your budget (e.g., 200)"
-                    keyboardType="numeric"
+                    style={[styles.budgetInput, { color: theme.colors.text }]}
+                    placeholder="Enter budget"
+                    placeholderTextColor={theme.colors.textSecondary}
                     value={budget}
                     onChangeText={onBudgetChange}
-                    placeholderTextColor={theme.colors.textSecondary}
+                    keyboardType="numeric"
                 />
                 <TouchableOpacity
                     style={[styles.filterButton, { backgroundColor: theme.colors.background }]}
@@ -57,6 +62,7 @@ export default function SearchBar({
                 </TouchableOpacity>
             </View>
 
+            {/* Sort Modal */}
             <Modal
                 visible={modalVisible}
                 transparent
@@ -138,10 +144,15 @@ const styles = StyleSheet.create({
         paddingVertical: 5,
         gap: 10,
     },
-    input: {
+    currencySymbol: {
+        fontSize: 18,
+        fontWeight: 'bold',
+    },
+    budgetInput: {
         flex: 1,
-        height: 44,
         fontSize: 16,
+        paddingVertical: 10,
+        paddingHorizontal: 8,
     },
     filterButton: {
         width: 36,

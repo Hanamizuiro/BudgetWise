@@ -1,45 +1,127 @@
+import RestaurantDetailScreen from '@/components/features/restaurant/RestaurantDetailScreen';
 import { useFavorites } from '@/contexts/FavoritesContext';
 import { useTheme } from '@/contexts/ThemeContext';
-import { Favorite } from '@/services/favoritesService';
+import { DiningSpot } from '@/services/restaurantService';
 import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
-import { ActivityIndicator, FlatList, Image, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useState } from 'react';
+import { ActivityIndicator, FlatList, Image, Modal, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 const FavoritesScreen: React.FC = () => {
     const { favorites, isLoading, isRefreshing, refreshFavorites, removeFavorite } = useFavorites();
     const { theme } = useTheme();
+    const [selectedRestaurant, setSelectedRestaurant] = useState<DiningSpot | null>(null);
+    const [detailModalVisible, setDetailModalVisible] = useState(false);
 
     const handleRemoveFavorite = async (diningSpotId: string) => {
         await removeFavorite(diningSpotId);
     };
 
-    const renderFavoriteCard = ({ item }: { item: Favorite }) => {
-        const restaurant = item.restaurant_data;
+    const handleCardPress = (restaurant: any) => {
+        setSelectedRestaurant(restaurant);
+        setDetailModalVisible(true);
+    };
+
+    const handleCloseDetail = () => {
+        setDetailModalVisible(false);
+        setSelectedRestaurant(null);
+    };
+
+    const renderFavoriteCard = ({ item }: { item: any }) => {
+        const restaurant = item.dining_spots;
+        
+        // Safety check: if restaurant data is missing, skip rendering
+        if (!restaurant) {
+            return null;
+        }
+
+        // Helper to display price range
+        const getPriceRangeDisplay = (priceRange: number): string => {
+            const priceRangeMap: { [key: number]: string } = {
+                1: '₱100-200',     // Budget
+                2: '₱200-400',     // Moderate
+                3: '₱500-1000',    // Upscale
+                4: '₱1000-2000'    // Fine Dining
+            };
+            return priceRangeMap[priceRange] || '₱0';
+        };
 
         return (
-            <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
-                <Image
-                    source={{ uri: restaurant.primary_photo_url || 'https://via.placeholder.com/400x200' }}
-                    style={styles.cardImage}
-                />
-                <View style={styles.cardContent}>
-                    <View style={styles.cardHeader}>
-                        <Text style={[styles.cardTitle, { color: theme.colors.text }]} numberOfLines={2}>{restaurant.name}</Text>
-                        <TouchableOpacity
-                            style={styles.removeButton}
-                            onPress={() => handleRemoveFavorite(restaurant.dining_spot_id)}
-                            activeOpacity={0.7}
-                        >
-                            <Ionicons name="heart" size={24} color="#FF4444" />
-                        </TouchableOpacity>
-                    </View>
-                    <View style={styles.priceRow}>
-                        <Ionicons name="cash-outline" size={16} color={theme.colors.primary} />
-                        <Text style={[styles.priceText, { color: theme.colors.text }]}>₱{restaurant.average_price.toFixed(2)} average</Text>
-                    </View>
-                    <Text style={[styles.descriptionText, { color: theme.colors.textSecondary }]} numberOfLines={2}>{restaurant.description}</Text>
+            <TouchableOpacity 
+                style={[styles.card, { 
+                    backgroundColor: theme.colors.surface, 
+                    borderColor: theme.colors.border,
+                    ...theme.shadows.md 
+                }]}
+                onPress={() => handleCardPress(restaurant)}
+                activeOpacity={0.8}
+            >
+                {/* Image with gradient overlay */}
+                <View style={styles.imageContainer}>
+                    <Image
+                        source={{ uri: restaurant.image_url || 'https://via.placeholder.com/400x200' }}
+                        style={styles.cardImage}
+                    />
+                    {/* Favorite button overlay */}
+                    <TouchableOpacity
+                        style={[styles.favoriteOverlay, theme.shadows.sm]}
+                        onPress={(e) => {
+                            e.stopPropagation();
+                            handleRemoveFavorite(restaurant.id);
+                        }}
+                        activeOpacity={0.7}
+                    >
+                        <Ionicons name="heart" size={20} color="#FF4444" />
+                    </TouchableOpacity>
                 </View>
-            </View>
+
+                {/* Content Section */}
+                <View style={styles.cardContent}>
+                    <Text style={[styles.cardTitle, { color: theme.colors.text }]} numberOfLines={1}>
+                        {restaurant.name}
+                    </Text>
+                    
+                    {/* Info Row */}
+                    <View style={styles.infoRow}>
+                        {/* Price Badge */}
+                        <View style={[styles.priceBadge, { backgroundColor: theme.colors.primary }]}>
+                            <Ionicons name="cash-outline" size={14} color="#FFFFFF" />
+                            <Text style={styles.priceBadgeText}>
+                                {getPriceRangeDisplay(restaurant.price_range)}
+                            </Text>
+                        </View>
+                        
+                        {/* Rating */}
+                        {restaurant.average_rating > 0 && (
+                            <View style={styles.ratingBadge}>
+                                <Ionicons name="star" size={14} color="#FFC107" />
+                                <Text style={[styles.ratingBadgeText, { color: theme.colors.text }]}>
+                                    {restaurant.average_rating.toFixed(1)}
+                                </Text>
+                                <Text style={[styles.reviewCount, { color: theme.colors.textSecondary }]}>
+                                    ({restaurant.total_reviews})
+                                </Text>
+                            </View>
+                        )}
+                    </View>
+
+                    {/* Description */}
+                    {restaurant.description && (
+                        <Text style={[styles.descriptionText, { color: theme.colors.textSecondary }]} numberOfLines={2}>
+                            {restaurant.description}
+                        </Text>
+                    )}
+
+                    {/* Cuisine Type */}
+                    {restaurant.cuisine_type && (
+                        <View style={styles.cuisineRow}>
+                            <Ionicons name="restaurant-outline" size={14} color={theme.colors.textSecondary} />
+                            <Text style={[styles.cuisineText, { color: theme.colors.textSecondary }]}>
+                                {restaurant.cuisine_type}
+                            </Text>
+                        </View>
+                    )}
+                </View>
+            </TouchableOpacity>
         );
     };
 
@@ -87,33 +169,191 @@ const FavoritesScreen: React.FC = () => {
                 }
                 showsVerticalScrollIndicator={false}
             />
+
+            {/* Restaurant Detail Modal */}
+            <Modal
+                visible={detailModalVisible}
+                animationType="slide"
+                presentationStyle="pageSheet"
+                onRequestClose={handleCloseDetail}
+            >
+                {selectedRestaurant && (
+                    <RestaurantDetailScreen
+                        spot={selectedRestaurant}
+                        onClose={handleCloseDetail}
+                    />
+                )}
+            </Modal>
         </View>
     );
 };
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: '#FFFFFF' },
-    header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 60, paddingBottom: 16, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#F0F0F0' },
-    headerTitle: { fontSize: 28, fontWeight: 'bold', color: '#212121' },
-    countBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#4CAF50', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20 },
-    countText: { fontSize: 14, fontWeight: 'bold', color: '#FFFFFF', marginLeft: 6 },
-    listContent: { paddingHorizontal: 16, paddingTop: 16 },
-    emptyListContent: { flexGrow: 1 },
-    card: { backgroundColor: '#FFFFFF', borderRadius: 16, marginBottom: 16, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 8, elevation: 4, overflow: 'hidden' },
-    cardImage: { width: '100%', height: 180 },
-    cardContent: { padding: 16 },
-    cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 },
-    cardTitle: { flex: 1, fontSize: 20, fontWeight: 'bold', color: '#212121', marginRight: 12 },
-    removeButton: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#F5F5F5', alignItems: 'center', justifyContent: 'center' },
-    priceRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-    priceText: { fontSize: 16, fontWeight: '600', color: '#4CAF50', marginLeft: 6 },
-    descriptionText: { fontSize: 14, lineHeight: 20, color: '#757575' },
-    emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 40 },
-    emptyIconContainer: { width: 120, height: 120, borderRadius: 60, backgroundColor: '#F5F5F5', alignItems: 'center', justifyContent: 'center', marginBottom: 24 },
-    emptyTitle: { fontSize: 24, fontWeight: 'bold', color: '#212121', marginBottom: 12, textAlign: 'center' },
-    emptySubtitle: { fontSize: 16, lineHeight: 24, color: '#757575', textAlign: 'center' },
-    loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFFFFF' },
-    loadingText: { fontSize: 16, color: '#757575', marginTop: 16 },
+    container: { 
+        flex: 1,
+    },
+    header: { 
+        flexDirection: 'row', 
+        justifyContent: 'space-between', 
+        alignItems: 'center', 
+        paddingHorizontal: 20, 
+        paddingTop: 60, 
+        paddingBottom: 16,
+        borderBottomWidth: 1,
+    },
+    headerTitle: { 
+        fontSize: 28, 
+        fontWeight: 'bold',
+    },
+    countBadge: { 
+        flexDirection: 'row', 
+        alignItems: 'center',
+        paddingHorizontal: 12, 
+        paddingVertical: 6, 
+        borderRadius: 20,
+    },
+    countText: { 
+        fontSize: 14, 
+        fontWeight: 'bold', 
+        color: '#FFFFFF', 
+        marginLeft: 6,
+    },
+    listContent: { 
+        paddingHorizontal: 16, 
+        paddingTop: 16,
+        paddingBottom: 20,
+    },
+    emptyListContent: { 
+        flexGrow: 1,
+    },
+    
+    // Card styles - redesigned
+    card: { 
+        borderRadius: 20, 
+        marginBottom: 20,
+        overflow: 'hidden',
+        borderWidth: 1,
+    },
+    imageContainer: {
+        position: 'relative',
+        width: '100%',
+        height: 200,
+    },
+    cardImage: { 
+        width: '100%', 
+        height: 200,
+        resizeMode: 'cover',
+    },
+    favoriteOverlay: {
+        position: 'absolute',
+        top: 12,
+        right: 12,
+        width: 36,
+        height: 36,
+        borderRadius: 18,
+        backgroundColor: 'rgba(255, 255, 255, 0.95)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    cardContent: { 
+        padding: 16,
+    },
+    cardTitle: { 
+        fontSize: 18, 
+        fontWeight: 'bold',
+        marginBottom: 12,
+        lineHeight: 24,
+    },
+    
+    // Info row with badges
+    infoRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: 12,
+        gap: 8,
+    },
+    priceBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 12,
+        gap: 4,
+    },
+    priceBadgeText: {
+        fontSize: 13,
+        fontWeight: '600',
+        color: '#FFFFFF',
+    },
+    ratingBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+    },
+    ratingBadgeText: {
+        fontSize: 13,
+        fontWeight: '600',
+    },
+    reviewCount: {
+        fontSize: 12,
+    },
+    
+    // Description
+    descriptionText: { 
+        fontSize: 14, 
+        lineHeight: 20,
+        marginBottom: 8,
+    },
+    
+    // Cuisine row
+    cuisineRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+    },
+    cuisineText: {
+        fontSize: 13,
+        fontStyle: 'italic',
+    },
+    
+    // Empty state
+    emptyContainer: { 
+        flex: 1, 
+        justifyContent: 'center', 
+        alignItems: 'center', 
+        paddingHorizontal: 40,
+    },
+    emptyIconContainer: { 
+        width: 120, 
+        height: 120, 
+        borderRadius: 60,
+        backgroundColor: '#F5F5F5', 
+        alignItems: 'center', 
+        justifyContent: 'center', 
+        marginBottom: 24,
+    },
+    emptyTitle: { 
+        fontSize: 24, 
+        fontWeight: 'bold',
+        marginBottom: 12, 
+        textAlign: 'center',
+    },
+    emptySubtitle: { 
+        fontSize: 16, 
+        lineHeight: 24,
+        textAlign: 'center',
+    },
+    
+    // Loading state
+    loadingContainer: { 
+        flex: 1, 
+        justifyContent: 'center', 
+        alignItems: 'center',
+    },
+    loadingText: { 
+        fontSize: 16,
+        marginTop: 16,
+    },
 });
 
 export default FavoritesScreen;

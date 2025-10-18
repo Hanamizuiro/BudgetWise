@@ -1,5 +1,5 @@
 import { useAuth } from '@/contexts/AuthContext';
-import { submitReview, updateReview } from '@/services/reviewService';
+import { createReview, Review, updateReview } from '@/services/reviewsService';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import {
@@ -18,28 +18,26 @@ import {
 
 interface ReviewFormProps {
     visible: boolean;
-    diningSpotId: string;
-    diningSpotName: string;
-    existingReview?: {
-        review_id: string;
-        rating: number;
-        comment?: string;
-    } | null;
+    restaurantId: string;
+    restaurantName: string;
+    existingReview?: Review | null;
     onClose: () => void;
     onSuccess: () => void;
 }
 
 export default function ReviewForm({
     visible,
-    diningSpotId,
-    diningSpotName,
+    restaurantId,
+    restaurantName,
     existingReview,
     onClose,
     onSuccess,
 }: ReviewFormProps) {
     const { user } = useAuth();
     const [rating, setRating] = useState(existingReview?.rating || 0);
+    const [title, setTitle] = useState(existingReview?.title || '');
     const [comment, setComment] = useState(existingReview?.comment || '');
+    const [visitDate, setVisitDate] = useState(existingReview?.visit_date || '');
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     const handleSubmit = async () => {
@@ -58,26 +56,26 @@ export default function ReviewForm({
         try {
             if (existingReview) {
                 // Update existing review
-                const { error } = await updateReview(existingReview.review_id, {
+                await updateReview(existingReview.id, {
                     rating,
+                    title: title.trim() || undefined,
                     comment: comment.trim() || undefined,
+                    visit_date: visitDate || undefined,
                 });
-
-                if (error) {
-                    throw error;
-                }
 
                 Alert.alert('Success', 'Review updated successfully!');
             } else {
                 // Submit new review
-                const { error } = await submitReview(user.id, {
-                    dining_spot_id: diningSpotId,
+                const result = await createReview(
+                    restaurantId,
                     rating,
-                    comment: comment.trim() || undefined,
-                });
+                    title.trim() || undefined,
+                    comment.trim() || undefined,
+                    visitDate || undefined
+                );
 
-                if (error) {
-                    throw error;
+                if (!result.success) {
+                    throw new Error(result.error || 'Failed to create review');
                 }
 
                 Alert.alert('Success', 'Review submitted successfully!');
@@ -95,7 +93,9 @@ export default function ReviewForm({
 
     const handleClose = () => {
         setRating(existingReview?.rating || 0);
+        setTitle(existingReview?.title || '');
         setComment(existingReview?.comment || '');
+        setVisitDate(existingReview?.visit_date || '');
         onClose();
     };
 
@@ -141,7 +141,7 @@ export default function ReviewForm({
                 </View>
 
                 <ScrollView style={styles.content} contentContainerStyle={styles.contentContainer}>
-                    <Text style={styles.restaurantName}>{diningSpotName}</Text>
+                    <Text style={styles.restaurantName}>{restaurantName}</Text>
 
                     <View style={styles.section}>
                         <Text style={styles.sectionTitle}>Your Rating</Text>
@@ -155,6 +155,18 @@ export default function ReviewForm({
                                 {rating === 5 && 'Excellent'}
                             </Text>
                         )}
+                    </View>
+
+                    <View style={styles.section}>
+                        <Text style={styles.sectionTitle}>Review Title (Optional)</Text>
+                        <TextInput
+                            style={[styles.textInput, styles.titleInput]}
+                            placeholder="Sum up your experience..."
+                            placeholderTextColor="#BDBDBD"
+                            value={title}
+                            onChangeText={setTitle}
+                            maxLength={100}
+                        />
                     </View>
 
                     <View style={styles.section}>
@@ -266,6 +278,9 @@ const styles = StyleSheet.create({
         color: '#212121',
         minHeight: 120,
         backgroundColor: '#FAFAFA',
+    },
+    titleInput: {
+        minHeight: 44,
     },
     characterCount: {
         fontSize: 12,

@@ -1,8 +1,9 @@
 import BottomSheet from '@gorhom/bottom-sheet';
 import Mapbox from '@rnmapbox/maps';
 import * as Location from 'expo-location';
+import { useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Alert, Image, StyleSheet, TouchableOpacity, View } from 'react-native';
 
 // Import services and components
 import NavigationPanel from '@/components/features/map/NavigationPanel';
@@ -17,16 +18,19 @@ const BSU_COORDINATES = [120.8136, 14.8578]; // [longitude, latitude]
 
 const MapScreen: React.FC = () => {
     const { theme } = useTheme();
+    const params = useLocalSearchParams();
     
     // State management with TypeScript types
     const [diningSpots, setDiningSpots] = useState<DiningSpot[]>([]);
     const [selectedSpot, setSelectedSpot] = useState<DiningSpot | null>(null);
-    const [budget, setBudget] = useState<string>('');
+    const [budget, setBudget] = useState<string>(''); // Budget input string
+    const [priceRange, setPriceRange] = useState<number | undefined>(undefined); // Changed from budget string to number
     const [sortBy, setSortBy] = useState<SortOption>('none');
     const [userLocation, setUserLocation] = useState<{ latitude: number; longitude: number }>({
         latitude: BSU_COORDINATES[1],
         longitude: BSU_COORDINATES[0]
     });
+    const [hasInitialLocation, setHasInitialLocation] = useState(false); // Track if we got first location
     const [routeGeoJSON, setRouteGeoJSON] = useState<any>(null);
     const [isLoadingRoute, setIsLoadingRoute] = useState(false);
     const [isNavigating, setIsNavigating] = useState(false);
@@ -39,6 +43,24 @@ const MapScreen: React.FC = () => {
     const cameraRef = useRef<Mapbox.Camera>(null);
     const snapPoints = useMemo(() => ['25%', '50%', '90%'], []);
 
+    // Focus camera on BSU on initial mount
+    useEffect(() => {
+        const focusOnBSU = () => {
+            if (cameraRef.current) {
+                cameraRef.current.setCamera({
+                    centerCoordinate: BSU_COORDINATES,
+                    zoomLevel: 15,
+                    pitch: 0,
+                    animationDuration: 1000,
+                });
+            }
+        };
+
+        // Focus after a short delay to ensure map is ready
+        const timer = setTimeout(focusOnBSU, 500);
+        return () => clearTimeout(timer);
+    }, []);
+
     // Subscribe to real-time location updates
     useEffect(() => {
         let subscriber: Location.LocationSubscription | null = null;
@@ -48,6 +70,7 @@ const MapScreen: React.FC = () => {
                 const { status } = await Location.requestForegroundPermissionsAsync();
                 if (status !== 'granted') {
                     console.warn('Location permission not granted');
+                    setHasInitialLocation(true); // Mark as initialized even without permission
                     return;
                 }
 
@@ -63,11 +86,13 @@ const MapScreen: React.FC = () => {
                                 latitude: loc.coords.latitude,
                                 longitude: loc.coords.longitude,
                             });
+                            setHasInitialLocation(true);
                         }
                     }
                 );
             } catch (err) {
                 console.error('Error starting location watch:', err);
+                setHasInitialLocation(true); // Mark as initialized even on error
             }
         };
 
@@ -80,25 +105,67 @@ const MapScreen: React.FC = () => {
         };
     }, []);
 
-    // Fetch data based on budget and sort changes
+    // Convert budget string to price range (1-4)
+    const handleBudgetChange = useCallback((value: string) => {
+        setBudget(value);
+        
+        // Convert budget to price range based on actual price ranges
+        // Price Range 1: ₱100-200 (Budget)
+        // Price Range 2: ₱200-400 (Moderate)
+        // Price Range 3: ₱500-1000 (Upscale)
+        // Price Range 4: ₱1000-2000 (Fine Dining)
+        const budgetNum = parseInt(value) || 0;
+        
+        if (budgetNum === 0 || value === '') {
+            setPriceRange(undefined); // No filter
+        } else if (budgetNum <= 200) {
+            setPriceRange(1); // Budget: ₱100-200
+        } else if (budgetNum <= 400) {
+            setPriceRange(2); // Moderate: ₱200-400
+        } else if (budgetNum <= 1000) {
+            setPriceRange(3); // Upscale: ₱500-1000
+        } else {
+            setPriceRange(4); // Fine Dining: ₱1000-2000
+        }
+    }, []);
+
+    // Handle navigation from favorites screen
+    useEffect(() => {
+        if (params.spotId && diningSpots.length > 0) {
+            const spot = diningSpots.find(s => s.id === params.spotId);
+            if (spot) {
+                handleMarkerPress(spot);
+                // Optionally center the map on the selected restaurant
+                if (params.latitude && params.longitude) {
+                    cameraRef.current?.setCamera({
+                        centerCoordinate: [Number(params.longitude), Number(params.latitude)],
+                        zoomLevel: 16,
+                        animationDuration: 1000,
+                    });
+                }
+            }
+        }
+    }, [params.spotId, diningSpots, params.latitude, params.longitude]);
+
+    // Fetch data based on price range and sort changes
     useEffect(() => {
         const fetchSpots = async () => {
-            const spots = await getDiningSpots(budget, sortBy, userLocation);
+            const spots = await getDiningSpots(priceRange, sortBy, userLocation);
             setDiningSpots(spots);
             setSelectedSpot(null); // Deselect spot when filters change
             sheetRef.current?.close(); // Also ensure sheet is closed
         };
         fetchSpots();
-    }, [budget, sortBy, userLocation]);
+    }, [priceRange, sortBy, userLocation]);
 
     // **CHANGE 1: More reliable marker press handler**
     // This function will now be passed to the TouchableOpacity's onPress prop.
     const handleMarkerPress = useCallback((spot: DiningSpot) => {
         setSelectedSpot(spot);
-        // Use requestAnimationFrame to ensure the render cycle completes before snapping
-        requestAnimationFrame(() => {
+        // Ensure bottom sheet opens even on first click
+        setTimeout(() => {
             sheetRef.current?.snapToIndex(0);
-        });
+        }, 100);
     }, []);
 
     // **CHANGE 2: A handler to sync state when the user manually closes the sheet**
@@ -260,18 +327,32 @@ const MapScreen: React.FC = () => {
                         </Mapbox.ShapeSource>
                     )}
 
-                    {/* Render custom markers */}
+                    {/* Render custom markers with logo images */}
                     {diningSpots.map((spot) => (
                         <Mapbox.MarkerView
-                            key={spot.dining_spot_id}
+                            key={spot.id}  // Updated from dining_spot_id
                             coordinate={[spot.longitude, spot.latitude]}
                         >
-                            {/* Use the new handler here */}
                             <TouchableOpacity onPress={() => handleMarkerPress(spot)} style={styles.markerContainer}>
-                                <View style={[
-                                    styles.marker,
-                                    selectedSpot?.dining_spot_id === spot.dining_spot_id ? styles.markerSelected : null
-                                ]}/>
+                                {spot.logo_image ? (
+                                    // Logo image marker with shadow and border
+                                    <View style={[
+                                        styles.imageMarkerWrapper,
+                                        selectedSpot?.id === spot.id ? styles.markerSelected : null
+                                    ]}>
+                                        <Image 
+                                            source={{ uri: spot.logo_image }}
+                                            style={styles.markerImage}
+                                            defaultSource={require('@/assets/images/restaurant-placeholder.png')}
+                                        />
+                                    </View>
+                                ) : (
+                                    // Fallback to colored dot when no logo is set
+                                    <View style={[
+                                        styles.marker,
+                                        selectedSpot?.id === spot.id ? styles.markerSelected : null
+                                    ]}/>
+                                )}
                             </TouchableOpacity>
                         </Mapbox.MarkerView>
                     ))}
@@ -290,8 +371,8 @@ const MapScreen: React.FC = () => {
             )}
 
             <SearchBar 
-                budget={budget} 
-                onBudgetChange={setBudget}
+                budget={budget}
+                onBudgetChange={handleBudgetChange}
                 currentSort={sortBy}
                 onSortChange={setSortBy}
             />
@@ -304,6 +385,7 @@ const MapScreen: React.FC = () => {
                 index={-1} // Start closed
                 snapPoints={snapPoints}
                 enablePanDownToClose={true}
+                enableDynamicSizing={false}
                 onClose={handleSheetClose} // Use the callback to sync state
                 backgroundStyle={{ backgroundColor: theme.colors.surface, borderRadius: 24 }}
                 handleIndicatorStyle={{ backgroundColor: theme.colors.border }}
@@ -312,7 +394,7 @@ const MapScreen: React.FC = () => {
                 {/* The `key` prop is crucial: it forces the component to remount with fresh data when the spot changes. */}
                 {selectedSpot && (
                     <RestaurantBottomSheet 
-                        key={selectedSpot.dining_spot_id} 
+                        key={selectedSpot.id}  // Updated from dining_spot_id
                         spot={selectedSpot}
                         onGetDirections={handleGetDirections}
                         isLoadingDirections={isLoadingRoute}
@@ -328,23 +410,50 @@ const styles = StyleSheet.create({
     container: { flex: 1 },
     map: { flex: 1 },
     markerContainer: {
-        height: 30,
-        width: 30,
+        height: 44,
+        width: 44,
         alignItems: 'center',
         justifyContent: 'center',
     },
+    imageMarkerWrapper: {
+        height: 44,
+        width: 44,
+        borderRadius: 22,
+        overflow: 'hidden',
+        borderColor: '#4CAF50',
+        borderWidth: 3,
+        elevation: 8,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.4,
+        shadowRadius: 6,
+        backgroundColor: '#fff',
+    },
+    markerImage: {
+        height: '100%',
+        width: '100%',
+        resizeMode: 'cover',
+    },
     marker: {
-        height: 20,
-        width: 20,
+        height: 24,
+        width: 24,
         backgroundColor: '#4CAF50', // Primary Green
-        borderRadius: 10,
+        borderRadius: 12,
         borderColor: 'white',
-        borderWidth: 2,
-        elevation: 3,
+        borderWidth: 3,
+        elevation: 6,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 3 },
+        shadowOpacity: 0.3,
+        shadowRadius: 4,
     },
     markerSelected: {
-        backgroundColor: '#FFC107', // Accent Yellow/Orange
-        transform: [{ scale: 1.3 }],
+        transform: [{ scale: 1.25 }],
+        borderColor: '#2196F3', // Blue for selected
+        borderWidth: 4,
+        elevation: 12,
+        shadowOpacity: 0.6,
+        shadowRadius: 8,
     },
     bottomSheetBackground: {
         backgroundColor: '#f8f8f8',

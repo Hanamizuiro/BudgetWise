@@ -1,0 +1,166 @@
+import OnboardingSlide from '@/components/features/onboarding/OnboardingSlide';
+import PaginationDots from '@/components/features/onboarding/PaginationDots';
+import { ThemedButton, ThemedText } from '@/components/ui/ThemedComponents';
+import { useTheme } from '@/contexts/ThemeContext';
+import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useRouter } from 'expo-router';
+import React, { useRef, useState } from 'react';
+import { Animated, Dimensions, FlatList, StyleSheet, TouchableOpacity, View } from 'react-native';
+
+const { width } = Dimensions.get('window');
+
+const ONBOARDING_DATA = [
+  {
+    id: '1',
+    icon: 'map-outline' as const,
+    title: 'Discover Nearby Restaurants',
+    description: 'Find amazing dining spots around you with our interactive map. Explore restaurants that fit your budget and preferences.',
+  },
+  {
+    id: '2',
+    icon: 'wallet-outline' as const,
+    title: 'Stay Within Budget',
+    description: 'Set your budget and get personalized recommendations. Never worry about overspending on meals again.',
+  },
+  {
+    id: '3',
+    icon: 'star-outline' as const,
+    title: 'Save Your Favorites',
+    description: 'Review restaurants, save your favorites, and share your experiences with the community. Your perfect dining guide awaits!',
+  },
+];
+
+export default function OnboardingScreen() {
+  const { theme } = useTheme();
+  const router = useRouter();
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const scrollX = useRef(new Animated.Value(0)).current;
+  const slidesRef = useRef<FlatList>(null);
+
+  const viewableItemsChanged = useRef(({ viewableItems }: any) => {
+    if (viewableItems.length > 0) {
+      setCurrentIndex(viewableItems[0].index || 0);
+    }
+  }).current;
+
+  const viewConfig = useRef({ viewAreaCoveragePercentThreshold: 50 }).current;
+
+  const handleGetStarted = async () => {
+    try {
+      // Mark onboarding as completed
+      await AsyncStorage.setItem('hasCompletedOnboarding', 'true');
+      // Navigate to main app
+      router.replace('/(auth)/login');
+    } catch (error) {
+      console.error('Error saving onboarding status:', error);
+    }
+  };
+
+  const handleSkip = async () => {
+    try {
+      await AsyncStorage.setItem('hasCompletedOnboarding', 'true');
+      router.replace('/(auth)/login');
+    } catch (error) {
+      console.error('Error saving onboarding status:', error);
+    }
+  };
+
+  const isLastSlide = currentIndex === ONBOARDING_DATA.length - 1;
+
+  return (
+    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+      {/* Skip button */}
+      {!isLastSlide && (
+        <TouchableOpacity
+          style={styles.skipButton}
+          onPress={handleSkip}
+        >
+          <ThemedText variant="body" style={{ color: theme.colors.textSecondary }}>
+            Skip
+          </ThemedText>
+        </TouchableOpacity>
+      )}
+
+      {/* Slides */}
+      <FlatList
+        data={ONBOARDING_DATA}
+        renderItem={({ item }) => (
+          <OnboardingSlide
+            icon={item.icon}
+            title={item.title}
+            description={item.description}
+          />
+        )}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        pagingEnabled
+        bounces={false}
+        keyExtractor={(item) => item.id}
+        onScroll={Animated.event(
+          [{ nativeEvent: { contentOffset: { x: scrollX } } }],
+          { useNativeDriver: false }
+        )}
+        scrollEventThrottle={32}
+        onViewableItemsChanged={viewableItemsChanged}
+        viewabilityConfig={viewConfig}
+        ref={slidesRef}
+      />
+
+      {/* Pagination Dots */}
+      <PaginationDots data={ONBOARDING_DATA} scrollX={scrollX} width={width} />
+
+      {/* Get Started Button - Only on last slide */}
+      <View style={styles.buttonContainer}>
+        {isLastSlide ? (
+          <ThemedButton
+            variant="primary"
+            onPress={handleGetStarted}
+            style={styles.button}
+          >
+            <View style={styles.buttonContent}>
+              <ThemedText variant="body" style={{ color: '#FFFFFF', fontWeight: '600', fontSize: 16 }}>
+                Get Started
+              </ThemedText>
+              <Ionicons name="arrow-forward" size={20} color="#FFFFFF" />
+            </View>
+          </ThemedButton>
+        ) : (
+          <View style={styles.buttonPlaceholder} />
+        )}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  skipButton: {
+    position: 'absolute',
+    top: 50,
+    right: 20,
+    zIndex: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+  },
+  buttonContainer: {
+    paddingHorizontal: 40,
+    paddingBottom: 50,
+    minHeight: 100,
+  },
+  button: {
+    paddingVertical: 16,
+    borderRadius: 12,
+  },
+  buttonContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  buttonPlaceholder: {
+    height: 56,
+  },
+});

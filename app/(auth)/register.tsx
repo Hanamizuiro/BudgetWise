@@ -77,13 +77,12 @@ export default function RegisterScreen() {
       } else if (user) {
         Alert.alert(
           'Welcome to Budget Wise! 🎉',
-          'Your account has been created successfully. Let\'s start managing your budget!',
+          'Your account has been created successfully. Check your email to verify your account',
           [
             {
               text: 'Get Started',
               onPress: () => {
-                // Navigation will be handled by AuthContext
-                console.log('Registration successful');
+                router.replace('/(auth)/login');
               },
             },
           ]

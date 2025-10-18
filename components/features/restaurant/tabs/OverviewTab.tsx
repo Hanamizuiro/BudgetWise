@@ -2,30 +2,64 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { DiningSpot } from '@/services/restaurantService';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 interface OverviewTabProps {
     spot: DiningSpot;
+    useBottomSheet?: boolean; // Whether this is used in BottomSheet context
 }
 
-export default function OverviewTab({ spot }: OverviewTabProps) {
+export default function OverviewTab({ spot, useBottomSheet = true }: OverviewTabProps) {
     const { theme } = useTheme();
     
-    return (
-        <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
-            <Image
-                source={{ uri: spot.primary_photo_url || 'https://via.placeholder.com/400x200' }}
-                style={styles.image}
-            />
+    // Helper to display price range from price_range
+    const getPriceRangeDisplay = (priceRange: number): string => {
+        const priceRangeMap: { [key: number]: string } = {
+            1: '₱100–200',     // Budget
+            2: '₱200–400',     // Moderate
+            3: '₱500–1000',    // Upscale
+            4: '₱1000–2000'    // Fine Dining
+        };
+        return priceRangeMap[priceRange] || '₱0';
+    };
+    
+    // For BottomSheet context, just render content without scrolling (parent handles it)
+    // For regular context, use ScrollView
+    const content = (
+        <View>
+            {/* Restaurant Image - Only show in BottomSheet context */}
+            {useBottomSheet && (
+                <Image
+                    source={{ uri: spot.image_url || 'https://via.placeholder.com/400x200?text=No+Image' }}
+                    style={styles.image}
+                />
+            )}
 
-            {/* Price Section */}
+            {/* Price Range Section */}
             <View style={styles.section}>
                 <View style={styles.sectionHeader}>
                     <Ionicons name="cash-outline" size={24} color={theme.colors.primary} />
-                    <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Average Price</Text>
+                    <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Price Range</Text>
                 </View>
-                <Text style={[styles.price, { color: theme.colors.primary }]}>₱{spot.average_price.toFixed(2)}</Text>
+                <View style={styles.priceContainer}>
+                    <Text style={[styles.priceValue, { color: theme.colors.primary }]}>
+                        {getPriceRangeDisplay(spot.price_range)}
+                    </Text>
+                    <Text style={[styles.priceSubtext, { color: theme.colors.textSecondary }]}>
+                    </Text>
+                </View>
             </View>
+
+            {/* Cuisine Type Section */}
+            {spot.cuisine_type && (
+                <View style={styles.section}>
+                    <View style={styles.sectionHeader}>
+                        <Ionicons name="restaurant-outline" size={24} color="#FF9800" />
+                        <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Cuisine</Text>
+                    </View>
+                    <Text style={[styles.infoText, { color: theme.colors.textSecondary }]}>{spot.cuisine_type}</Text>
+                </View>
+            )}
 
             {/* Rating Section */}
             {spot.average_rating !== undefined && spot.average_rating > 0 && (
@@ -44,31 +78,107 @@ export default function OverviewTab({ spot }: OverviewTabProps) {
             )}
 
             {/* Description Section */}
-            <View style={styles.section}>
-                <View style={styles.sectionHeader}>
-                    <Ionicons name="information-circle-outline" size={24} color="#2196F3" />
-                    <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>About</Text>
+            {spot.description && (
+                <View style={styles.section}>
+                    <View style={styles.sectionHeader}>
+                        <Ionicons name="information-circle-outline" size={24} color="#2196F3" />
+                        <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>About</Text>
+                    </View>
+                    <Text style={[styles.description, { color: theme.colors.textSecondary }]}>{spot.description}</Text>
                 </View>
-                <Text style={[styles.description, { color: theme.colors.textSecondary }]}>{spot.description}</Text>
-            </View>
+            )}
 
-            {/* Location Section */}
+            {/* Address Section */}
+            {spot.address && (
+                <View style={styles.section}>
+                    <View style={styles.sectionHeader}>
+                        <Ionicons name="location-outline" size={24} color="#FF5722" />
+                        <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Address</Text>
+                    </View>
+                    <Text style={[styles.infoText, { color: theme.colors.textSecondary }]}>{spot.address}</Text>
+                </View>
+            )}
+
+            {/* Phone Section */}
+            {spot.phone && (
+                <View style={styles.section}>
+                    <View style={styles.sectionHeader}>
+                        <Ionicons name="call-outline" size={24} color="#4CAF50" />
+                        <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Phone</Text>
+                    </View>
+                    <Text style={[styles.infoText, { color: theme.colors.primary }]}>{spot.phone}</Text>
+                </View>
+            )}
+
+            {/* Website Section */}
+            {spot.website && (
+                <View style={styles.section}>
+                    <View style={styles.sectionHeader}>
+                        <Ionicons name="globe-outline" size={24} color="#2196F3" />
+                        <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Website</Text>
+                    </View>
+                    <TouchableOpacity 
+                        onPress={() => {
+                            if (spot.website) {
+                                const url = spot.website.startsWith('http') ? spot.website : `https://${spot.website}`;
+                                Linking.openURL(url).catch(err => console.error('Failed to open URL:', err));
+                            }
+                        }}
+                        activeOpacity={0.7}
+                    >
+                        <Text 
+                            style={[styles.infoText, styles.linkText, { color: theme.colors.primary }]} 
+                            numberOfLines={1}
+                        >
+                            {spot.website}
+                        </Text>
+                    </TouchableOpacity>
+                </View>
+            )}
+
+            {/* Hours Section */}
+            {spot.hours && (
+                <View style={styles.section}>
+                    <View style={styles.sectionHeader}>
+                        <Ionicons name="time-outline" size={24} color="#9C27B0" />
+                        <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Hours</Text>
+                    </View>
+                    <Text style={[styles.infoText, { color: theme.colors.textSecondary }]}>{spot.hours}</Text>
+                </View>
+            )}
+
+            {/* Location Coordinates */}
             <View style={styles.section}>
                 <View style={styles.sectionHeader}>
-                    <Ionicons name="location-outline" size={24} color="#FF5722" />
-                    <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Location</Text>
+                    <Ionicons name="navigate-outline" size={24} color="#607D8B" />
+                    <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Coordinates</Text>
                 </View>
                 <Text style={[styles.coordinates, { color: theme.colors.textSecondary }]}>
                     {spot.latitude.toFixed(6)}, {spot.longitude.toFixed(6)}
                 </Text>
             </View>
+        </View>
+    );
+
+    // In BottomSheet, parent ScrollView handles scrolling
+    if (useBottomSheet) {
+        return content;
+    }
+
+    // Outside BottomSheet, wrap in ScrollView
+    return (
+        <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.scrollContent}
+        >
+            {content}
         </ScrollView>
     );
 }
 
 const styles = StyleSheet.create({
-    container: {
-        flex: 1,
+    scrollContent: {
+        paddingBottom: 100,
     },
     image: {
         width: '100%',
@@ -89,10 +199,18 @@ const styles = StyleSheet.create({
         fontSize: 18,
         fontWeight: '600',
     },
-    price: {
-        fontSize: 24,
-        fontWeight: 'bold',
+    priceContainer: {
+        flexDirection: 'row',
+        alignItems: 'baseline',
         marginLeft: 32,
+        gap: 12,
+    },
+    priceValue: {
+        fontSize: 28,
+        fontWeight: 'bold',
+    },
+    priceSubtext: {
+        fontSize: 16,
     },
     ratingContainer: {
         flexDirection: 'row',
@@ -111,6 +229,14 @@ const styles = StyleSheet.create({
         fontSize: 16,
         lineHeight: 24,
         marginLeft: 32,
+    },
+    infoText: {
+        fontSize: 16,
+        lineHeight: 22,
+        marginLeft: 32,
+    },
+    linkText: {
+        textDecorationLine: 'underline',
     },
     coordinates: {
         fontSize: 14,

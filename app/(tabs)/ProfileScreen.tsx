@@ -1,7 +1,7 @@
 import { ThemedButton, ThemedInput, ThemedText } from '@/components/ui/ThemedComponents';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
-import { updateDefaultBudget, updateProfile } from '@/services/profileService';
+import { updateProfile } from '@/services/profileService';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useState } from 'react';
@@ -14,14 +14,11 @@ export default function ProfileScreen() {
   const colors = theme.colors;
   
   const [isEditingName, setIsEditingName] = useState(false);
-  const [isEditingBudget, setIsEditingBudget] = useState(false);
   const [fullName, setFullName] = useState(profile?.full_name || '');
-  const [budget, setBudget] = useState(profile?.default_budget?.toString() || '500');
   const [isUpdating, setIsUpdating] = useState(false);
 
   const handleUpdateName = async () => {
     if (!user || !fullName.trim()) {
-      Alert.alert('Error', 'Please enter a valid name');
       return;
     }
 
@@ -30,43 +27,14 @@ export default function ProfileScreen() {
       const { error } = await updateProfile(user.id, { full_name: fullName.trim() });
 
       if (error) {
-        Alert.alert('Update Failed', error.message);
+        console.error('Update failed:', error.message);
       } else {
         await refreshProfile();
         setIsEditingName(false);
-        Alert.alert('Success', 'Name updated successfully!');
+        // Silent success - no alert
       }
     } catch (err) {
       console.error('Error updating name:', err);
-      Alert.alert('Error', 'An unexpected error occurred');
-    } finally {
-      setIsUpdating(false);
-    }
-  };
-
-  const handleUpdateBudget = async () => {
-    if (!user) return;
-
-    const budgetValue = parseFloat(budget);
-    if (isNaN(budgetValue) || budgetValue <= 0) {
-      Alert.alert('Error', 'Please enter a valid budget amount');
-      return;
-    }
-
-    setIsUpdating(true);
-    try {
-      const { error } = await updateDefaultBudget(user.id, budgetValue);
-
-      if (error) {
-        Alert.alert('Update Failed', error.message);
-      } else {
-        await refreshProfile();
-        setIsEditingBudget(false);
-        Alert.alert('Success', 'Budget updated successfully!');
-      }
-    } catch (err) {
-      console.error('Error updating budget:', err);
-      Alert.alert('Error', 'An unexpected error occurred');
     } finally {
       setIsUpdating(false);
     }
@@ -78,7 +46,6 @@ export default function ProfileScreen() {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       
       if (status !== 'granted') {
-        Alert.alert('Permission Denied', 'We need camera roll permissions to change your avatar.');
         return;
       }
 
@@ -91,34 +58,58 @@ export default function ProfileScreen() {
       });
 
       if (!result.canceled && result.assets[0]) {
-        // In a real app, you would upload this to Supabase Storage
-        // For now, just show a message
-        Alert.alert(
-          'Avatar Selected', 
-          'Avatar upload functionality requires Supabase Storage setup. Image URI: ' + result.assets[0].uri
-        );
         // TODO: Implement actual upload to Supabase Storage
         // const avatarUrl = await uploadToSupabase(result.assets[0].uri);
         // await updateProfile(user.id, { avatar_url: avatarUrl });
         // await refreshProfile();
+        console.log('Avatar selected:', result.assets[0].uri);
       }
     } catch (error) {
       console.error('Error picking image:', error);
-      Alert.alert('Error', 'Failed to select image');
     }
   };
 
-  const handleSignOut = () => {
+  const handleSignOut = async () => {
     Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Sign Out',
         style: 'destructive',
         onPress: async () => {
-          await signOut();
+          try {
+            await signOut();
+          } catch (error) {
+            console.error('Error signing out:', error);
+          }
         },
       },
     ]);
+  };
+
+  const handleHelpSupport = () => {
+    Alert.alert(
+      'Help & Support',
+      'Need help? Here are some resources:\n\n' +
+       '• Contact: Vinci Perez\n' +
+      // '• Email: support@budgetwise.com\n' +
+      // '• Website: www.budgetwise.com/help\n' +
+      // '• FAQ: Check our frequently asked questions\n' +
+      '• Report a bug: Let us know about any issues\n\n' +
+      'We typically respond within 24 hours.',
+      [{ text: 'OK' }]
+    );
+  };
+
+  const handleAbout = () => {
+    Alert.alert(
+      'About Budget Wise',
+      'Budget Wise Alpha Build v1.0.0\n\n' +
+      'Your personal budget-friendly dining companion. Discover great restaurants that match your budget and preferences around BSU.\n\n' +
+      '© 2025 Budget Wise\n' +
+      'All rights reserved.\n\n' +
+      'Made with ❤️ for BSU students',
+      [{ text: 'OK' }]
+    );
   };
 
   return (
@@ -233,63 +224,18 @@ export default function ProfileScreen() {
           <ThemedText variant="h4" weight="bold" style={styles.sectionTitle}>
             Settings
           </ThemedText>
-
-          <View>
-            <ThemedText variant="body" weight="semiBold" style={styles.budgetLabel}>
-              Default Budget
-            </ThemedText>
-            {isEditingBudget ? (
-              <View style={styles.editRow}>
-                <View style={[styles.budgetInputContainer, { backgroundColor: colors.background, borderColor: colors.primary }]}>
-                  <ThemedText variant="body" weight="semiBold" style={styles.currencySymbol}>₱</ThemedText>
-                  <ThemedInput
-                    value={budget}
-                    onChangeText={setBudget}
-                    keyboardType="numeric"
-                    placeholder="Enter budget"
-                    editable={!isUpdating}
-                    style={styles.budgetInput}
-                  />
-                </View>
-                <TouchableOpacity
-                  onPress={handleUpdateBudget}
-                  disabled={isUpdating}
-                  style={[styles.iconButton, { backgroundColor: colors.primary }]}
-                >
-                  {isUpdating ? (
-                    <ActivityIndicator size="small" color="white" />
-                  ) : (
-                    <Ionicons name="checkmark" size={20} color="white" />
-                  )}
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => {
-                    setIsEditingBudget(false);
-                    setBudget(profile?.default_budget?.toString() || '500');
-                  }}
-                  disabled={isUpdating}
-                  style={[styles.iconButton, { backgroundColor: colors.backgroundSecondary }]}
-                >
-                  <Ionicons name="close" size={20} color={colors.textSecondary} />
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <TouchableOpacity
-                onPress={() => setIsEditingBudget(true)}
-                style={[styles.budgetButton, { backgroundColor: colors.background, borderColor: colors.border }]}
-              >
-                <View style={styles.budgetButtonContent}>
-                  <Ionicons name="cash-outline" size={20} color={colors.primary} />
-                  <ThemedText variant="body" weight="semiBold" style={styles.budgetText}>
-                    ₱{profile?.default_budget?.toFixed(2) || '500.00'}
-                  </ThemedText>
-                </View>
-                <Ionicons name="pencil" size={18} color={colors.textSecondary} />
+          <View style={styles.infoRow}>
+            <View style={[styles.iconCircle, { backgroundColor: colors.successBackground }]}>
+              <Ionicons name="settings-outline" size={20} color={colors.primary} />
+            </View>
+            <View style={styles.infoContent}>
+              <ThemedText variant="small" color="secondary">App Theme</ThemedText>
+              <TouchableOpacity onPress={toggleTheme}>
+                <ThemedText variant="body" weight="medium" style={{ color: colors.primary }}>
+                  {isDark ? 'Dark Mode' : 'Light Mode'} - Tap to change
+                </ThemedText>
               </TouchableOpacity>
-            )}
-            <ThemedText variant="small" color="secondary" style={styles.budgetHint}>
-              Used to filter dining spots by your budget preference
-            </ThemedText>
+            </View>
           </View>
         </View>
 
@@ -297,36 +243,8 @@ export default function ProfileScreen() {
         <View style={styles.actionsSection}>
           <TouchableOpacity 
             style={[styles.actionButton, { backgroundColor: colors.surfaceVariant }]}
-            onPress={toggleTheme}
+            onPress={handleHelpSupport}
           >
-            <View style={styles.actionButtonContent}>
-              <View style={[styles.iconCircle, { backgroundColor: isDark ? '#FFF3E0' : '#424242' }]}>
-                <Ionicons 
-                  name={isDark ? 'sunny' : 'moon'} 
-                  size={22} 
-                  color={isDark ? '#FF9800' : '#FFF'} 
-                />
-              </View>
-              <ThemedText variant="body" weight="semiBold" style={styles.actionButtonText}>
-                {isDark ? 'Light Mode' : 'Dark Mode'}
-              </ThemedText>
-            </View>
-            <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
-          </TouchableOpacity>
-
-          <TouchableOpacity style={[styles.actionButton, { backgroundColor: colors.surfaceVariant }]}>
-            <View style={styles.actionButtonContent}>
-              <View style={[styles.iconCircle, { backgroundColor: colors.infoBackground }]}>
-                <Ionicons name="notifications-outline" size={22} color={colors.info} />
-              </View>
-              <ThemedText variant="body" weight="semiBold" style={styles.actionButtonText}>
-                Notifications
-              </ThemedText>
-            </View>
-            <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
-          </TouchableOpacity>
-
-          <TouchableOpacity style={[styles.actionButton, { backgroundColor: colors.surfaceVariant }]}>
             <View style={styles.actionButtonContent}>
               <View style={[styles.iconCircle, { backgroundColor: '#F3E5F5' }]}>
                 <Ionicons name="help-circle-outline" size={22} color="#9C27B0" />
@@ -338,7 +256,10 @@ export default function ProfileScreen() {
             <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
           </TouchableOpacity>
 
-          <TouchableOpacity style={[styles.actionButton, { backgroundColor: colors.surfaceVariant }]}>
+          <TouchableOpacity 
+            style={[styles.actionButton, { backgroundColor: colors.surfaceVariant }]}
+            onPress={handleAbout}
+          >
             <View style={styles.actionButtonContent}>
               <View style={[styles.iconCircle, { backgroundColor: colors.warningBackground }]}>
                 <Ionicons name="information-circle-outline" size={22} color={colors.warning} />

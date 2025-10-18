@@ -1,21 +1,18 @@
 import { RealtimeChannel } from '@supabase/supabase-js';
-import { DiningSpot } from './restaurantService';
 import { supabase } from './supabase';
 
 // Type for favorite record in database
 export type Favorite = {
   id: string;
   user_id: string;
-  dining_spot_id: string;
-  restaurant_data: DiningSpot;
+  restaurant_id: string; // Updated from dining_spot_id
   created_at: string;
 };
 
 // Type for creating a favorite
 export type CreateFavorite = {
   user_id: string;
-  dining_spot_id: string;
-  restaurant_data: DiningSpot;
+  restaurant_id: string; // Updated from dining_spot_id
 };
 
 /**
@@ -23,15 +20,14 @@ export type CreateFavorite = {
  */
 export const addFavorite = async (
   userId: string,
-  diningSpot: DiningSpot
+  restaurantId: string
 ): Promise<{ data: Favorite | null; error: Error | null }> => {
   try {
-    const { data, error } = await supabase
+    const { data, error} = await supabase
       .from('user_favorites')
       .insert({
         user_id: userId,
-        dining_spot_id: diningSpot.dining_spot_id,
-        restaurant_data: diningSpot,
+        restaurant_id: restaurantId,
       })
       .select()
       .single();
@@ -63,14 +59,14 @@ export const addFavorite = async (
  */
 export const removeFavorite = async (
   userId: string,
-  diningSpotId: string
+  restaurantId: string
 ): Promise<{ error: Error | null }> => {
   try {
     const { error } = await supabase
       .from('user_favorites')
       .delete()
       .eq('user_id', userId)
-      .eq('dining_spot_id', diningSpotId);
+      .eq('restaurant_id', restaurantId);
 
     if (error) {
       console.error('Error removing favorite:', error);
@@ -87,15 +83,37 @@ export const removeFavorite = async (
 };
 
 /**
- * Get all favorites for a user
+ * Get all favorites for a user with restaurant details
  */
 export const getFavorites = async (
   userId: string
-): Promise<{ data: Favorite[]; error: Error | null }> => {
+): Promise<{ data: any[]; error: Error | null }> => {
   try {
     const { data, error } = await supabase
       .from('user_favorites')
-      .select('*')
+      .select(`
+        id,
+        user_id,
+        restaurant_id,
+        created_at,
+        dining_spots!user_favorites_restaurant_id_fkey (
+          id,
+          name,
+          description,
+          latitude,
+          longitude,
+          price_range,
+          average_rating,
+          total_reviews,
+          image_url,
+          logo_image,
+          cuisine_type,
+          address,
+          phone,
+          website,
+          hours
+        )
+      `)
       .eq('user_id', userId)
       .order('created_at', { ascending: false });
 
@@ -104,7 +122,7 @@ export const getFavorites = async (
       return { data: [], error: new Error(error.message) };
     }
 
-    return { data: (data as Favorite[]) || [], error: null };
+    return { data: data || [], error: null };
   } catch (error) {
     console.error('Unexpected error fetching favorites:', error);
     return {
@@ -119,14 +137,14 @@ export const getFavorites = async (
  */
 export const isFavorite = async (
   userId: string,
-  diningSpotId: string
+  restaurantId: string
 ): Promise<{ isFavorite: boolean; error: Error | null }> => {
   try {
     const { data, error } = await supabase
       .from('user_favorites')
       .select('id')
       .eq('user_id', userId)
-      .eq('dining_spot_id', diningSpotId)
+      .eq('restaurant_id', restaurantId)
       .maybeSingle();
 
     if (error) {
@@ -176,13 +194,13 @@ export const getFavoritesCount = async (
  */
 export const toggleFavorite = async (
   userId: string,
-  diningSpot: DiningSpot
+  restaurantId: string
 ): Promise<{ isFavorite: boolean; error: Error | null }> => {
   try {
     // Check current status
     const { isFavorite: currentStatus, error: checkError } = await isFavorite(
       userId,
-      diningSpot.dining_spot_id
+      restaurantId
     );
 
     if (checkError) {
@@ -191,14 +209,14 @@ export const toggleFavorite = async (
 
     if (currentStatus) {
       // Remove from favorites
-      const { error } = await removeFavorite(userId, diningSpot.dining_spot_id);
+      const { error } = await removeFavorite(userId, restaurantId);
       if (error) {
         return { isFavorite: true, error };
       }
       return { isFavorite: false, error: null };
     } else {
       // Add to favorites
-      const { error } = await addFavorite(userId, diningSpot);
+      const { error } = await addFavorite(userId, restaurantId);
       if (error) {
         return { isFavorite: false, error };
       }
@@ -249,21 +267,21 @@ export const unsubscribeFavorites = async (channel: RealtimeChannel): Promise<vo
  */
 export const checkMultipleFavorites = async (
   userId: string,
-  diningSpotIds: string[]
+  restaurantIds: string[]
 ): Promise<{ favorites: Set<string>; error: Error | null }> => {
   try {
     const { data, error } = await supabase
       .from('user_favorites')
-      .select('dining_spot_id')
+      .select('restaurant_id')
       .eq('user_id', userId)
-      .in('dining_spot_id', diningSpotIds);
+      .in('restaurant_id', restaurantIds);
 
     if (error) {
       console.error('Error checking multiple favorites:', error);
       return { favorites: new Set(), error: new Error(error.message) };
     }
 
-    const favoriteIds = new Set(data?.map((f) => f.dining_spot_id) || []);
+    const favoriteIds = new Set(data?.map((f) => f.restaurant_id) || []);
     return { favorites: favoriteIds, error: null };
   } catch (error) {
     console.error('Unexpected error checking multiple favorites:', error);
