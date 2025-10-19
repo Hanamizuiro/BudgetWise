@@ -113,7 +113,21 @@ function RootLayoutNav() {
     };
 
     checkOnboarding();
-  }, []); // Remove the polling interval to prevent flash
+  }, []);
+
+  // Listen for onboarding completion (when user taps "Get Started")
+  useEffect(() => {
+    const interval = setInterval(async () => {
+      try {
+        const completed = await AsyncStorage.getItem('hasCompletedOnboarding');
+        setHasCompletedOnboarding(completed === 'true');
+      } catch (error) {
+        console.error('Error checking onboarding status:', error);
+      }
+    }, 500); // Check every 500ms for rapid response
+
+    return () => clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     if (isLoading || isCheckingOnboarding || hasCompletedOnboarding === null) return;

@@ -18,9 +18,9 @@
         "gradleCommand": ":app:assembleRelease"
       },
       "env": {
-        "EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN": "pk.eyJ1IjoiaGFuYW1penVpcm8iLCJhIjoiY21nbjl5em43MDBsdzJqcG5ha251NGwyeCJ9.vE4vFGg0My70spfC8ptV4w",
-        "EXPO_PUBLIC_SUPABASE_URL": "https://agadhjybuvyshbcdlskc.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFnYWRoanlidXZ5c2hiY2Rsc2tjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjA0MTUxMTgsImV4cCI6MjA3NTk5MTExOH0.JL1FW_eGqgJiMPJuk0_rcA-DoKPE0-CqwbAp_Me_QPQ"
+        "EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN": "@EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN",
+        "EXPO_PUBLIC_SUPABASE_URL": "@EXPO_PUBLIC_SUPABASE_URL",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "@EXPO_PUBLIC_SUPABASE_ANON_KEY"
       }
     },
     "production": {
