@@ -2,18 +2,17 @@ import { ThemedButton, ThemedDivider, ThemedInput, ThemedText } from '@/componen
 import { useTheme } from '@/contexts';
 import { signInWithGoogle, signUp } from '@/services/authService';
 import { Ionicons } from '@expo/vector-icons';
-import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
-  Alert,
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  TouchableOpacity,
-  View,
+    Alert,
+    Image,
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    TouchableOpacity,
+    View,
 } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
@@ -97,24 +96,41 @@ export default function RegisterScreen() {
   };
 
   const handleGoogleSignIn = async () => {
+    console.log('[Register] Starting Google Sign-In...');
     setIsLoading(true);
     try {
       const res = await signInWithGoogle();
+      console.log('[Register] Google Sign-In response:', { 
+        hasError: !!res.error, 
+        hasSession: !!res.session, 
+        hasUser: !!res.user 
+      });
+      
       if (res.error) {
-        Alert.alert('Google Sign In Failed', res.error.message || 'Could not connect with Google. Please try again.');
-      } else if (res.url) {
-        try {
-          await Linking.openURL(res.url);
-        } catch (openErr) {
-          console.error('Failed to open OAuth URL:', openErr);
-          Alert.alert('Error', 'Could not open browser for Google Sign In.');
-        }
+        console.error('[Register] Google Sign-In error:', res.error);
+        Alert.alert(
+          'Google Sign In Failed', 
+          res.error.message || 'Could not connect with Google. Please try again.'
+        );
+      } else if (res.session || res.user) {
+        console.log('[Register] Google Sign-In successful, navigating to app...');
+        Alert.alert(
+          'Welcome! 🎉',
+          'Successfully signed in with Google.',
+          [
+            {
+              text: 'Continue',
+              onPress: () => router.replace('/(tabs)' as any),
+            },
+          ]
+        );
       } else {
-        Alert.alert('Error', 'Google sign-in is not available right now.');
+        console.warn('[Register] Google Sign-In incomplete - no session or user');
+        Alert.alert('Error', 'Google sign-in did not complete. Please try again.');
       }
     } catch (error) {
+      console.error('[Register] Unexpected Google Sign-In error:', error);
       Alert.alert('Error', 'An unexpected error occurred with Google Sign In');
-      console.error(error);
     } finally {
       setIsLoading(false);
     }

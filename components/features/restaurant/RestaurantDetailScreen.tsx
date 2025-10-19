@@ -7,7 +7,7 @@ import { DiningSpot } from '@/services/restaurantService';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, InteractionManager, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 interface RestaurantDetailScreenProps {
     spot: DiningSpot;
@@ -25,18 +25,34 @@ export default function RestaurantDetailScreen({ spot, onClose }: RestaurantDeta
 
     const handleNavigate = () => {
         onClose();
-        setTimeout(() => {
+        InteractionManager.runAfterInteractions(() => {
             router.push({
                 pathname: '/(tabs)/Map',
                 params: {
                     spotId: spot.id,
                     spotName: spot.name,
-                    latitude: spot.latitude,
-                    longitude: spot.longitude,
-                    autoNavigate: 'true', // Auto-trigger directions
-                }
+                    latitude: String(spot.latitude),
+                    longitude: String(spot.longitude),
+                    autoNavigate: 'true',
+                },
             });
-        }, 100);
+        });
+    };
+
+    const handleOpenFoodPanda = async () => {
+        if (!spot.foodpanda_url) {
+            return;
+        }
+
+        const normalized = spot.foodpanda_url.startsWith('http')
+            ? spot.foodpanda_url
+            : `https://${spot.foodpanda_url}`;
+
+        try {
+            await Linking.openURL(normalized);
+        } catch (error) {
+            console.error('Failed to open Foodpanda link:', error);
+        }
     };
 
     const handleReviewSuccess = () => {
@@ -153,15 +169,27 @@ export default function RestaurantDetailScreen({ spot, onClose }: RestaurantDeta
                 )}
             </View>
 
-            {/* Floating Navigation Button */}
-            <TouchableOpacity 
-                onPress={handleNavigate}
-                style={[styles.floatingButton, { backgroundColor: theme.colors.primary }, theme.shadows.lg]}
-                activeOpacity={0.9}
-            >
-                <Ionicons name="navigate" size={24} color="#fff" />
-                <Text style={styles.floatingButtonText}>Get Directions</Text>
-            </TouchableOpacity>
+            {/* Floating Action Buttons */}
+            <View style={styles.floatingActions}>
+                {spot.foodpanda_url && (
+                    <TouchableOpacity
+                        onPress={handleOpenFoodPanda}
+                        style={[styles.floatingAction, styles.foodpandaAction, theme.shadows.lg]}
+                        activeOpacity={0.9}
+                    >
+                        <Ionicons name="fast-food" size={22} color="#fff" />
+                        <Text style={styles.floatingActionText}>Order via Foodpanda</Text>
+                    </TouchableOpacity>
+                )}
+                <TouchableOpacity 
+                    onPress={handleNavigate}
+                    style={[styles.floatingAction, { backgroundColor: theme.colors.primary }, theme.shadows.lg]}
+                    activeOpacity={0.9}
+                >
+                    <Ionicons name="navigate" size={24} color="#fff" />
+                    <Text style={styles.floatingActionText}>Get Directions</Text>
+                </TouchableOpacity>
+            </View>
 
             <ReviewForm
                 visible={reviewFormVisible}
@@ -299,23 +327,31 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     
-    // Floating Navigation Button
-    floatingButton: {
+    // Floating Action Buttons
+    floatingActions: {
         position: 'absolute',
         bottom: 24,
         left: 20,
         right: 20,
         flexDirection: 'row',
+        gap: 12,
+    },
+    floatingAction: {
+        flex: 1,
+        flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
         paddingVertical: 16,
-        paddingHorizontal: 24,
-        borderRadius: 30,
+        paddingHorizontal: 20,
+        borderRadius: 28,
         gap: 10,
     },
-    floatingButtonText: {
+    floatingActionText: {
         color: '#fff',
-        fontSize: 16,
+        fontSize: 15,
         fontWeight: 'bold',
+    },
+    foodpandaAction: {
+        backgroundColor: '#D70F64',
     },
 });

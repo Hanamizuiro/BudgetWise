@@ -1,4 +1,5 @@
 import { RealtimeChannel } from '@supabase/supabase-js';
+import { DiningSpot } from './restaurantService';
 import { supabase } from './supabase';
 
 // Type for favorite record in database
@@ -7,6 +8,7 @@ export type Favorite = {
   user_id: string;
   restaurant_id: string; // Updated from dining_spot_id
   created_at: string;
+  dining_spots?: DiningSpot | null;
 };
 
 // Type for creating a favorite
@@ -23,13 +25,36 @@ export const addFavorite = async (
   restaurantId: string
 ): Promise<{ data: Favorite | null; error: Error | null }> => {
   try {
-    const { data, error} = await supabase
+    const { data, error } = await supabase
       .from('user_favorites')
       .insert({
         user_id: userId,
         restaurant_id: restaurantId,
       })
-      .select()
+      .select(`
+        id,
+        user_id,
+        restaurant_id,
+        created_at,
+        dining_spots!user_favorites_restaurant_id_fkey (
+          id,
+          name,
+          description,
+          latitude,
+          longitude,
+          price_range,
+          average_rating,
+          total_reviews,
+          image_url,
+          logo_image,
+          cuisine_type,
+          address,
+          phone,
+          foodpanda_url,
+          website,
+          hours
+        )
+      `)
       .single();
 
     if (error) {
@@ -44,7 +69,14 @@ export const addFavorite = async (
       return { data: null, error: new Error(error.message) };
     }
 
-    return { data: data as Favorite, error: null };
+    const favoriteWithDetails = {
+      ...(data as any),
+      dining_spots: Array.isArray((data as any)?.dining_spots)
+        ? (data as any)?.dining_spots?.[0] || null
+        : (data as any)?.dining_spots ?? null,
+    } as Favorite;
+
+    return { data: favoriteWithDetails, error: null };
   } catch (error) {
     console.error('Unexpected error adding favorite:', error);
     return {

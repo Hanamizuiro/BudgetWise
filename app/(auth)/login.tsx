@@ -48,19 +48,32 @@ export default function LoginScreen() {
   };
 
   const handleGoogleSignIn = async () => {
+    console.log('[Login] Starting Google Sign-In...');
     setIsLoading(true);
     try {
       const res = await signInWithGoogle();
+      console.log('[Login] Google Sign-In response:', { 
+        hasError: !!res.error, 
+        hasSession: !!res.session, 
+        hasUser: !!res.user 
+      });
+      
       if (res.error) {
-        Alert.alert('Google Sign In Failed', res.error.message || 'Could not connect with Google. Please try again.');
+        console.error('[Login] Google Sign-In error:', res.error);
+        Alert.alert(
+          'Google Sign In Failed', 
+          res.error.message || 'Could not connect with Google. Please try again.'
+        );
       } else if (res.session || res.user) {
+        console.log('[Login] Google Sign-In successful, navigating to app...');
         router.replace('/(tabs)' as any);
       } else {
+        console.warn('[Login] Google Sign-In incomplete - no session or user');
         Alert.alert('Error', 'Google sign-in did not complete. Please try again.');
       }
     } catch (error) {
+      console.error('[Login] Unexpected Google Sign-In error:', error);
       Alert.alert('Error', 'An unexpected error occurred with Google Sign In');
-      console.error(error);
     } finally {
       setIsLoading(false);
     }

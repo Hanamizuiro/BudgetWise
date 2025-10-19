@@ -1,7 +1,7 @@
 import type { Session, User } from '@supabase/supabase-js';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
-import { signInWithGoogleNative } from './googleSignIn';
+import { signInWithGoogleNative, signOutFromGoogle } from './googleSignIn';
 import { supabase } from './supabase';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -307,9 +307,21 @@ async function createOAuthProfile(user: User): Promise<void> {
  */
 export async function signOut(): Promise<{ error: Error | null }> {
   try {
+    console.log('[Auth] Signing out...');
+    
+    // Sign out from Google if on Android (to clear cached account)
+    if (Platform.OS === 'android') {
+      console.log('[Auth] Signing out from Google...');
+      await signOutFromGoogle();
+    }
+    
+    // Sign out from Supabase
     const { error } = await supabase.auth.signOut();
+    
+    console.log('[Auth] Sign out complete');
     return { error };
   } catch (err) {
+    console.error('[Auth] Sign out error:', err);
     return { error: err as Error };
   }
 }

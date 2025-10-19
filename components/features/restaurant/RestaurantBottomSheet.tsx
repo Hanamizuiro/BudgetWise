@@ -9,7 +9,7 @@ import { DiningSpot } from '@/services/restaurantService';
 import { Ionicons } from '@expo/vector-icons';
 import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import React, { useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 interface RestaurantBottomSheetProps {
     spot: DiningSpot | null;
@@ -39,10 +39,24 @@ export default function RestaurantBottomSheet({
 
     const favorite = isFavorite(spot.id);
 
+    const handleOpenFoodPanda = async () => {
+        if (!spot.foodpanda_url) return;
+
+        const normalized = spot.foodpanda_url.startsWith('http')
+            ? spot.foodpanda_url
+            : `https://${spot.foodpanda_url}`;
+
+        try {
+            await Linking.openURL(normalized);
+        } catch (error) {
+            console.error('Failed to open Foodpanda link:', error);
+        }
+    };
+
     const handleToggleFavorite = async () => {
         setIsTogglingFavorite(true);
         try {
-            await toggleFavorite(spot.id);
+            await toggleFavorite(spot);
             // Silent success - no alert needed
         } catch (error) {
             console.error('Error toggling favorite:', error);
@@ -77,6 +91,16 @@ export default function RestaurantBottomSheet({
                         {spot.name}
                     </Text>
                     <View style={styles.headerButtons}>
+                            {/* Foodpanda Button */}
+                            {spot.foodpanda_url && (
+                                <TouchableOpacity
+                                    style={[styles.actionButton, styles.foodpandaButton]}
+                                    onPress={handleOpenFoodPanda}
+                                    activeOpacity={0.7}
+                                >
+                                    <Ionicons name="fast-food" size={22} color="#fff" />
+                                </TouchableOpacity>
+                            )}
                         {/* Directions Button */}
                         {onGetDirections && (
                             <TouchableOpacity
@@ -216,6 +240,9 @@ const styles = StyleSheet.create({
         shadowOpacity: 0.1,
         shadowRadius: 4,
         elevation: 3,
+    },
+    foodpandaButton: {
+        backgroundColor: '#D70F64',
     },
     tabBar: {
         flexDirection: 'row',

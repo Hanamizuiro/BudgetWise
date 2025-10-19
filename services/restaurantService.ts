@@ -14,6 +14,7 @@ export type DiningSpot = {
     logo_image: string | null;           // NEW: Restaurant logo URL (different from main image)
     phone: string | null;                // NEW: Phone number
     website: string | null;              // NEW: Website URL
+    foodpanda_url: string | null;        // NEW: Foodpanda storefront link
     hours: string | null;                // NEW: Operating hours
     average_rating: number;              // Auto-calculated by database trigger
     total_reviews: number;               // Auto-calculated by database trigger

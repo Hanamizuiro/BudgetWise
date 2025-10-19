@@ -14,6 +14,10 @@ import { DiningSpot, getDiningSpots, SortOption } from '@/services/restaurantSer
 
 Mapbox.setAccessToken(process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN || '');
 
+// The Mapbox module attaches its UI components as properties on the default export.
+// Cast to any so TypeScript stays out of the way while we selectively pull them in.
+const { MapView, Camera, LocationPuck, ShapeSource, LineLayer, MarkerView } = Mapbox as any;
+
 const BSU_COORDINATES = [120.8136, 14.8578]; // [longitude, latitude]
 
 const MapScreen: React.FC = () => {
@@ -30,7 +34,6 @@ const MapScreen: React.FC = () => {
         latitude: BSU_COORDINATES[1],
         longitude: BSU_COORDINATES[0]
     });
-    const [hasInitialLocation, setHasInitialLocation] = useState(false); // Track if we got first location
     const [routeGeoJSON, setRouteGeoJSON] = useState<any>(null);
     const [isLoadingRoute, setIsLoadingRoute] = useState(false);
     const [isNavigating, setIsNavigating] = useState(false);
@@ -40,8 +43,11 @@ const MapScreen: React.FC = () => {
 
     // Bottom sheet setup
     const sheetRef = useRef<BottomSheet>(null);
-    const cameraRef = useRef<Mapbox.Camera>(null);
+    const cameraRef = useRef<any>(null);
     const snapPoints = useMemo(() => ['25%', '50%', '90%'], []);
+    
+    // Track if we've handled params to prevent re-triggering
+    const hasHandledParamsRef = useRef(false);
 
     // Focus camera on BSU on initial mount
     useEffect(() => {
@@ -70,7 +76,6 @@ const MapScreen: React.FC = () => {
                 const { status } = await Location.requestForegroundPermissionsAsync();
                 if (status !== 'granted') {
                     console.warn('Location permission not granted');
-                    setHasInitialLocation(true); // Mark as initialized even without permission
                     return;
                 }
 
@@ -86,13 +91,11 @@ const MapScreen: React.FC = () => {
                                 latitude: loc.coords.latitude,
                                 longitude: loc.coords.longitude,
                             });
-                            setHasInitialLocation(true);
                         }
                     }
                 );
             } catch (err) {
                 console.error('Error starting location watch:', err);
-                setHasInitialLocation(true); // Mark as initialized even on error
             }
         };
 
@@ -131,8 +134,10 @@ const MapScreen: React.FC = () => {
 
     // Fetch data based on price range and sort changes
     useEffect(() => {
+        console.log('[Map] Fetching dining spots with filters:', { priceRange, sortBy });
         const fetchSpots = async () => {
             const spots = await getDiningSpots(priceRange, sortBy, userLocation);
+            console.log(`[Map] Fetched ${spots.length} dining spots`);
             setDiningSpots(spots);
             setSelectedSpot(null); // Deselect spot when filters change
             sheetRef.current?.close(); // Also ensure sheet is closed
@@ -143,20 +148,36 @@ const MapScreen: React.FC = () => {
     // **CHANGE 1: More reliable marker press handler**
     // This function will now be passed to the TouchableOpacity's onPress prop.
     const handleMarkerPress = useCallback((spot: DiningSpot) => {
-        setSelectedSpot(spot);
-        // Ensure bottom sheet opens even on first click
-        setTimeout(() => {
-            sheetRef.current?.snapToIndex(0);
-        }, 100);
+        setSelectedSpot((prev) => (prev?.id === spot.id ? { ...spot } : spot));
+        sheetRef.current?.snapToIndex(0);
+
+        // Center camera on the selected restaurant for context
+        if (cameraRef.current) {
+            cameraRef.current.setCamera({
+                centerCoordinate: [spot.longitude, spot.latitude],
+                zoomLevel: 17,
+                animationDuration: 750,
+            });
+        }
     }, []);
 
     // Handle navigation from favorites screen
     useEffect(() => {
+        // Only handle once per param change
+        if (hasHandledParamsRef.current) {
+            return;
+        }
+
         if (params.spotId && diningSpots.length > 0) {
+            console.log('[Map] Handling favorites navigation - spotId:', params.spotId);
             const spot = diningSpots.find(s => s.id === params.spotId);
             if (spot) {
+                console.log('[Map] Found spot for favorites:', spot.name);
+                hasHandledParamsRef.current = true;
+                
                 handleMarkerPress(spot);
-                // Optionally center the map on the selected restaurant
+                
+                // Center the map on the selected restaurant
                 if (params.latitude && params.longitude) {
                     cameraRef.current?.setCamera({
                         centerCoordinate: [Number(params.longitude), Number(params.latitude)],
@@ -164,15 +185,48 @@ const MapScreen: React.FC = () => {
                         animationDuration: 1000,
                     });
                 }
+            } else {
+                console.warn('[Map] Spot not found in diningSpots');
             }
         }
     }, [params.spotId, diningSpots, params.latitude, params.longitude, handleMarkerPress]);
+    
+    // Reset param handler when params change
+    useEffect(() => {
+        hasHandledParamsRef.current = false;
+    }, [params.spotId]);
 
     // **CHANGE 2: A handler to sync state when the user manually closes the sheet**
     const handleSheetClose = useCallback(() => {
         setSelectedSpot(null);
         // Don't clear route when sheet closes - keep it visible for reference
     }, []);
+
+    // Start real-time navigation
+    const startNavigation = useCallback(() => {
+        if (cameraRef.current && userLocation) {
+            // Enable 3D buildings and smooth camera following
+            cameraRef.current.setCamera({
+                centerCoordinate: [userLocation.longitude, userLocation.latitude],
+                zoomLevel: 17,
+                pitch: 60,
+                heading: 0,
+                animationDuration: 1000,
+            });
+        }
+    }, [userLocation]);
+
+    useEffect(() => {
+        if (isNavigating && cameraRef.current) {
+            cameraRef.current.setCamera({
+                centerCoordinate: [userLocation.longitude, userLocation.latitude],
+                zoomLevel: 17,
+                pitch: 60,
+                heading: 0,
+                animationDuration: 750,
+            });
+        }
+    }, [userLocation, isNavigating]);
 
     // Fetch walking directions from Mapbox Directions API with enhanced navigation
     const handleGetDirections = useCallback(async () => {
@@ -219,15 +273,8 @@ const MapScreen: React.FC = () => {
                 setTimeout(() => {
                     setRouteGeoJSON(routeFeature);
                     setIsNavigating(true);
+                    startNavigation();
                 }, 100);
-                
-                const distanceKm = (route.distance / 1000).toFixed(2);
-                const durationMin = Math.round(route.duration / 60);
-                Alert.alert(
-                    'Navigation Started', 
-                    `Distance: ${distanceKm} km\nEstimated time: ${durationMin} min\n\nFollow the blue route on the map.`,
-                    [{ text: 'Start', onPress: () => startNavigation() }]
-                );
             } else {
                 Alert.alert('Error', 'No route found');
             }
@@ -237,7 +284,7 @@ const MapScreen: React.FC = () => {
         } finally {
             setIsLoadingRoute(false);
         }
-    }, [selectedSpot, userLocation]);
+    }, [selectedSpot, userLocation, startNavigation]);
 
     // Auto-trigger directions when coming from favorites with autoNavigate param
     useEffect(() => {
@@ -249,28 +296,18 @@ const MapScreen: React.FC = () => {
         }
     }, [params.autoNavigate, selectedSpot, handleGetDirections]);
 
-    // Start real-time navigation
-    const startNavigation = useCallback(() => {
-        if (cameraRef.current && userLocation) {
-            // Enable 3D buildings and smooth camera following
-            cameraRef.current.setCamera({
-                centerCoordinate: [userLocation.longitude, userLocation.latitude],
-                zoomLevel: 17,
-                pitch: 60,
-                heading: 0,
-                animationDuration: 1000,
-            });
-        }
-    }, [userLocation]);
-
     // End navigation mode
     const handleEndNavigation = useCallback(() => {
-        console.log('handleEndNavigation - Before clear:', { 
+        console.log('[Map] ===== ENDING NAVIGATION =====');
+        console.log('[Map] Before clear:', { 
             diningSpots: diningSpots.length,
-            selectedSpot: selectedSpot?.id 
+            selectedSpot: selectedSpot?.id,
+            isNavigating,
+            hasRoute: !!routeGeoJSON
         });
         
-        setIsNavigating(false);
+        console.log('[Map] Clearing navigation state...');
+        // Clear route and navigation UI first
         setRouteGeoJSON(null);
         setRouteSteps([]);
         setCurrentStepIndex(0);
@@ -278,6 +315,7 @@ const MapScreen: React.FC = () => {
         setSelectedSpot(null);
         sheetRef.current?.close();
 
+        console.log('[Map] Resetting camera...');
         if (cameraRef.current) {
             cameraRef.current.setCamera({
                 zoomLevel: 15,
@@ -286,26 +324,38 @@ const MapScreen: React.FC = () => {
             });
         }
 
-        console.log('handleEndNavigation - After clear:', { diningSpots: diningSpots.length });
+        // CRITICAL FIX: Delay setting isNavigating to false
+        // This prevents MapView styleURL from changing immediately
+        // which causes markers to unmount/disappear
+        setTimeout(() => {
+            console.log('[Map] Setting isNavigating to false...');
+            setIsNavigating(false);
+            
+            console.log('[Map] After clear:', { 
+                diningSpots: diningSpots.length,
+                markersStillExist: diningSpots.length > 0
+            });
+            console.log('[Map] ===== NAVIGATION ENDED =====');
+        }, 100);
+    }, [diningSpots, selectedSpot, isNavigating, routeGeoJSON]);
 
-        Alert.alert('Navigation Ended', 'Route has been cleared from the map.');
-    }, [diningSpots, selectedSpot]);
+    const mapStyle = "mapbox://styles/mapbox/streets-v12";
 
     return (
         <View style={styles.container}>
-            <Mapbox.MapView 
+            <MapView 
                 style={styles.map} 
-                styleURL={isNavigating ? "mapbox://styles/mapbox/navigation-day-v1" : "mapbox://styles/mapbox/streets-v12"}
+                styleURL={mapStyle}
             >
                 <>
-                    <Mapbox.Camera 
+                    <Camera 
                         ref={cameraRef}
                         zoomLevel={15} 
                         centerCoordinate={BSU_COORDINATES}
                         pitch={isNavigating ? 60 : 0}
                         animationDuration={2000}
                     />
-                    <Mapbox.LocationPuck 
+                    <LocationPuck 
                         pulsing={{ isEnabled: true }}
                         puckBearingEnabled={true}
                         puckBearing="heading"
@@ -313,7 +363,7 @@ const MapScreen: React.FC = () => {
 
                     {/* Render enhanced walking route with 3D effect */}
                     {routeGeoJSON && routeGeoJSON.geometry && (
-                        <Mapbox.ShapeSource 
+                        <ShapeSource 
                             id="routeSource" 
                             shape={{
                                 type: 'FeatureCollection',
@@ -321,7 +371,7 @@ const MapScreen: React.FC = () => {
                             }}
                         >
                             {/* Route outline for better visibility */}
-                            <Mapbox.LineLayer
+                            <LineLayer
                                 id="routeOutline"
                                 style={{
                                     lineColor: isNavigating ? '#1976D2' : theme.colors.primary,
@@ -332,7 +382,7 @@ const MapScreen: React.FC = () => {
                                 }}
                             />
                             {/* Main route line */}
-                            <Mapbox.LineLayer
+                            <LineLayer
                                 id="routeLine"
                                 style={{
                                     lineColor: isNavigating ? '#2196F3' : theme.colors.primary,
@@ -342,40 +392,45 @@ const MapScreen: React.FC = () => {
                                     lineOpacity: 1,
                                 }}
                             />
-                        </Mapbox.ShapeSource>
+                        </ShapeSource>
                     )}
 
                     {/* Render custom markers with logo images */}
-                    {diningSpots.map((spot) => (
-                        <Mapbox.MarkerView
-                            key={spot.id}  // Updated from dining_spot_id
-                            coordinate={[spot.longitude, spot.latitude]}
-                        >
-                            <TouchableOpacity onPress={() => handleMarkerPress(spot)} style={styles.markerContainer}>
-                                {spot.logo_image ? (
-                                    // Logo image marker with shadow and border
-                                    <View style={[
-                                        styles.imageMarkerWrapper,
-                                        selectedSpot?.id === spot.id ? styles.markerSelected : null
-                                    ]}>
-                                        <Image 
-                                            source={{ uri: spot.logo_image }}
-                                            style={styles.markerImage}
-                                            defaultSource={require('@/assets/images/restaurant-placeholder.png')}
-                                        />
-                                    </View>
-                                ) : (
-                                    // Fallback to colored dot when no logo is set
-                                    <View style={[
-                                        styles.marker,
-                                        selectedSpot?.id === spot.id ? styles.markerSelected : null
-                                    ]}/>
-                                )}
-                            </TouchableOpacity>
-                        </Mapbox.MarkerView>
-                    ))}
+                    {diningSpots.map((spot) => {
+                        const isSelected = selectedSpot?.id === spot.id;
+                        console.log(`[Map] Rendering marker for ${spot.name} (selected: ${isSelected})`);
+                        
+                        return (
+                            <MarkerView
+                                key={spot.id}  // Updated from dining_spot_id
+                                coordinate={[spot.longitude, spot.latitude]}
+                            >
+                                <TouchableOpacity onPress={() => handleMarkerPress(spot)} style={styles.markerContainer}>
+                                    {spot.logo_image ? (
+                                        // Logo image marker with shadow and border
+                                        <View style={[
+                                            styles.imageMarkerWrapper,
+                                            isSelected ? styles.markerSelected : null
+                                        ]}>
+                                            <Image 
+                                                source={{ uri: spot.logo_image }}
+                                                style={styles.markerImage}
+                                                defaultSource={require('@/assets/images/restaurant-placeholder.png')}
+                                            />
+                                        </View>
+                                    ) : (
+                                        // Fallback to colored dot when no logo is set
+                                        <View style={[
+                                            styles.marker,
+                                            isSelected ? styles.markerSelected : null
+                                        ]}/>
+                                    )}
+                                </TouchableOpacity>
+                            </MarkerView>
+                        );
+                    })}
                 </>
-            </Mapbox.MapView>
+            </MapView>
 
             {/* Navigation Panel */}
             {isNavigating && routeGeoJSON && (

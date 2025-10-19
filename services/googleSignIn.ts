@@ -26,6 +26,17 @@ export async function signInWithGoogleNative(): Promise<GoogleSignInResult> {
     // Check if Play Services are available
     await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
     
+    // Always revoke access/sign out first to ensure account picker is shown
+    // This prevents auto-login with cached account
+    console.log('[Google Native] Clearing cached Google session...');
+    try {
+      await GoogleSignin.revokeAccess();
+      await GoogleSignin.signOut();
+    } catch {
+      // Ignore errors (user might not be signed in)
+      console.log('[Google Native] No cached session to clear');
+    }
+    
     console.log('[Google Native] Prompting user to select account...');
     
     // Show native Google account picker
@@ -106,6 +117,7 @@ export async function signInWithGoogleNative(): Promise<GoogleSignInResult> {
  */
 export async function signOutFromGoogle(): Promise<void> {
   try {
+    await GoogleSignin.revokeAccess();
     await GoogleSignin.signOut();
     console.log('[Google Native] Signed out successfully');
   } catch (error) {

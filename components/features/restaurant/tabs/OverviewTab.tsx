@@ -136,6 +136,34 @@ export default function OverviewTab({ spot, useBottomSheet = true }: OverviewTab
                 </View>
             )}
 
+            {/* Foodpanda Section */}
+            {spot.foodpanda_url && (
+                <View style={styles.section}>
+                    <View style={styles.sectionHeader}>
+                        <Ionicons name="fast-food-outline" size={24} color="#D70F64" />
+                        <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Order on Foodpanda</Text>
+                    </View>
+                    <TouchableOpacity
+                        onPress={() => {
+                            const cleaned = spot.foodpanda_url?.startsWith('http')
+                                ? spot.foodpanda_url
+                                : `https://${spot.foodpanda_url}`;
+                            if (cleaned) {
+                                Linking.openURL(cleaned).catch(err => console.error('Failed to open Foodpanda URL:', err));
+                            }
+                        }}
+                        activeOpacity={0.7}
+                    >
+                        <Text
+                            style={[styles.infoText, styles.linkText, { color: '#D70F64' }]}
+                            numberOfLines={1}
+                        >
+                            {spot.foodpanda_url}
+                        </Text>
+                    </TouchableOpacity>
+                </View>
+            )}
+
             {/* Hours Section */}
             {spot.hours && (
                 <View style={styles.section}>
