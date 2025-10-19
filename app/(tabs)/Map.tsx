@@ -256,7 +256,8 @@ const MapScreen: React.FC = () => {
     // End navigation mode
     const handleEndNavigation = useCallback(() => {
         setIsNavigating(false);
-        setRouteGeoJSON(null);
+        // DON'T clear routeGeoJSON - keep the route visible for reference
+        // setRouteGeoJSON(null);
         setRouteSteps([]);
         setCurrentStepIndex(0);
         setDistanceToDestination(null);
@@ -270,7 +271,7 @@ const MapScreen: React.FC = () => {
             });
         }
         
-        Alert.alert('Navigation Ended', 'You have exited navigation mode.');
+        Alert.alert('Navigation Ended', 'Route will remain visible on the map for reference. Tap "Get Directions" again to clear it.');
     }, []);
 
     return (

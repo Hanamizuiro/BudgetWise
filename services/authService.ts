@@ -1,5 +1,9 @@
 import type { Session, User } from '@supabase/supabase-js';
+import * as WebBrowser from 'expo-web-browser';
 import { supabase } from './supabase';
+
+// Initialize WebBrowser for OAuth
+WebBrowser.maybeCompleteAuthSession();
 
 export interface AuthResponse {
   user: User | null;
@@ -97,16 +101,17 @@ export async function signIn(
     });
 
     if (error) {
-      // Check if error is due to unconfirmed email
+      // Only show "verify email" message if the error specifically mentions email confirmation
+      // Don't show it for invalid credentials
       if (error.message.toLowerCase().includes('email not confirmed') || 
-          error.message.toLowerCase().includes('verify') ||
-          error.status === 400) {
+          error.message.toLowerCase().includes('confirm your email')) {
         return { 
           user: null, 
           session: null, 
           error: new Error('Please verify your email before logging in. Check your inbox for the verification link.')
         };
       }
+      // For all other errors (invalid credentials, user not found, etc.), return the original error
       return { user: null, session: null, error };
     }
 
@@ -143,11 +148,13 @@ export async function signIn(
  */
 export async function signInWithGoogle(): Promise<AuthResponse & { url?: string }> {
   try {
+    // For mobile apps, use expo-web-browser for OAuth
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: 'budgetwise://auth/callback', // Matches app.json scheme and callback route
-        skipBrowserRedirect: false, // Open in browser for proper OAuth flow
+        // This URL must match what you have in Supabase dashboard
+        redirectTo: 'https://agadhjybuvyshbcdlskc.supabase.co/auth/v1/callback',
+        skipBrowserRedirect: true, // We'll handle the browser opening
       },
     });
 
@@ -156,15 +163,54 @@ export async function signInWithGoogle(): Promise<AuthResponse & { url?: string 
       return { user: null, session: null, error };
     }
 
-    // OAuth returns a URL to open in browser
-    // The session will be retrieved via deep link callback after user signs in
-    console.log('Google OAuth URL:', data.url);
-    
-    return {
-      user: null,
-      session: null,
-      error: null,
-      url: data.url, // Return URL for manual browser opening if needed
+    if (!data.url) {
+      return { 
+        user: null, 
+        session: null, 
+        error: new Error('No OAuth URL returned') 
+      };
+    }
+
+    // Open OAuth URL in in-app browser
+    const result = await WebBrowser.openAuthSessionAsync(
+      data.url,
+      'https://agadhjybuvyshbcdlskc.supabase.co/auth/v1/callback'
+    );
+
+    if (result.type === 'success') {
+      // Extract the token from URL and set session
+      const url = result.url;
+      const params = new URLSearchParams(url.split('#')[1] || url.split('?')[1]);
+      const accessToken = params.get('access_token');
+      const refreshToken = params.get('refresh_token');
+
+      if (accessToken && refreshToken) {
+        const { data: sessionData, error: sessionError } = await supabase.auth.setSession({
+          access_token: accessToken,
+          refresh_token: refreshToken,
+        });
+
+        if (sessionError) {
+          return { user: null, session: null, error: sessionError };
+        }
+
+        // Create profile for OAuth user
+        if (sessionData.user) {
+          await handleOAuthCallback();
+        }
+
+        return {
+          user: sessionData.user,
+          session: sessionData.session,
+          error: null,
+        };
+      }
+    }
+
+    return { 
+      user: null, 
+      session: null, 
+      error: new Error('OAuth authentication cancelled or failed') 
     };
   } catch (err) {
     console.error('Google sign-in exception:', err);
