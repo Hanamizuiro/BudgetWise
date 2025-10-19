@@ -129,24 +129,6 @@ const MapScreen: React.FC = () => {
         }
     }, []);
 
-    // Handle navigation from favorites screen
-    useEffect(() => {
-        if (params.spotId && diningSpots.length > 0) {
-            const spot = diningSpots.find(s => s.id === params.spotId);
-            if (spot) {
-                handleMarkerPress(spot);
-                // Optionally center the map on the selected restaurant
-                if (params.latitude && params.longitude) {
-                    cameraRef.current?.setCamera({
-                        centerCoordinate: [Number(params.longitude), Number(params.latitude)],
-                        zoomLevel: 16,
-                        animationDuration: 1000,
-                    });
-                }
-            }
-        }
-    }, [params.spotId, diningSpots, params.latitude, params.longitude]);
-
     // Fetch data based on price range and sort changes
     useEffect(() => {
         const fetchSpots = async () => {
@@ -167,6 +149,24 @@ const MapScreen: React.FC = () => {
             sheetRef.current?.snapToIndex(0);
         }, 100);
     }, []);
+
+    // Handle navigation from favorites screen
+    useEffect(() => {
+        if (params.spotId && diningSpots.length > 0) {
+            const spot = diningSpots.find(s => s.id === params.spotId);
+            if (spot) {
+                handleMarkerPress(spot);
+                // Optionally center the map on the selected restaurant
+                if (params.latitude && params.longitude) {
+                    cameraRef.current?.setCamera({
+                        centerCoordinate: [Number(params.longitude), Number(params.latitude)],
+                        zoomLevel: 16,
+                        animationDuration: 1000,
+                    });
+                }
+            }
+        }
+    }, [params.spotId, diningSpots, params.latitude, params.longitude, handleMarkerPress]);
 
     // **CHANGE 2: A handler to sync state when the user manually closes the sheet**
     const handleSheetClose = useCallback(() => {
@@ -239,6 +239,16 @@ const MapScreen: React.FC = () => {
         }
     }, [selectedSpot, userLocation]);
 
+    // Auto-trigger directions when coming from favorites with autoNavigate param
+    useEffect(() => {
+        if (params.autoNavigate === 'true' && selectedSpot) {
+            // Small delay to ensure bottom sheet is open
+            setTimeout(() => {
+                handleGetDirections();
+            }, 500);
+        }
+    }, [params.autoNavigate, selectedSpot, handleGetDirections]);
+
     // Start real-time navigation
     const startNavigation = useCallback(() => {
         if (cameraRef.current && userLocation) {
@@ -255,14 +265,19 @@ const MapScreen: React.FC = () => {
 
     // End navigation mode
     const handleEndNavigation = useCallback(() => {
+        console.log('handleEndNavigation - Before clear:', { 
+            diningSpots: diningSpots.length,
+            selectedSpot: selectedSpot?.id 
+        });
+        
         setIsNavigating(false);
-        // DON'T clear routeGeoJSON - keep the route visible for reference
-        // setRouteGeoJSON(null);
+        setRouteGeoJSON(null);
         setRouteSteps([]);
         setCurrentStepIndex(0);
         setDistanceToDestination(null);
-        
-        // Reset camera to normal view
+        setSelectedSpot(null);
+        sheetRef.current?.close();
+
         if (cameraRef.current) {
             cameraRef.current.setCamera({
                 zoomLevel: 15,
@@ -270,9 +285,11 @@ const MapScreen: React.FC = () => {
                 animationDuration: 1000,
             });
         }
-        
-        Alert.alert('Navigation Ended', 'Route will remain visible on the map for reference. Tap "Get Directions" again to clear it.');
-    }, []);
+
+        console.log('handleEndNavigation - After clear:', { diningSpots: diningSpots.length });
+
+        Alert.alert('Navigation Ended', 'Route has been cleared from the map.');
+    }, [diningSpots, selectedSpot]);
 
     return (
         <View style={styles.container}>

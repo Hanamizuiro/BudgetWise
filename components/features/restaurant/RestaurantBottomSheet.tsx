@@ -24,7 +24,7 @@ export default function RestaurantBottomSheet({
     spot, 
     onGetDirections, 
     isLoadingDirections = false,
-    hasRoute = false 
+    hasRoute = false
 }: RestaurantBottomSheetProps) {
     const { theme } = useTheme();
     const { isFavorite, toggleFavorite } = useFavorites();

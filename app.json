@@ -26,7 +26,7 @@
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION"
       ],
-      "package": "com.anonymous.BudgetWiseV1.x0"
+      "package": "com.anonymous.BudgetWise"
     },
     "web": {
       "output": "static",

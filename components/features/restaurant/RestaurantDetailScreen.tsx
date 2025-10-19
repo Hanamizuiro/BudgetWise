@@ -33,6 +33,7 @@ export default function RestaurantDetailScreen({ spot, onClose }: RestaurantDeta
                     spotName: spot.name,
                     latitude: spot.latitude,
                     longitude: spot.longitude,
+                    autoNavigate: 'true', // Auto-trigger directions
                 }
             });
         }, 100);

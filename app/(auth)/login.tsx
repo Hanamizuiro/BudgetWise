@@ -2,7 +2,6 @@ import { ThemedButton, ThemedDivider, ThemedInput, ThemedText } from '@/componen
 import { useTheme } from '@/contexts';
 import { signIn, signInWithGoogle } from '@/services/authService';
 import { Ionicons } from '@expo/vector-icons';
-import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
@@ -54,17 +53,10 @@ export default function LoginScreen() {
       const res = await signInWithGoogle();
       if (res.error) {
         Alert.alert('Google Sign In Failed', res.error.message || 'Could not connect with Google. Please try again.');
-      } else if (res.url) {
-        // Open the OAuth URL in the browser
-        try {
-          await Linking.openURL(res.url);
-        } catch (openErr) {
-          console.error('Failed to open OAuth URL:', openErr);
-          Alert.alert('Error', 'Could not open browser for Google Sign In.');
-        }
+      } else if (res.session || res.user) {
+        router.replace('/(tabs)' as any);
       } else {
-        // If no URL is returned, inform the user
-        Alert.alert('Error', 'Google sign-in is not available right now.');
+        Alert.alert('Error', 'Google sign-in did not complete. Please try again.');
       }
     } catch (error) {
       Alert.alert('Error', 'An unexpected error occurred with Google Sign In');

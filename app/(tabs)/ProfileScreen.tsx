@@ -1,9 +1,8 @@
 import { ThemedButton, ThemedInput, ThemedText } from '@/components/ui/ThemedComponents';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
-import { updateProfile } from '@/services/profileService';
+import { pickAndUploadAvatar, updateProfile } from '@/services/profileService';
 import { Ionicons } from '@expo/vector-icons';
-import * as ImagePicker from 'expo-image-picker';
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -41,31 +40,39 @@ export default function ProfileScreen() {
   };
 
   const handleAvatarUpload = async () => {
+    if (!user) return;
+    
     try {
-      // Request permissions
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      setIsUpdating(true);
       
-      if (status !== 'granted') {
+      // Use the pickAndUploadAvatar function from profileService
+      const { url, error } = await pickAndUploadAvatar(user.id);
+      
+      if (error) {
+        Alert.alert('Upload Failed', error.message);
         return;
       }
-
-      // Launch image picker
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.8,
-      });
-
-      if (!result.canceled && result.assets[0]) {
-        // TODO: Implement actual upload to Supabase Storage
-        // const avatarUrl = await uploadToSupabase(result.assets[0].uri);
-        // await updateProfile(user.id, { avatar_url: avatarUrl });
-        // await refreshProfile();
-        console.log('Avatar selected:', result.assets[0].uri);
+      
+      if (url) {
+        // Update the user profile with the new avatar URL
+        const { error: updateError } = await updateProfile(user.id, { 
+          avatar_url: url 
+        });
+        
+        if (updateError) {
+          Alert.alert('Update Failed', updateError.message);
+          return;
+        }
+        
+        // Refresh the profile to show the new avatar
+        await refreshProfile();
+        Alert.alert('Success', 'Profile picture updated successfully!');
       }
     } catch (error) {
-      console.error('Error picking image:', error);
+      console.error('Error uploading avatar:', error);
+      Alert.alert('Error', 'Failed to upload profile picture. Please try again.');
+    } finally {
+      setIsUpdating(false);
     }
   };
 

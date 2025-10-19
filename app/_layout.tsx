@@ -150,7 +150,7 @@ function RootLayoutNav() {
     }
 
     // If user has completed onboarding but not authenticated, show login
-    if (hasCompletedOnboarding && !session && !inAuthGroup && !inTabsGroup) {
+    if (hasCompletedOnboarding && !session && !inAuthGroup) {
       router.replace('/(auth)/login' as any);
     }
   }, [session, segments, isLoading, router, hasCompletedOnboarding, isCheckingOnboarding]);
