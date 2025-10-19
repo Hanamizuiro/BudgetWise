@@ -97,7 +97,28 @@ export async function signIn(
     });
 
     if (error) {
+      // Check if error is due to unconfirmed email
+      if (error.message.toLowerCase().includes('email not confirmed') || 
+          error.message.toLowerCase().includes('verify') ||
+          error.status === 400) {
+        return { 
+          user: null, 
+          session: null, 
+          error: new Error('Please verify your email before logging in. Check your inbox for the verification link.')
+        };
+      }
       return { user: null, session: null, error };
+    }
+
+    // Additional check: verify user email is confirmed
+    if (data.user && !data.user.email_confirmed_at) {
+      // Sign out the user if they somehow got through without email confirmation
+      await supabase.auth.signOut();
+      return { 
+        user: null, 
+        session: null, 
+        error: new Error('Please verify your email before logging in. Check your inbox for the verification link.')
+      };
     }
 
     return {
