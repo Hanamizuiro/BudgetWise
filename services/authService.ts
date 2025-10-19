@@ -146,7 +146,7 @@ export async function signInWithGoogle(): Promise<AuthResponse & { url?: string 
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: 'budgetwisev10://', // Your app scheme from app.json
+        redirectTo: 'budgetwise://auth/callback', // Matches app.json scheme and callback route
         skipBrowserRedirect: false, // Open in browser for proper OAuth flow
       },
     });
