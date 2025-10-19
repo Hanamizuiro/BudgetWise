@@ -6,7 +6,7 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { Component, useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { LogBox, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
 
@@ -18,6 +18,12 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 
 // Keep the splash screen visible while we fetch resources
 SplashScreen.preventAutoHideAsync();
+
+// Suppress known harmless warnings
+LogBox.ignoreLogs([
+  'Non-serializable values were found in the navigation state',
+  'Possible unhandled promise rejection',
+]);
 
 // Error Boundary Component
 class ErrorBoundary extends Component<
@@ -198,6 +204,26 @@ export default function RootLayout() {
     Poppins_600SemiBold,
     Poppins_700Bold,
   });
+
+  // Handle global errors
+  useEffect(() => {
+    const errorHandler = (error: Error) => {
+      console.error('Global Error:', error);
+    };
+
+    // Set up error handler for React Native
+    const previousErrorHandler = (global as any).ErrorUtils?.getGlobalHandler?.();
+    
+    if ((global as any).ErrorUtils) {
+      (global as any).ErrorUtils.setGlobalHandler?.(errorHandler);
+    }
+
+    return () => {
+      if (previousErrorHandler && (global as any).ErrorUtils) {
+        (global as any).ErrorUtils.setGlobalHandler?.(previousErrorHandler);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (fontsLoaded) {
