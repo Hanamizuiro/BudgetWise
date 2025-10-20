@@ -136,8 +136,8 @@ function RootLayoutNav() {
                 console.log('[Deep Link] Password recovery detected - navigating to reset screen');
                 // Navigate to the auth group reset password screen (not affected by tab navigation guards)
                 setTimeout(() => {
-                  console.log('[Deep Link] Pushing to /(auth)/reset-password');
-                  router.replace('/(auth)/reset-password' as any);
+                  console.log('[Deep Link] Pushing to /(auth)/reset-password (recovery mode)');
+                  router.replace({ pathname: '/(auth)/reset-password', params: { mode: 'recovery' } } as any);
                 }, 200);
               } else if (type === 'signup') {
                 Alert.alert('Success', 'Email verified successfully!');
@@ -206,20 +206,9 @@ function RootLayoutNav() {
     const inResetPassword = segments[0] === 'reset-password';
     const inSettings = segments[0] === 'settings';
 
-    console.log('[Navigation Guard] Segments:', segments, {
-      inAuthGroup,
-      inOnboardingGroup,
-      inTabsGroup,
-      inResetPassword,
-      inSettings,
-      session: !!session,
-      hasCompletedOnboarding
-    });
-
     // Prevent navigation if already in the correct group to avoid flash
     // If user hasn't completed onboarding, show onboarding
     if (hasCompletedOnboarding === false && !inOnboardingGroup) {
-      console.log('[Navigation Guard] Redirecting to onboarding');
       router.replace('/(onboarding)' as any);
       return;
     }
@@ -227,14 +216,12 @@ function RootLayoutNav() {
     // If user is authenticated and has completed onboarding, redirect to tabs
     // UNLESS they're on the reset-password or settings screen
     if (session && hasCompletedOnboarding && !inTabsGroup && !inResetPassword && !inSettings && !inAuthGroup) {
-      console.log('[Navigation Guard] Redirecting to tabs');
       router.replace('/(tabs)' as any);
       return;
     }
 
     // If user has completed onboarding but not authenticated, show login
     if (hasCompletedOnboarding && !session && !inAuthGroup) {
-      console.log('[Navigation Guard] Redirecting to login');
       router.replace('/(auth)/login' as any);
     }
   }, [session, segments, isLoading, router, hasCompletedOnboarding, isCheckingOnboarding]);

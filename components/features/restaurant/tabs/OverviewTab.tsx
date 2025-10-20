@@ -50,14 +50,14 @@ export default function OverviewTab({ spot, useBottomSheet = true }: OverviewTab
                 </View>
             </View>
 
-            {/* Cuisine Type Section */}
-            {spot.cuisine_type && (
+            {/* Food Category Section */}
+            {spot.food_category && (
                 <View style={styles.section}>
                     <View style={styles.sectionHeader}>
                         <Ionicons name="restaurant-outline" size={24} color="#FF9800" />
-                        <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Cuisine</Text>
+                        <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Food Category</Text>
                     </View>
-                    <Text style={[styles.infoText, { color: theme.colors.textSecondary }]}>{spot.cuisine_type}</Text>
+                    <Text style={[styles.infoText, { color: theme.colors.textSecondary }]}>{spot.food_category}</Text>
                 </View>
             )}
 

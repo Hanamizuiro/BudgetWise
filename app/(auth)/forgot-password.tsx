@@ -151,7 +151,7 @@ export default function ForgotPasswordScreen() {
               <View style={styles.infoContent}>
                 <Ionicons name="information-circle-outline" size={20} color={colors.primary} />
                 <ThemedText variant="caption" color="secondary" style={styles.infoText}>
-                  The reset link will expire in 1 hour. Make sure to check your spam folder if you don&apos;t see it.
+                  The reset link will expire. Make sure to check your spam folder if you don&apos;t see it.
                 </ThemedText>
               </View>
             </ThemedCard>

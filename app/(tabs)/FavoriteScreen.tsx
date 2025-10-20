@@ -111,12 +111,12 @@ const FavoritesScreen: React.FC = () => {
                         </Text>
                     )}
 
-                    {/* Cuisine Type */}
-                    {restaurant.cuisine_type && (
+                    {/* Food Category */}
+                    {restaurant.food_category && (
                         <View style={styles.cuisineRow}>
                             <Ionicons name="restaurant-outline" size={14} color={theme.colors.textSecondary} />
                             <Text style={[styles.cuisineText, { color: theme.colors.textSecondary }]}>
-                                {restaurant.cuisine_type}
+                                {restaurant.food_category}
                             </Text>
                         </View>
                     )}

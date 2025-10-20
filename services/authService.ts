@@ -412,7 +412,7 @@ export async function updateUserProfile(
 export async function resetPassword(email: string): Promise<{ error: Error | null }> {
   try {
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: 'budgetwise://reset-password',
+      redirectTo: 'budgetwise://auth/callback',
     });
     return { error };
   } catch (err) {

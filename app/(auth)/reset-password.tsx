@@ -3,7 +3,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { updatePassword } from '@/services/authService';
 import { supabase } from '@/services/supabase';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
     ActivityIndicator,
@@ -21,8 +21,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 export default function ResetPasswordScreen() {
     const { theme } = useTheme();
     const router = useRouter();
+    const { mode } = useLocalSearchParams<{ mode?: string }>();
+    const isChangeMode = mode === 'change';
+    const isRecoveryMode = !isChangeMode;
     const colors = theme.colors;
 
+    const [currentPassword, setCurrentPassword] = useState('');
+    const [showCurrentPassword, setShowCurrentPassword] = useState(false);
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [showNewPassword, setShowNewPassword] = useState(false);
@@ -37,21 +42,28 @@ export default function ResetPasswordScreen() {
     };
 
     const handleResetPassword = async () => {
-        console.log('[ResetPassword] Starting password update...');
-        
+        const trimmedCurrentPassword = currentPassword.trim();
+        const trimmedNewPassword = newPassword.trim();
+        const trimmedConfirmPassword = confirmPassword.trim();
+
         // Validation
-        if (!newPassword || !confirmPassword) {
+    if (isChangeMode && !trimmedCurrentPassword) {
+            Alert.alert('Current Password Required', 'Please enter your current password.');
+            return;
+        }
+
+        if (!trimmedNewPassword || !trimmedConfirmPassword) {
             Alert.alert('Error', 'Please fill in all fields');
             return;
         }
 
-        const passwordError = validatePassword(newPassword);
+        const passwordError = validatePassword(trimmedNewPassword);
         if (passwordError) {
             Alert.alert('Invalid Password', passwordError);
             return;
         }
 
-        if (newPassword !== confirmPassword) {
+        if (trimmedNewPassword !== trimmedConfirmPassword) {
             Alert.alert('Error', 'Passwords do not match');
             return;
         }
@@ -59,25 +71,55 @@ export default function ResetPasswordScreen() {
         setIsLoading(true);
 
         try {
-            console.log('[ResetPassword] Calling updatePassword...');
-            const { error } = await updatePassword(newPassword);
-            console.log('[ResetPassword] updatePassword result:', { hasError: !!error, error });
+            // First, check if we have a valid session
+            const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+            
+            if (sessionError || !session) {
+                Alert.alert(
+                    'Session Expired',
+                    'Your password reset link has expired or is invalid. Please request a new password reset link.',
+                    [
+                        {
+                            text: 'OK',
+                            onPress: () => router.replace('/(auth)/login' as any),
+                        },
+                    ]
+                );
+                return;
+            }
+
+            if (isChangeMode) {
+                const userEmail = session.user?.email;
+                if (!userEmail) {
+                    Alert.alert('Error', 'Unable to verify your account. Please sign in again.');
+                    return;
+                }
+
+                const { error: reauthError } = await supabase.auth.signInWithPassword({
+                    email: userEmail,
+                    password: trimmedCurrentPassword,
+                });
+
+                if (reauthError) {
+                    Alert.alert('Incorrect Password', 'Your current password is incorrect. Please try again.');
+                    return;
+                }
+            }
+
+            const { error } = await updatePassword(trimmedNewPassword);
 
             if (error) {
-                console.error('[ResetPassword] Error updating password:', error);
+                console.error('Error updating password:', error);
                 Alert.alert('Error', error.message || 'Failed to update password');
             } else {
-                console.log('[ResetPassword] Password updated successfully');
+                await supabase.auth.signOut({ scope: 'local' });
                 Alert.alert(
                     'Success',
                     'Your password has been updated successfully! Please sign in with your new password.',
                     [
                         {
                             text: 'OK',
-                            onPress: async () => {
-                                console.log('[ResetPassword] Signing out and navigating to login');
-                                // Sign out to clear the recovery session, then redirect to login
-                                await supabase.auth.signOut();
+                            onPress: () => {
                                 router.replace('/(auth)/login' as any);
                             },
                         },
@@ -85,10 +127,9 @@ export default function ResetPasswordScreen() {
                 );
             }
         } catch (error: any) {
-            console.error('[ResetPassword] Unexpected error:', error);
+            console.error('Unexpected error:', error);
             Alert.alert('Error', error?.message || 'An unexpected error occurred. Please try again.');
         } finally {
-            console.log('[ResetPassword] Setting loading to false');
             setIsLoading(false);
         }
     };
@@ -121,9 +162,40 @@ export default function ResetPasswordScreen() {
                     <View style={[styles.securityBadge, { backgroundColor: colors.successBackground }]}>
                         <Ionicons name="shield-checkmark" size={20} color={colors.success} />
                         <ThemedText variant="small" style={{ color: colors.success }}>
-                            Your link has been verified. You can now set a new password.
+                            {isRecoveryMode
+                                ? 'Your reset link is active. Choose a new password below.'
+                                : 'For security, confirm your current password before setting a new one.'}
                         </ThemedText>
                     </View>
+
+                    {/* Current Password Input (only when not in recovery mode) */}
+                    {isChangeMode && (
+                        <View style={styles.inputGroup}>
+                            <ThemedText variant="body" weight="medium" style={styles.label}>
+                                Current Password
+                            </ThemedText>
+                            <View style={[styles.inputContainer, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                                <Ionicons name="lock-closed-outline" size={20} color={colors.textSecondary} />
+                                <TextInput
+                                    style={[styles.input, { color: colors.text }]}
+                                    placeholder="Enter current password"
+                                    placeholderTextColor={colors.textSecondary}
+                                    value={currentPassword}
+                                    onChangeText={setCurrentPassword}
+                                    secureTextEntry={!showCurrentPassword}
+                                    autoCapitalize="none"
+                                    editable={!isLoading}
+                                />
+                                <TouchableOpacity onPress={() => setShowCurrentPassword(!showCurrentPassword)}>
+                                    <Ionicons
+                                        name={showCurrentPassword ? 'eye-off-outline' : 'eye-outline'}
+                                        size={20}
+                                        color={colors.textSecondary}
+                                    />
+                                </TouchableOpacity>
+                            </View>
+                        </View>
+                    )}
 
                     {/* New Password Input */}
                     <View style={styles.inputGroup}>

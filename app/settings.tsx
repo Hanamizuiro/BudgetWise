@@ -20,7 +20,7 @@ export default function SettingsScreen() {
     const colors = theme.colors;
 
     const handleChangePassword = () => {
-        router.push('/(auth)/reset-password' as any);
+        router.push({ pathname: '/(auth)/reset-password', params: { mode: 'change' } } as any);
     };
 
     const handleHelpSupport = () => {
@@ -288,7 +288,7 @@ export default function SettingsScreen() {
                         BudgetWise v1.0.0
                     </ThemedText>
                     <ThemedText variant="small" color="secondary" style={styles.footerText}>
-                        Made with ❤️ by Vinci Perez
+                        Alpha Version
                     </ThemedText>
                     <ThemedText variant="small" color="secondary" style={styles.footerText}>
                         © 2025 All rights reserved

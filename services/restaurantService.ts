@@ -9,7 +9,7 @@ export type DiningSpot = {
     longitude: number;
     latitude: number;
     price_range: number;                 // Changed from average_price (1-4 scale: $, $$, $$$, $$$$)
-    cuisine_type: string | null;         // NEW: Type of cuisine
+    food_category: string | null;        // Food category (e.g., Fast Food, Street Food, Filipino Cuisine, etc.)
     image_url: string | null;            // Changed from primary_photo_url
     logo_image: string | null;           // NEW: Restaurant logo URL (different from main image)
     phone: string | null;                // NEW: Phone number
