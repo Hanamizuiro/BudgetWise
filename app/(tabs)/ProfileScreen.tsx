@@ -3,14 +3,16 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { pickAndUploadAvatar, updateProfile } from '@/services/profileService';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 export default function ProfileScreen() {
   const { user, profile, signOut, refreshProfile } = useAuth();
-  const { theme, toggleTheme, isDark } = useTheme();
+  const { theme } = useTheme();
   const colors = theme.colors;
+  const router = useRouter();
   
   const [isEditingName, setIsEditingName] = useState(false);
   const [fullName, setFullName] = useState(profile?.full_name || '');
@@ -91,32 +93,6 @@ export default function ProfileScreen() {
         },
       },
     ]);
-  };
-
-  const handleHelpSupport = () => {
-    Alert.alert(
-      'Help & Support',
-      'Need help? Here are some resources:\n\n' +
-       '• Contact: Vinci Perez\n' +
-      // '• Email: support@budgetwise.com\n' +
-      // '• Website: www.budgetwise.com/help\n' +
-      // '• FAQ: Check our frequently asked questions\n' +
-      '• Report a bug: Let us know about any issues\n\n' +
-      'We typically respond within 24 hours.',
-      [{ text: 'OK' }]
-    );
-  };
-
-  const handleAbout = () => {
-    Alert.alert(
-      'About Budget Wise',
-      'Budget Wise Alpha Build v1.0.0\n\n' +
-      'Your personal budget-friendly dining companion. Discover great restaurants that match your budget and preferences around BSU.\n\n' +
-      '© 2025 Budget Wise\n' +
-      'All rights reserved.\n\n' +
-      'Made with ❤️ for BSU students',
-      [{ text: 'OK' }]
-    );
   };
 
   return (
@@ -226,54 +202,22 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        {/* Settings Card */}
+        {/* Quick Actions */}
         <View style={[styles.card, { backgroundColor: colors.surfaceVariant }, theme.shadows.sm]}>
           <ThemedText variant="h4" weight="bold" style={styles.sectionTitle}>
-            Settings
+            Quick Actions
           </ThemedText>
-          <View style={styles.infoRow}>
-            <View style={[styles.iconCircle, { backgroundColor: colors.successBackground }]}>
-              <Ionicons name="settings-outline" size={20} color={colors.primary} />
+          
+          <TouchableOpacity 
+            style={styles.actionRow}
+            onPress={() => router.push('/settings' as any)}
+          >
+            <View style={[styles.iconCircle, { backgroundColor: '#E3F2FD' }]}>
+              <Ionicons name="settings-outline" size={20} color="#2196F3" />
             </View>
             <View style={styles.infoContent}>
-              <ThemedText variant="small" color="secondary">App Theme</ThemedText>
-              <TouchableOpacity onPress={toggleTheme}>
-                <ThemedText variant="body" weight="medium" style={{ color: colors.primary }}>
-                  {isDark ? 'Dark Mode' : 'Light Mode'} - Tap to change
-                </ThemedText>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-
-        {/* Action Buttons */}
-        <View style={styles.actionsSection}>
-          <TouchableOpacity 
-            style={[styles.actionButton, { backgroundColor: colors.surfaceVariant }]}
-            onPress={handleHelpSupport}
-          >
-            <View style={styles.actionButtonContent}>
-              <View style={[styles.iconCircle, { backgroundColor: '#F3E5F5' }]}>
-                <Ionicons name="help-circle-outline" size={22} color="#9C27B0" />
-              </View>
-              <ThemedText variant="body" weight="semiBold" style={styles.actionButtonText}>
-                Help & Support
-              </ThemedText>
-            </View>
-            <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
-          </TouchableOpacity>
-
-          <TouchableOpacity 
-            style={[styles.actionButton, { backgroundColor: colors.surfaceVariant }]}
-            onPress={handleAbout}
-          >
-            <View style={styles.actionButtonContent}>
-              <View style={[styles.iconCircle, { backgroundColor: colors.warningBackground }]}>
-                <Ionicons name="information-circle-outline" size={22} color={colors.warning} />
-              </View>
-              <ThemedText variant="body" weight="semiBold" style={styles.actionButtonText}>
-                About Budget Wise
-              </ThemedText>
+              <ThemedText variant="body" weight="medium">Settings</ThemedText>
+              <ThemedText variant="small" color="secondary">Manage your preferences</ThemedText>
             </View>
             <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
           </TouchableOpacity>
@@ -391,6 +335,11 @@ const styles = StyleSheet.create({
     marginLeft: 12,
     flex: 1,
   },
+  actionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
   iconCircle: {
     width: 40,
     height: 40,
@@ -398,63 +347,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  budgetLabel: {
-    marginBottom: 8,
-  },
-  budgetInputContainer: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderWidth: 2,
-  },
-  currencySymbol: {
-    marginRight: 4,
-  },
-  budgetInput: {
-    flex: 1,
-  },
-  budgetButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderWidth: 1,
-  },
-  budgetButtonContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  budgetText: {
-    marginLeft: 8,
-  },
-  budgetHint: {
-    marginTop: 8,
-  },
-  actionsSection: {
-    gap: 12,
-    marginBottom: 24,
-  },
-  actionButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderRadius: 12,
-    padding: 16,
-  },
-  actionButtonContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  actionButtonText: {
-    marginLeft: 12,
-  },
   signOutButton: {
     marginBottom: 16,
+    marginTop: 24,
   },
   version: {
     textAlign: 'center',

@@ -204,16 +204,21 @@ const MapScreen: React.FC = () => {
 
     // Start real-time navigation
     const startNavigation = useCallback(() => {
-        if (cameraRef.current && userLocation) {
-            // Enable 3D buildings and smooth camera following
-            cameraRef.current.setCamera({
-                centerCoordinate: [userLocation.longitude, userLocation.latitude],
-                zoomLevel: 17,
-                pitch: 60,
-                heading: 0,
-                animationDuration: 1000,
-            });
+        if (!cameraRef.current || !userLocation) {
+            console.log('[Navigation] Cannot start: missing camera or user location');
+            return;
         }
+        
+        console.log('[Navigation] Starting navigation at user location:', userLocation);
+        
+        // Enable 3D buildings and smooth camera following
+        cameraRef.current.setCamera({
+            centerCoordinate: [userLocation.longitude, userLocation.latitude],
+            zoomLevel: 17,
+            pitch: 60,
+            heading: 0,
+            animationDuration: 1000,
+        });
     }, [userLocation]);
 
     useEffect(() => {
@@ -259,7 +264,11 @@ const MapScreen: React.FC = () => {
                 setCurrentStepIndex(0);
                 setDistanceToDestination(route.distance);
                 
-                // Animate camera to show full route
+                // Set route data first
+                setRouteGeoJSON(routeFeature);
+                setIsNavigating(true);
+                
+                // Animate camera to show full route briefly, then zoom to user
                 if (cameraRef.current) {
                     const coordinates = route.geometry.coordinates;
                     const bounds = {
@@ -267,14 +276,14 @@ const MapScreen: React.FC = () => {
                         sw: [Math.min(...coordinates.map((c: number[]) => c[0])), Math.min(...coordinates.map((c: number[]) => c[1]))]
                     };
                     
+                    // Show full route for 1.5 seconds, then zoom to user location
                     cameraRef.current.fitBounds(bounds.ne, bounds.sw, [50, 50, 50, 50], 1000);
+                    
+                    // Wait for fitBounds animation to complete, then start navigation view
+                    setTimeout(() => {
+                        startNavigation();
+                    }, 1500);
                 }
-                
-                setTimeout(() => {
-                    setRouteGeoJSON(routeFeature);
-                    setIsNavigating(true);
-                    startNavigation();
-                }, 100);
             } else {
                 Alert.alert('Error', 'No route found');
             }
@@ -405,7 +414,12 @@ const MapScreen: React.FC = () => {
                                 key={spot.id}  // Updated from dining_spot_id
                                 coordinate={[spot.longitude, spot.latitude]}
                             >
-                                <TouchableOpacity onPress={() => handleMarkerPress(spot)} style={styles.markerContainer}>
+                                <TouchableOpacity 
+                                    onPress={() => handleMarkerPress(spot)} 
+                                    style={styles.markerContainer}
+                                    activeOpacity={0.7}
+                                    hitSlop={{ top: 20, bottom: 20, left: 20, right: 20 }}
+                                >
                                     {spot.logo_image ? (
                                         // Logo image marker with shadow and border
                                         <View style={[
@@ -487,6 +501,7 @@ const styles = StyleSheet.create({
         width: 44,
         alignItems: 'center',
         justifyContent: 'center',
+        zIndex: 1000, // Ensure markers are above other map elements
     },
     imageMarkerWrapper: {
         height: 44,

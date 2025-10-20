@@ -22,7 +22,7 @@ import {
 
 interface ReviewsTabProps {
     restaurantId: string;
-    onWriteReview: () => void;
+    onWriteReview: (existingReview?: ReviewWithProfile) => void;
     useBottomSheet?: boolean; // Whether this is used in BottomSheet context
 }
 
@@ -138,7 +138,7 @@ export default function ReviewsTab({ restaurantId, onWriteReview, useBottomSheet
                     {isUserReview && (
                         <View style={styles.reviewActions}>
                             <TouchableOpacity
-                                onPress={() => onWriteReview()}
+                                onPress={() => onWriteReview(item)}
                                 style={styles.actionIcon}
                                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                             >
@@ -194,7 +194,7 @@ export default function ReviewsTab({ restaurantId, onWriteReview, useBottomSheet
             {user && !userReview && (
                 <TouchableOpacity
                     style={[styles.writeReviewButton, { backgroundColor: theme.colors.primary }]}
-                    onPress={onWriteReview}
+                    onPress={() => onWriteReview()}
                     activeOpacity={0.8}
                 >
                     <Ionicons name="create-outline" size={20} color="#fff" />

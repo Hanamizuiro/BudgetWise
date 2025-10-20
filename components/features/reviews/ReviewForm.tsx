@@ -1,4 +1,5 @@
 import { useAuth } from '@/contexts/AuthContext';
+import { useTheme } from '@/contexts/ThemeContext';
 import { createReview, Review, updateReview } from '@/services/reviewsService';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
@@ -34,6 +35,7 @@ export default function ReviewForm({
     onSuccess,
 }: ReviewFormProps) {
     const { user } = useAuth();
+    const { theme } = useTheme();
     const [rating, setRating] = useState(existingReview?.rating || 0);
     const [title, setTitle] = useState(existingReview?.title || '');
     const [comment, setComment] = useState(existingReview?.comment || '');
@@ -111,7 +113,7 @@ export default function ReviewForm({
                         <Ionicons
                             name={star <= rating ? 'star' : 'star-outline'}
                             size={40}
-                            color={star <= rating ? '#FFC107' : '#E0E0E0'}
+                            color={star <= rating ? '#FFC107' : theme.colors.border}
                         />
                     </TouchableOpacity>
                 ))}
@@ -127,27 +129,27 @@ export default function ReviewForm({
             onRequestClose={handleClose}
         >
             <KeyboardAvoidingView
-                style={styles.container}
+                style={[styles.container, { backgroundColor: theme.colors.background }]}
                 behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             >
-                <View style={styles.header}>
+                <View style={[styles.header, { borderBottomColor: theme.colors.border }]}>
                     <TouchableOpacity onPress={handleClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                        <Ionicons name="close" size={28} color="#212121" />
+                        <Ionicons name="close" size={28} color={theme.colors.text} />
                     </TouchableOpacity>
-                    <Text style={styles.headerTitle}>
+                    <Text style={[styles.headerTitle, { color: theme.colors.text }]}>
                         {existingReview ? 'Edit Review' : 'Write a Review'}
                     </Text>
                     <View style={{ width: 28 }} />
                 </View>
 
                 <ScrollView style={styles.content} contentContainerStyle={styles.contentContainer}>
-                    <Text style={styles.restaurantName}>{restaurantName}</Text>
+                    <Text style={[styles.restaurantName, { color: theme.colors.text }]}>{restaurantName}</Text>
 
                     <View style={styles.section}>
-                        <Text style={styles.sectionTitle}>Your Rating</Text>
+                        <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Your Rating</Text>
                         {renderStars()}
                         {rating > 0 && (
-                            <Text style={styles.ratingLabel}>
+                            <Text style={[styles.ratingLabel, { color: theme.colors.textSecondary }]}>
                                 {rating === 1 && 'Poor'}
                                 {rating === 2 && 'Fair'}
                                 {rating === 3 && 'Good'}
@@ -158,11 +160,11 @@ export default function ReviewForm({
                     </View>
 
                     <View style={styles.section}>
-                        <Text style={styles.sectionTitle}>Review Title (Optional)</Text>
+                        <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Review Title (Optional)</Text>
                         <TextInput
-                            style={[styles.textInput, styles.titleInput]}
+                            style={[styles.textInput, styles.titleInput, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
                             placeholder="Sum up your experience..."
-                            placeholderTextColor="#BDBDBD"
+                            placeholderTextColor={theme.colors.textSecondary}
                             value={title}
                             onChangeText={setTitle}
                             maxLength={100}
@@ -170,11 +172,11 @@ export default function ReviewForm({
                     </View>
 
                     <View style={styles.section}>
-                        <Text style={styles.sectionTitle}>Your Review (Optional)</Text>
+                        <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Your Review (Optional)</Text>
                         <TextInput
-                            style={styles.textInput}
+                            style={[styles.textInput, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
                             placeholder="Share your experience with this place..."
-                            placeholderTextColor="#BDBDBD"
+                            placeholderTextColor={theme.colors.textSecondary}
                             value={comment}
                             onChangeText={setComment}
                             multiline
@@ -182,22 +184,22 @@ export default function ReviewForm({
                             maxLength={500}
                             textAlignVertical="top"
                         />
-                        <Text style={styles.characterCount}>{comment.length}/500</Text>
+                        <Text style={[styles.characterCount, { color: theme.colors.textSecondary }]}>{comment.length}/500</Text>
                     </View>
 
                     <View style={styles.section}>
-                        <View style={styles.photoSection}>
-                            <Ionicons name="images-outline" size={24} color="#BDBDBD" />
-                            <Text style={styles.photoSectionText}>
+                        <View style={[styles.photoSection, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
+                            <Ionicons name="images-outline" size={24} color={theme.colors.textSecondary} />
+                            <Text style={[styles.photoSectionText, { color: theme.colors.textSecondary }]}>
                                 Photo uploads coming soon!
                             </Text>
                         </View>
                     </View>
                 </ScrollView>
 
-                <View style={styles.footer}>
+                <View style={[styles.footer, { borderTopColor: theme.colors.border }]}>
                     <TouchableOpacity
-                        style={[styles.submitButton, isSubmitting && styles.submitButtonDisabled]}
+                        style={[styles.submitButton, { backgroundColor: theme.colors.primary }, isSubmitting && styles.submitButtonDisabled]}
                         onPress={handleSubmit}
                         disabled={isSubmitting}
                     >

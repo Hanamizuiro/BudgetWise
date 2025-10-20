@@ -39,6 +39,7 @@ export async function signUp(
         data: {
           full_name: fullName,
         },
+        emailRedirectTo: 'budgetwise://auth/callback',
       },
     });
 
@@ -406,12 +407,26 @@ export async function updateUserProfile(
 }
 
 /**
- * Reset password
+ * Reset password (send reset email)
  */
 export async function resetPassword(email: string): Promise<{ error: Error | null }> {
   try {
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: 'budgetwise://reset-password',
+    });
+    return { error };
+  } catch (err) {
+    return { error: err as Error };
+  }
+}
+
+/**
+ * Update password (after reset link is clicked)
+ */
+export async function updatePassword(newPassword: string): Promise<{ error: Error | null }> {
+  try {
+    const { error } = await supabase.auth.updateUser({
+      password: newPassword,
     });
     return { error };
   } catch (err) {

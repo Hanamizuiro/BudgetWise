@@ -21,6 +21,7 @@ export default function RestaurantDetailScreen({ spot, onClose }: RestaurantDeta
     const router = useRouter();
     const [activeTab, setActiveTab] = useState<TabType>('overview');
     const [reviewFormVisible, setReviewFormVisible] = useState(false);
+    const [editingReview, setEditingReview] = useState<any>(null);
     const [refreshKey, setRefreshKey] = useState(0);
 
     const handleNavigate = () => {
@@ -56,8 +57,14 @@ export default function RestaurantDetailScreen({ spot, onClose }: RestaurantDeta
     };
 
     const handleReviewSuccess = () => {
+        setEditingReview(null);
         setRefreshKey((prev) => prev + 1);
         setActiveTab('reviews');
+    };
+
+    const handleWriteReview = (existingReview?: any) => {
+        setEditingReview(existingReview || null);
+        setReviewFormVisible(true);
     };
 
     // Helper to display price range
@@ -163,7 +170,7 @@ export default function RestaurantDetailScreen({ spot, onClose }: RestaurantDeta
                     <ReviewsTab
                         key={refreshKey}
                         restaurantId={spot.id}
-                        onWriteReview={() => setReviewFormVisible(true)}
+                        onWriteReview={handleWriteReview}
                         useBottomSheet={false}
                     />
                 )}
@@ -195,7 +202,11 @@ export default function RestaurantDetailScreen({ spot, onClose }: RestaurantDeta
                 visible={reviewFormVisible}
                 restaurantId={spot.id}
                 restaurantName={spot.name}
-                onClose={() => setReviewFormVisible(false)}
+                existingReview={editingReview}
+                onClose={() => {
+                    setReviewFormVisible(false);
+                    setEditingReview(null);
+                }}
                 onSuccess={handleReviewSuccess}
             />
         </View>

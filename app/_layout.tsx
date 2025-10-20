@@ -2,11 +2,12 @@ import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, us
 import { Poppins_600SemiBold, Poppins_700Bold } from '@expo-google-fonts/poppins';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DarkTheme, DefaultTheme, ThemeProvider as NavigationThemeProvider } from '@react-navigation/native';
+import * as Linking from 'expo-linking';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { Component, useEffect, useState } from 'react';
-import { LogBox, StyleSheet, Text, View } from 'react-native';
+import { Alert, LogBox, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
 
@@ -15,6 +16,7 @@ import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { FavoritesProvider } from '@/contexts/FavoritesContext';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { supabase } from '@/services/supabase';
 
 // Keep the splash screen visible while we fetch resources
 SplashScreen.preventAutoHideAsync();
@@ -99,6 +101,68 @@ function RootLayoutNav() {
   const [isCheckingOnboarding, setIsCheckingOnboarding] = useState(true);
 
   // Check if user has completed onboarding (only once on mount)
+  // Handle deep links for email verification and password reset
+  useEffect(() => {
+    const handleDeepLink = async (event: { url: string }) => {
+      console.log('[Deep Link] Received:', event.url);
+      
+      const url = Linking.parse(event.url);
+      console.log('[Deep Link] Parsed:', url);
+
+      // Handle Supabase auth callback (email verification, password reset)
+      if (url.path === 'auth/callback' || url.hostname === 'auth' || event.url.includes('#access_token')) {
+        try {
+          // Extract tokens from URL fragment or query params
+          const hashParams = event.url.split('#')[1];
+          const queryParams = new URLSearchParams(hashParams || url.queryParams as any);
+          
+          const accessToken = queryParams.get('access_token');
+          const refreshToken = queryParams.get('refresh_token');
+          const type = queryParams.get('type'); // 'signup', 'recovery', 'magiclink'
+
+          if (accessToken && refreshToken) {
+            const { error } = await supabase.auth.setSession({
+              access_token: accessToken,
+              refresh_token: refreshToken,
+            });
+
+            if (error) {
+              console.error('[Deep Link] Error setting session:', error);
+              Alert.alert('Error', 'Failed to verify email. Please try again.');
+            } else {
+              console.log('[Deep Link] Session set successfully, type:', type);
+              
+              if (type === 'recovery') {
+                console.log('[Deep Link] Navigating to password reset screen');
+                router.push('/reset-password' as any);
+              } else if (type === 'signup') {
+                Alert.alert('Success', 'Email verified successfully!');
+                router.replace('/(tabs)' as any);
+              }
+            }
+          }
+        } catch (error) {
+          console.error('[Deep Link] Error handling auth callback:', error);
+        }
+      }
+    };
+
+    // Handle initial URL when app is opened from a link
+    Linking.getInitialURL().then((url) => {
+      if (url) {
+        console.log('[Deep Link] Initial URL:', url);
+        handleDeepLink({ url });
+      }
+    });
+
+    // Handle URLs when app is already running
+    const subscription = Linking.addEventListener('url', handleDeepLink);
+
+    return () => {
+      subscription.remove();
+    };
+  }, [router]);
+
   useEffect(() => {
     const checkOnboarding = async () => {
       try {

@@ -31,6 +31,7 @@ export default function RestaurantBottomSheet({
     const [isTogglingFavorite, setIsTogglingFavorite] = useState(false);
     const [activeTab, setActiveTab] = useState<TabType>('overview');
     const [reviewFormVisible, setReviewFormVisible] = useState(false);
+    const [editingReview, setEditingReview] = useState<any>(null);
     const [refreshKey, setRefreshKey] = useState(0);
 
     if (!spot) {
@@ -66,8 +67,14 @@ export default function RestaurantBottomSheet({
     };
 
     const handleReviewSuccess = () => {
+        setEditingReview(null);
         setRefreshKey((prev) => prev + 1);
         setActiveTab('reviews');
+    };
+
+    const handleWriteReview = (existingReview?: any) => {
+        setEditingReview(existingReview || null);
+        setReviewFormVisible(true);
     };
 
     // Reordered: Overview, Menu, Reviews (Discussion commented out - no functionality yet)
@@ -185,7 +192,7 @@ export default function RestaurantBottomSheet({
                         <ReviewsTab
                             key={refreshKey}
                             restaurantId={spot.id}
-                            onWriteReview={() => setReviewFormVisible(true)}
+                            onWriteReview={handleWriteReview}
                         />
                     )}
                     {/* Discussion tab commented out - no functionality yet */}
@@ -197,7 +204,11 @@ export default function RestaurantBottomSheet({
                 visible={reviewFormVisible}
                 restaurantId={spot.id}
                 restaurantName={spot.name}
-                onClose={() => setReviewFormVisible(false)}
+                existingReview={editingReview}
+                onClose={() => {
+                    setReviewFormVisible(false);
+                    setEditingReview(null);
+                }}
                 onSuccess={handleReviewSuccess}
             />
         </>
