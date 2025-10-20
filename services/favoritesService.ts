@@ -143,7 +143,10 @@ export const getFavorites = async (
           address,
           phone,
           website,
-          hours
+          foodpanda_url,
+          hours,
+          created_at,
+          updated_at
         )
       `)
       .eq('user_id', userId)

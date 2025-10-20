@@ -428,8 +428,15 @@ export async function updatePassword(newPassword: string): Promise<{ error: Erro
     const { error } = await supabase.auth.updateUser({
       password: newPassword,
     });
-    return { error };
+    
+    if (error) {
+      console.error('Password update error:', error);
+      return { error };
+    }
+    
+    return { error: null };
   } catch (err) {
+    console.error('Unexpected error in updatePassword:', err);
     return { error: err as Error };
   }
 }

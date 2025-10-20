@@ -5,14 +5,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
-  Alert,
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  TouchableOpacity,
-  View,
+    Alert,
+    Image,
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    TouchableOpacity,
+    View,
 } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
@@ -36,8 +36,9 @@ export default function LoginScreen() {
       if (error) {
         Alert.alert('Login Failed', error.message || 'Invalid email or password. Please try again.');
       } else if (user) {
-        // Navigation will be handled automatically by AuthContext
         console.log('Login successful');
+        // Navigate to main app
+        router.replace('/(tabs)' as any);
       }
     } catch (error) {
       Alert.alert('Error', 'An unexpected error occurred. Please try again.');

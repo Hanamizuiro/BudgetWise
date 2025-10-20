@@ -3,11 +3,11 @@ import OverviewTab from '@/components/features/restaurant/tabs/OverviewTab';
 import ReviewsTab from '@/components/features/restaurant/tabs/ReviewsTab';
 import ReviewForm from '@/components/features/reviews/ReviewForm';
 import { useTheme } from '@/contexts/ThemeContext';
-import { DiningSpot } from '@/services/restaurantService';
+import { DiningSpot, getDiningSpotById } from '@/services/restaurantService';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
-import { Image, InteractionManager, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Image, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 interface RestaurantDetailScreenProps {
     spot: DiningSpot;
@@ -16,49 +16,92 @@ interface RestaurantDetailScreenProps {
 
 type TabType = 'overview' | 'menu' | 'reviews';
 
-export default function RestaurantDetailScreen({ spot, onClose }: RestaurantDetailScreenProps) {
+export default function RestaurantDetailScreen({ spot: initialSpot, onClose }: RestaurantDetailScreenProps) {
     const { theme } = useTheme();
     const router = useRouter();
     const [activeTab, setActiveTab] = useState<TabType>('overview');
     const [reviewFormVisible, setReviewFormVisible] = useState(false);
     const [editingReview, setEditingReview] = useState<any>(null);
     const [refreshKey, setRefreshKey] = useState(0);
+    const [spot, setSpot] = useState<DiningSpot>(initialSpot);
+
+    // Update spot when initialSpot changes (e.g., when opening modal with different restaurant)
+    useEffect(() => {
+        setSpot(initialSpot);
+    }, [initialSpot]);
+
+    // Refresh spot data when reviews are updated
+    useEffect(() => {
+        const refreshSpotData = async () => {
+            const updatedSpot = await getDiningSpotById(spot.id);
+            if (updatedSpot) {
+                // Only update rating-related fields, preserve all other existing data like foodpanda_url
+                setSpot(prevSpot => ({
+                    ...prevSpot,
+                    average_rating: updatedSpot.average_rating,
+                    total_reviews: updatedSpot.total_reviews
+                }));
+            }
+        };
+
+        if (refreshKey > 0) {
+            refreshSpotData();
+        }
+    }, [refreshKey, spot.id]);
 
     const handleNavigate = () => {
+        const params = {
+            spotId: spot.id.toString(),
+            spotName: spot.name,
+            latitude: spot.latitude.toString(),
+            longitude: spot.longitude.toString(),
+        };
+        
         onClose();
-        InteractionManager.runAfterInteractions(() => {
-            router.push({
-                pathname: '/(tabs)/Map',
-                params: {
-                    spotId: spot.id,
-                    spotName: spot.name,
-                    latitude: String(spot.latitude),
-                    longitude: String(spot.longitude),
-                    autoNavigate: 'true',
-                },
-            });
-        });
+        
+        // Use setTimeout to ensure the modal closes before navigation
+        setTimeout(() => {
+            const url = `/(tabs)/Map?spotId=${params.spotId}&spotName=${encodeURIComponent(params.spotName)}&latitude=${params.latitude}&longitude=${params.longitude}`;
+            router.push(url as any);
+        }, 150);
     };
 
     const handleOpenFoodPanda = async () => {
-        if (!spot.foodpanda_url) {
-            return;
-        }
+        if (!spot.foodpanda_url) return;
 
         const normalized = spot.foodpanda_url.startsWith('http')
             ? spot.foodpanda_url
             : `https://${spot.foodpanda_url}`;
 
         try {
-            await Linking.openURL(normalized);
+            const canOpen = await Linking.canOpenURL(normalized);
+            if (canOpen) {
+                await Linking.openURL(normalized);
+            }
         } catch (error) {
             console.error('Failed to open Foodpanda link:', error);
         }
     };
 
-    const handleReviewSuccess = () => {
+    const handleReviewSuccess = async () => {
+        // Wait a bit for database trigger to complete
+        await new Promise(resolve => setTimeout(resolve, 500));
+        
+        // Refresh spot data - only update rating fields to preserve other data
+        const updatedSpot = await getDiningSpotById(spot.id);
+        if (updatedSpot) {
+            // Only update rating-related fields, preserve all other existing data
+            setSpot(prevSpot => ({
+                ...prevSpot,
+                average_rating: updatedSpot.average_rating,
+                total_reviews: updatedSpot.total_reviews
+            }));
+        }
+        
+        // Trigger reviews list refresh
+        setRefreshKey(prev => prev + 1);
+        
         setEditingReview(null);
-        setRefreshKey((prev) => prev + 1);
         setActiveTab('reviews');
     };
 
@@ -168,10 +211,10 @@ export default function RestaurantDetailScreen({ spot, onClose }: RestaurantDeta
                 {activeTab === 'menu' && <MenuTab restaurantId={spot.id} useBottomSheet={false} />}
                 {activeTab === 'reviews' && (
                     <ReviewsTab
-                        key={refreshKey}
                         restaurantId={spot.id}
                         onWriteReview={handleWriteReview}
                         useBottomSheet={false}
+                        refreshTrigger={refreshKey}
                     />
                 )}
             </View>
@@ -193,8 +236,8 @@ export default function RestaurantDetailScreen({ spot, onClose }: RestaurantDeta
                     style={[styles.floatingAction, { backgroundColor: theme.colors.primary }, theme.shadows.lg]}
                     activeOpacity={0.9}
                 >
-                    <Ionicons name="navigate" size={24} color="#fff" />
-                    <Text style={styles.floatingActionText}>Get Directions</Text>
+                    <Ionicons name="location" size={24} color="#fff" />
+                    <Text style={styles.floatingActionText}>Locate on Map</Text>
                 </TouchableOpacity>
             </View>
 

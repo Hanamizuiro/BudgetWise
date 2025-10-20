@@ -99,6 +99,24 @@ export const getDiningSpots = async (
 };
 
 /**
+ * Get a single dining spot by ID
+ */
+export const getDiningSpotById = async (id: string): Promise<DiningSpot | null> => {
+    const { data, error } = await supabase
+        .from('dining_spots')
+        .select('*')
+        .eq('id', id)
+        .single();
+
+    if (error) {
+        console.error('Error fetching dining spot:', error);
+        return null;
+    }
+
+    return data;
+};
+
+/**
  * Get nearby dining spots using PostGIS earth_distance function
  * This uses the database's spatial functions for accurate distance calculation
  */

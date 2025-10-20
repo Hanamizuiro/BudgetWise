@@ -133,8 +133,12 @@ function RootLayoutNav() {
               console.log('[Deep Link] Session set successfully, type:', type);
               
               if (type === 'recovery') {
-                console.log('[Deep Link] Navigating to password reset screen');
-                router.push('/reset-password' as any);
+                console.log('[Deep Link] Password recovery detected - navigating to reset screen');
+                // Navigate to the auth group reset password screen (not affected by tab navigation guards)
+                setTimeout(() => {
+                  console.log('[Deep Link] Pushing to /(auth)/reset-password');
+                  router.replace('/(auth)/reset-password' as any);
+                }, 200);
               } else if (type === 'signup') {
                 Alert.alert('Success', 'Email verified successfully!');
                 router.replace('/(tabs)' as any);
@@ -199,22 +203,38 @@ function RootLayoutNav() {
     const inAuthGroup = segments[0] === '(auth)';
     const inOnboardingGroup = segments[0] as string === '(onboarding)';
     const inTabsGroup = segments[0] === '(tabs)';
+    const inResetPassword = segments[0] === 'reset-password';
+    const inSettings = segments[0] === 'settings';
+
+    console.log('[Navigation Guard] Segments:', segments, {
+      inAuthGroup,
+      inOnboardingGroup,
+      inTabsGroup,
+      inResetPassword,
+      inSettings,
+      session: !!session,
+      hasCompletedOnboarding
+    });
 
     // Prevent navigation if already in the correct group to avoid flash
     // If user hasn't completed onboarding, show onboarding
     if (hasCompletedOnboarding === false && !inOnboardingGroup) {
+      console.log('[Navigation Guard] Redirecting to onboarding');
       router.replace('/(onboarding)' as any);
       return;
     }
 
     // If user is authenticated and has completed onboarding, redirect to tabs
-    if (session && hasCompletedOnboarding && !inTabsGroup) {
+    // UNLESS they're on the reset-password or settings screen
+    if (session && hasCompletedOnboarding && !inTabsGroup && !inResetPassword && !inSettings && !inAuthGroup) {
+      console.log('[Navigation Guard] Redirecting to tabs');
       router.replace('/(tabs)' as any);
       return;
     }
 
     // If user has completed onboarding but not authenticated, show login
     if (hasCompletedOnboarding && !session && !inAuthGroup) {
+      console.log('[Navigation Guard] Redirecting to login');
       router.replace('/(auth)/login' as any);
     }
   }, [session, segments, isLoading, router, hasCompletedOnboarding, isCheckingOnboarding]);
@@ -258,6 +278,13 @@ function RootLayoutNav() {
           name="(tabs)" 
           options={{ 
             headerShown: false,
+          }} 
+        />
+        <Stack.Screen 
+          name="settings" 
+          options={{ 
+            headerShown: false,
+            presentation: 'card',
           }} 
         />
         <Stack.Screen 

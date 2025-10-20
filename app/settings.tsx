@@ -20,7 +20,7 @@ export default function SettingsScreen() {
     const colors = theme.colors;
 
     const handleChangePassword = () => {
-        router.push('/reset-password' as any);
+        router.push('/(auth)/reset-password' as any);
     };
 
     const handleHelpSupport = () => {
@@ -28,8 +28,6 @@ export default function SettingsScreen() {
             'Help & Support',
             'Need help? Here are some resources:\n\n' +
             '• Contact: Vinci Perez\n' +
-            '• Email: vincilouisperez@gmail.com\n' +
-            '• GitHub: github.com/Hanamizuiro',
             [
                 {
                     text: 'Email Developer',

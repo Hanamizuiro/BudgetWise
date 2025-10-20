@@ -45,9 +45,6 @@ const MapScreen: React.FC = () => {
     const sheetRef = useRef<BottomSheet>(null);
     const cameraRef = useRef<any>(null);
     const snapPoints = useMemo(() => ['25%', '50%', '90%'], []);
-    
-    // Track if we've handled params to prevent re-triggering
-    const hasHandledParamsRef = useRef(false);
 
     // Focus camera on BSU on initial mount
     useEffect(() => {
@@ -112,38 +109,41 @@ const MapScreen: React.FC = () => {
     const handleBudgetChange = useCallback((value: string) => {
         setBudget(value);
         
-        // Convert budget to price range based on actual price ranges
+        // Convert budget to price range based on what user can afford
         // Price Range 1: ₱100-200 (Budget)
         // Price Range 2: ₱200-400 (Moderate)
         // Price Range 3: ₱500-1000 (Upscale)
         // Price Range 4: ₱1000-2000 (Fine Dining)
         const budgetNum = parseInt(value) || 0;
         
+        // Only show restaurants where user's budget >= minimum price of that range
         if (budgetNum === 0 || value === '') {
-            setPriceRange(undefined); // No filter
-        } else if (budgetNum <= 200) {
-            setPriceRange(1); // Budget: ₱100-200
-        } else if (budgetNum <= 400) {
-            setPriceRange(2); // Moderate: ₱200-400
-        } else if (budgetNum <= 1000) {
-            setPriceRange(3); // Upscale: ₱500-1000
+            setPriceRange(undefined); // No filter - show all
+        } else if (budgetNum < 100) {
+            setPriceRange(0); // Budget too low - show no restaurants
+        } else if (budgetNum < 200) {
+            setPriceRange(1); // Can afford Budget tier (₱100-199)
+        } else if (budgetNum < 500) {
+            setPriceRange(2); // Can afford Budget + Moderate (₱100-399)
+        } else if (budgetNum < 1000) {
+            setPriceRange(3); // Can afford Budget + Moderate + Upscale (₱100-999)
         } else {
-            setPriceRange(4); // Fine Dining: ₱1000-2000
+            setPriceRange(4); // Can afford all restaurants (₱100+)
         }
     }, []);
 
     // Fetch data based on price range and sort changes
+    // Note: userLocation is NOT in dependencies to avoid refetching on every location update
     useEffect(() => {
-        console.log('[Map] Fetching dining spots with filters:', { priceRange, sortBy });
         const fetchSpots = async () => {
             const spots = await getDiningSpots(priceRange, sortBy, userLocation);
-            console.log(`[Map] Fetched ${spots.length} dining spots`);
             setDiningSpots(spots);
             setSelectedSpot(null); // Deselect spot when filters change
             sheetRef.current?.close(); // Also ensure sheet is closed
         };
         fetchSpots();
-    }, [priceRange, sortBy, userLocation]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [priceRange, sortBy]);
 
     // **CHANGE 1: More reliable marker press handler**
     // This function will now be passed to the TouchableOpacity's onPress prop.
@@ -163,38 +163,28 @@ const MapScreen: React.FC = () => {
 
     // Handle navigation from favorites screen
     useEffect(() => {
-        // Only handle once per param change
-        if (hasHandledParamsRef.current) {
-            return;
-        }
+        // If no spotId param, nothing to do
+        if (!params.spotId) return;
 
-        if (params.spotId && diningSpots.length > 0) {
-            console.log('[Map] Handling favorites navigation - spotId:', params.spotId);
-            const spot = diningSpots.find(s => s.id === params.spotId);
-            if (spot) {
-                console.log('[Map] Found spot for favorites:', spot.name);
-                hasHandledParamsRef.current = true;
-                
-                handleMarkerPress(spot);
-                
-                // Center the map on the selected restaurant
-                if (params.latitude && params.longitude) {
+        // If dining spots haven't loaded yet, wait
+        if (diningSpots.length === 0) return;
+        
+        const spot = diningSpots.find(s => s.id === params.spotId);
+        if (spot) {
+            handleMarkerPress(spot);
+            
+            // Center the map on the selected restaurant
+            if (params.latitude && params.longitude) {
+                setTimeout(() => {
                     cameraRef.current?.setCamera({
                         centerCoordinate: [Number(params.longitude), Number(params.latitude)],
                         zoomLevel: 16,
                         animationDuration: 1000,
                     });
-                }
-            } else {
-                console.warn('[Map] Spot not found in diningSpots');
+                }, 300); // Small delay to ensure sheet is open and camera is ready
             }
         }
-    }, [params.spotId, diningSpots, params.latitude, params.longitude, handleMarkerPress]);
-    
-    // Reset param handler when params change
-    useEffect(() => {
-        hasHandledParamsRef.current = false;
-    }, [params.spotId]);
+    }, [params.spotId, params.spotName, diningSpots, params.latitude, params.longitude, handleMarkerPress]);
 
     // **CHANGE 2: A handler to sync state when the user manually closes the sheet**
     const handleSheetClose = useCallback(() => {
@@ -204,12 +194,7 @@ const MapScreen: React.FC = () => {
 
     // Start real-time navigation
     const startNavigation = useCallback(() => {
-        if (!cameraRef.current || !userLocation) {
-            console.log('[Navigation] Cannot start: missing camera or user location');
-            return;
-        }
-        
-        console.log('[Navigation] Starting navigation at user location:', userLocation);
+        if (!cameraRef.current || !userLocation) return;
         
         // Enable 3D buildings and smooth camera following
         cameraRef.current.setCamera({
@@ -307,15 +292,6 @@ const MapScreen: React.FC = () => {
 
     // End navigation mode
     const handleEndNavigation = useCallback(() => {
-        console.log('[Map] ===== ENDING NAVIGATION =====');
-        console.log('[Map] Before clear:', { 
-            diningSpots: diningSpots.length,
-            selectedSpot: selectedSpot?.id,
-            isNavigating,
-            hasRoute: !!routeGeoJSON
-        });
-        
-        console.log('[Map] Clearing navigation state...');
         // Clear route and navigation UI first
         setRouteGeoJSON(null);
         setRouteSteps([]);
@@ -324,7 +300,6 @@ const MapScreen: React.FC = () => {
         setSelectedSpot(null);
         sheetRef.current?.close();
 
-        console.log('[Map] Resetting camera...');
         if (cameraRef.current) {
             cameraRef.current.setCamera({
                 zoomLevel: 15,
@@ -337,16 +312,9 @@ const MapScreen: React.FC = () => {
         // This prevents MapView styleURL from changing immediately
         // which causes markers to unmount/disappear
         setTimeout(() => {
-            console.log('[Map] Setting isNavigating to false...');
             setIsNavigating(false);
-            
-            console.log('[Map] After clear:', { 
-                diningSpots: diningSpots.length,
-                markersStillExist: diningSpots.length > 0
-            });
-            console.log('[Map] ===== NAVIGATION ENDED =====');
         }, 100);
-    }, [diningSpots, selectedSpot, isNavigating, routeGeoJSON]);
+    }, []);
 
     const mapStyle = "mapbox://styles/mapbox/streets-v12";
 
@@ -407,7 +375,6 @@ const MapScreen: React.FC = () => {
                     {/* Render custom markers with logo images */}
                     {diningSpots.map((spot) => {
                         const isSelected = selectedSpot?.id === spot.id;
-                        console.log(`[Map] Rendering marker for ${spot.name} (selected: ${isSelected})`);
                         
                         return (
                             <MarkerView

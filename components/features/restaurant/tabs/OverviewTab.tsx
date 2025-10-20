@@ -9,19 +9,19 @@ interface OverviewTabProps {
     useBottomSheet?: boolean; // Whether this is used in BottomSheet context
 }
 
+// Helper to display price range from price_range (moved outside component for better performance)
+const getPriceRangeDisplay = (priceRange: number): string => {
+    const priceRangeMap: { [key: number]: string } = {
+        1: '₱100–200',     // Budget
+        2: '₱200–400',     // Moderate
+        3: '₱500–1000',    // Upscale
+        4: '₱1000–2000'    // Fine Dining
+    };
+    return priceRangeMap[priceRange] || '₱0';
+};
+
 export default function OverviewTab({ spot, useBottomSheet = true }: OverviewTabProps) {
     const { theme } = useTheme();
-    
-    // Helper to display price range from price_range
-    const getPriceRangeDisplay = (priceRange: number): string => {
-        const priceRangeMap: { [key: number]: string } = {
-            1: '₱100–200',     // Budget
-            2: '₱200–400',     // Moderate
-            3: '₱500–1000',    // Upscale
-            4: '₱1000–2000'    // Fine Dining
-        };
-        return priceRangeMap[priceRange] || '₱0';
-    };
     
     // For BottomSheet context, just render content without scrolling (parent handles it)
     // For regular context, use ScrollView

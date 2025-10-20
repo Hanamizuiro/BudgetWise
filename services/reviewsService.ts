@@ -120,28 +120,37 @@ export const updateReview = async (
     visit_date?: string;
   }
 ): Promise<{ success: boolean; error?: string }> => {
+  console.log('[updateReview] Called with:', { reviewId, updates });
+  
   const { data: { user } } = await supabase.auth.getUser();
   
   if (!user) {
+    console.error('[updateReview] User not authenticated');
     return { success: false, error: 'User not authenticated' };
   }
 
+  console.log('[updateReview] User authenticated:', user.id);
+
   // Validate rating if provided
   if (updates.rating && (updates.rating < 1 || updates.rating > 5)) {
+    console.error('[updateReview] Invalid rating:', updates.rating);
     return { success: false, error: 'Rating must be between 1 and 5' };
   }
 
-  const { error } = await supabase
+  console.log('[updateReview] Executing update query...');
+  const { data, error } = await supabase
     .from('reviews')
     .update(updates)
     .eq('id', reviewId)
-    .eq('user_id', user.id); // Ensure user owns this review
+    .eq('user_id', user.id) // Ensure user owns this review
+    .select();
 
   if (error) {
-    console.error('Error updating review:', error);
+    console.error('[updateReview] Error updating review:', error);
     return { success: false, error: error.message };
   }
 
+  console.log('[updateReview] Successfully updated review:', data);
   return { success: true };
 };
 

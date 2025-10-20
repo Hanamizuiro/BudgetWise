@@ -2,7 +2,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { createReview, Review, updateReview } from '@/services/reviewsService';
 import { Ionicons } from '@expo/vector-icons';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
     ActivityIndicator,
     Alert,
@@ -23,7 +23,7 @@ interface ReviewFormProps {
     restaurantName: string;
     existingReview?: Review | null;
     onClose: () => void;
-    onSuccess: () => void;
+    onSuccess: () => void | Promise<void>;
 }
 
 export default function ReviewForm({
@@ -41,6 +41,14 @@ export default function ReviewForm({
     const [comment, setComment] = useState(existingReview?.comment || '');
     const [visitDate, setVisitDate] = useState(existingReview?.visit_date || '');
     const [isSubmitting, setIsSubmitting] = useState(false);
+
+    // Update form when existingReview changes (switching between new/edit mode)
+    useEffect(() => {
+        setRating(existingReview?.rating || 0);
+        setTitle(existingReview?.title || '');
+        setComment(existingReview?.comment || '');
+        setVisitDate(existingReview?.visit_date || '');
+    }, [existingReview]);
 
     const handleSubmit = async () => {
         if (rating === 0) {
@@ -83,7 +91,7 @@ export default function ReviewForm({
                 Alert.alert('Success', 'Review submitted successfully!');
             }
 
-            onSuccess();
+            await onSuccess();
             handleClose();
         } catch (error: any) {
             console.error('Error submitting review:', error);

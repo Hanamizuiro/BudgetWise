@@ -24,9 +24,10 @@ interface ReviewsTabProps {
     restaurantId: string;
     onWriteReview: (existingReview?: ReviewWithProfile) => void;
     useBottomSheet?: boolean; // Whether this is used in BottomSheet context
+    refreshTrigger?: number; // Used to trigger refresh when reviews are updated
 }
 
-export default function ReviewsTab({ restaurantId, onWriteReview, useBottomSheet = true }: ReviewsTabProps) {
+export default function ReviewsTab({ restaurantId, onWriteReview, useBottomSheet = true, refreshTrigger }: ReviewsTabProps) {
     const { user } = useAuth();
     const { theme } = useTheme();
     const [reviews, setReviews] = useState<ReviewWithProfile[]>([]);
@@ -60,6 +61,13 @@ export default function ReviewsTab({ restaurantId, onWriteReview, useBottomSheet
     useEffect(() => {
         fetchReviews();
     }, [fetchReviews]);
+
+    // Fetch reviews when refreshTrigger changes
+    useEffect(() => {
+        if (refreshTrigger !== undefined) {
+            fetchReviews();
+        }
+    }, [refreshTrigger, fetchReviews]);
 
     const handleRefresh = () => {
         setRefreshing(true);

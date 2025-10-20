@@ -5,10 +5,10 @@ import ReviewsTab from '@/components/features/restaurant/tabs/ReviewsTab';
 import ReviewForm from '@/components/features/reviews/ReviewForm';
 import { useFavorites } from '@/contexts/FavoritesContext';
 import { useTheme } from '@/contexts/ThemeContext';
-import { DiningSpot } from '@/services/restaurantService';
+import { DiningSpot, getDiningSpotById } from '@/services/restaurantService';
 import { Ionicons } from '@expo/vector-icons';
 import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 interface RestaurantBottomSheetProps {
@@ -21,7 +21,7 @@ interface RestaurantBottomSheetProps {
 type TabType = 'overview' | 'menu' | 'reviews'; // 'discussion' commented out
 
 export default function RestaurantBottomSheet({ 
-    spot, 
+    spot: initialSpot, 
     onGetDirections, 
     isLoadingDirections = false,
     hasRoute = false
@@ -33,6 +33,12 @@ export default function RestaurantBottomSheet({
     const [reviewFormVisible, setReviewFormVisible] = useState(false);
     const [editingReview, setEditingReview] = useState<any>(null);
     const [refreshKey, setRefreshKey] = useState(0);
+    const [spot, setSpot] = useState<DiningSpot | null>(initialSpot);
+
+    // Update local spot when initialSpot changes
+    useEffect(() => {
+        setSpot(initialSpot);
+    }, [initialSpot]);
 
     if (!spot) {
         return null;
@@ -48,7 +54,10 @@ export default function RestaurantBottomSheet({
             : `https://${spot.foodpanda_url}`;
 
         try {
-            await Linking.openURL(normalized);
+            const canOpen = await Linking.canOpenURL(normalized);
+            if (canOpen) {
+                await Linking.openURL(normalized);
+            }
         } catch (error) {
             console.error('Failed to open Foodpanda link:', error);
         }
@@ -66,9 +75,24 @@ export default function RestaurantBottomSheet({
         }
     };
 
-    const handleReviewSuccess = () => {
+    const handleReviewSuccess = async () => {
+        // Wait a bit for database trigger to complete
+        await new Promise(resolve => setTimeout(resolve, 500));
+        
+        // Refresh spot data - only update rating fields to preserve other data
+        const updatedSpot = await getDiningSpotById(spot.id);
+        if (updatedSpot) {
+            // Only update rating-related fields, preserve all other existing data
+            setSpot(prevSpot => prevSpot ? ({
+                ...prevSpot,
+                average_rating: updatedSpot.average_rating,
+                total_reviews: updatedSpot.total_reviews
+            }) : updatedSpot);
+        }
+        
+        // Trigger reviews list refresh
+        setRefreshKey(prev => prev + 1);
         setEditingReview(null);
-        setRefreshKey((prev) => prev + 1);
         setActiveTab('reviews');
     };
 
@@ -190,9 +214,9 @@ export default function RestaurantBottomSheet({
                     {activeTab === 'menu' && <MenuTab restaurantId={spot.id} />}
                     {activeTab === 'reviews' && (
                         <ReviewsTab
-                            key={refreshKey}
                             restaurantId={spot.id}
                             onWriteReview={handleWriteReview}
+                            refreshTrigger={refreshKey}
                         />
                     )}
                     {/* Discussion tab commented out - no functionality yet */}
