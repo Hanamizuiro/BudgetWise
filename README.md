@@ -1,121 +1,99 @@
 # BudgetWise 💰
 
-A React Native app that helps you discover and manage dining spots within your budget, featuring advanced navigation, reviews, and community features.
+A comprehensive React Native + Expo app that helps users discover, explore, and manage dining spots within their budget. Features include advanced map navigation, community reviews, restaurant management system, owner dashboards, and admin moderation tools.
 
-## ✨ Features
+**Available on**: iOS & Android (same codebase)  
+**Current Version**: 1.0.0  
+**Status**: Production Ready ✅
 
-- 🗺️ **Interactive Map** - Discover restaurants with Mapbox integration
-- 🧭 **3D Navigation** - Google Maps-like turn-by-turn directions
-- 🌓 **Dark Mode** - Complete theme system with light/dark support
-- ⭐ **Reviews & Ratings** - Write and manage restaurant reviews
-- 💖 **Favorites** - Save and organize your favorite spots
-- 👤 **User Profiles** - Manage your profile and budget preferences
-- 🔐 **Authentication** - Secure login with Supabase
-- 📱 **Cross-Platform** - Works on iOS and Android
+## ✨ Core Features
 
-## 🚀 Quick Start
+### For Users
+- 🗺️ **Interactive Map** - Real-time restaurant discovery with Mapbox
+- 🧭 **Turn-by-Turn Navigation** - Google Maps-like navigation to restaurants
+- 🌓 **Dark Mode** - Full dark/light theme support
+- ⭐ **Reviews & Ratings** - Write detailed reviews with ratings and photos
+- 💖 **Favorites System** - Save and organize favorite restaurants
+- 🏷️ **Food Category Filtering** - Filter restaurants by cuisine type
+- 👤 **User Profiles** - Manage profile and budget preferences
+- 📊 **Restaurant Analytics** - View ratings, reviews, and popularity metrics
 
-1. **Install dependencies**
+### For Restaurant Owners
+- 🏪 **Owner Registration** - Apply to become a verified restaurant owner
+- 📝 **Restaurant Submission** - Submit new dining spots for approval
+- 🗂️ **Menu Management** - Create menus with sections (Appetizers, Mains, Desserts)
+- 🍽️ **Menu Items** - Add items with pricing, images, allergens, dietary tags
+- 📈 **Restaurant Dashboard** - View submissions, analytics, and status
+- ✏️ **Restaurant Editing** - Update details for approved restaurants
+- 🎯 **Availability Management** - Toggle menu item availability in real-time
 
-   ```bash
-   npm install
-   ```
+### For Administrators
+- 🔍 **Owner Verification** - Review and approve restaurant owner applications
+- � **Submission Moderation** - Review and moderate restaurant submissions
+- 🗄️ **Direct Database CRUD** - Create/edit/delete dining spots directly
+- 📊 **Dashboard Analytics** - Real-time statistics and pending reviews
+- 📝 **Audit Logging** - Complete history of all admin actions
+- 👥 **Admin Management** - Create and manage admin accounts with role-based permissions
 
-2. **Set up environment variables**
+### System Features
+- 🔐 **Secure Authentication** - Email/password with Supabase Auth
+- � **Row-Level Security** - Database-level data access control
+- 📱 **Push Notifications** - Alerts for approvals and new reviews (planned)
+- 📸 **Image Management** - Upload and manage restaurant and menu item images
+- 📄 **Document Upload** - Owner verification with permit and ID uploads
+- 🌐 **Deep Linking** - App routing for emails and external links
 
-   Create a `.env` file in the root directory:
-
-   ```bash
-   EXPO_PUBLIC_SUPABASE_URL=your_supabase_url
-   EXPO_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
-   EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN=your_mapbox_token
-   ```
-
-3. **Start the development server**
-
-   ```bash
-   npx expo start
-   ```
-
-4. **Run on device**
-
-   - Press `i` for iOS simulator
-   - Press `a` for Android emulator
-   - Scan QR code with Expo Go app
-
-## 📁 Project Structure
-
-```
-app/                    # Expo Router screens
-├── (auth)/            # Authentication screens
-├── (tabs)/            # Main tab navigation
-components/            # React components
-├── common/            # Shared components
-├── features/          # Feature-specific components
-│   ├── map/          # Map & navigation
-│   ├── restaurant/   # Restaurant details
-│   └── reviews/      # Review management
-└── ui/               # Reusable UI components
-contexts/              # React Context providers
-services/              # API and business logic
-constants/             # Theme and configuration
-docs/                  # Documentation
-```
-
-## 🛠️ Tech Stack
-
-- **Framework**: React Native + Expo SDK 54
-- **Router**: Expo Router (file-based routing)
-- **Database**: Supabase (PostgreSQL + Auth)
-- **Maps**: Mapbox (@rnmapbox/maps)
-- **State**: React Context API
-- **Styling**: StyleSheet with custom theming
-- **TypeScript**: Full type safety
-
-## 📖 Documentation
-
-- [Technical Documentation](./docs/TECHNICAL_DOCUMENTATION.md) - Complete technical guide
-- [Component Structure](./components/README.md) - Component organization
-- [Database Schemas](./docs/PROFILE_SCHEMA.md) - Supabase table schemas
-- [Quick Start Guide](./docs/QUICK_START_AUTH.md) - Authentication setup
-
-## 🏗️ Building for Production
-
-### Using EAS Build
-
-```bash
-# Install EAS CLI
-npm install -g eas-cli
-
-# Build Android APK
-eas build -p android --profile preview
-
-# Build for production
-eas build -p android --profile production
-```
-
-### Using Expo Dashboard
-
-1. Visit https://expo.dev
-2. Navigate to your project
-3. Click "Builds" → "Create build"
-4. Select platform and profile
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-## 📄 License
-
-This project is licensed under the MIT License.
 
 ## 🙏 Acknowledgments
 
-- [Expo](https://expo.dev) - React Native framework
-- [Mapbox](https://www.mapbox.com) - Map and navigation
-- [Supabase](https://supabase.com) - Backend and authentication
-- [React Navigation](https://reactnavigation.org) - Navigation library
+- **[Expo](https://expo.dev)** - React Native framework and tooling
+- **[Mapbox](https://www.mapbox.com)** - Maps and navigation services
+- **[Supabase](https://supabase.com)** - Backend, database, and authentication
+- **[React Navigation](https://reactnavigation.org)** - Navigation library
+- **[React Native Mapbox](https://rnmapbox.github.io)** - Mapbox integration
+
+## 📞 Support & Contact
+
+- **Developer**: Group 10 CS 4A 
+- **GitHub**: [@Hanamizuiro](https://github.com/Hanamizuiro)
+- **Repository**: [BudgetWise](https://github.com/Hanamizuiro/BudgetWise)
+
+## 🗺️ Project Roadmap
+
+### Current (v1.0.0)
+- ✅ Core restaurant discovery with map
+- ✅ Reviews and ratings system
+- ✅ User authentication and profiles
+- ✅ Restaurant owner submission system
+- ✅ Admin moderation dashboard
+- ✅ Menu management with sections
+- ✅ Dark mode support
+- ✅ Favorites system
+
+### Planned (v1.1.0)
+- ⏳ Push notifications for approvals
+- ⏳ Email templates and notifications
+- ⏳ Analytics dashboard for owners
+- ⏳ QR code menu generation
+- ⏳ Bulk menu import (CSV/Excel)
+
+### Future (v1.2.0+)
+- 🔜 Table reservation system
+- 🔜 Loyalty program integration
+- 🔜 Revenue insights for owners
+- 🔜 Multi-language menu support
+- 🔜 Voice ordering integration
+- 🔜 Social sharing features
+- 🔜 Payment integration
+
+## 📊 Project Stats
+
+- **Lines of Code**: 15,000+
+- **Components**: 50+
+- **Services**: 7 (auth, restaurant, review, favorites, owner, menu, admin)
+- **Database Tables**: 15+
+- **Documentation Pages**: 8+
+
+**Last Updated**: October 25, 2025
+
+
