@@ -3,12 +3,14 @@ import { useFavorites } from '@/contexts/FavoritesContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { DiningSpot } from '@/services/restaurantService';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Modal, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 const FavoritesScreen: React.FC = () => {
     const { favorites, isLoading, isRefreshing, refreshFavorites, removeFavorite } = useFavorites();
     const { theme } = useTheme();
+    const router = useRouter();
     const [selectedRestaurant, setSelectedRestaurant] = useState<DiningSpot | null>(null);
     const [detailModalVisible, setDetailModalVisible] = useState(false);
 
@@ -26,6 +28,15 @@ const FavoritesScreen: React.FC = () => {
         setSelectedRestaurant(null);
     };
 
+    // Handle spot updates from detail screen
+    const handleSpotUpdate = (updatedSpot: DiningSpot) => {
+        // Update the selected restaurant with new data
+        setSelectedRestaurant(updatedSpot);
+        
+        // Refresh favorites list to update the display
+        refreshFavorites();
+    };
+
     const renderFavoriteCard = ({ item }: { item: any }) => {
         const restaurant = item.dining_spots;
         
@@ -34,15 +45,35 @@ const FavoritesScreen: React.FC = () => {
             return null;
         }
 
-        // Helper to display price range
-        const getPriceRangeDisplay = (priceRange: number): string => {
+        // Helper to display price range - prioritize calculated price_range_text from menu
+        const getPriceRangeDisplay = (): string => {
+            // Debug logging to see what values we have
+            console.log('[Favorites] Price data:', {
+                name: restaurant.name,
+                price_range_text: restaurant.price_range_text,
+                min_price: restaurant.min_price,
+                max_price: restaurant.max_price,
+                price_range: restaurant.price_range
+            });
+            
+            // If we have the calculated price range from menu items, use it
+            if (restaurant.price_range_text && restaurant.price_range_text.trim() !== '') {
+                return restaurant.price_range_text;
+            }
+            
+            // If we have min_price and max_price but no text, format it
+            if (restaurant.min_price != null && restaurant.max_price != null) {
+                return `₱${Math.floor(restaurant.min_price)} - ₱${Math.floor(restaurant.max_price)}`;
+            }
+            
+            // Fallback to the old static price range mapping
             const priceRangeMap: { [key: number]: string } = {
-                1: '₱100-200',     // Budget
-                2: '₱200-400',     // Moderate
-                3: '₱500-1000',    // Upscale
-                4: '₱1000-2000'    // Fine Dining
+                1: '₱0-100',       // Budget
+                2: '₱101-300',     // Moderate
+                3: '₱301-600',     // Expensive
+                4: '₱601+'         // Premium
             };
-            return priceRangeMap[priceRange] || '₱0';
+            return priceRangeMap[restaurant.price_range] || 'Price not set';
         };
 
         return (
@@ -86,7 +117,7 @@ const FavoritesScreen: React.FC = () => {
                         <View style={[styles.priceBadge, { backgroundColor: theme.colors.primary }]}>
                             <Ionicons name="cash-outline" size={14} color="#FFFFFF" />
                             <Text style={styles.priceBadgeText}>
-                                {getPriceRangeDisplay(restaurant.price_range)}
+                                {getPriceRangeDisplay()}
                             </Text>
                         </View>
                         
@@ -181,6 +212,8 @@ const FavoritesScreen: React.FC = () => {
                     <RestaurantDetailScreen
                         spot={selectedRestaurant}
                         onClose={handleCloseDetail}
+                        onSpotUpdate={handleSpotUpdate}
+                        onLocateOnMap={() => router.replace('/(tabs)/Map' as any)}
                     />
                 )}
             </Modal>

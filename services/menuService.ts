@@ -13,7 +13,7 @@ export interface MenuCategory {
 
 export interface MenuItem {
     id: string;
-    category_id: string;
+    section_id: string;
     dining_spot_id: string;
     name: string;
     description: string | null;
@@ -42,7 +42,7 @@ export async function getRestaurantMenu(
     try {
         // Fetch categories
         const { data: categories, error: categoriesError } = await supabase
-            .from('menu_categories')
+            .from('menu_sections')
             .select('*')
             .eq('dining_spot_id', restaurantId)
             .eq('is_active', true)
@@ -68,7 +68,7 @@ export async function getRestaurantMenu(
         const categoriesWithItems: MenuCategoryWithItems[] = categories.map(
             (category) => ({
                 ...category,
-                items: items?.filter((item) => item.category_id === category.id) || [],
+                items: items?.filter((item) => item.section_id === category.id) || [],
             })
         );
 
@@ -87,7 +87,7 @@ export async function getMenuCategory(
 ): Promise<MenuCategoryWithItems | null> {
     try {
         const { data: category, error: categoryError } = await supabase
-            .from('menu_categories')
+            .from('menu_sections')
             .select('*')
             .eq('id', categoryId)
             .single();
@@ -97,7 +97,7 @@ export async function getMenuCategory(
         const { data: items, error: itemsError } = await supabase
             .from('menu_items')
             .select('*')
-            .eq('category_id', categoryId)
+            .eq('section_id', categoryId)
             .eq('is_available', true)
             .order('display_order', { ascending: true });
 
@@ -144,7 +144,7 @@ export async function createMenuCategory(
 ): Promise<MenuCategory> {
     try {
         const { data, error } = await supabase
-            .from('menu_categories')
+            .from('menu_sections')
             .insert({
                 dining_spot_id: restaurantId,
                 name,
@@ -185,7 +185,7 @@ export async function createMenuItem(
         const { data, error } = await supabase
             .from('menu_items')
             .insert({
-                category_id: categoryId,
+                section_id: categoryId,
                 dining_spot_id: restaurantId,
                 ...itemData,
             })
@@ -215,7 +215,7 @@ export async function updateMenuCategory(
 ): Promise<MenuCategory> {
     try {
         const { data, error } = await supabase
-            .from('menu_categories')
+            .from('menu_sections')
             .update(updates)
             .eq('id', categoryId)
             .select()
@@ -260,7 +260,7 @@ export async function updateMenuItem(
 export async function deleteMenuCategory(categoryId: string): Promise<void> {
     try {
         const { error } = await supabase
-            .from('menu_categories')
+            .from('menu_sections')
             .delete()
             .eq('id', categoryId);
 

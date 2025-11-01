@@ -5,14 +5,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
-    Alert,
-    Image,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    TouchableOpacity,
-    View,
+  Alert,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
@@ -162,12 +162,16 @@ export default function RegisterScreen() {
             entering={FadeIn.delay(200).duration(500)}
             style={styles.header}
           >
-            <View style={[styles.logoContainer, theme.shadows.lg]}>
-              <Ionicons name="person-add-outline" size={48} color="#FFFFFF" />
+            <View style={styles.logoContainer}>
+              <Image 
+                source={require('@/assets/images/logo.png')}
+                style={styles.logo}
+                resizeMode="contain"
+              />
             </View>
             <ThemedText variant="h2" style={styles.title}>Create Account</ThemedText>
             <ThemedText variant="body" color="secondary" style={styles.subtitle}>
-              Join Budget Wise and start managing your money smarter
+              Join Budget Wise and start exploring
             </ThemedText>
           </Animated.View>
 
@@ -322,13 +326,15 @@ const styles = StyleSheet.create({
     marginBottom: 32,
   },
   logoContainer: {
-    width: 80,
-    height: 80,
-    backgroundColor: '#4CAF50',
-    borderRadius: 40,
+    width: 120,
+    height: 120,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 20,
+  },
+  logo: {
+    width: '100%',
+    height: '100%',
   },
   title: {
     marginBottom: 8,

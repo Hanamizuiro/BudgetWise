@@ -2,9 +2,10 @@ import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-si
 import { supabase } from './supabase';
 
 // Configure Google Sign-In
-// You'll need to replace this with your actual Web Client ID from Google Cloud Console
+// iOS Client ID is configured for native iOS Google Sign-In
 GoogleSignin.configure({
-  webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '', // Add to .env
+  webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '',
+  iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || '', // For native iOS sign-in
   offlineAccess: true,
   scopes: ['profile', 'email'],
 });

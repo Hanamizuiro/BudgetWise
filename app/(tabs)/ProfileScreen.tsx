@@ -1,10 +1,11 @@
 import { ThemedButton, ThemedInput, ThemedText } from '@/components/ui/ThemedComponents';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
+import { checkIsAdmin } from '@/services/adminService';
 import { pickAndUploadAvatar, updateProfile } from '@/services/profileService';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
@@ -17,6 +18,19 @@ export default function ProfileScreen() {
   const [isEditingName, setIsEditingName] = useState(false);
   const [fullName, setFullName] = useState(profile?.full_name || '');
   const [isUpdating, setIsUpdating] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      checkAdminStatus();
+    }
+  }, [user]);
+
+  const checkAdminStatus = async () => {
+    if (!user) return;
+    const adminStatus = await checkIsAdmin(user.id);
+    setIsAdmin(adminStatus);
+  };
 
   const handleUpdateName = async () => {
     if (!user || !fullName.trim()) {
@@ -207,6 +221,23 @@ export default function ProfileScreen() {
           <ThemedText variant="h4" weight="bold" style={styles.sectionTitle}>
             Quick Actions
           </ThemedText>
+          
+          {/* Admin Dashboard Button - Only for admins */}
+          {isAdmin && (
+            <TouchableOpacity 
+              style={styles.actionRow}
+              onPress={() => router.push('/admin' as any)}
+            >
+              <View style={[styles.iconCircle, { backgroundColor: '#FFE0B2' }]}>
+                <Ionicons name="shield-checkmark" size={20} color="#FF6F00" />
+              </View>
+              <View style={styles.infoContent}>
+                <ThemedText variant="body" weight="medium">Admin Dashboard</ThemedText>
+                <ThemedText variant="small" color="secondary">Manage restaurants & users</ThemedText>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
+            </TouchableOpacity>
+          )}
           
           <TouchableOpacity 
             style={styles.actionRow}

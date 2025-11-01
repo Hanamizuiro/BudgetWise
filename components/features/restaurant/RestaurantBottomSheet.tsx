@@ -16,6 +16,7 @@ interface RestaurantBottomSheetProps {
     onGetDirections?: () => void;
     isLoadingDirections?: boolean;
     hasRoute?: boolean;
+    onSpotUpdate?: (updatedSpot: DiningSpot) => void; // Callback to notify parent of updates
 }
 
 type TabType = 'overview' | 'menu' | 'reviews'; // 'discussion' commented out
@@ -24,7 +25,8 @@ export default function RestaurantBottomSheet({
     spot: initialSpot, 
     onGetDirections, 
     isLoadingDirections = false,
-    hasRoute = false
+    hasRoute = false,
+    onSpotUpdate
 }: RestaurantBottomSheetProps) {
     const { theme } = useTheme();
     const { isFavorite, toggleFavorite } = useFavorites();
@@ -82,12 +84,20 @@ export default function RestaurantBottomSheet({
         // Refresh spot data - only update rating fields to preserve other data
         const updatedSpot = await getDiningSpotById(spot.id);
         if (updatedSpot) {
-            // Only update rating-related fields, preserve all other existing data
-            setSpot(prevSpot => prevSpot ? ({
-                ...prevSpot,
+            // Create updated spot with preserved data
+            const newSpot = {
+                ...spot,
                 average_rating: updatedSpot.average_rating,
                 total_reviews: updatedSpot.total_reviews
-            }) : updatedSpot);
+            };
+            
+            // Update local state
+            setSpot(newSpot);
+            
+            // Notify parent component of the update
+            if (onSpotUpdate) {
+                onSpotUpdate(newSpot);
+            }
         }
         
         // Trigger reviews list refresh

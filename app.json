@@ -9,7 +9,28 @@
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
-      "supportsTablet": true
+      "bundleIdentifier": "com.budgetwise.app",
+      "buildNumber": "1",
+      "supportsTablet": true,
+      "icon": "./assets/images/logo-bg.png",
+      "associatedDomains": [
+        "applinks:agadhjybuvyshbcdlskc.supabase.co"
+      ],
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "BudgetWise needs your location to show nearby restaurants and provide navigation.",
+        "NSLocationAlwaysUsageDescription": "BudgetWise needs your location to provide turn-by-turn navigation to restaurants.",
+        "NSCameraUsageDescription": "BudgetWise needs camera access to take photos of restaurants and upload them.",
+        "NSPhotoLibraryUsageDescription": "BudgetWise needs access to your photo library to select and upload restaurant images.",
+        "NSPhotoLibraryAddUsageDescription": "BudgetWise needs permission to save restaurant photos to your library.",
+        "CFBundleURLTypes": [
+          {
+            "CFBundleURLSchemes": [
+              "budgetwise",
+              "com.googleusercontent.apps.1031486348087-8id2i7c03lokfqjo3a5gu02lrl87e3h0"
+            ]
+          }
+        ]
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -41,23 +62,15 @@
             "DEFAULT"
           ]
         }
-      ]
+      ],
+      "softwareKeyboardLayoutMode": "pan"
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/images/favicon.png",
       "bundler": "metro"
     },
     "plugins": [
       "expo-router",
-      [
-        "expo-splash-screen",
-        {
-          "image": "./assets/images/splash.png",
-          "resizeMode": "contain",
-          "backgroundColor": "#ffffff"
-        }
-      ],
       [
         "@rnmapbox/maps",
         {

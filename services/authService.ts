@@ -127,13 +127,13 @@ export async function signIn(
 
 /**
  * Sign in with Google
- * On Android: Uses native Credential Manager (best UX)
- * On iOS/Web: Uses browser OAuth (fallback)
+ * On Android & iOS: Uses native Credential Manager (best UX)
+ * On Web: Uses browser OAuth (fallback)
  */
 export async function signInWithGoogle(): Promise<AuthResponse> {
-  // Use native Google Sign-In on Android for better UX
-  if (Platform.OS === 'android') {
-    console.log('[Auth] Using native Android Google Sign-In...');
+  // Use native Google Sign-In on Android and iOS for better UX
+  if (Platform.OS === 'android' || Platform.OS === 'ios') {
+    console.log(`[Auth] Using native Google Sign-In for ${Platform.OS}...`);
     const result = await signInWithGoogleNative();
     return {
       user: result.user,
@@ -142,7 +142,7 @@ export async function signInWithGoogle(): Promise<AuthResponse> {
     };
   }
 
-  // Fallback to browser OAuth for iOS/Web
+  // Fallback to browser OAuth for Web
   try {
     console.log('[OAuth Browser] Starting Google sign-in...');
     
@@ -437,6 +437,63 @@ export async function updatePassword(newPassword: string): Promise<{ error: Erro
     return { error: null };
   } catch (err) {
     console.error('Unexpected error in updatePassword:', err);
+    return { error: err as Error };
+  }
+}
+
+/**
+ * Reauthenticate user with password (required before sensitive operations)
+ */
+export async function reauthenticateWithPassword(
+  email: string,
+  password: string
+): Promise<{ success: boolean; error: Error | null }> {
+  try {
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+
+    if (error) {
+      return { success: false, error };
+    }
+
+    return { success: true, error: null };
+  } catch (err) {
+    return { success: false, error: err as Error };
+  }
+}
+
+/**
+ * Delete user account (permanently)
+ */
+export async function deleteUserAccount(userId: string): Promise<{ error: Error | null }> {
+  try {
+    // Delete user profile
+    const { error: profileError } = await supabase
+      .from('users_profiles')
+      .delete()
+      .eq('id', userId);
+
+    if (profileError) {
+      console.error('Error deleting user profile:', profileError);
+      return { error: profileError };
+    }
+
+    // Delete auth user (this will cascade delete related data due to RLS policies)
+    const { error: authError } = await supabase.rpc('delete_user');
+
+    if (authError) {
+      console.error('Error deleting auth user:', authError);
+      return { error: authError };
+    }
+
+    // Sign out after deletion
+    await signOut();
+
+    return { error: null };
+  } catch (err) {
+    console.error('Unexpected error in deleteUserAccount:', err);
     return { error: err as Error };
   }
 }

@@ -4,7 +4,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DarkTheme, DefaultTheme, ThemeProvider as NavigationThemeProvider } from '@react-navigation/native';
 import * as Linking from 'expo-linking';
 import { Stack, useRouter, useSegments } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { Component, useEffect, useState } from 'react';
 import { Alert, LogBox, StyleSheet, Text, View } from 'react-native';
@@ -14,12 +13,10 @@ import 'react-native-reanimated';
 import LoadingScreen from '@/components/common/LoadingScreen';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { FavoritesProvider } from '@/contexts/FavoritesContext';
+import { MapFocusProvider } from '@/contexts/MapFocusContext';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { supabase } from '@/services/supabase';
-
-// Keep the splash screen visible while we fetch resources
-SplashScreen.preventAutoHideAsync();
 
 // Suppress known harmless warnings
 LogBox.ignoreLogs([
@@ -120,8 +117,15 @@ function RootLayoutNav() {
           const refreshToken = queryParams.get('refresh_token');
           const type = queryParams.get('type'); // 'signup', 'recovery', 'magiclink'
 
+          console.log('[Deep Link] Token info:', { 
+            hasAccessToken: !!accessToken, 
+            hasRefreshToken: !!refreshToken, 
+            type 
+          });
+
           if (accessToken && refreshToken) {
-            const { error } = await supabase.auth.setSession({
+            console.log('[Deep Link] Setting session...');
+            const { data, error } = await supabase.auth.setSession({
               access_token: accessToken,
               refresh_token: refreshToken,
             });
@@ -129,24 +133,37 @@ function RootLayoutNav() {
             if (error) {
               console.error('[Deep Link] Error setting session:', error);
               Alert.alert('Error', 'Failed to verify email. Please try again.');
-            } else {
-              console.log('[Deep Link] Session set successfully, type:', type);
+            } else if (data?.session) {
+              console.log('[Deep Link] Session set successfully:', { 
+                userId: data.user?.id,
+                email: data.user?.email,
+                type 
+              });
+              
+              // Wait for auth context to update
+              await new Promise(resolve => setTimeout(resolve, 300));
               
               if (type === 'recovery') {
-                console.log('[Deep Link] Password recovery detected - navigating to reset screen');
-                // Navigate to the auth group reset password screen (not affected by tab navigation guards)
-                setTimeout(() => {
-                  console.log('[Deep Link] Pushing to /(auth)/reset-password (recovery mode)');
-                  router.replace({ pathname: '/(auth)/reset-password', params: { mode: 'recovery' } } as any);
-                }, 200);
-              } else if (type === 'signup') {
-                Alert.alert('Success', 'Email verified successfully!');
-                router.replace('/(tabs)' as any);
+                console.log('[Deep Link] Password recovery - navigating to reset screen');
+                router.replace('/(auth)/reset-password' as any);
+              } else {
+                // For signup/email verification or generic auth - go straight to app
+                console.log('[Deep Link] Email verified - navigating directly to app');
+                
+                // Check if user completed onboarding
+                const completed = await AsyncStorage.getItem('hasCompletedOnboarding');
+                if (completed === 'true') {
+                  router.replace('/(tabs)' as any);
+                } else {
+                  // User will be redirected to onboarding by the navigation guard
+                  console.log('[Deep Link] User needs onboarding');
+                }
               }
             }
           }
         } catch (error) {
           console.error('[Deep Link] Error handling auth callback:', error);
+          Alert.alert('Error', 'Something went wrong. Please try logging in manually.');
         }
       }
     };
@@ -205,6 +222,7 @@ function RootLayoutNav() {
     const inTabsGroup = segments[0] === '(tabs)';
     const inResetPassword = segments[0] === 'reset-password';
     const inSettings = segments[0] === 'settings';
+    const inAdmin = segments[0] === 'admin';
 
     // Prevent navigation if already in the correct group to avoid flash
     // If user hasn't completed onboarding, show onboarding
@@ -214,8 +232,8 @@ function RootLayoutNav() {
     }
 
     // If user is authenticated and has completed onboarding, redirect to tabs
-    // UNLESS they're on the reset-password or settings screen
-    if (session && hasCompletedOnboarding && !inTabsGroup && !inResetPassword && !inSettings && !inAuthGroup) {
+    // UNLESS they're on the reset-password, settings, or admin screen
+    if (session && hasCompletedOnboarding && !inTabsGroup && !inResetPassword && !inSettings && !inAdmin && !inAuthGroup) {
       router.replace('/(tabs)' as any);
       return;
     }
@@ -310,12 +328,6 @@ export default function RootLayout() {
     };
   }, []);
 
-  useEffect(() => {
-    if (fontsLoaded) {
-      SplashScreen.hideAsync().catch(console.error);
-    }
-  }, [fontsLoaded]);
-
   if (!fontsLoaded) {
     return null;
   }
@@ -326,7 +338,9 @@ export default function RootLayout() {
         <ThemeProvider>
           <AuthProvider>
             <FavoritesProvider>
-              <RootLayoutNav />
+              <MapFocusProvider>
+                <RootLayoutNav />
+              </MapFocusProvider>
             </FavoritesProvider>
           </AuthProvider>
         </ThemeProvider>

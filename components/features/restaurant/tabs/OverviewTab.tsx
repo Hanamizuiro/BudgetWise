@@ -9,15 +9,26 @@ interface OverviewTabProps {
     useBottomSheet?: boolean; // Whether this is used in BottomSheet context
 }
 
-// Helper to display price range from price_range (moved outside component for better performance)
-const getPriceRangeDisplay = (priceRange: number): string => {
+// Helper to display price range - prioritize actual prices over static ranges
+const getPriceRangeDisplay = (spot: DiningSpot): string => {
+    // Prioritize calculated price_range_text from menu items
+    if (spot.price_range_text && spot.price_range_text.trim() !== '') {
+        return spot.price_range_text;
+    }
+    
+    // If we have min_price and max_price but no text, format it
+    if (spot.min_price != null && spot.max_price != null) {
+        return `₱${Math.floor(spot.min_price)} - ₱${Math.floor(spot.max_price)}`;
+    }
+    
+    // Fallback to the old static price range mapping
     const priceRangeMap: { [key: number]: string } = {
-        1: '₱100–200',     // Budget
-        2: '₱200–400',     // Moderate
-        3: '₱500–1000',    // Upscale
-        4: '₱1000–2000'    // Fine Dining
+        1: '₱0-100',       // Budget
+        2: '₱101-300',     // Moderate
+        3: '₱301-600',     // Expensive
+        4: '₱601+'         // Premium
     };
-    return priceRangeMap[priceRange] || '₱0';
+    return priceRangeMap[spot.price_range] || 'Price not set';
 };
 
 export default function OverviewTab({ spot, useBottomSheet = true }: OverviewTabProps) {
@@ -43,10 +54,12 @@ export default function OverviewTab({ spot, useBottomSheet = true }: OverviewTab
                 </View>
                 <View style={styles.priceContainer}>
                     <Text style={[styles.priceValue, { color: theme.colors.primary }]}>
-                        {getPriceRangeDisplay(spot.price_range)}
+                        {getPriceRangeDisplay(spot)}
                     </Text>
-                    <Text style={[styles.priceSubtext, { color: theme.colors.textSecondary }]}>
-                    </Text>
+                    {spot.min_price && spot.max_price && (
+                        <Text style={[styles.priceSubtext, { color: theme.colors.textSecondary }]}>
+                        </Text>
+                    )}
                 </View>
             </View>
 

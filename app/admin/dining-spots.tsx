@@ -1,0 +1,473 @@
+import { ThemedText } from '@/components/ui/ThemedComponents';
+import { useTheme } from '@/contexts/ThemeContext';
+import { createDiningSpot, deleteDiningSpot, updateDiningSpot } from '@/services/adminService';
+import { DiningSpot, getDiningSpots } from '@/services/restaurantService';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, FlatList, Image, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+
+export default function DiningSpotsManagementScreen() {
+    const { theme } = useTheme();
+    const router = useRouter();
+    const [spots, setSpots] = useState<DiningSpot[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [isRefreshing, setIsRefreshing] = useState(false);
+    const [modalVisible, setModalVisible] = useState(false);
+    const [editingSpot, setEditingSpot] = useState<DiningSpot | null>(null);
+    const [searchQuery, setSearchQuery] = useState('');
+
+    // Form state
+    const [formData, setFormData] = useState({
+        name: '',
+        description: '',
+        address: '',
+        latitude: '',
+        longitude: '',
+        price_range: '2',
+        food_category: '',
+        phone: '',
+        website: '',
+        image_url: '',
+    });
+
+    useEffect(() => {
+        loadSpots();
+    }, []);
+
+    const loadSpots = async () => {
+        const allSpots = await getDiningSpots();
+        setSpots(allSpots);
+        setIsLoading(false);
+        setIsRefreshing(false);
+    };
+
+    const handleRefresh = () => {
+        setIsRefreshing(true);
+        loadSpots();
+    };
+
+    const handleCreate = () => {
+        setEditingSpot(null);
+        setFormData({
+            name: '',
+            description: '',
+            address: '',
+            latitude: '',
+            longitude: '',
+            price_range: '2',
+            food_category: '',
+            phone: '',
+            website: '',
+            image_url: '',
+        });
+        setModalVisible(true);
+    };
+
+    const handleEdit = (spot: DiningSpot) => {
+        setEditingSpot(spot);
+        setFormData({
+            name: spot.name,
+            description: spot.description || '',
+            address: spot.address || '',
+            latitude: spot.latitude.toString(),
+            longitude: spot.longitude.toString(),
+            price_range: spot.price_range.toString(),
+            food_category: spot.food_category || '',
+            phone: spot.phone || '',
+            website: spot.website || '',
+            image_url: spot.image_url || '',
+        });
+        setModalVisible(true);
+    };
+
+    const handleSave = async () => {
+        if (!formData.name || !formData.address) {
+            Alert.alert('Error', 'Name and address are required');
+            return;
+        }
+
+        const lat = parseFloat(formData.latitude);
+        const lng = parseFloat(formData.longitude);
+        if (isNaN(lat) || isNaN(lng)) {
+            Alert.alert('Error', 'Invalid coordinates');
+            return;
+        }
+
+        try {
+            if (editingSpot) {
+                // Update existing spot
+                const success = await updateDiningSpot(editingSpot.id, {
+                    name: formData.name,
+                    description: formData.description || null,
+                    address: formData.address,
+                    latitude: lat,
+                    longitude: lng,
+                    price_range: parseInt(formData.price_range),
+                    food_category: formData.food_category || null,
+                    phone: formData.phone || null,
+                    website: formData.website || null,
+                    image_url: formData.image_url || null,
+                });
+
+                if (success) {
+                    Alert.alert('Success', 'Restaurant updated successfully');
+                    setModalVisible(false);
+                    loadSpots();
+                } else {
+                    Alert.alert('Error', 'Failed to update restaurant');
+                }
+            } else {
+                // Create new spot
+                const newId = await createDiningSpot({
+                    name: formData.name,
+                    description: formData.description || null,
+                    address: formData.address,
+                    latitude: lat,
+                    longitude: lng,
+                    price_range: parseInt(formData.price_range),
+                    food_category: formData.food_category || null,
+                    phone: formData.phone || null,
+                    website: formData.website || null,
+                    image_url: formData.image_url || null,
+                    logo_image: null,
+                    foodpanda_url: null,
+                    hours: null,
+                });
+
+                if (newId) {
+                    Alert.alert('Success', 'Restaurant created successfully');
+                    setModalVisible(false);
+                    loadSpots();
+                } else {
+                    Alert.alert('Error', 'Failed to create restaurant');
+                }
+            }
+        } catch (error) {
+            console.error('Error saving spot:', error);
+            Alert.alert('Error', 'An error occurred');
+        }
+    };
+
+    const handleDelete = (spot: DiningSpot) => {
+        Alert.alert(
+            'Delete Restaurant',
+            `Are you sure you want to delete "${spot.name}"? This action cannot be undone.`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Delete',
+                    style: 'destructive',
+                    onPress: async () => {
+                        const success = await deleteDiningSpot(spot.id);
+                        if (success) {
+                            Alert.alert('Success', 'Restaurant deleted successfully');
+                            loadSpots();
+                        } else {
+                            Alert.alert('Error', 'Failed to delete restaurant');
+                        }
+                    },
+                },
+            ]
+        );
+    };
+
+    const filteredSpots = spots.filter(spot =>
+        spot.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        spot.food_category?.toLowerCase().includes(searchQuery.toLowerCase())
+    );
+
+    const renderSpot = ({ item }: { item: DiningSpot }) => (
+        <View style={[styles.spotCard, { backgroundColor: theme.colors.surface, ...theme.shadows.sm }]}>
+            {item.image_url && (
+                <Image source={{ uri: item.image_url }} style={styles.spotImage} />
+            )}
+            <View style={styles.spotContent}>
+                <Text style={[styles.spotName, { color: theme.colors.text }]}>{item.name}</Text>
+                {item.food_category && (
+                    <Text style={[styles.spotCategory, { color: theme.colors.textSecondary }]}>
+                        {item.food_category}
+                    </Text>
+                )}
+                {item.address && (
+                    <Text style={[styles.spotAddress, { color: theme.colors.textSecondary }]} numberOfLines={1}>
+                        📍 {item.address}
+                    </Text>
+                )}
+                <View style={styles.spotActions}>
+                    <TouchableOpacity
+                        style={[styles.actionButton, { backgroundColor: theme.colors.primary }]}
+                        onPress={() => handleEdit(item)}
+                    >
+                        <Ionicons name="create-outline" size={18} color="#FFF" />
+                        <Text style={styles.actionButtonText}>Edit</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        style={[styles.actionButton, { backgroundColor: '#F44336' }]}
+                        onPress={() => handleDelete(item)}
+                    >
+                        <Ionicons name="trash-outline" size={18} color="#FFF" />
+                        <Text style={styles.actionButtonText}>Delete</Text>
+                    </TouchableOpacity>
+                </View>
+            </View>
+        </View>
+    );
+
+    if (isLoading) {
+        return (
+            <View style={[styles.loadingContainer, { backgroundColor: theme.colors.background }]}>
+                <ActivityIndicator size="large" color={theme.colors.primary} />
+            </View>
+        );
+    }
+
+    return (
+        <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+            {/* Header */}
+            <View style={[styles.header, { backgroundColor: theme.colors.surface, borderBottomColor: theme.colors.border }]}>
+                <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+                    <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
+                </TouchableOpacity>
+                <ThemedText variant="title">Manage Dining Spots</ThemedText>
+                <TouchableOpacity onPress={handleCreate} style={styles.createButton}>
+                    <Ionicons name="add-circle" size={28} color={theme.colors.primary} />
+                </TouchableOpacity>
+            </View>
+
+            {/* Search Bar */}
+            <View style={[styles.searchContainer, { backgroundColor: theme.colors.surface }]}>
+                <Ionicons name="search" size={20} color={theme.colors.textSecondary} />
+                <TextInput
+                    style={[styles.searchInput, { color: theme.colors.text }]}
+                    placeholder="Search restaurants..."
+                    placeholderTextColor={theme.colors.textSecondary}
+                    value={searchQuery}
+                    onChangeText={setSearchQuery}
+                />
+            </View>
+
+            {/* List */}
+            <FlatList
+                data={filteredSpots}
+                renderItem={renderSpot}
+                keyExtractor={(item) => item.id}
+                contentContainerStyle={styles.listContent}
+                refreshControl={
+                    <RefreshControl
+                        refreshing={isRefreshing}
+                        onRefresh={handleRefresh}
+                        colors={[theme.colors.primary]}
+                        tintColor={theme.colors.primary}
+                    />
+                }
+            />
+
+            {/* Edit/Create Modal */}
+            <Modal visible={modalVisible} animationType="slide" presentationStyle="pageSheet">
+                <View style={[styles.modalContainer, { backgroundColor: theme.colors.background }]}>
+                    <View style={[styles.modalHeader, { backgroundColor: theme.colors.surface, borderBottomColor: theme.colors.border }]}>
+                        <ThemedText variant="title">
+                            {editingSpot ? 'Edit Restaurant' : 'Create Restaurant'}
+                        </ThemedText>
+                        <TouchableOpacity onPress={() => setModalVisible(false)}>
+                            <Ionicons name="close" size={28} color={theme.colors.text} />
+                        </TouchableOpacity>
+                    </View>
+
+                    <ScrollView style={styles.formScroll} contentContainerStyle={styles.formContent}>
+                        <ThemedText variant="subtitle" style={styles.formLabel}>Name *</ThemedText>
+                        <TextInput
+                            style={[styles.input, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
+                            value={formData.name}
+                            onChangeText={(text) => setFormData({ ...formData, name: text })}
+                            placeholder="Restaurant name"
+                            placeholderTextColor={theme.colors.textSecondary}
+                        />
+
+                        <ThemedText variant="subtitle" style={styles.formLabel}>Description</ThemedText>
+                        <TextInput
+                            style={[styles.input, styles.textArea, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
+                            value={formData.description}
+                            onChangeText={(text) => setFormData({ ...formData, description: text })}
+                            placeholder="Brief description"
+                            placeholderTextColor={theme.colors.textSecondary}
+                            multiline
+                            numberOfLines={4}
+                        />
+
+                        <ThemedText variant="subtitle" style={styles.formLabel}>Address *</ThemedText>
+                        <TextInput
+                            style={[styles.input, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
+                            value={formData.address}
+                            onChangeText={(text) => setFormData({ ...formData, address: text })}
+                            placeholder="Full address"
+                            placeholderTextColor={theme.colors.textSecondary}
+                        />
+
+                        <View style={styles.row}>
+                            <View style={styles.halfWidth}>
+                                <ThemedText variant="subtitle" style={styles.formLabel}>Latitude *</ThemedText>
+                                <TextInput
+                                    style={[styles.input, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
+                                    value={formData.latitude}
+                                    onChangeText={(text) => setFormData({ ...formData, latitude: text })}
+                                    placeholder="14.8578"
+                                    placeholderTextColor={theme.colors.textSecondary}
+                                    keyboardType="numeric"
+                                />
+                            </View>
+                            <View style={styles.halfWidth}>
+                                <ThemedText variant="subtitle" style={styles.formLabel}>Longitude *</ThemedText>
+                                <TextInput
+                                    style={[styles.input, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
+                                    value={formData.longitude}
+                                    onChangeText={(text) => setFormData({ ...formData, longitude: text })}
+                                    placeholder="120.8136"
+                                    placeholderTextColor={theme.colors.textSecondary}
+                                    keyboardType="numeric"
+                                />
+                            </View>
+                        </View>
+
+                        <ThemedText variant="subtitle" style={styles.formLabel}>Price Range (1-4)</ThemedText>
+                        <TextInput
+                            style={[styles.input, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
+                            value={formData.price_range}
+                            onChangeText={(text) => setFormData({ ...formData, price_range: text })}
+                            placeholder="1=Budget, 2=Moderate, 3=Upscale, 4=Fine"
+                            placeholderTextColor={theme.colors.textSecondary}
+                            keyboardType="number-pad"
+                            maxLength={1}
+                        />
+
+                        <ThemedText variant="subtitle" style={styles.formLabel}>Food Category</ThemedText>
+                        <TextInput
+                            style={[styles.input, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
+                            value={formData.food_category}
+                            onChangeText={(text) => setFormData({ ...formData, food_category: text })}
+                            placeholder="Filipino, Fast Food, etc."
+                            placeholderTextColor={theme.colors.textSecondary}
+                        />
+
+                        <ThemedText variant="subtitle" style={styles.formLabel}>Phone</ThemedText>
+                        <TextInput
+                            style={[styles.input, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
+                            value={formData.phone}
+                            onChangeText={(text) => setFormData({ ...formData, phone: text })}
+                            placeholder="+63 XXX XXXX XXX"
+                            placeholderTextColor={theme.colors.textSecondary}
+                            keyboardType="phone-pad"
+                        />
+
+                        <ThemedText variant="subtitle" style={styles.formLabel}>Website</ThemedText>
+                        <TextInput
+                            style={[styles.input, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
+                            value={formData.website}
+                            onChangeText={(text) => setFormData({ ...formData, website: text })}
+                            placeholder="https://example.com"
+                            placeholderTextColor={theme.colors.textSecondary}
+                            keyboardType="url"
+                        />
+
+                        <ThemedText variant="subtitle" style={styles.formLabel}>Image URL</ThemedText>
+                        <TextInput
+                            style={[styles.input, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
+                            value={formData.image_url}
+                            onChangeText={(text) => setFormData({ ...formData, image_url: text })}
+                            placeholder="https://example.com/image.jpg"
+                            placeholderTextColor={theme.colors.textSecondary}
+                            keyboardType="url"
+                        />
+
+                        <TouchableOpacity
+                            style={[styles.saveButton, { backgroundColor: theme.colors.primary }]}
+                            onPress={handleSave}
+                        >
+                            <Text style={styles.saveButtonText}>
+                                {editingSpot ? 'Update Restaurant' : 'Create Restaurant'}
+                            </Text>
+                        </TouchableOpacity>
+                    </ScrollView>
+                </View>
+            </Modal>
+        </View>
+    );
+}
+
+const styles = StyleSheet.create({
+    container: { flex: 1 },
+    loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+    header: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 20,
+        paddingTop: 60,
+        paddingBottom: 16,
+        borderBottomWidth: 1,
+    },
+    backButton: { padding: 8 },
+    createButton: { padding: 8 },
+    searchContainer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        margin: 16,
+        borderRadius: 12,
+        gap: 12,
+    },
+    searchInput: { flex: 1, fontSize: 16 },
+    listContent: { padding: 16 },
+    spotCard: {
+        borderRadius: 12,
+        marginBottom: 16,
+        overflow: 'hidden',
+    },
+    spotImage: { width: '100%', height: 150 },
+    spotContent: { padding: 16 },
+    spotName: { fontSize: 18, fontWeight: 'bold', marginBottom: 4 },
+    spotCategory: { fontSize: 14, marginBottom: 4 },
+    spotAddress: { fontSize: 13, marginBottom: 12 },
+    spotActions: { flexDirection: 'row', gap: 8 },
+    actionButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        borderRadius: 8,
+        gap: 4,
+    },
+    actionButtonText: { color: '#FFF', fontSize: 14, fontWeight: '600' },
+    modalContainer: { flex: 1 },
+    modalHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingHorizontal: 20,
+        paddingTop: 60,
+        paddingBottom: 16,
+        borderBottomWidth: 1,
+    },
+    formScroll: { flex: 1 },
+    formContent: { padding: 20 },
+    formLabel: { marginBottom: 8, marginTop: 16 },
+    input: {
+        borderWidth: 1,
+        borderRadius: 8,
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        fontSize: 16,
+    },
+    textArea: { height: 100, textAlignVertical: 'top' },
+    row: { flexDirection: 'row', gap: 12 },
+    halfWidth: { flex: 1 },
+    saveButton: {
+        marginTop: 24,
+        paddingVertical: 16,
+        borderRadius: 12,
+        alignItems: 'center',
+    },
+    saveButtonText: { color: '#FFF', fontSize: 16, fontWeight: 'bold' },
+});

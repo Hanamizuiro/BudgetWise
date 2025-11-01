@@ -9,6 +9,9 @@ export type DiningSpot = {
     longitude: number;
     latitude: number;
     price_range: number;                 // Changed from average_price (1-4 scale: $, $$, $$$, $$$$)
+    min_price: number | null;            // NEW: Minimum menu item price (auto-calculated)
+    max_price: number | null;            // NEW: Maximum menu item price (auto-calculated)
+    price_range_text: string | null;     // NEW: Human-readable price range (e.g., "₱50 - ₱400")
     food_category: string | null;        // Food category (e.g., Fast Food, Street Food, Filipino Cuisine, etc.)
     image_url: string | null;            // Changed from primary_photo_url
     logo_image: string | null;           // NEW: Restaurant logo URL (different from main image)
@@ -22,7 +25,71 @@ export type DiningSpot = {
     updated_at: string;
 };
 
-export type SortOption = 'none' | 'closest' | 'highest-rated' | 'budget' | 'moderate' | 'upscale' | 'fine-dining';
+export type SortOption = 'none' | 'closest' | 'highest-rated' | 'budget' | 'moderate' | 'upscale' | 'fine-dining' | 'recommended';
+
+/**
+ * Get personalized restaurant recommendations based on user preferences
+ */
+export const getPersonalizedRecommendations = async (
+    userId: string,
+    limit: number = 10
+): Promise<DiningSpot[]> => {
+    try {
+        const { data, error } = await supabase.rpc('get_personalized_recommendations', {
+            user_id_input: userId,
+            limit_count: limit,
+        });
+
+        if (error) {
+            console.error('Error fetching personalized recommendations:', error);
+            // Fallback to top-rated restaurants
+            return getTopRatedRestaurants(limit);
+        }
+
+        return data || [];
+    } catch (error) {
+        console.error('Error in getPersonalizedRecommendations:', error);
+        return getTopRatedRestaurants(limit);
+    }
+};
+
+/**
+ * Get top-rated restaurants as fallback for new users
+ */
+export const getTopRatedRestaurants = async (limit: number = 10): Promise<DiningSpot[]> => {
+    const { data, error } = await supabase
+        .from('dining_spots')
+        .select('*')
+        .order('average_rating', { ascending: false })
+        .order('total_reviews', { ascending: false })
+        .limit(limit);
+
+    if (error) {
+        console.error('Error fetching top-rated restaurants:', error);
+        return [];
+    }
+
+    return data || [];
+};
+
+/**
+ * Get top most reviewed restaurants (sorted by review count)
+ */
+export const getTopReviewedRestaurants = async (limit: number = 3): Promise<DiningSpot[]> => {
+    const { data, error } = await supabase
+        .from('dining_spots')
+        .select('*')
+        .order('total_reviews', { ascending: false })
+        .order('average_rating', { ascending: false })
+        .limit(limit);
+
+    if (error) {
+        console.error('Error fetching top-reviewed restaurants:', error);
+        return [];
+    }
+
+    return data || [];
+};
 
 /**
  * Calculate distance between two coordinates using Haversine formula
@@ -45,17 +112,19 @@ export const calculateDistance = (
     return R * c;
 };
 
-// Updated function to filter by price range with sorting options
+// Updated function to filter by actual budget amount with sorting options
 export const getDiningSpots = async (
-    maxPriceRange?: number,              // Changed: now expects 1-4 (price range scale)
+    maxBudget?: number,                  // Actual peso amount (e.g., 10, 50, 100)
     sortBy: SortOption = 'none',
     userLocation?: { latitude: number; longitude: number }
 ): Promise<DiningSpot[]> => {
     let query = supabase.from('dining_spots').select('*');
 
-    // Filter by price_range (1=$ 2=$$ 3=$$$ 4=$$$$)
-    if (maxPriceRange && maxPriceRange >= 1 && maxPriceRange <= 4) {
-        query = query.lte('price_range', maxPriceRange);
+    // Filter by actual budget amount - show restaurants with menu items <= budget
+    if (maxBudget && maxBudget > 0) {
+        // Only show restaurants where the minimum price is <= user's budget
+        // This means they can afford at least one item
+        query = query.lte('min_price', maxBudget);
     }
 
     // Filter by price category from sort option

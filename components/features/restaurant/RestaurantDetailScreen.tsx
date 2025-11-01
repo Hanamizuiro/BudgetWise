@@ -2,6 +2,7 @@ import MenuTab from '@/components/features/restaurant/tabs/MenuTab';
 import OverviewTab from '@/components/features/restaurant/tabs/OverviewTab';
 import ReviewsTab from '@/components/features/restaurant/tabs/ReviewsTab';
 import ReviewForm from '@/components/features/reviews/ReviewForm';
+import { useMapFocus } from '@/contexts/MapFocusContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { DiningSpot, getDiningSpotById } from '@/services/restaurantService';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,13 +13,16 @@ import { Image, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-
 interface RestaurantDetailScreenProps {
     spot: DiningSpot;
     onClose: () => void;
+    onSpotUpdate?: (updatedSpot: DiningSpot) => void; // Callback to notify parent of updates
+    onLocateOnMap?: () => void;
 }
 
 type TabType = 'overview' | 'menu' | 'reviews';
 
-export default function RestaurantDetailScreen({ spot: initialSpot, onClose }: RestaurantDetailScreenProps) {
+export default function RestaurantDetailScreen({ spot: initialSpot, onClose, onSpotUpdate, onLocateOnMap }: RestaurantDetailScreenProps) {
     const { theme } = useTheme();
     const router = useRouter();
+    const { focusOnSpot } = useMapFocus();
     const [activeTab, setActiveTab] = useState<TabType>('overview');
     const [reviewFormVisible, setReviewFormVisible] = useState(false);
     const [editingReview, setEditingReview] = useState<any>(null);
@@ -28,6 +32,16 @@ export default function RestaurantDetailScreen({ spot: initialSpot, onClose }: R
     // Update spot when initialSpot changes (e.g., when opening modal with different restaurant)
     useEffect(() => {
         setSpot(initialSpot);
+        
+        // Fetch fresh data to ensure we have price_range_text
+        const fetchFreshData = async () => {
+            const updatedSpot = await getDiningSpotById(initialSpot.id);
+            if (updatedSpot) {
+                setSpot(updatedSpot);
+            }
+        };
+        
+        fetchFreshData();
     }, [initialSpot]);
 
     // Refresh spot data when reviews are updated
@@ -50,20 +64,32 @@ export default function RestaurantDetailScreen({ spot: initialSpot, onClose }: R
     }, [refreshKey, spot.id]);
 
     const handleNavigate = () => {
-        const params = {
-            spotId: spot.id.toString(),
+        console.log('[RestaurantDetail] "Locate on Map" pressed for:', {
+            id: spot.id,
+            name: spot.name,
+            latitude: spot.latitude,
+            longitude: spot.longitude,
+        });
+
+        // Ask the map to focus on this restaurant the next time it is visible
+        focusOnSpot({
+            spotId: spot.id,
+            latitude: spot.latitude,
+            longitude: spot.longitude,
             spotName: spot.name,
-            latitude: spot.latitude.toString(),
-            longitude: spot.longitude.toString(),
-        };
-        
+        });
+
+        // Close the modal to avoid stacking multiple screens
         onClose();
-        
-        // Use setTimeout to ensure the modal closes before navigation
+
+        // Give the modal a moment to animate closed, then jump to the map tab
         setTimeout(() => {
-            const url = `/(tabs)/Map?spotId=${params.spotId}&spotName=${encodeURIComponent(params.spotName)}&latitude=${params.latitude}&longitude=${params.longitude}`;
-            router.push(url as any);
-        }, 150);
+            if (onLocateOnMap) {
+                onLocateOnMap();
+            } else {
+                router.replace('/(tabs)/Map' as any);
+            }
+        }, 120);
     };
 
     const handleOpenFoodPanda = async () => {
@@ -90,12 +116,20 @@ export default function RestaurantDetailScreen({ spot: initialSpot, onClose }: R
         // Refresh spot data - only update rating fields to preserve other data
         const updatedSpot = await getDiningSpotById(spot.id);
         if (updatedSpot) {
-            // Only update rating-related fields, preserve all other existing data
-            setSpot(prevSpot => ({
-                ...prevSpot,
+            // Create updated spot with preserved data
+            const newSpot = {
+                ...spot,
                 average_rating: updatedSpot.average_rating,
                 total_reviews: updatedSpot.total_reviews
-            }));
+            };
+            
+            // Update local state
+            setSpot(newSpot);
+            
+            // Notify parent component of the update
+            if (onSpotUpdate) {
+                onSpotUpdate(newSpot);
+            }
         }
         
         // Trigger reviews list refresh
@@ -110,15 +144,26 @@ export default function RestaurantDetailScreen({ spot: initialSpot, onClose }: R
         setReviewFormVisible(true);
     };
 
-    // Helper to display price range
-    const getPriceRangeDisplay = (priceRange: number): string => {
+    // Helper to display price range - prioritize actual prices over static ranges
+    const getPriceRangeDisplay = (spot: DiningSpot): string => {
+        // Prioritize calculated price_range_text from menu items
+        if (spot.price_range_text && spot.price_range_text.trim() !== '') {
+            return spot.price_range_text;
+        }
+        
+        // If we have min_price and max_price but no text, format it
+        if (spot.min_price != null && spot.max_price != null) {
+            return `₱${Math.floor(spot.min_price)} - ₱${Math.floor(spot.max_price)}`;
+        }
+        
+        // Fallback to the old static price range mapping
         const priceRangeMap: { [key: number]: string } = {
-            1: '₱100-200',
-            2: '₱200-400',
-            3: '₱500-1000',
-            4: '₱1000-2000'
+            1: '₱0-100',       // Budget
+            2: '₱101-300',     // Moderate
+            3: '₱301-600',     // Expensive
+            4: '₱601+'         // Premium
         };
-        return priceRangeMap[priceRange] || '₱0';
+        return priceRangeMap[spot.price_range] || 'Price not set';
     };
 
     const tabs: { id: TabType; label: string; icon: string }[] = [
@@ -156,7 +201,7 @@ export default function RestaurantDetailScreen({ spot: initialSpot, onClose }: R
                         <View style={styles.priceTag}>
                             <Ionicons name="pricetag" size={14} color="#fff" />
                             <Text style={styles.priceTagText}>
-                                {getPriceRangeDisplay(spot.price_range)}
+                                {getPriceRangeDisplay(spot)}
                             </Text>
                         </View>
                         {spot.average_rating > 0 && (

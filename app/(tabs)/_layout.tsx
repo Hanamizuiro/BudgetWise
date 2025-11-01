@@ -8,6 +8,7 @@ import React from 'react';
 import FavoritesScreen from '@/app/(tabs)/FavoriteScreen';
 import MapScreen from '@/app/(tabs)/Map';
 import ProfileScreen from '@/app/(tabs)/ProfileScreen';
+import RecommendedScreen from '@/app/(tabs)/RecommendedScreen';
 
 const Tab = createBottomTabNavigator();
 
@@ -44,12 +45,22 @@ export default function MainTabs() {
                 }}
             />
             <Tab.Screen 
+                name="ForYou" 
+                component={RecommendedScreen} 
+                options={{ 
+                    tabBarLabel: 'For You',
+                    tabBarIcon: ({ color, size }) => (
+                        <Ionicons name="heart-outline" size={size} color={color} />
+                    ),
+                }}
+            />
+            <Tab.Screen 
                 name="Favorites" 
                 component={FavoritesScreen} 
                 options={{ 
                     tabBarLabel: 'Favorites',
                     tabBarIcon: ({ color, size }) => (
-                        <Ionicons name="heart-outline" size={size} color={color} />
+                        <Ionicons name="star-outline" size={size} color={color} />
                     ),
                 }}
             />

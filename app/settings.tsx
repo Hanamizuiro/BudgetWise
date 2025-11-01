@@ -1,16 +1,19 @@
 import { ThemedText } from '@/components/ui/ThemedComponents';
 import { useTheme } from '@/contexts/ThemeContext';
+import { deleteUserAccount, getCurrentUser, reauthenticateWithPassword } from '@/services/authService';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React from 'react';
+import React, { useState } from 'react';
 import {
     Alert,
-    Linking,
+    Modal,
     ScrollView,
     StyleSheet,
     Switch,
+    Text,
+    TextInput,
     TouchableOpacity,
-    View,
+    View
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -18,6 +21,11 @@ export default function SettingsScreen() {
     const { theme, toggleTheme, isDark } = useTheme();
     const router = useRouter();
     const colors = theme.colors;
+
+    // Password confirmation modal state
+    const [deleteModalVisible, setDeleteModalVisible] = useState(false);
+    const [password, setPassword] = useState('');
+    const [isDeleting, setIsDeleting] = useState(false);
 
     const handleChangePassword = () => {
         router.push({ pathname: '/(auth)/reset-password', params: { mode: 'change' } } as any);
@@ -27,18 +35,7 @@ export default function SettingsScreen() {
         Alert.alert(
             'Help & Support',
             'Need help? Here are some resources:\n\n' +
-            '• Contact: Vinci Perez\n' +
-            [
-                {
-                    text: 'Email Developer',
-                    onPress: () => Linking.openURL('mailto:vincilouisperez@gmail.com'),
-                },
-                {
-                    text: 'Visit GitHub',
-                    onPress: () => Linking.openURL('https://github.com/Hanamizuiro'),
-                },
-                { text: 'Close', style: 'cancel' },
-            ]
+            '• Contact: Vinci Perez\n',
         );
     };
 
@@ -47,7 +44,7 @@ export default function SettingsScreen() {
             'About BudgetWise',
             'Version 1.0.0\n\n' +
             'BudgetWise helps you discover and explore the best dining spots within your budget.\n\n' +
-            '© 2025 Vinci Perez\n' +
+            '© 2025 \n' +
             'All rights reserved.',
             [{ text: 'OK' }]
         );
@@ -92,18 +89,77 @@ export default function SettingsScreen() {
             [
                 { text: 'Cancel', style: 'cancel' },
                 {
-                    text: 'Delete Account',
+                    text: 'Continue',
                     style: 'destructive',
                     onPress: () => {
-                        Alert.alert(
-                            'Feature Coming Soon',
-                            'Account deletion will be available in a future update. For now, please contact support to delete your account.',
-                            [{ text: 'OK' }]
-                        );
+                        setDeleteModalVisible(true);
                     },
                 },
             ]
         );
+    };
+
+    const handleConfirmDelete = async () => {
+        if (!password.trim()) {
+            Alert.alert('Error', 'Please enter your password to confirm deletion.');
+            return;
+        }
+
+        setIsDeleting(true);
+
+        try {
+            // Get current user
+            const user = await getCurrentUser();
+            if (!user || !user.email) {
+                Alert.alert('Error', 'Unable to verify user. Please try again.');
+                setIsDeleting(false);
+                return;
+            }
+
+            // Reauthenticate with password
+            const { success } = await reauthenticateWithPassword(user.email, password);
+
+            if (!success) {
+                Alert.alert(
+                    'Incorrect Password',
+                    'The password you entered is incorrect. Please try again.'
+                );
+                setIsDeleting(false);
+                setPassword('');
+                return;
+            }
+
+            // Delete account
+            const { error: deleteError } = await deleteUserAccount(user.id);
+
+            if (deleteError) {
+                Alert.alert('Error', 'Failed to delete account. Please try again later.');
+                setIsDeleting(false);
+                return;
+            }
+
+            // Success - close modal and redirect to login
+            setDeleteModalVisible(false);
+            setPassword('');
+            setIsDeleting(false);
+
+            Alert.alert(
+                'Account Deleted',
+                'Your account has been permanently deleted.',
+                [
+                    {
+                        text: 'OK',
+                        onPress: () => {
+                            router.replace('/(auth)/login');
+                        },
+                    },
+                ]
+            );
+        } catch (err) {
+            console.error('Error deleting account:', err);
+            Alert.alert('Error', 'An unexpected error occurred. Please try again.');
+            setIsDeleting(false);
+        }
     };
 
     return (
@@ -295,6 +351,91 @@ export default function SettingsScreen() {
                     </ThemedText>
                 </View>
             </ScrollView>
+
+            {/* Password Confirmation Modal */}
+            <Modal
+                visible={deleteModalVisible}
+                animationType="slide"
+                presentationStyle="pageSheet"
+                onRequestClose={() => setDeleteModalVisible(false)}
+            >
+                <SafeAreaView style={[styles.modalContainer, { backgroundColor: colors.background }]}>
+                    <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
+                        <ThemedText variant="h3" weight="bold">Confirm Deletion</ThemedText>
+                        <TouchableOpacity
+                            onPress={() => {
+                                setDeleteModalVisible(false);
+                                setPassword('');
+                            }}
+                            disabled={isDeleting}
+                        >
+                            <Ionicons name="close" size={28} color={colors.text} />
+                        </TouchableOpacity>
+                    </View>
+
+                    <View style={styles.modalContent}>
+                        <View style={[styles.warningBox, { backgroundColor: '#FFEBEE' }]}>
+                            <Ionicons name="warning" size={32} color="#D32F2F" />
+                            <Text style={[styles.warningTitle, { color: '#D32F2F' }]}>
+                                This action is permanent!
+                            </Text>
+                            <ThemedText variant="small" color="secondary" style={styles.warningText}>
+                                To confirm account deletion, please enter your password below.
+                            </ThemedText>
+                        </View>
+
+                        <View style={styles.inputGroup}>
+                            <ThemedText variant="body" weight="medium" style={styles.inputLabel}>
+                                Enter your password
+                            </ThemedText>
+                            <TextInput
+                                style={[
+                                    styles.passwordInput,
+                                    {
+                                        backgroundColor: colors.surface,
+                                        color: colors.text,
+                                        borderColor: colors.border,
+                                    },
+                                ]}
+                                value={password}
+                                onChangeText={setPassword}
+                                placeholder="Password"
+                                placeholderTextColor={colors.textSecondary}
+                                secureTextEntry
+                                autoCapitalize="none"
+                                autoCorrect={false}
+                                editable={!isDeleting}
+                            />
+                        </View>
+
+                        <TouchableOpacity
+                            style={[
+                                styles.deleteButton,
+                                { backgroundColor: isDeleting ? '#BDBDBD' : '#D32F2F' },
+                            ]}
+                            onPress={handleConfirmDelete}
+                            disabled={isDeleting}
+                        >
+                            <Text style={styles.deleteButtonText}>
+                                {isDeleting ? 'Deleting Account...' : 'Delete My Account'}
+                            </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            style={[styles.cancelButton, { borderColor: colors.border }]}
+                            onPress={() => {
+                                setDeleteModalVisible(false);
+                                setPassword('');
+                            }}
+                            disabled={isDeleting}
+                        >
+                            <ThemedText variant="body" weight="medium" color="secondary">
+                                Cancel
+                            </ThemedText>
+                        </TouchableOpacity>
+                    </View>
+                </SafeAreaView>
+            </Modal>
         </SafeAreaView>
     );
 }
@@ -364,5 +505,69 @@ const styles = StyleSheet.create({
     },
     footerText: {
         textAlign: 'center',
+    },
+    // Modal styles
+    modalContainer: {
+        flex: 1,
+    },
+    modalHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 20,
+        paddingVertical: 16,
+        borderBottomWidth: 1,
+    },
+    modalContent: {
+        flex: 1,
+        padding: 20,
+    },
+    warningBox: {
+        padding: 20,
+        borderRadius: 12,
+        alignItems: 'center',
+        marginBottom: 32,
+    },
+    warningTitle: {
+        marginTop: 12,
+        marginBottom: 8,
+        textAlign: 'center',
+        fontSize: 16,
+        fontWeight: '600',
+    },
+    warningText: {
+        textAlign: 'center',
+    },
+    inputGroup: {
+        marginBottom: 24,
+    },
+    inputLabel: {
+        marginBottom: 8,
+    },
+    passwordInput: {
+        height: 52,
+        borderRadius: 12,
+        paddingHorizontal: 16,
+        fontSize: 16,
+        borderWidth: 1,
+    },
+    deleteButton: {
+        height: 52,
+        borderRadius: 12,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginBottom: 12,
+    },
+    deleteButtonText: {
+        color: '#FFF',
+        fontSize: 16,
+        fontWeight: '600',
+    },
+    cancelButton: {
+        height: 52,
+        borderRadius: 12,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderWidth: 1,
     },
 });

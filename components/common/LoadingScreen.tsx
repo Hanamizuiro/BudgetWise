@@ -1,15 +1,18 @@
-import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
 
 export default function LoadingScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.logoContainer}>
-        <Ionicons name="wallet-outline" size={48} color="#FFFFFF" />
+        <Image 
+          source={require('@/assets/images/logo.png')}
+          style={styles.logo}
+          resizeMode="contain"
+        />
       </View>
       <Text style={styles.title}>Budget Wise</Text>
-      <ActivityIndicator size="large" color="#4CAF50" style={styles.loader} />
+      <ActivityIndicator size="large" color="#1a7a5e" style={styles.loader} />
       <Text style={styles.loadingText}>Loading...</Text>
     </View>
   );
@@ -23,18 +26,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   logoContainer: {
-    width: 96,
-    height: 96,
-    backgroundColor: '#4CAF50',
-    borderRadius: 48,
+    width: 120,
+    height: 120,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 24,
-    shadowColor: '#4CAF50',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 8,
+  },
+  logo: {
+    width: '100%',
+    height: '100%',
   },
   title: {
     fontSize: 28,

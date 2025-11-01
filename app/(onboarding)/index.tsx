@@ -50,8 +50,8 @@ export default function OnboardingScreen() {
     try {
       // Mark onboarding as completed
       await AsyncStorage.setItem('hasCompletedOnboarding', 'true');
-      // Navigate to main app
-      router.replace('/(auth)/login');
+      // Navigate to preferences collection (cold start solution)
+      router.replace('/(onboarding)/preferences');
     } catch (error) {
       console.error('Error saving onboarding status:', error);
     }
@@ -60,6 +60,7 @@ export default function OnboardingScreen() {
   const handleSkip = async () => {
     try {
       await AsyncStorage.setItem('hasCompletedOnboarding', 'true');
+      // Skip preferences and go to login
       router.replace('/(auth)/login');
     } catch (error) {
       console.error('Error saving onboarding status:', error);
