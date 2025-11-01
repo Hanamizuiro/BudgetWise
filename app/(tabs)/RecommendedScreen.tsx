@@ -1,11 +1,14 @@
 import RestaurantDetailScreen from '@/components/features/restaurant/RestaurantDetailScreen';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
-import { DiningSpot, getPersonalizedRecommendations, getTopReviewedRestaurants } from '@/services/restaurantService';
+import { DiningSpot, formatPriceRange, getPersonalizedRecommendations, getTopReviewedRestaurants } from '@/services/restaurantService';
+import { logger } from '@/utils/logger';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Modal, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import EditPreferencesScreen from './EditPreferences';
 
 const RecommendedScreen: React.FC = () => {
     const { theme } = useTheme();
@@ -16,31 +19,38 @@ const RecommendedScreen: React.FC = () => {
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [selectedRestaurant, setSelectedRestaurant] = useState<DiningSpot | null>(null);
     const [detailModalVisible, setDetailModalVisible] = useState(false);
+    const [preferencesModalVisible, setPreferencesModalVisible] = useState(false);
 
-    const loadRecommendations = async (showLoader = true) => {
+    const loadRecommendations = useCallback(async (showLoader = true) => {
         if (showLoader) setIsLoading(true);
         try {
             let spots: DiningSpot[] = [];
             if (user) {
-                // Get personalized recommendations, limited to top 3
-                spots = await getPersonalizedRecommendations(user.id, 3);
+                // Get personalized recommendations, limited to top 10
+                spots = await getPersonalizedRecommendations(user.id, 10);
             } else {
-                // Get top 3 most reviewed restaurants
-                spots = await getTopReviewedRestaurants(3);
+                // Get top 10 most reviewed restaurants
+                spots = await getTopReviewedRestaurants(10);
             }
             setRecommendations(spots);
         } catch (error) {
-            console.error('Error loading recommendations:', error);
+            logger.error('Error loading recommendations:', error);
         } finally {
             setIsLoading(false);
             setIsRefreshing(false);
         }
-    };
+    }, [user]);
 
     useEffect(() => {
         loadRecommendations();
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [user]);
+
+    useFocusEffect(
+        useCallback(() => {
+            loadRecommendations(false);
+        }, [loadRecommendations])
+    );
 
     const handleRefresh = () => {
         setIsRefreshing(true);
@@ -71,28 +81,8 @@ const RecommendedScreen: React.FC = () => {
     };
 
     const handleUpdatePreferences = () => {
-        router.push('/(onboarding)/preferences');
-    };
-
-    const getPriceRangeDisplay = (spot: DiningSpot): string => {
-        // Prioritize calculated price_range_text from menu items
-        if (spot.price_range_text && spot.price_range_text.trim() !== '') {
-            return spot.price_range_text;
-        }
-        
-        // If we have min_price and max_price but no text, format it
-        if (spot.min_price != null && spot.max_price != null) {
-            return `₱${Math.floor(spot.min_price)} - ₱${Math.floor(spot.max_price)}`;
-        }
-        
-        // Fallback to the old static price range mapping
-        const priceRangeMap: { [key: number]: string } = {
-            1: '₱0-100',       // Budget
-            2: '₱101-300',     // Moderate
-            3: '₱301-600',     // Expensive
-            4: '₱601+'         // Premium
-        };
-        return priceRangeMap[spot.price_range] || 'Price not set';
+        logger.log('[RecommendedScreen] Opening preferences screen');
+        setPreferencesModalVisible(true);
     };
 
     const renderRecommendationCard = ({ item, index }: { item: DiningSpot; index: number }) => (
@@ -135,7 +125,7 @@ const RecommendedScreen: React.FC = () => {
                     <View style={[styles.priceBadge, { backgroundColor: theme.colors.primary }]}>
                         <Ionicons name="cash-outline" size={14} color="#FFFFFF" />
                         <Text style={styles.priceBadgeText}>
-                            {getPriceRangeDisplay(item)}
+                            {formatPriceRange(item)}
                         </Text>
                     </View>
                     
@@ -259,9 +249,29 @@ const RecommendedScreen: React.FC = () => {
                         spot={selectedRestaurant}
                         onClose={handleCloseDetail}
                         onSpotUpdate={handleSpotUpdate}
-                        onLocateOnMap={() => router.replace('/(tabs)/Map' as any)}
+                        onLocateOnMap={() => router.push('/(tabs)/Map' as any)}
                     />
                 )}
+            </Modal>
+
+            {/* Preferences Modal */}
+            <Modal
+                visible={preferencesModalVisible}
+                animationType="slide"
+                presentationStyle="pageSheet"
+                onRequestClose={() => {
+                    setPreferencesModalVisible(false);
+                    // Refresh recommendations after preferences are updated
+                    loadRecommendations(false);
+                }}
+            >
+                <EditPreferencesScreen 
+                    onClose={() => {
+                        setPreferencesModalVisible(false);
+                        // Refresh recommendations after preferences are updated
+                        loadRecommendations(false);
+                    }}
+                />
             </Modal>
         </View>
     );

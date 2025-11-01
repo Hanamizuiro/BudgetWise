@@ -2,13 +2,16 @@ import MenuTab from '@/components/features/restaurant/tabs/MenuTab';
 import OverviewTab from '@/components/features/restaurant/tabs/OverviewTab';
 import ReviewsTab from '@/components/features/restaurant/tabs/ReviewsTab';
 import ReviewForm from '@/components/features/reviews/ReviewForm';
+import { useFavorites } from '@/contexts/FavoritesContext';
 import { useMapFocus } from '@/contexts/MapFocusContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { DiningSpot, getDiningSpotById } from '@/services/restaurantService';
+import { logger } from '@/utils/logger';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Image, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 interface RestaurantDetailScreenProps {
     spot: DiningSpot;
@@ -23,11 +26,14 @@ export default function RestaurantDetailScreen({ spot: initialSpot, onClose, onS
     const { theme } = useTheme();
     const router = useRouter();
     const { focusOnSpot } = useMapFocus();
+    const insets = useSafeAreaInsets();
+    const { isFavorite, toggleFavorite } = useFavorites();
     const [activeTab, setActiveTab] = useState<TabType>('overview');
     const [reviewFormVisible, setReviewFormVisible] = useState(false);
     const [editingReview, setEditingReview] = useState<any>(null);
     const [refreshKey, setRefreshKey] = useState(0);
     const [spot, setSpot] = useState<DiningSpot>(initialSpot);
+    const [isTogglingFavorite, setIsTogglingFavorite] = useState(false);
 
     // Update spot when initialSpot changes (e.g., when opening modal with different restaurant)
     useEffect(() => {
@@ -63,8 +69,19 @@ export default function RestaurantDetailScreen({ spot: initialSpot, onClose, onS
         }
     }, [refreshKey, spot.id]);
 
+    const handleToggleFavorite = async () => {
+        setIsTogglingFavorite(true);
+        try {
+            await toggleFavorite(spot);
+        } catch (error) {
+            logger.error('[RestaurantDetail] Failed to toggle favorite:', error);
+        } finally {
+            setIsTogglingFavorite(false);
+        }
+    };
+
     const handleNavigate = () => {
-        console.log('[RestaurantDetail] "Locate on Map" pressed for:', {
+        logger.log('[RestaurantDetail] "Locate on Map" pressed for:', {
             id: spot.id,
             name: spot.name,
             latitude: spot.latitude,
@@ -83,13 +100,15 @@ export default function RestaurantDetailScreen({ spot: initialSpot, onClose, onS
         onClose();
 
         // Give the modal a moment to animate closed, then jump to the map tab
-        setTimeout(() => {
+        const navigateToMapTab = () => {
             if (onLocateOnMap) {
                 onLocateOnMap();
             } else {
-                router.replace('/(tabs)/Map' as any);
+                router.push('/(tabs)/Map' as any);
             }
-        }, 120);
+        };
+
+        setTimeout(navigateToMapTab, 160);
     };
 
     const handleOpenFoodPanda = async () => {
@@ -105,7 +124,7 @@ export default function RestaurantDetailScreen({ spot: initialSpot, onClose, onS
                 await Linking.openURL(normalized);
             }
         } catch (error) {
-            console.error('Failed to open Foodpanda link:', error);
+            logger.error('Failed to open Foodpanda link:', error);
         }
     };
 
@@ -144,33 +163,13 @@ export default function RestaurantDetailScreen({ spot: initialSpot, onClose, onS
         setReviewFormVisible(true);
     };
 
-    // Helper to display price range - prioritize actual prices over static ranges
-    const getPriceRangeDisplay = (spot: DiningSpot): string => {
-        // Prioritize calculated price_range_text from menu items
-        if (spot.price_range_text && spot.price_range_text.trim() !== '') {
-            return spot.price_range_text;
-        }
-        
-        // If we have min_price and max_price but no text, format it
-        if (spot.min_price != null && spot.max_price != null) {
-            return `₱${Math.floor(spot.min_price)} - ₱${Math.floor(spot.max_price)}`;
-        }
-        
-        // Fallback to the old static price range mapping
-        const priceRangeMap: { [key: number]: string } = {
-            1: '₱0-100',       // Budget
-            2: '₱101-300',     // Moderate
-            3: '₱301-600',     // Expensive
-            4: '₱601+'         // Premium
-        };
-        return priceRangeMap[spot.price_range] || 'Price not set';
-    };
-
     const tabs: { id: TabType; label: string; icon: string }[] = [
-        { id: 'overview', label: 'Details', icon: 'information-circle' },
-        { id: 'menu', label: 'Menu', icon: 'restaurant' },
-        { id: 'reviews', label: 'Reviews', icon: 'star' },
+        { id: 'overview', label: 'Overview', icon: 'information-circle-outline' },
+        { id: 'menu', label: 'Menu', icon: 'restaurant-outline' },
+        { id: 'reviews', label: 'Reviews', icon: 'star-outline' },
     ];
+
+    const favorite = isFavorite(spot.id);
 
     return (
         <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
@@ -180,67 +179,71 @@ export default function RestaurantDetailScreen({ spot: initialSpot, onClose, onS
                     source={{ uri: spot.image_url || 'https://via.placeholder.com/400x300' }}
                     style={styles.heroImage}
                 />
-                {/* Gradient Overlay - Using Views instead of LinearGradient */}
-                <View style={styles.gradientTop} />
-                <View style={styles.gradientBottom} />
                 
                 {/* Back Button */}
                 <TouchableOpacity 
                     onPress={onClose} 
-                    style={[styles.backButton, theme.shadows.sm]}
+                    style={[styles.backButton, theme.shadows.sm, { top: insets.top + 12 }]}
                 >
                     <Ionicons name="arrow-back" size={24} color="#fff" />
                 </TouchableOpacity>
+            </View>
 
-                {/* Restaurant Info Overlay */}
-                <View style={styles.heroInfo}>
-                    <Text style={styles.heroTitle} numberOfLines={2}>
+            <View style={[styles.detailsWrapper, { backgroundColor: theme.colors.background }]}> 
+                <View style={styles.detailHeaderRow}>
+                    <Text style={[styles.detailTitle, { color: theme.colors.text }]} numberOfLines={2}>
                         {spot.name}
                     </Text>
-                    <View style={styles.heroMetadata}>
-                        <View style={styles.priceTag}>
-                            <Ionicons name="pricetag" size={14} color="#fff" />
-                            <Text style={styles.priceTagText}>
-                                {getPriceRangeDisplay(spot)}
-                            </Text>
-                        </View>
-                        {spot.average_rating > 0 && (
-                            <View style={styles.ratingTag}>
-                                <Ionicons name="star" size={14} color="#FFC107" />
-                                <Text style={styles.ratingTagText}>
-                                    {spot.average_rating.toFixed(1)} ({spot.total_reviews})
-                                </Text>
-                            </View>
+                    <View style={styles.headerActions}>
+                        {spot.foodpanda_url && (
+                            <TouchableOpacity
+                                style={[styles.actionButton, styles.foodpandaButton, theme.shadows.sm]}
+                                onPress={handleOpenFoodPanda}
+                                activeOpacity={0.7}
+                            >
+                                <Ionicons name="fast-food" size={20} color="#fff" />
+                            </TouchableOpacity>
                         )}
+                        <TouchableOpacity
+                            style={[styles.actionButton, { backgroundColor: theme.colors.surface }, theme.shadows.sm]}
+                            onPress={handleToggleFavorite}
+                            disabled={isTogglingFavorite}
+                            activeOpacity={0.7}
+                        >
+                            {isTogglingFavorite ? (
+                                <ActivityIndicator size="small" color={theme.colors.primary} />
+                            ) : (
+                                <Ionicons
+                                    name={favorite ? 'heart' : 'heart-outline'}
+                                    size={22}
+                                    color={favorite ? '#FF4444' : theme.colors.textSecondary}
+                                />
+                            )}
+                        </TouchableOpacity>
                     </View>
                 </View>
             </View>
 
-            {/* Segmented Control Tabs */}
-            <View style={[styles.segmentedControl, { backgroundColor: theme.colors.surface }]}>
+            <View style={[styles.tabBar, { borderBottomColor: theme.colors.border }]}>
                 {tabs.map((tab) => {
                     const isActive = activeTab === tab.id;
                     return (
                         <TouchableOpacity
                             key={tab.id}
-                            style={[
-                                styles.segment,
-                                { backgroundColor: theme.colors.surface },
-                                isActive && [styles.activeSegment, { backgroundColor: theme.colors.primary }]
-                            ]}
+                            style={[styles.tab, isActive && { borderBottomColor: theme.colors.primary }]}
                             onPress={() => setActiveTab(tab.id)}
                             activeOpacity={0.7}
                         >
                             <Ionicons
                                 name={tab.icon as any}
                                 size={18}
-                                color={isActive ? '#fff' : theme.colors.textSecondary}
+                                color={isActive ? theme.colors.primary : theme.colors.textSecondary}
                             />
                             <Text
                                 style={[
-                                    styles.segmentLabel,
+                                    styles.tabLabel,
                                     { color: theme.colors.textSecondary },
-                                    isActive && styles.activeSegmentLabel
+                                    isActive && { color: theme.colors.primary }
                                 ]}
                             >
                                 {tab.label}
@@ -264,25 +267,15 @@ export default function RestaurantDetailScreen({ spot: initialSpot, onClose, onS
                 )}
             </View>
 
-            {/* Floating Action Buttons */}
-            <View style={styles.floatingActions}>
-                {spot.foodpanda_url && (
-                    <TouchableOpacity
-                        onPress={handleOpenFoodPanda}
-                        style={[styles.floatingAction, styles.foodpandaAction, theme.shadows.lg]}
-                        activeOpacity={0.9}
-                    >
-                        <Ionicons name="fast-food" size={22} color="#fff" />
-                        <Text style={styles.floatingActionText}>Order via Foodpanda</Text>
-                    </TouchableOpacity>
-                )}
-                <TouchableOpacity 
+            {/* Floating Locate Button */}
+            <View style={[styles.floatingButtonContainer, { paddingBottom: insets.bottom + 16 }]}>
+                <TouchableOpacity
+                    style={[styles.floatingLocateButton, { backgroundColor: theme.colors.primary }, theme.shadows.lg]}
                     onPress={handleNavigate}
-                    style={[styles.floatingAction, { backgroundColor: theme.colors.primary }, theme.shadows.lg]}
                     activeOpacity={0.9}
                 >
-                    <Ionicons name="location" size={24} color="#fff" />
-                    <Text style={styles.floatingActionText}>Locate on Map</Text>
+                    <Ionicons name="navigate" size={20} color="#fff" />
+                    <Text style={styles.floatingButtonText}>Locate on Map</Text>
                 </TouchableOpacity>
             </View>
 
@@ -335,122 +328,129 @@ const styles = StyleSheet.create({
     },
     backButton: {
         position: 'absolute',
-        top: 50,
+        top: 0,
         left: 16,
         width: 40,
         height: 40,
         borderRadius: 20,
-        backgroundColor: 'rgba(0, 0, 0, 0.5)',
+        backgroundColor: 'rgba(0, 0, 0, 0.7)',
         alignItems: 'center',
         justifyContent: 'center',
     },
-    heroInfo: {
-        position: 'absolute',
-        bottom: 20,
-        left: 20,
-        right: 20,
+    detailsWrapper: {
+        paddingHorizontal: 20,
+        paddingTop: 24,
+        paddingBottom: 16,
     },
-    heroTitle: {
+    detailHeaderRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'flex-start',
+        marginBottom: 16,
+    },
+    detailTitle: {
+        flex: 1,
         fontSize: 28,
         fontWeight: 'bold',
+        marginRight: 12,
+    },
+    headerActions: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+    },
+    actionButton: {
+        width: 44,
+        height: 44,
+        borderRadius: 22,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    foodpandaButton: {
+        backgroundColor: '#D70F64',
+    },
+    detailMetaRow: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        marginBottom: 12,
+    },
+    metaPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        borderRadius: 16,
+        marginRight: 10,
+        marginBottom: 10,
+    },
+    metaPillText: {
+        fontSize: 13,
+        fontWeight: '600',
         color: '#fff',
+    },
+    metaSecondaryText: {
+        fontSize: 12,
+        marginLeft: 4,
+    },
+    addressRow: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        marginTop: 4,
         marginBottom: 8,
-        textShadowColor: 'rgba(0, 0, 0, 0.75)',
-        textShadowOffset: { width: 0, height: 2 },
-        textShadowRadius: 4,
     },
-    heroMetadata: {
+    addressText: {
+        flex: 1,
+        fontSize: 14,
+        lineHeight: 20,
+        marginLeft: 6,
+    },
+    tabBar: {
         flexDirection: 'row',
-        gap: 12,
+        borderBottomWidth: 1,
+        marginHorizontal: 20,
+        marginBottom: 8,
     },
-    priceTag: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        backgroundColor: 'rgba(76, 175, 80, 0.9)',
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-        borderRadius: 16,
-    },
-    priceTagText: {
-        color: '#fff',
-        fontSize: 13,
-        fontWeight: '600',
-    },
-    ratingTag: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        backgroundColor: 'rgba(0, 0, 0, 0.6)',
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-        borderRadius: 16,
-    },
-    ratingTagText: {
-        color: '#fff',
-        fontSize: 13,
-        fontWeight: '600',
-    },
-    
-    // Segmented Control Tabs
-    segmentedControl: {
-        flexDirection: 'row',
-        padding: 8,
-        gap: 8,
-        borderRadius: 16,
-        margin: 16,
-    },
-    segment: {
+    tab: {
         flex: 1,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
         paddingVertical: 12,
-        paddingHorizontal: 8,
-        borderRadius: 12,
-        gap: 6,
+        borderBottomWidth: 2,
+        borderBottomColor: 'transparent',
     },
-    activeSegment: {
-        // Active segment gets primary color background
-    },
-    segmentLabel: {
+    tabLabel: {
         fontSize: 13,
         fontWeight: '600',
+        marginLeft: 6,
     },
-    activeSegmentLabel: {
-        color: '#fff',
-    },
-    
-    // Tab Content
     tabContent: {
         flex: 1,
+        paddingHorizontal: 20,
+        paddingBottom: 24,
     },
-    
-    // Floating Action Buttons
-    floatingActions: {
+    floatingButtonContainer: {
         position: 'absolute',
-        bottom: 24,
-        left: 20,
-        right: 20,
-        flexDirection: 'row',
-        gap: 12,
+        bottom: 0,
+        left: 0,
+        right: 0,
+        paddingHorizontal: 20,
+        paddingTop: 12,
+        backgroundColor: 'transparent',
     },
-    floatingAction: {
-        flex: 1,
+    floatingLocateButton: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
         paddingVertical: 16,
-        paddingHorizontal: 20,
         borderRadius: 28,
-        gap: 10,
+        paddingHorizontal: 24,
     },
-    floatingActionText: {
+    floatingButtonText: {
+        marginLeft: 10,
+        fontSize: 16,
+        fontWeight: '700',
         color: '#fff',
-        fontSize: 15,
-        fontWeight: 'bold',
-    },
-    foodpandaAction: {
-        backgroundColor: '#D70F64',
+        letterSpacing: 0.5,
     },
 });

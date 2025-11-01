@@ -1,12 +1,13 @@
 import {
-    Favorite,
-    addFavorite as addFavoriteService,
-    getFavorites as getFavoritesService,
-    removeFavorite as removeFavoriteService,
-    subscribeFavorites,
-    unsubscribeFavorites,
+  Favorite,
+  addFavorite as addFavoriteService,
+  getFavorites as getFavoritesService,
+  removeFavorite as removeFavoriteService,
+  subscribeFavorites,
+  unsubscribeFavorites,
 } from '@/services/favoritesService';
 import { DiningSpot } from '@/services/restaurantService';
+import { logger } from '@/utils/logger';
 import { RealtimeChannel } from '@supabase/supabase-js';
 import React, { ReactNode, createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { useAuth } from './AuthContext';
@@ -136,14 +137,14 @@ export const FavoritesProvider = ({ children }: FavoritesProviderProps) => {
   const addFavorite = async (restaurant: DiningSpot): Promise<boolean> => {
     if (!user) {
       setError('You must be logged in to add favorites');
-      console.error('[Favorites] User not logged in');
+      logger.error('[Favorites] User not logged in');
       return false;
     }
 
     const restaurantId = restaurant.id;
 
-    console.log('[Favorites] Adding favorite for restaurant:', restaurantId);
-    console.log('[Favorites] Current favorites count:', favorites.length);
+    logger.log('[Favorites] Adding favorite for restaurant:', restaurantId);
+    logger.log('[Favorites] Current favorites count:', favorites.length);
 
     const tempId = `temp-${Date.now()}`;
     const tempFavorite: Favorite = {
@@ -155,7 +156,7 @@ export const FavoritesProvider = ({ children }: FavoritesProviderProps) => {
     };
 
     setFavorites((prev) => {
-      console.log('[Favorites] Optimistic update - adding temp favorite');
+      logger.log('[Favorites] Optimistic update - adding temp favorite');
       return [tempFavorite, ...prev];
     });
     setFavoriteIds((prev) => new Set(prev).add(restaurantId));
@@ -164,7 +165,7 @@ export const FavoritesProvider = ({ children }: FavoritesProviderProps) => {
       const { data, error: addError } = await addFavoriteService(user.id, restaurantId);
 
       if (addError) {
-        console.error('[Favorites] Error adding favorite:', addError);
+        logger.error('[Favorites] Error adding favorite:', addError);
         setFavorites((prev) => prev.filter((f) => f.id !== tempId));
         setFavoriteIds((prev) => {
           const newSet = new Set(prev);
@@ -176,7 +177,7 @@ export const FavoritesProvider = ({ children }: FavoritesProviderProps) => {
       }
 
       if (data) {
-        console.log('[Favorites] Successfully added favorite:', data);
+        logger.log('[Favorites] Successfully added favorite:', data);
         setFavorites((prev) => {
           const favoriteWithDetails: Favorite = {
             ...data,
@@ -184,16 +185,16 @@ export const FavoritesProvider = ({ children }: FavoritesProviderProps) => {
           };
 
           const updated = prev.map((f) => (f.id === tempId ? favoriteWithDetails : f));
-          console.log('[Favorites] Updated favorites count:', updated.length);
+          logger.log('[Favorites] Updated favorites count:', updated.length);
           return updated;
         });
       } else {
-        console.warn('[Favorites] No data returned from addFavorite');
+        logger.warn('[Favorites] No data returned from addFavorite');
       }
 
       return true;
     } catch (err) {
-      console.error('[Favorites] Unexpected error adding favorite:', err);
+      logger.error('[Favorites] Unexpected error adding favorite:', err);
       setFavorites((prev) => prev.filter((f) => f.id !== tempId));
       setFavoriteIds((prev) => {
         const newSet = new Set(prev);

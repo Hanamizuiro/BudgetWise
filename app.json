@@ -10,7 +10,7 @@
     "splash": {
       "image": "./assets/images/logo.png",
       "resizeMode": "contain",
-      "backgroundColor": "#0F4D2B"
+      "backgroundColor": "#ffffff"
     },
     "newArchEnabled": true,
     "ios": {

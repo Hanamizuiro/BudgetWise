@@ -1,5 +1,6 @@
 import { getCurrentSession, getCurrentUser, getUserProfile, UserProfile } from '@/services/authService';
 import { supabase } from '@/services/supabase';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Session, User } from '@supabase/supabase-js';
 import React, { createContext, ReactNode, useContext, useEffect, useState } from 'react';
 
@@ -36,13 +37,20 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const signOut = async () => {
     try {
       await supabase.auth.signOut();
+      
+      // Clear user state
       setSession(null);
       setUser(null);
       setProfile(null);
-      // Force reload to trigger navigation logic
-      if (typeof window !== 'undefined') {
-        window.location.reload();
+      
+      // Clear cached preferences to ensure fresh state on next login
+      const keys = await AsyncStorage.getAllKeys();
+      const preferencesKeys = keys.filter((key: string) => key.startsWith('preferencesCompleted:'));
+      if (preferencesKeys.length > 0) {
+        await AsyncStorage.multiRemove(preferencesKeys);
       }
+      
+      // The navigation will be handled by _layout.tsx based on session state
     } catch (error) {
       console.error('Error signing out:', error);
       throw error;

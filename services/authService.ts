@@ -38,6 +38,7 @@ export async function signUp(
       options: {
         data: {
           full_name: fullName,
+          needs_preferences: true,
         },
         emailRedirectTo: 'budgetwise://auth/callback',
       },

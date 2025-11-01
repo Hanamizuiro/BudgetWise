@@ -1,3 +1,4 @@
+import { logger } from '@/utils/logger';
 import { supabase } from './supabase'; // Assuming supabase.ts is in the same directory
 
 // Define and export a type for your data for app-wide type safety
@@ -27,6 +28,34 @@ export type DiningSpot = {
 
 export type SortOption = 'none' | 'closest' | 'highest-rated' | 'budget' | 'moderate' | 'upscale' | 'fine-dining' | 'recommended';
 
+const PRICE_RANGE_FALLBACK: Record<number, string> = {
+    1: '₱0-100',
+    2: '₱101-300',
+    3: '₱301-600',
+    4: '₱601+',
+};
+
+const formatPeso = (value: number) => `₱${Math.round(value).toLocaleString('en-PH')}`;
+
+export const formatPriceRange = (
+    spot: Partial<Pick<DiningSpot, 'price_range_text' | 'min_price' | 'max_price' | 'price_range'>>
+): string => {
+    const text = spot.price_range_text?.trim();
+    if (text) {
+        return text;
+    }
+
+    if (typeof spot.min_price === 'number' && typeof spot.max_price === 'number') {
+        return `${formatPeso(spot.min_price)} - ${formatPeso(spot.max_price)}`;
+    }
+
+    if (typeof spot.price_range === 'number') {
+        return PRICE_RANGE_FALLBACK[spot.price_range] ?? 'Price not set';
+    }
+
+    return 'Price not set';
+};
+
 /**
  * Get personalized restaurant recommendations based on user preferences
  */
@@ -34,26 +63,53 @@ export const getPersonalizedRecommendations = async (
     userId: string,
     limit: number = 10
 ): Promise<DiningSpot[]> => {
+    if (!userId) {
+        logger.warn('[Recommendations] Missing userId, returning fallback list');
+        return getTopReviewedRestaurants(limit);
+    }
+
     try {
+        const { data: preferences, error: preferencesError } = await supabase
+            .from('user_preferences')
+            .select('food_categories')
+            .eq('user_id', userId)
+            .maybeSingle<{ food_categories: string[] | null }>();
+
+        if (preferencesError) {
+            logger.error('[Recommendations] Failed to load user preferences, using fallback list:', preferencesError);
+            return getTopReviewedRestaurants(limit);
+        }
+
+        const hasCuisineSelections = Boolean(
+            preferences?.food_categories &&
+            Array.isArray(preferences.food_categories) &&
+            preferences.food_categories.length > 0,
+        );
+
+        if (!hasCuisineSelections) {
+            logger.log('[Recommendations] No saved cuisine preferences found, returning fallback list');
+            return getTopReviewedRestaurants(limit);
+        }
+
         const { data, error } = await supabase.rpc('get_personalized_recommendations', {
             user_id_input: userId,
             limit_count: limit,
         });
 
         if (error) {
-            console.error('Error fetching personalized recommendations:', error);
+            logger.error('Error fetching personalized recommendations:', error);
             // Fallback to the most reviewed restaurants so users still see popular spots
             return getTopReviewedRestaurants(limit);
         }
 
         if (!data || data.length === 0) {
-            console.log('[Recommendations] No personalized results yet, falling back to most reviewed spots');
+            logger.log('[Recommendations] No personalized results yet, falling back to most reviewed spots');
             return getTopReviewedRestaurants(limit);
         }
 
         return data;
     } catch (error) {
-        console.error('Error in getPersonalizedRecommendations:', error);
+        logger.error('Error in getPersonalizedRecommendations:', error);
         return getTopReviewedRestaurants(limit);
     }
 };
@@ -70,7 +126,7 @@ export const getTopRatedRestaurants = async (limit: number = 10): Promise<Dining
         .limit(limit);
 
     if (error) {
-        console.error('Error fetching top-rated restaurants:', error);
+        logger.error('Error fetching top-rated restaurants:', error);
         return [];
     }
 
@@ -89,7 +145,7 @@ export const getTopReviewedRestaurants = async (limit: number = 3): Promise<Dini
         .limit(limit);
 
     if (error) {
-        console.error('Error fetching top-reviewed restaurants:', error);
+        logger.error('Error fetching top-reviewed restaurants:', error);
         return [];
     }
 
@@ -146,7 +202,7 @@ export const getDiningSpots = async (
     const { data, error } = await query;
 
     if (error) {
-        console.error('Error fetching dining spots:', error);
+        logger.error('Error fetching dining spots:', error);
         return [];
     }
 
@@ -183,7 +239,7 @@ export const getDiningSpotById = async (id: string): Promise<DiningSpot | null> 
         .single();
 
     if (error) {
-        console.error('Error fetching dining spot:', error);
+        logger.error('Error fetching dining spot:', error);
         return null;
     }
 
@@ -208,7 +264,7 @@ export const getNearbyDiningSpots = async (
     });
 
     if (error) {
-        console.error('Error fetching nearby dining spots:', error);
+        logger.error('Error fetching nearby dining spots:', error);
         return [];
     }
 
@@ -232,7 +288,7 @@ export const searchDiningSpots = async (
     });
 
     if (error) {
-        console.error('Error searching dining spots:', error);
+        logger.error('Error searching dining spots:', error);
         return [];
     }
 

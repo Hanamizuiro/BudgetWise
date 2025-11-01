@@ -1,7 +1,8 @@
 import RestaurantDetailScreen from '@/components/features/restaurant/RestaurantDetailScreen';
 import { useFavorites } from '@/contexts/FavoritesContext';
 import { useTheme } from '@/contexts/ThemeContext';
-import { DiningSpot } from '@/services/restaurantService';
+import type { Favorite } from '@/services/favoritesService';
+import { DiningSpot, formatPriceRange } from '@/services/restaurantService';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
@@ -18,7 +19,7 @@ const FavoritesScreen: React.FC = () => {
         await removeFavorite(diningSpotId);
     };
 
-    const handleCardPress = (restaurant: any) => {
+    const handleCardPress = (restaurant: DiningSpot) => {
         setSelectedRestaurant(restaurant);
         setDetailModalVisible(true);
     };
@@ -37,44 +38,14 @@ const FavoritesScreen: React.FC = () => {
         refreshFavorites();
     };
 
-    const renderFavoriteCard = ({ item }: { item: any }) => {
-        const restaurant = item.dining_spots;
+    const renderFavoriteCard = ({ item }: { item: Favorite }) => {
+        const rawRestaurant = item.dining_spots as DiningSpot | DiningSpot[] | null;
+        const restaurant = Array.isArray(rawRestaurant) ? rawRestaurant[0] : rawRestaurant;
         
         // Safety check: if restaurant data is missing, skip rendering
         if (!restaurant) {
             return null;
         }
-
-        // Helper to display price range - prioritize calculated price_range_text from menu
-        const getPriceRangeDisplay = (): string => {
-            // Debug logging to see what values we have
-            console.log('[Favorites] Price data:', {
-                name: restaurant.name,
-                price_range_text: restaurant.price_range_text,
-                min_price: restaurant.min_price,
-                max_price: restaurant.max_price,
-                price_range: restaurant.price_range
-            });
-            
-            // If we have the calculated price range from menu items, use it
-            if (restaurant.price_range_text && restaurant.price_range_text.trim() !== '') {
-                return restaurant.price_range_text;
-            }
-            
-            // If we have min_price and max_price but no text, format it
-            if (restaurant.min_price != null && restaurant.max_price != null) {
-                return `₱${Math.floor(restaurant.min_price)} - ₱${Math.floor(restaurant.max_price)}`;
-            }
-            
-            // Fallback to the old static price range mapping
-            const priceRangeMap: { [key: number]: string } = {
-                1: '₱0-100',       // Budget
-                2: '₱101-300',     // Moderate
-                3: '₱301-600',     // Expensive
-                4: '₱601+'         // Premium
-            };
-            return priceRangeMap[restaurant.price_range] || 'Price not set';
-        };
 
         return (
             <TouchableOpacity 
@@ -92,6 +63,10 @@ const FavoritesScreen: React.FC = () => {
                         source={{ uri: restaurant.image_url || 'https://via.placeholder.com/400x200' }}
                         style={styles.cardImage}
                     />
+                    <View style={[styles.favoriteBadge, theme.shadows.sm]}>
+                        <Ionicons name="heart" size={14} color="#fff" />
+                        <Text style={styles.favoriteBadgeText}>Saved</Text>
+                    </View>
                     {/* Favorite button overlay */}
                     <TouchableOpacity
                         style={[styles.favoriteOverlay, theme.shadows.sm]}
@@ -117,7 +92,7 @@ const FavoritesScreen: React.FC = () => {
                         <View style={[styles.priceBadge, { backgroundColor: theme.colors.primary }]}>
                             <Ionicons name="cash-outline" size={14} color="#FFFFFF" />
                             <Text style={styles.priceBadgeText}>
-                                {getPriceRangeDisplay()}
+                                {formatPriceRange(restaurant)}
                             </Text>
                         </View>
                         
@@ -178,7 +153,10 @@ const FavoritesScreen: React.FC = () => {
     return (
         <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
             <View style={[styles.header, { backgroundColor: theme.colors.surface, borderBottomColor: theme.colors.border }]}>
-                <Text style={[styles.headerTitle, { color: theme.colors.text }]}>My Favorites</Text>
+                <View>
+                    <Text style={[styles.headerTitle, { color: theme.colors.text }]}>My Favorites</Text>
+                    <Text style={[styles.headerSubtitle, { color: theme.colors.textSecondary }]}>Saved dining spots</Text>
+                </View>
                 <View style={[styles.countBadge, { backgroundColor: theme.colors.primary }]}>
                     <Ionicons name="heart" size={16} color="#FFFFFF" />
                     <Text style={styles.countText}>{favorites.length}</Text>
@@ -213,7 +191,7 @@ const FavoritesScreen: React.FC = () => {
                         spot={selectedRestaurant}
                         onClose={handleCloseDetail}
                         onSpotUpdate={handleSpotUpdate}
-                        onLocateOnMap={() => router.replace('/(tabs)/Map' as any)}
+                        onLocateOnMap={() => router.push('/(tabs)/Map' as any)}
                     />
                 )}
             </Modal>
@@ -237,6 +215,10 @@ const styles = StyleSheet.create({
     headerTitle: { 
         fontSize: 28, 
         fontWeight: 'bold',
+    },
+    headerSubtitle: {
+        fontSize: 14,
+        marginTop: 4,
     },
     countBadge: { 
         flexDirection: 'row', 
@@ -271,6 +253,23 @@ const styles = StyleSheet.create({
         position: 'relative',
         width: '100%',
         height: 200,
+    },
+    favoriteBadge: {
+        position: 'absolute',
+        top: 12,
+        left: 12,
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 12,
+        backgroundColor: 'rgba(255, 68, 68, 0.9)',
+        gap: 4,
+    },
+    favoriteBadgeText: {
+        fontSize: 12,
+        fontWeight: 'bold',
+        color: '#FFFFFF',
     },
     cardImage: { 
         width: '100%', 

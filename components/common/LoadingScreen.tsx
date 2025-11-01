@@ -12,7 +12,7 @@ export default function LoadingScreen() {
         />
       </View>
       <Text style={styles.title}>Budget Wise</Text>
-  <ActivityIndicator size="large" color="#FFFFFF" style={styles.loader} />
+      <ActivityIndicator size="large" color="#1a7a5e" style={styles.loader} />
       <Text style={styles.loadingText}>Loading...</Text>
     </View>
   );
@@ -21,7 +21,7 @@ export default function LoadingScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0F4D2B',
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -39,7 +39,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 28,
     fontWeight: 'bold',
-    color: '#FFFFFF',
+    color: '#212121',
     marginBottom: 16,
   },
   loader: {
@@ -47,7 +47,7 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 16,
-    color: '#E0E0E0',
+    color: '#757575',
     marginTop: 16,
   },
 });

@@ -94,6 +94,7 @@ function RootLayoutNav() {
   const [isCheckingOnboarding, setIsCheckingOnboarding] = useState(true);
   const [hasCompletedPreferences, setHasCompletedPreferences] = useState<boolean | null>(null);
   const [isCheckingPreferences, setIsCheckingPreferences] = useState(false);
+  const [isInitialLoad, setIsInitialLoad] = useState(true);
 
     useEffect(() => {
       const handleDeepLink = async (event: { url: string }) => {
@@ -111,11 +112,29 @@ function RootLayoutNav() {
             const refreshToken = queryParams.get('refresh_token');
             const type = queryParams.get('type');
 
-            console.log('[Deep Link] Token info:', {
-              hasAccessToken: !!accessToken,
-              hasRefreshToken: !!refreshToken,
-              type,
-            });
+            // CSRF validation for OAuth callback
+            const stateParam = queryParams.get('state');
+            const storedState = await AsyncStorage.getItem('oauth_state');
+            
+            if (stateParam && storedState && stateParam !== storedState) {
+              console.error('[Deep Link] CSRF validation failed');
+              Alert.alert('Security Error', 'Invalid authentication state. Please try again.');
+              await AsyncStorage.removeItem('oauth_state');
+              return;
+            }
+            
+            // Clean up state after validation
+            if (storedState) {
+              await AsyncStorage.removeItem('oauth_state');
+            }
+
+            if (__DEV__) {
+              console.log('[Deep Link] Token info:', {
+                hasAccessToken: !!accessToken,
+                hasRefreshToken: !!refreshToken,
+                type,
+              });
+            }
 
             if (accessToken && refreshToken) {
               console.log('[Deep Link] Setting session...');
@@ -179,24 +198,15 @@ function RootLayoutNav() {
           setHasCompletedOnboarding(false);
         } finally {
           setIsCheckingOnboarding(false);
+          setIsInitialLoad(false);
         }
       };
 
       checkOnboarding();
     }, []);
 
-    useEffect(() => {
-      const interval = setInterval(async () => {
-        try {
-          const completed = await AsyncStorage.getItem('hasCompletedOnboarding');
-          setHasCompletedOnboarding(completed === 'true');
-        } catch (error) {
-          console.error('Error checking onboarding status:', error);
-        }
-      }, 500);
-
-      return () => clearInterval(interval);
-    }, []);
+    // Removed wasteful polling interval - onboarding state is now updated
+    // immediately after completion via AsyncStorage.setItem in the onboarding flow
 
     useEffect(() => {
       let isMounted = true;
@@ -214,13 +224,30 @@ function RootLayoutNav() {
           setIsCheckingPreferences(true);
         }
 
-        try {
-          const storageKey = `preferencesCompleted:${session.user.id}`;
-          const cached = await AsyncStorage.getItem(storageKey);
+        const userId = session.user.id;
+        const storageKey = `preferencesCompleted:${userId}`;
+        const metadataFlag = session.user.user_metadata?.needs_preferences;
 
-          if (cached === 'true') {
+        try {
+          const cachedCompletion = await AsyncStorage.getItem(storageKey);
+          if (cachedCompletion === 'true') {
             if (isMounted) {
               setHasCompletedPreferences(true);
+            }
+            return;
+          }
+
+          if (metadataFlag === false) {
+            await AsyncStorage.setItem(storageKey, 'true');
+            if (isMounted) {
+              setHasCompletedPreferences(true);
+            }
+            return;
+          }
+
+          if (metadataFlag === true) {
+            if (isMounted) {
+              setHasCompletedPreferences(false);
             }
             return;
           }
@@ -228,26 +255,28 @@ function RootLayoutNav() {
           const { data, error } = await supabase
             .from('user_preferences')
             .select('user_id')
-            .eq('user_id', session.user.id)
+            .eq('user_id', userId)
             .maybeSingle();
 
           if (error) {
             console.error('Error checking preferences status:', error);
           }
 
-          const completed = !!data;
+          const hasPreferenceRecord = !!data;
 
-          if (completed) {
+          if (hasPreferenceRecord) {
+            await AsyncStorage.setItem(storageKey, 'true');
+          } else if (metadataFlag === undefined) {
             await AsyncStorage.setItem(storageKey, 'true');
           }
 
           if (isMounted) {
-            setHasCompletedPreferences(completed);
+            setHasCompletedPreferences(hasPreferenceRecord || metadataFlag !== true);
           }
         } catch (error) {
           console.error('Error verifying user preferences:', error);
           if (isMounted) {
-            setHasCompletedPreferences(false);
+            setHasCompletedPreferences(metadataFlag !== true);
           }
         } finally {
           if (isMounted) {
@@ -261,7 +290,30 @@ function RootLayoutNav() {
       return () => {
         isMounted = false;
       };
-    }, [session, segments]);
+  }, [session, segments]);
+
+    useEffect(() => {
+      const rootSegment = segments[0];
+      const secondSegment = segments[1];
+      const inPreferences = rootSegment === '(onboarding)' && secondSegment === 'preferences';
+
+      if (
+        session &&
+        hasCompletedOnboarding &&
+        hasCompletedPreferences &&
+        inPreferences &&
+        !isCheckingPreferences
+      ) {
+        router.replace('/(tabs)/ForYou' as any);
+      }
+    }, [
+      session,
+      hasCompletedOnboarding,
+      hasCompletedPreferences,
+      isCheckingPreferences,
+      segments,
+      router,
+    ]);
 
     useEffect(() => {
       if (
@@ -274,13 +326,16 @@ function RootLayoutNav() {
         return;
       }
 
-      const inAuthGroup = segments[0] === '(auth)';
-      const inOnboardingGroup = segments[0] as string === '(onboarding)';
-      const inTabsGroup = segments[0] === '(tabs)';
-      const inResetPassword = segments[0] === 'reset-password';
-      const inSettings = segments[0] === 'settings';
-      const inAdmin = segments[0] === 'admin';
-      const inPreferences = segments[0] === '(onboarding)' && segments[1] === 'preferences';
+      const rootSegment = segments[0];
+      const secondSegment = segments[1];
+
+      const inAuthGroup = rootSegment === '(auth)';
+      const inOnboardingGroup = rootSegment === '(onboarding)';
+      const inTabsGroup = rootSegment === '(tabs)';
+      const inResetPassword = rootSegment === 'reset-password';
+      const inSettings = rootSegment === 'settings';
+      const inAdmin = rootSegment === 'admin';
+      const inPreferences = rootSegment === '(onboarding)' && secondSegment === 'preferences';
 
       if (hasCompletedOnboarding === false && !inOnboardingGroup) {
         router.replace('/(onboarding)' as any);
@@ -329,6 +384,7 @@ function RootLayoutNav() {
     if (
       isLoading ||
       isCheckingOnboarding ||
+      isInitialLoad ||
       hasCompletedOnboarding === null ||
       isCheckingPreferences ||
       (session && hasCompletedPreferences === null)

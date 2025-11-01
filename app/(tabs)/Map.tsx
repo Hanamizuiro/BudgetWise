@@ -42,29 +42,47 @@ const MapScreen: React.FC = () => {
     const [routeSteps, setRouteSteps] = useState<any[]>([]);
     const [currentStepIndex, setCurrentStepIndex] = useState(0);
     const [distanceToDestination, setDistanceToDestination] = useState<number | null>(null);
+    const [isMapReady, setIsMapReady] = useState(false);
 
     // Bottom sheet setup
     const sheetRef = useRef<BottomSheet>(null);
     const cameraRef = useRef<any>(null);
     const snapPoints = useMemo(() => ['25%', '50%', '90%'], []);
 
-    // Focus camera on BSU on initial mount
-    useEffect(() => {
-        const focusOnBSU = () => {
-            if (cameraRef.current) {
-                cameraRef.current.setCamera({
-                    centerCoordinate: BSU_COORDINATES,
-                    zoomLevel: 15,
-                    pitch: 0,
-                    animationDuration: 1000,
-                });
-            }
-        };
+    const safeSetCamera = useCallback((config: Record<string, unknown>) => {
+        if (!isMapReady || !cameraRef.current) return;
+        cameraRef.current.setCamera(config);
+    }, [isMapReady]);
 
-        // Focus after a short delay to ensure map is ready
-        const timer = setTimeout(focusOnBSU, 500);
+    const safeFitBounds = useCallback((
+        ne: [number, number],
+        sw: [number, number],
+        padding: number | number[],
+        duration?: number
+    ) => {
+        if (!isMapReady || !cameraRef.current || typeof cameraRef.current.fitBounds !== 'function') {
+            return;
+        }
+        cameraRef.current.fitBounds(ne, sw, padding, duration);
+    }, [isMapReady]);
+
+    // Focus camera on BSU once the map has finished loading
+    useEffect(() => {
+        if (!isMapReady) {
+            return;
+        }
+
+        const timer = setTimeout(() => {
+            safeSetCamera({
+                centerCoordinate: BSU_COORDINATES,
+                zoomLevel: 15,
+                pitch: 0,
+                animationDuration: 1000,
+            });
+        }, 300);
+
         return () => clearTimeout(timer);
-    }, []);
+    }, [isMapReady, safeSetCamera]);
 
     // Subscribe to real-time location updates
     useEffect(() => {
@@ -125,21 +143,29 @@ const MapScreen: React.FC = () => {
     // Fetch data based on price range and sort changes
     // Note: userLocation is NOT in dependencies to avoid refetching on every location update
     useEffect(() => {
+        const userId = user?.id;
         const fetchSpots = async () => {
-            // Handle personalized recommendations
-            if (sortBy === 'recommended' && user) {
-                const recommendedSpots = await getPersonalizedRecommendations(user.id);
-                setDiningSpots(recommendedSpots);
-            } else {
-                const spots = await getDiningSpots(priceRange, sortBy, userLocation);
+            try {
+                // Handle personalized recommendations
+                if (sortBy === 'recommended' && userId) {
+                    const recommendedSpots = await getPersonalizedRecommendations(userId);
+                    if (recommendedSpots && recommendedSpots.length > 0) {
+                        setDiningSpots(recommendedSpots);
+                    }
+                } else {
+                    const spots = await getDiningSpots(priceRange, sortBy, userLocation);
+                    setDiningSpots(spots);
+                }
+            } catch (error) {
+                console.error('[Map] Error fetching dining spots:', error);
+                // On error, fetch all spots without filters
+                const spots = await getDiningSpots(undefined, 'none', userLocation);
                 setDiningSpots(spots);
             }
-            setSelectedSpot(null); // Deselect spot when filters change
-            sheetRef.current?.close(); // Also ensure sheet is closed
         };
         fetchSpots();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [priceRange, sortBy, user]);
+    }, [priceRange, sortBy, user?.id]);
 
     // **CHANGE 1: More reliable marker press handler**
     // This function will now be passed to the TouchableOpacity's onPress prop.
@@ -147,15 +173,12 @@ const MapScreen: React.FC = () => {
         setSelectedSpot((prev) => (prev?.id === spot.id ? { ...spot } : spot));
         sheetRef.current?.snapToIndex(0);
 
-        // Center camera on the selected restaurant for context
-        if (cameraRef.current) {
-            cameraRef.current.setCamera({
-                centerCoordinate: [spot.longitude, spot.latitude],
-                zoomLevel: 17,
-                animationDuration: 750,
-            });
-        }
-    }, []);
+        safeSetCamera({
+            centerCoordinate: [spot.longitude, spot.latitude],
+            zoomLevel: 17,
+            animationDuration: 750,
+        });
+    }, [safeSetCamera]);
 
     // **CHANGE 2: A handler to sync state when the user manually closes the sheet**
     const handleSheetClose = useCallback(() => {
@@ -180,29 +203,32 @@ const MapScreen: React.FC = () => {
 
     // Start real-time navigation
     const startNavigation = useCallback(() => {
-        if (!cameraRef.current || !userLocation) return;
-        
-        // Enable 3D buildings and smooth camera following
-        cameraRef.current.setCamera({
+        if (!userLocation) {
+            return;
+        }
+
+        safeSetCamera({
             centerCoordinate: [userLocation.longitude, userLocation.latitude],
             zoomLevel: 17,
             pitch: 60,
             heading: 0,
             animationDuration: 1000,
         });
-    }, [userLocation]);
+    }, [userLocation, safeSetCamera]);
 
     useEffect(() => {
-        if (isNavigating && cameraRef.current) {
-            cameraRef.current.setCamera({
-                centerCoordinate: [userLocation.longitude, userLocation.latitude],
-                zoomLevel: 17,
-                pitch: 60,
-                heading: 0,
-                animationDuration: 750,
-            });
+        if (!isNavigating) {
+            return;
         }
-    }, [userLocation, isNavigating]);
+
+        safeSetCamera({
+            centerCoordinate: [userLocation.longitude, userLocation.latitude],
+            zoomLevel: 17,
+            pitch: 60,
+            heading: 0,
+            animationDuration: 750,
+        });
+    }, [userLocation, isNavigating, safeSetCamera]);
 
     // Fetch walking directions from Mapbox Directions API with enhanced navigation
     const handleGetDirections = useCallback(async (targetSpot?: DiningSpot) => {
@@ -242,7 +268,7 @@ const MapScreen: React.FC = () => {
                 setIsNavigating(true);
                 
                 // Animate camera to show full route briefly, then zoom to user
-                if (cameraRef.current) {
+                if (isMapReady) {
                     const coordinates = route.geometry.coordinates;
                     const bounds = {
                         ne: [Math.max(...coordinates.map((c: number[]) => c[0])), Math.max(...coordinates.map((c: number[]) => c[1]))],
@@ -250,7 +276,7 @@ const MapScreen: React.FC = () => {
                     };
                     
                     // Show full route for 1.5 seconds, then zoom to user location
-                    cameraRef.current.fitBounds(bounds.ne, bounds.sw, [50, 50, 50, 50], 1000);
+                    safeFitBounds(bounds.ne as [number, number], bounds.sw as [number, number], [50, 50, 50, 50], 1000);
                     
                     // Wait for fitBounds animation to complete, then start navigation view
                     setTimeout(() => {
@@ -266,13 +292,13 @@ const MapScreen: React.FC = () => {
         } finally {
             setIsLoadingRoute(false);
         }
-    }, [selectedSpot, userLocation, startNavigation]);
+    }, [selectedSpot, userLocation, startNavigation, safeFitBounds, isMapReady]);
 
     const processedRequestRef = useRef<string | null>(null);
 
     // React to focus requests from other parts of the app (e.g., "Locate on Map" button)
     useEffect(() => {
-        if (!focusRequest) {
+        if (!focusRequest || !isMapReady) {
             return;
         }
 
@@ -304,14 +330,12 @@ const MapScreen: React.FC = () => {
         const targetLng = focusRequest.longitude ?? spot.longitude;
 
         setTimeout(() => {
-            if (cameraRef.current) {
-                cameraRef.current.setCamera({
-                    centerCoordinate: [targetLng, targetLat],
-                    zoomLevel: 18,
-                    pitch: 0,
-                    animationDuration: 1200,
-                });
-            }
+            safeSetCamera({
+                centerCoordinate: [targetLng, targetLat],
+                zoomLevel: 18,
+                pitch: 0,
+                animationDuration: 1200,
+            });
         }, 350);
 
         if (focusRequest.autoNavigate) {
@@ -321,7 +345,7 @@ const MapScreen: React.FC = () => {
         }
 
         clearRequest();
-    }, [focusRequest, diningSpots, handleMarkerPress, handleGetDirections, clearRequest]);
+    }, [focusRequest, diningSpots, handleMarkerPress, handleGetDirections, clearRequest, safeSetCamera, isMapReady]);
 
     // End navigation mode
     const handleEndNavigation = useCallback(() => {
@@ -333,13 +357,11 @@ const MapScreen: React.FC = () => {
         setSelectedSpot(null);
         sheetRef.current?.close();
 
-        if (cameraRef.current) {
-            cameraRef.current.setCamera({
-                zoomLevel: 15,
-                pitch: 0,
-                animationDuration: 1000,
-            });
-        }
+        safeSetCamera({
+            zoomLevel: 15,
+            pitch: 0,
+            animationDuration: 1000,
+        });
 
         // CRITICAL FIX: Delay setting isNavigating to false
         // This prevents MapView styleURL from changing immediately
@@ -347,7 +369,7 @@ const MapScreen: React.FC = () => {
         setTimeout(() => {
             setIsNavigating(false);
         }, 100);
-    }, []);
+    }, [safeSetCamera]);
 
     const mapStyle = "mapbox://styles/mapbox/streets-v12";
 
@@ -356,6 +378,8 @@ const MapScreen: React.FC = () => {
             <MapView 
                 style={styles.map} 
                 styleURL={mapStyle}
+                onDidFinishLoadingMap={() => setIsMapReady(true)}
+                onDidFinishRenderingFrameFully={() => setIsMapReady(true)}
             >
                 <>
                     <Camera 
@@ -372,7 +396,7 @@ const MapScreen: React.FC = () => {
                     />
 
                     {/* Render enhanced walking route with 3D effect */}
-                    {routeGeoJSON && routeGeoJSON.geometry && (
+                    {isMapReady && routeGeoJSON && routeGeoJSON.geometry && (
                         <ShapeSource 
                             id="routeSource" 
                             shape={{
@@ -406,7 +430,7 @@ const MapScreen: React.FC = () => {
                     )}
 
                     {/* Render custom markers with logo images */}
-                    {diningSpots.map((spot) => {
+                    {isMapReady && diningSpots.map((spot) => {
                         const isSelected = selectedSpot?.id === spot.id;
                         
                         return (
@@ -442,7 +466,7 @@ const MapScreen: React.FC = () => {
                                             isSelected ? styles.markerSelected : null
                                         ]}>
                                             <Image 
-                                                source={require('@/assets/images/logo.png')}
+                                                source={require('@/assets/images/markers.png')}
                                                 style={styles.markerImage}
                                             />
                                         </View>
