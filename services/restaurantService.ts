@@ -42,14 +42,19 @@ export const getPersonalizedRecommendations = async (
 
         if (error) {
             console.error('Error fetching personalized recommendations:', error);
-            // Fallback to top-rated restaurants
-            return getTopRatedRestaurants(limit);
+            // Fallback to the most reviewed restaurants so users still see popular spots
+            return getTopReviewedRestaurants(limit);
         }
 
-        return data || [];
+        if (!data || data.length === 0) {
+            console.log('[Recommendations] No personalized results yet, falling back to most reviewed spots');
+            return getTopReviewedRestaurants(limit);
+        }
+
+        return data;
     } catch (error) {
         console.error('Error in getPersonalizedRecommendations:', error);
-        return getTopRatedRestaurants(limit);
+        return getTopReviewedRestaurants(limit);
     }
 };
 

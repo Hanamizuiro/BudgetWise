@@ -3,31 +3,76 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { supabase } from '@/services/supabase';
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 
-const BUDGET_RANGES = [
+type BudgetOption = {
+    id: number;
+    label: string;
+    range: string;
+    icon: keyof typeof Ionicons.glyphMap;
+};
+
+type FoodCategoryOption = {
+    id: string;
+    label: string;
+    icon?: string;
+};
+
+type DiningPreferenceOption = {
+    id: string;
+    label: string;
+    icon: keyof typeof Ionicons.glyphMap;
+};
+
+const BUDGET_RANGES: BudgetOption[] = [
     { id: 1, label: 'Budget', range: '₱100-200', icon: 'cash-outline' },
     { id: 2, label: 'Moderate', range: '₱200-400', icon: 'wallet-outline' },
     { id: 3, label: 'Upscale', range: '₱500-1000', icon: 'restaurant-outline' },
     { id: 4, label: 'Fine Dining', range: '₱1000+', icon: 'wine-outline' },
 ];
 
-const FOOD_CATEGORIES = [
-    { id: 'filipino', label: 'Filipino', icon: '🇵🇭' },
-    { id: 'fast-food', label: 'Fast Food', icon: '🍔' },
-    { id: 'cafe', label: 'Café', icon: '☕' },
-    { id: 'street-food', label: 'Street Food', icon: '🍢' },
-    { id: 'asian', label: 'Asian', icon: '🍜' },
-    { id: 'western', label: 'Western', icon: '🥩' },
-    { id: 'dessert', label: 'Desserts', icon: '🍰' },
-    { id: 'seafood', label: 'Seafood', icon: '🦐' },
-    { id: 'vegetarian', label: 'Vegetarian', icon: '🥗' },
-    { id: 'bakery', label: 'Bakery', icon: '🥖' },
+const DEFAULT_CATEGORY_ICON_MAP: Record<string, string> = {
+    filipino: '🇵🇭',
+    'fast food': '🍔',
+    cafe: '☕',
+    'street food': '🍢',
+    asian: '🍜',
+    western: '🥩',
+    desserts: '🍰',
+    seafood: '🦐',
+    vegetarian: '🥗',
+    bakery: '🥖',
+};
+
+const DEFAULT_FOOD_CATEGORIES: FoodCategoryOption[] = [
+    { id: 'filipino', label: 'Filipino', icon: DEFAULT_CATEGORY_ICON_MAP.filipino },
+    { id: 'fast-food', label: 'Fast Food', icon: DEFAULT_CATEGORY_ICON_MAP['fast food'] },
+    { id: 'cafe', label: 'Cafe', icon: DEFAULT_CATEGORY_ICON_MAP.cafe },
+    { id: 'street-food', label: 'Street Food', icon: DEFAULT_CATEGORY_ICON_MAP['street food'] },
+    { id: 'asian', label: 'Asian', icon: DEFAULT_CATEGORY_ICON_MAP.asian },
+    { id: 'western', label: 'Western', icon: DEFAULT_CATEGORY_ICON_MAP.western },
+    { id: 'desserts', label: 'Desserts', icon: DEFAULT_CATEGORY_ICON_MAP.desserts },
+    { id: 'seafood', label: 'Seafood', icon: DEFAULT_CATEGORY_ICON_MAP.seafood },
+    { id: 'vegetarian', label: 'Vegetarian', icon: DEFAULT_CATEGORY_ICON_MAP.vegetarian },
+    { id: 'bakery', label: 'Bakery', icon: DEFAULT_CATEGORY_ICON_MAP.bakery },
 ];
 
-const DINING_PREFERENCES = [
+const normalizeCategoryKey = (label: string) => label.trim().toLowerCase();
+
+const buildCategoryId = (label: string) =>
+    normalizeCategoryKey(label).replace(/[^a-z0-9]+/g, '-');
+
+const getCategoryIcon = (label: string) =>
+    DEFAULT_CATEGORY_ICON_MAP[normalizeCategoryKey(label)] ?? '🍽️';
+
+type FoodCategoryRow = {
+    food_category: string | null;
+};
+
+const DINING_PREFERENCES: DiningPreferenceOption[] = [
     { id: 'dine-in', label: 'Dine In', icon: 'restaurant' },
     { id: 'takeout', label: 'Takeout', icon: 'bag-handle' },
     { id: 'delivery', label: 'Delivery', icon: 'bicycle' },
@@ -39,11 +84,62 @@ export default function PreferencesScreen() {
     const { user } = useAuth();
     const [currentStep, setCurrentStep] = useState(1);
     const [isLoading, setIsLoading] = useState(false);
+    const [foodCategories, setFoodCategories] = useState<FoodCategoryOption[]>(DEFAULT_FOOD_CATEGORIES);
+    const [isFetchingCategories, setIsFetchingCategories] = useState(false);
 
     // User preferences
     const [selectedBudgets, setSelectedBudgets] = useState<number[]>([]);
     const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
     const [selectedDiningPrefs, setSelectedDiningPrefs] = useState<string[]>([]);
+
+    useEffect(() => {
+        let isMounted = true;
+
+        const fetchFoodCategories = async () => {
+            setIsFetchingCategories(true);
+            try {
+                const { data, error } = await supabase
+                    .from('dining_spots')
+                    .select('food_category');
+
+                if (error) {
+                    throw error;
+                }
+
+                const rows = (data as FoodCategoryRow[] | null) ?? [];
+
+                const labels = rows
+                    .map((row) => row.food_category?.trim() ?? '')
+                    .filter(Boolean);
+
+                const uniqueLabels = Array.from(new Set(labels));
+
+                if (isMounted && uniqueLabels.length > 0) {
+                    const normalized = uniqueLabels
+                        .sort((a, b) => a.localeCompare(b))
+                        .map((label) => ({
+                            id: buildCategoryId(label),
+                            label,
+                            icon: getCategoryIcon(label),
+                        }));
+
+                    setFoodCategories(normalized);
+                }
+            } catch (error) {
+                console.error('Error fetching food categories:', error);
+            } finally {
+                if (isMounted) {
+                    setIsFetchingCategories(false);
+                }
+            }
+        };
+
+        fetchFoodCategories();
+
+        return () => {
+            isMounted = false;
+        };
+    }, []);
 
     const toggleBudget = (id: number) => {
         setSelectedBudgets(prev =>
@@ -51,9 +147,9 @@ export default function PreferencesScreen() {
         );
     };
 
-    const toggleCategory = (id: string) => {
+    const toggleCategory = (label: string) => {
         setSelectedCategories(prev =>
-            prev.includes(id) ? prev.filter(c => c !== id) : [...prev, id]
+            prev.includes(label) ? prev.filter(c => c !== label) : [...prev, label]
         );
     };
 
@@ -79,8 +175,61 @@ export default function PreferencesScreen() {
         }
     };
 
+    const markPreferencesCompleted = async (userId: string) => {
+        try {
+            await AsyncStorage.setItem(`preferencesCompleted:${userId}`, 'true');
+        } catch (error) {
+            console.error('Error marking preferences completed:', error);
+        }
+    };
+
+    const persistPreferences = async (
+        userId: string,
+        budgets: number[],
+        categories: string[],
+        diningPrefs: string[]
+    ) => {
+        const payload = {
+            user_id: userId,
+            budget_ranges: budgets,
+            food_categories: categories,
+            dining_preferences: diningPrefs,
+            updated_at: new Date().toISOString(),
+        };
+
+        const { error } = await supabase
+            .from('user_preferences')
+            .upsert(payload, { onConflict: 'user_id' });
+
+        if (error) {
+            console.error('Error saving preferences:', error);
+        }
+    };
+
+    const completeSurvey = async (
+        budgets: number[],
+        categories: string[],
+        diningPrefs: string[]
+    ) => {
+        if (!user) {
+            router.replace('/(tabs)');
+            return;
+        }
+
+        setIsLoading(true);
+        try {
+            await persistPreferences(user.id, budgets, categories, diningPrefs);
+            await markPreferencesCompleted(user.id);
+        } catch (error) {
+            console.error('Error completing survey:', error);
+        } finally {
+            setIsLoading(false);
+            router.replace('/(tabs)');
+        }
+    };
+
     const handleSkip = () => {
-        router.replace('/(tabs)');
+        completeSurvey([], [], []);
     };
 
     const handleBack = () => {
@@ -90,37 +239,7 @@ export default function PreferencesScreen() {
     };
 
     const handleFinish = async () => {
-        if (!user) {
-            router.replace('/(tabs)');
-            return;
-        }
-
-        setIsLoading(true);
-        try {
-            // Save user preferences to database
-            const { error } = await supabase
-                .from('user_preferences')
-                .upsert({
-                    user_id: user.id,
-                    budget_ranges: selectedBudgets,
-                    food_categories: selectedCategories,
-                    dining_preferences: selectedDiningPrefs,
-                    updated_at: new Date().toISOString(),
-                });
-
-            if (error) {
-                console.error('Error saving preferences:', error);
-                // Continue anyway, preferences are optional
-            }
-
-            // Navigate to main app
-            router.replace('/(tabs)');
-        } catch (error) {
-            console.error('Error in handleFinish:', error);
-            router.replace('/(tabs)');
-        } finally {
-            setIsLoading(false);
-        }
+        completeSurvey(selectedBudgets, selectedCategories, selectedDiningPrefs);
     };
 
     const renderStepContent = () => {
@@ -131,11 +250,21 @@ export default function PreferencesScreen() {
                         <View style={styles.iconContainer}>
                             <Ionicons name="wallet" size={64} color={theme.colors.primary} />
                         </View>
-                        <ThemedText variant="title" style={styles.stepTitle}>
-                            What's Your Budget?
+                        <ThemedText
+                            variant="h3"
+                            weight="bold"
+                            style={{ textAlign: 'center', marginBottom: 12 }}
+                        >
+                            What&apos;s Your Budget?
                         </ThemedText>
-                        <ThemedText variant="body" style={[styles.stepDescription, { color: theme.colors.textSecondary }]}>
-                            Select the price ranges you're comfortable with. You can choose multiple options.
+                        <ThemedText
+                            variant="body"
+                            style={{
+                                ...styles.stepDescription,
+                                color: theme.colors.textSecondary,
+                            }}
+                        >
+                            Select the price ranges you&apos;re comfortable with. You can choose multiple options.
                         </ThemedText>
 
                         <View style={styles.optionsGrid}>
@@ -160,8 +289,8 @@ export default function PreferencesScreen() {
                                                 <Ionicons name="checkmark" size={16} color="#FFF" />
                                             </View>
                                         )}
-                                        <Ionicons name={budget.icon as any} size={32} color={theme.colors.primary} />
-                                        <ThemedText variant="subtitle" style={styles.optionLabel}>
+                                        <Ionicons name={budget.icon} size={32} color={theme.colors.primary} />
+                                        <ThemedText variant="body" weight="semiBold" style={styles.optionLabel}>
                                             {budget.label}
                                         </ThemedText>
                                         <ThemedText variant="caption" style={{ color: theme.colors.textSecondary }}>
@@ -180,45 +309,76 @@ export default function PreferencesScreen() {
                         <View style={styles.iconContainer}>
                             <Ionicons name="restaurant" size={64} color={theme.colors.primary} />
                         </View>
-                        <ThemedText variant="title" style={styles.stepTitle}>
+                        <ThemedText
+                            variant="h3"
+                            weight="bold"
+                            style={{ textAlign: 'center', marginBottom: 12 }}
+                        >
                             Favorite Cuisines?
                         </ThemedText>
-                        <ThemedText variant="body" style={[styles.stepDescription, { color: theme.colors.textSecondary }]}>
-                            Let us know what you love to eat. We'll recommend restaurants based on your taste.
+                        <ThemedText
+                            variant="body"
+                            style={{
+                                ...styles.stepDescription,
+                                color: theme.colors.textSecondary,
+                            }}
+                        >
+                            Let us know what you love to eat. We&apos;ll recommend restaurants based on your taste.
                         </ThemedText>
 
-                        <View style={styles.categoriesGrid}>
-                            {FOOD_CATEGORIES.map((category) => {
-                                const isSelected = selectedCategories.includes(category.id);
-                                return (
-                                    <TouchableOpacity
-                                        key={category.id}
-                                        style={[
-                                            styles.categoryChip,
-                                            {
-                                                backgroundColor: isSelected ? theme.colors.primary : theme.colors.surface,
-                                                borderColor: isSelected ? theme.colors.primary : theme.colors.border,
-                                            },
-                                        ]}
-                                        onPress={() => toggleCategory(category.id)}
-                                        activeOpacity={0.7}
-                                    >
-                                        <ThemedText variant="body" style={{ fontSize: 24, marginRight: 8 }}>
-                                            {category.icon}
-                                        </ThemedText>
-                                        <ThemedText
-                                            variant="body"
+                        {isFetchingCategories ? (
+                            <ActivityIndicator size="large" color={theme.colors.primary} />
+                        ) : foodCategories.length === 0 ? (
+                            <ThemedText
+                                variant="body"
+                                style={{ textAlign: 'center', color: theme.colors.textSecondary }}
+                            >
+                                We don&apos;t have categories to show yet. Check back soon!
+                            </ThemedText>
+                        ) : (
+                            <View style={styles.categoriesGrid}>
+                                {foodCategories.map((category) => {
+                                    const label = category.label;
+                                    const isSelected = selectedCategories.includes(label);
+                                    const categoryIcon = category.icon ?? getCategoryIcon(label);
+
+                                    return (
+                                        <TouchableOpacity
+                                            key={category.id}
                                             style={[
-                                                styles.categoryLabel,
-                                                { color: isSelected ? '#FFF' : theme.colors.text },
+                                                styles.categoryChip,
+                                                {
+                                                    backgroundColor: isSelected
+                                                        ? theme.colors.primary
+                                                        : theme.colors.surface,
+                                                    borderColor: isSelected
+                                                        ? theme.colors.primary
+                                                        : theme.colors.border,
+                                                },
                                             ]}
+                                            onPress={() => toggleCategory(label)}
+                                            activeOpacity={0.7}
                                         >
-                                            {category.label}
-                                        </ThemedText>
-                                    </TouchableOpacity>
-                                );
-                            })}
-                        </View>
+                                            <ThemedText
+                                                variant="body"
+                                                style={{ fontSize: 24, marginRight: 8 }}
+                                            >
+                                                {categoryIcon}
+                                            </ThemedText>
+                                            <ThemedText
+                                                variant="body"
+                                                style={{
+                                                    ...styles.categoryLabel,
+                                                    color: isSelected ? '#FFF' : theme.colors.text,
+                                                }}
+                                            >
+                                                {label}
+                                            </ThemedText>
+                                        </TouchableOpacity>
+                                    );
+                                })}
+                            </View>
+                        )}
                     </View>
                 );
 
@@ -228,10 +388,20 @@ export default function PreferencesScreen() {
                         <View style={styles.iconContainer}>
                             <Ionicons name="options" size={64} color={theme.colors.primary} />
                         </View>
-                        <ThemedText variant="title" style={styles.stepTitle}>
+                        <ThemedText
+                            variant="h3"
+                            weight="bold"
+                            style={{ textAlign: 'center', marginBottom: 12 }}
+                        >
                             Dining Preferences
                         </ThemedText>
-                        <ThemedText variant="body" style={[styles.stepDescription, { color: theme.colors.textSecondary }]}>
+                        <ThemedText
+                            variant="body"
+                            style={{
+                                ...styles.stepDescription,
+                                color: theme.colors.textSecondary,
+                            }}
+                        >
                             How do you prefer to enjoy your meals?
                         </ThemedText>
 
@@ -257,8 +427,8 @@ export default function PreferencesScreen() {
                                                 <Ionicons name="checkmark" size={16} color="#FFF" />
                                             </View>
                                         )}
-                                        <Ionicons name={pref.icon as any} size={40} color={theme.colors.primary} />
-                                        <ThemedText variant="subtitle" style={styles.optionLabel}>
+                                        <Ionicons name={pref.icon} size={40} color={theme.colors.primary} />
+                                        <ThemedText variant="body" weight="semiBold" style={styles.optionLabel}>
                                             {pref.label}
                                         </ThemedText>
                                     </TouchableOpacity>
@@ -313,22 +483,23 @@ export default function PreferencesScreen() {
             {/* Footer */}
             <View style={styles.footer}>
                 <ThemedButton
-                    title={isLoading ? 'Saving...' : currentStep === 3 ? 'Get Started' : 'Next'}
                     onPress={handleNext}
                     disabled={isLoading}
+                    loading={isLoading}
                     style={styles.nextButton}
-                    icon={
-                        isLoading ? (
-                            <ActivityIndicator size="small" color="#FFF" />
-                        ) : (
+                    rightIcon={
+                        !isLoading ? (
                             <Ionicons
                                 name={currentStep === 3 ? 'checkmark' : 'arrow-forward'}
                                 size={20}
                                 color="#FFF"
                             />
-                        )
+                        ) : undefined
                     }
-                />
+                    fullWidth
+                >
+                    {currentStep === 3 ? 'Get Started' : 'Next'}
+                </ThemedButton>
             </View>
         </View>
     );
