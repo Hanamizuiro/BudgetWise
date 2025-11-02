@@ -1,3 +1,4 @@
+import { logger } from '@/utils/logger';
 import { supabase } from './supabase';
 
 export type Review = {
@@ -28,7 +29,7 @@ export const getRestaurantReviews = async (restaurantId: string): Promise<Review
     .order('created_at', { ascending: false });
 
   if (error) {
-    console.error('Error fetching reviews:', error);
+    logger.error('[Reviews] Error fetching reviews:', error);
     return [];
   }
 
@@ -55,7 +56,7 @@ export const getUserReviewForRestaurant = async (restaurantId: string): Promise<
       // No review found - this is not an error
       return null;
     }
-    console.error('Error fetching user review:', error);
+    logger.error('[Reviews] Error fetching user review:', error);
     return null;
   }
 
@@ -100,7 +101,7 @@ export const createReview = async (
     if (error.code === '23505') {
       return { success: false, error: 'You have already reviewed this restaurant' };
     }
-    console.error('Error creating review:', error);
+    logger.error('[Reviews] Error creating review:', error);
     return { success: false, error: error.message };
   }
 
@@ -120,24 +121,24 @@ export const updateReview = async (
     visit_date?: string;
   }
 ): Promise<{ success: boolean; error?: string }> => {
-  console.log('[updateReview] Called with:', { reviewId, updates });
+  logger.log('[Reviews] updateReview called with:', { reviewId, updates });
   
   const { data: { user } } = await supabase.auth.getUser();
   
   if (!user) {
-    console.error('[updateReview] User not authenticated');
+    logger.error('[Reviews] updateReview - User not authenticated');
     return { success: false, error: 'User not authenticated' };
   }
 
-  console.log('[updateReview] User authenticated:', user.id);
+  logger.log('[Reviews] User authenticated:', user.id);
 
   // Validate rating if provided
   if (updates.rating && (updates.rating < 1 || updates.rating > 5)) {
-    console.error('[updateReview] Invalid rating:', updates.rating);
+    logger.error('[Reviews] Invalid rating:', updates.rating);
     return { success: false, error: 'Rating must be between 1 and 5' };
   }
 
-  console.log('[updateReview] Executing update query...');
+  logger.log('[Reviews] Executing update query...');
   const { data, error } = await supabase
     .from('reviews')
     .update(updates)
@@ -146,11 +147,11 @@ export const updateReview = async (
     .select();
 
   if (error) {
-    console.error('[updateReview] Error updating review:', error);
+    logger.error('[Reviews] Error updating review:', error);
     return { success: false, error: error.message };
   }
 
-  console.log('[updateReview] Successfully updated review:', data);
+  logger.log('[Reviews] Successfully updated review:', data);
   return { success: true };
 };
 
@@ -172,7 +173,7 @@ export const deleteReview = async (reviewId: string): Promise<{ success: boolean
     .eq('user_id', user.id); // Ensure user owns this review
 
   if (error) {
-    console.error('Error deleting review:', error);
+    logger.error('[Reviews] Error deleting review:', error);
     return { success: false, error: error.message };
   }
 
@@ -194,7 +195,7 @@ export const getUserReviews = async (): Promise<ReviewWithProfile[]> => {
     .order('created_at', { ascending: false });
 
   if (error) {
-    console.error('Error fetching user reviews:', error);
+    logger.error('[Reviews] Error fetching user reviews:', error);
     return [];
   }
 
@@ -212,7 +213,7 @@ export const getReviewStats = async (restaurantId: string) => {
     .single();
 
   if (error) {
-    console.error('Error fetching review stats:', error);
+    logger.error('[Reviews] Error fetching review stats:', error);
     return { average_rating: 0, total_reviews: 0 };
   }
 

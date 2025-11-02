@@ -6,8 +6,11 @@ import 'react-native-url-polyfill/auto';
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL || '';
 const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '';
 
+// Silent fail in production to avoid exposing configuration details
 if (!supabaseUrl || !supabaseAnonKey) {
-  console.error('Supabase credentials are missing. Please check your .env file.');
+  if (__DEV__) {
+    throw new Error('Missing Supabase configuration. Check environment variables: EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY');
+  }
 }
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {

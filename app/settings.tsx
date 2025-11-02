@@ -1,11 +1,12 @@
+import { useCustomAlert } from '@/components/ui/CustomAlert';
 import { ThemedText } from '@/components/ui/ThemedComponents';
 import { useTheme } from '@/contexts/ThemeContext';
 import { deleteUserAccount, getCurrentUser, reauthenticateWithPassword } from '@/services/authService';
+import { logger } from '@/utils/logger';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
-    Alert,
     Modal,
     ScrollView,
     StyleSheet,
@@ -21,6 +22,7 @@ export default function SettingsScreen() {
     const { theme, toggleTheme, isDark } = useTheme();
     const router = useRouter();
     const colors = theme.colors;
+    const { showAlert, AlertComponent } = useCustomAlert();
 
     // Password confirmation modal state
     const [deleteModalVisible, setDeleteModalVisible] = useState(false);
@@ -28,65 +30,47 @@ export default function SettingsScreen() {
     const [isDeleting, setIsDeleting] = useState(false);
 
     const handleChangePassword = () => {
-        router.push({ pathname: '/(auth)/reset-password', params: { mode: 'change' } } as any);
+        // Navigate to reset password within auth flow
+        router.push('/(auth)/reset-password' as any);
     };
 
     const handleHelpSupport = () => {
-        Alert.alert(
-            'Help & Support',
-            'Need help? Here are some resources:\n\n' +
-            '• Contact: Vinci Perez\n',
-        );
+        showAlert({
+            title: 'Help & Support',
+            message: 'Need help? Here are some resources:\n\n• Contact: Vinci Perez',
+            buttons: [{ text: 'OK' }]
+        });
     };
 
     const handleAbout = () => {
-        Alert.alert(
-            'About BudgetWise',
-            'Version 1.0.0\n\n' +
-            'BudgetWise helps you discover and explore the best dining spots within your budget.\n\n' +
-            '© 2025 \n' +
-            'All rights reserved.',
-            [{ text: 'OK' }]
-        );
+        showAlert({
+            title: 'About BudgetWise',
+            message: 'Version 1.0.0\n\nBudgetWise helps you discover and explore the best dining spots within your budget.\n\n© 2025\nAll rights reserved.',
+            buttons: [{ text: 'OK' }]
+        });
     };
 
     const handlePrivacyPolicy = () => {
-        Alert.alert(
-            'Privacy Policy',
-            'Your privacy is important to us. We collect and use your data to provide a better experience.\n\n' +
-            'Data we collect:\n' +
-            '• Email address\n' +
-            '• Profile information\n' +
-            '• Location data (when using map)\n' +
-            '• Reviews and ratings\n\n' +
-            'We never share your personal data with third parties.',
-            [{ text: 'OK' }]
-        );
+        showAlert({
+            title: 'Privacy Policy',
+            message: 'Your privacy is important to us. We collect and use your data to provide a better experience.\n\nData we collect:\n• Email address\n• Profile information\n• Location data (when using map)\n• Reviews and ratings\n\nWe never share your personal data with third parties.',
+            buttons: [{ text: 'OK' }]
+        });
     };
 
     const handleTermsOfService = () => {
-        Alert.alert(
-            'Terms of Service',
-            'By using BudgetWise, you agree to:\n\n' +
-            '• Use the app responsibly\n' +
-            '• Provide accurate information\n' +
-            '• Respect other users\n' +
-            '• Not post offensive content\n\n' +
-            'We reserve the right to remove content that violates these terms.',
-            [{ text: 'OK' }]
-        );
+        showAlert({
+            title: 'Terms of Service',
+            message: 'By using BudgetWise, you agree to:\n\n• Use the app responsibly\n• Provide accurate information\n• Respect other users\n• Not post offensive content\n\nWe reserve the right to remove content that violates these terms.',
+            buttons: [{ text: 'OK' }]
+        });
     };
 
     const handleDeleteAccount = () => {
-        Alert.alert(
-            'Delete Account',
-            'Are you sure you want to delete your account? This action cannot be undone.\n\n' +
-            'All your data including:\n' +
-            '• Profile information\n' +
-            '• Reviews and ratings\n' +
-            '• Favorites\n' +
-            'will be permanently deleted.',
-            [
+        showAlert({
+            title: 'Delete Account',
+            message: 'Are you sure you want to delete your account? This action cannot be undone.\n\nAll your data including:\n• Profile information\n• Reviews and ratings\n• Favorites\n\nwill be permanently deleted.',
+            buttons: [
                 { text: 'Cancel', style: 'cancel' },
                 {
                     text: 'Continue',
@@ -96,12 +80,16 @@ export default function SettingsScreen() {
                     },
                 },
             ]
-        );
+        });
     };
 
     const handleConfirmDelete = async () => {
         if (!password.trim()) {
-            Alert.alert('Error', 'Please enter your password to confirm deletion.');
+            showAlert({
+                title: 'Error',
+                message: 'Please enter your password to confirm deletion.',
+                buttons: [{ text: 'OK' }]
+            });
             return;
         }
 
@@ -111,7 +99,11 @@ export default function SettingsScreen() {
             // Get current user
             const user = await getCurrentUser();
             if (!user || !user.email) {
-                Alert.alert('Error', 'Unable to verify user. Please try again.');
+                showAlert({
+                    title: 'Error',
+                    message: 'Unable to verify user. Please try again.',
+                    buttons: [{ text: 'OK' }]
+                });
                 setIsDeleting(false);
                 return;
             }
@@ -120,10 +112,11 @@ export default function SettingsScreen() {
             const { success } = await reauthenticateWithPassword(user.email, password);
 
             if (!success) {
-                Alert.alert(
-                    'Incorrect Password',
-                    'The password you entered is incorrect. Please try again.'
-                );
+                showAlert({
+                    title: 'Incorrect Password',
+                    message: 'The password you entered is incorrect. Please try again.',
+                    buttons: [{ text: 'OK' }]
+                });
                 setIsDeleting(false);
                 setPassword('');
                 return;
@@ -133,7 +126,11 @@ export default function SettingsScreen() {
             const { error: deleteError } = await deleteUserAccount(user.id);
 
             if (deleteError) {
-                Alert.alert('Error', 'Failed to delete account. Please try again later.');
+                showAlert({
+                    title: 'Error',
+                    message: 'Failed to delete account. Please try again later.',
+                    buttons: [{ text: 'OK' }]
+                });
                 setIsDeleting(false);
                 return;
             }
@@ -143,10 +140,10 @@ export default function SettingsScreen() {
             setPassword('');
             setIsDeleting(false);
 
-            Alert.alert(
-                'Account Deleted',
-                'Your account has been permanently deleted.',
-                [
+            showAlert({
+                title: 'Account Deleted',
+                message: 'Your account has been permanently deleted.',
+                buttons: [
                     {
                         text: 'OK',
                         onPress: () => {
@@ -154,16 +151,21 @@ export default function SettingsScreen() {
                         },
                     },
                 ]
-            );
+            });
         } catch (err) {
-            console.error('Error deleting account:', err);
-            Alert.alert('Error', 'An unexpected error occurred. Please try again.');
+            logger.error('[Settings] Error deleting account:', err);
+            showAlert({
+                title: 'Error',
+                message: 'An unexpected error occurred. Please try again.',
+                buttons: [{ text: 'OK' }]
+            });
             setIsDeleting(false);
         }
     };
 
     return (
         <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+            {AlertComponent}
             {/* Header */}
             <View style={[styles.header, { borderBottomColor: colors.border }]}>
                 <TouchableOpacity

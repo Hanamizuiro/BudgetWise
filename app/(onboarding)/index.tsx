@@ -2,6 +2,7 @@ import OnboardingSlide from '@/components/features/onboarding/OnboardingSlide';
 import PaginationDots from '@/components/features/onboarding/PaginationDots';
 import { ThemedButton, ThemedText } from '@/components/ui/ThemedComponents';
 import { useTheme } from '@/contexts/ThemeContext';
+import { logger } from '@/utils/logger';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
@@ -48,22 +49,32 @@ export default function OnboardingScreen() {
 
   const handleGetStarted = async () => {
     try {
+      logger.log('[Onboarding] handleGetStarted - START');
       // Mark onboarding as completed
       await AsyncStorage.setItem('hasCompletedOnboarding', 'true');
-      // Navigate to preferences collection (cold start solution)
-      router.replace('/(onboarding)/preferences');
+      logger.log('[Onboarding] AsyncStorage set to true');
+      logger.log('[Onboarding] Onboarding completed, navigating to login');
+      // Use replace to prevent going back to onboarding
+      logger.log('[Onboarding] Calling router.replace');
+      router.replace('/(auth)/login');
+      logger.log('[Onboarding] router.replace called');
     } catch (error) {
-      console.error('Error saving onboarding status:', error);
+      logger.error('[Onboarding] Error saving onboarding status:', error);
     }
   };
 
   const handleSkip = async () => {
     try {
+      logger.log('[Onboarding] handleSkip - START');
       await AsyncStorage.setItem('hasCompletedOnboarding', 'true');
-      // Skip preferences and go to login
+      logger.log('[Onboarding] AsyncStorage set to true');
+      logger.log('[Onboarding] Onboarding skipped, navigating to login');
+      // Use replace to prevent going back to onboarding
+      logger.log('[Onboarding] Calling router.replace');
       router.replace('/(auth)/login');
+      logger.log('[Onboarding] router.replace called');
     } catch (error) {
-      console.error('Error saving onboarding status:', error);
+      logger.error('[Onboarding] Error saving onboarding status:', error);
     }
   };
 

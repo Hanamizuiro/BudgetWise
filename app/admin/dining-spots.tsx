@@ -1,15 +1,18 @@
+import { useCustomAlert } from '@/components/ui/CustomAlert';
 import { ThemedText } from '@/components/ui/ThemedComponents';
 import { useTheme } from '@/contexts/ThemeContext';
 import { createDiningSpot, deleteDiningSpot, updateDiningSpot } from '@/services/adminService';
 import { DiningSpot, getDiningSpots } from '@/services/restaurantService';
+import { logger } from '@/utils/logger';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Image, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 export default function DiningSpotsManagementScreen() {
     const { theme } = useTheme();
     const router = useRouter();
+    const { showAlert, AlertComponent } = useCustomAlert();
     const [spots, setSpots] = useState<DiningSpot[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [isRefreshing, setIsRefreshing] = useState(false);
@@ -83,14 +86,22 @@ export default function DiningSpotsManagementScreen() {
 
     const handleSave = async () => {
         if (!formData.name || !formData.address) {
-            Alert.alert('Error', 'Name and address are required');
+            showAlert({
+                title: 'Error',
+                message: 'Name and address are required',
+                buttons: [{ text: 'OK' }]
+            });
             return;
         }
 
         const lat = parseFloat(formData.latitude);
         const lng = parseFloat(formData.longitude);
         if (isNaN(lat) || isNaN(lng)) {
-            Alert.alert('Error', 'Invalid coordinates');
+            showAlert({
+                title: 'Error',
+                message: 'Invalid coordinates',
+                buttons: [{ text: 'OK' }]
+            });
             return;
         }
 
@@ -111,11 +122,20 @@ export default function DiningSpotsManagementScreen() {
                 });
 
                 if (success) {
-                    Alert.alert('Success', 'Restaurant updated successfully');
-                    setModalVisible(false);
-                    loadSpots();
+                    showAlert({
+                        title: 'Success',
+                        message: 'Restaurant updated successfully. Changes will sync across all devices.',
+                        buttons: [{ text: 'OK', onPress: () => {
+                            setModalVisible(false);
+                            loadSpots();
+                        }}]
+                    });
                 } else {
-                    Alert.alert('Error', 'Failed to update restaurant');
+                    showAlert({
+                        title: 'Error',
+                        message: 'Failed to update restaurant',
+                        buttons: [{ text: 'OK' }]
+                    });
                 }
             } else {
                 // Create new spot
@@ -136,24 +156,37 @@ export default function DiningSpotsManagementScreen() {
                 });
 
                 if (newId) {
-                    Alert.alert('Success', 'Restaurant created successfully');
-                    setModalVisible(false);
-                    loadSpots();
+                    showAlert({
+                        title: 'Success',
+                        message: 'Restaurant created successfully. Changes will sync across all devices.',
+                        buttons: [{ text: 'OK', onPress: () => {
+                            setModalVisible(false);
+                            loadSpots();
+                        }}]
+                    });
                 } else {
-                    Alert.alert('Error', 'Failed to create restaurant');
+                    showAlert({
+                        title: 'Error',
+                        message: 'Failed to create restaurant',
+                        buttons: [{ text: 'OK' }]
+                    });
                 }
             }
         } catch (error) {
-            console.error('Error saving spot:', error);
-            Alert.alert('Error', 'An error occurred');
+            logger.error('[DiningSpots] Error saving spot:', error);
+            showAlert({
+                title: 'Error',
+                message: 'An error occurred',
+                buttons: [{ text: 'OK' }]
+            });
         }
     };
 
     const handleDelete = (spot: DiningSpot) => {
-        Alert.alert(
-            'Delete Restaurant',
-            `Are you sure you want to delete "${spot.name}"? This action cannot be undone.`,
-            [
+        showAlert({
+            title: 'Delete Restaurant',
+            message: `Are you sure you want to delete "${spot.name}"? This action cannot be undone.`,
+            buttons: [
                 { text: 'Cancel', style: 'cancel' },
                 {
                     text: 'Delete',
@@ -161,15 +194,22 @@ export default function DiningSpotsManagementScreen() {
                     onPress: async () => {
                         const success = await deleteDiningSpot(spot.id);
                         if (success) {
-                            Alert.alert('Success', 'Restaurant deleted successfully');
-                            loadSpots();
+                            showAlert({
+                                title: 'Success',
+                                message: 'Restaurant deleted successfully. Changes will sync across all devices.',
+                                buttons: [{ text: 'OK', onPress: () => loadSpots() }]
+                            });
                         } else {
-                            Alert.alert('Error', 'Failed to delete restaurant');
+                            showAlert({
+                                title: 'Error',
+                                message: 'Failed to delete restaurant',
+                                buttons: [{ text: 'OK' }]
+                            });
                         }
                     },
                 },
             ]
-        );
+        });
     };
 
     const filteredSpots = spots.filter(spot =>
@@ -224,12 +264,13 @@ export default function DiningSpotsManagementScreen() {
 
     return (
         <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+            {AlertComponent}
             {/* Header */}
             <View style={[styles.header, { backgroundColor: theme.colors.surface, borderBottomColor: theme.colors.border }]}>
                 <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
                     <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
                 </TouchableOpacity>
-                <ThemedText variant="title">Manage Dining Spots</ThemedText>
+                <ThemedText variant="h3" weight="bold">Manage Dining Spots</ThemedText>
                 <TouchableOpacity onPress={handleCreate} style={styles.createButton}>
                     <Ionicons name="add-circle" size={28} color={theme.colors.primary} />
                 </TouchableOpacity>

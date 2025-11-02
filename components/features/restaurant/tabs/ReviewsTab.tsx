@@ -1,15 +1,18 @@
+import { useCustomAlert } from '@/components/ui/CustomAlert';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
+import { subscribeToReviewsChanges, unsubscribeChannel } from '@/services/realtimeSync';
 import {
     deleteReview,
     getRestaurantReviews,
     ReviewWithProfile,
 } from '@/services/reviewsService';
+import { logger } from '@/utils/logger';
 import { Ionicons } from '@expo/vector-icons';
-import React, { useCallback, useEffect, useState } from 'react';
+import { RealtimeChannel } from '@supabase/supabase-js';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
     ActivityIndicator,
-    Alert,
     FlatList,
     Image,
     RefreshControl,
@@ -30,10 +33,14 @@ interface ReviewsTabProps {
 export default function ReviewsTab({ restaurantId, onWriteReview, useBottomSheet = true, refreshTrigger }: ReviewsTabProps) {
     const { user } = useAuth();
     const { theme } = useTheme();
+    const { showAlert, AlertComponent } = useCustomAlert();
     const [reviews, setReviews] = useState<ReviewWithProfile[]>([]);
     const [userReview, setUserReview] = useState<ReviewWithProfile | null>(null);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
+    
+    // Real-time sync refs
+    const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
 
     const fetchReviews = useCallback(async () => {
         try {
@@ -51,7 +58,7 @@ export default function ReviewsTab({ restaurantId, onWriteReview, useBottomSheet
                 setReviews(reviewsData);
             }
         } catch (error) {
-            console.error('Error fetching reviews:', error);
+            logger.error('[ReviewsTab] Error fetching reviews:', error);
         } finally {
             setLoading(false);
             setRefreshing(false);
@@ -69,29 +76,67 @@ export default function ReviewsTab({ restaurantId, onWriteReview, useBottomSheet
         }
     }, [refreshTrigger, fetchReviews]);
 
+    // Real-time synchronization: Refresh reviews when new reviews are added
+    useEffect(() => {
+        logger.log('[ReviewsTab] Setting up real-time subscriptions for restaurant:', restaurantId);
+
+        // Subscribe to reviews changes
+        const reviewsChannel = subscribeToReviewsChanges((payload) => {
+            logger.log('[ReviewsTab] Review changed, refreshing reviews:', payload.eventType);
+            // Only refresh if the change is for this restaurant
+            const reviewData = (payload.new || payload.old) as any;
+            if (reviewData && reviewData.restaurant_id === restaurantId) {
+                fetchReviews();
+            }
+        });
+
+        realtimeChannelsRef.current = [reviewsChannel];
+
+        // Cleanup subscriptions on unmount
+        return () => {
+            logger.log('[ReviewsTab] Cleaning up real-time subscriptions');
+            realtimeChannelsRef.current.forEach(channel => {
+                unsubscribeChannel(channel);
+            });
+            realtimeChannelsRef.current = [];
+        };
+    }, [restaurantId, fetchReviews]);
+
     const handleRefresh = () => {
         setRefreshing(true);
         fetchReviews();
     };
 
     const handleDeleteReview = async (reviewId: string) => {
-        Alert.alert('Delete Review', 'Are you sure you want to delete this review?', [
-            { text: 'Cancel', style: 'cancel' },
-            {
-                text: 'Delete',
-                style: 'destructive',
-                onPress: async () => {
-                    try {
-                        await deleteReview(reviewId);
-                        Alert.alert('Success', 'Review deleted successfully');
-                        fetchReviews();
-                    } catch (error) {
-                        console.error('Error deleting review:', error);
-                        Alert.alert('Error', 'Failed to delete review');
-                    }
+        showAlert({
+            title: 'Delete Review',
+            message: 'Are you sure you want to delete this review?',
+            buttons: [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Delete',
+                    style: 'destructive',
+                    onPress: async () => {
+                        try {
+                            await deleteReview(reviewId);
+                            showAlert({
+                                title: 'Success',
+                                message: 'Review deleted successfully',
+                                buttons: [{ text: 'OK' }],
+                            });
+                            fetchReviews();
+                        } catch (error) {
+                            logger.error('[ReviewsTab] Error deleting review:', error);
+                            showAlert({
+                                title: 'Error',
+                                message: 'Failed to delete review. Please try again.',
+                                buttons: [{ text: 'OK' }],
+                            });
+                        }
+                    },
                 },
-            },
-        ]);
+            ],
+        });
     };
 
     const renderStars = (rating: number) => {
@@ -233,8 +278,41 @@ export default function ReviewsTab({ restaurantId, onWriteReview, useBottomSheet
     // Outside BottomSheet, use FlatList
     if (useBottomSheet) {
         return (
-            <ScrollView
-                showsVerticalScrollIndicator={false}
+            <>
+                {AlertComponent}
+                <ScrollView
+                    showsVerticalScrollIndicator={false}
+                    refreshControl={
+                        <RefreshControl
+                            refreshing={refreshing}
+                            onRefresh={handleRefresh}
+                            tintColor={theme.colors.primary}
+                        />
+                    }
+                >
+                    <View style={styles.container}>
+                        {renderHeader()}
+                        {reviews.length === 0 ? renderEmpty() : reviews.map((review) => (
+                            <View key={review.id}>
+                                {renderReview({ item: review })}
+                            </View>
+                        ))}
+                    </View>
+                </ScrollView>
+            </>
+        );
+    }
+
+    return (
+        <>
+            {AlertComponent}
+            <FlatList
+                data={reviews}
+                keyExtractor={(item: ReviewWithProfile) => item.id}
+                renderItem={renderReview}
+                ListHeaderComponent={renderHeader}
+                ListEmptyComponent={renderEmpty}
+                contentContainerStyle={styles.container}
                 refreshControl={
                     <RefreshControl
                         refreshing={refreshing}
@@ -242,35 +320,8 @@ export default function ReviewsTab({ restaurantId, onWriteReview, useBottomSheet
                         tintColor={theme.colors.primary}
                     />
                 }
-            >
-                <View style={styles.container}>
-                    {renderHeader()}
-                    {reviews.length === 0 ? renderEmpty() : reviews.map((review) => (
-                        <View key={review.id}>
-                            {renderReview({ item: review })}
-                        </View>
-                    ))}
-                </View>
-            </ScrollView>
-        );
-    }
-
-    return (
-        <FlatList
-            data={reviews}
-            keyExtractor={(item: ReviewWithProfile) => item.id}
-            renderItem={renderReview}
-            ListHeaderComponent={renderHeader}
-            ListEmptyComponent={renderEmpty}
-            contentContainerStyle={styles.container}
-            refreshControl={
-                <RefreshControl
-                    refreshing={refreshing}
-                    onRefresh={handleRefresh}
-                    tintColor={theme.colors.primary}
-                />
-            }
-        />
+            />
+        </>
     );
 }
 

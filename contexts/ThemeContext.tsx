@@ -1,4 +1,5 @@
 import { createTheme, Theme } from '@/constants/theme.config';
+import { logger } from '@/utils/logger';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useColorScheme } from 'react-native';
@@ -39,7 +40,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         setThemeModeState(savedMode as 'light' | 'dark' | 'auto');
       }
     } catch (error) {
-      console.error('Error loading theme preference:', error);
+      logger.error('[Theme] Error loading theme preference:', error);
     } finally {
       setIsLoaded(true);
     }
@@ -50,7 +51,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       await AsyncStorage.setItem(THEME_STORAGE_KEY, mode);
       setThemeModeState(mode);
     } catch (error) {
-      console.error('Error saving theme preference:', error);
+      logger.error('[Theme] Error saving theme preference:', error);
     }
   };
 

@@ -5,11 +5,13 @@ import ReviewForm from '@/components/features/reviews/ReviewForm';
 import { useFavorites } from '@/contexts/FavoritesContext';
 import { useMapFocus } from '@/contexts/MapFocusContext';
 import { useTheme } from '@/contexts/ThemeContext';
+import { subscribeToDiningSpotsChanges, unsubscribeChannel } from '@/services/realtimeSync';
 import { DiningSpot, getDiningSpotById } from '@/services/restaurantService';
 import { logger } from '@/utils/logger';
 import { Ionicons } from '@expo/vector-icons';
+import { RealtimeChannel } from '@supabase/supabase-js';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -34,6 +36,9 @@ export default function RestaurantDetailScreen({ spot: initialSpot, onClose, onS
     const [refreshKey, setRefreshKey] = useState(0);
     const [spot, setSpot] = useState<DiningSpot>(initialSpot);
     const [isTogglingFavorite, setIsTogglingFavorite] = useState(false);
+    
+    // Real-time sync refs
+    const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
 
     // Update spot when initialSpot changes (e.g., when opening modal with different restaurant)
     useEffect(() => {
@@ -49,6 +54,43 @@ export default function RestaurantDetailScreen({ spot: initialSpot, onClose, onS
         
         fetchFreshData();
     }, [initialSpot]);
+
+    // Real-time synchronization: Refresh spot when admin updates it
+    useEffect(() => {
+        logger.log('[RestaurantDetailScreen] Setting up real-time subscription for spot:', spot.id);
+
+        // Subscribe to dining spots changes
+        const diningSpotsChannel = subscribeToDiningSpotsChanges(async (payload) => {
+            const updatedSpotData = payload.new as any;
+            
+            // Only refresh if this is the spot we're viewing
+            if (updatedSpotData && updatedSpotData.id === spot.id) {
+                logger.log('[RestaurantDetailScreen] Spot updated, refreshing data:', payload.eventType);
+                
+                // Fetch fresh data
+                const freshSpot = await getDiningSpotById(spot.id);
+                if (freshSpot) {
+                    setSpot(freshSpot);
+                    
+                    // Notify parent
+                    if (onSpotUpdate) {
+                        onSpotUpdate(freshSpot);
+                    }
+                }
+            }
+        });
+
+        realtimeChannelsRef.current = [diningSpotsChannel];
+
+        // Cleanup subscriptions
+        return () => {
+            logger.log('[RestaurantDetailScreen] Cleaning up real-time subscriptions');
+            realtimeChannelsRef.current.forEach(channel => {
+                unsubscribeChannel(channel);
+            });
+            realtimeChannelsRef.current = [];
+        };
+    }, [spot.id, onSpotUpdate]);
 
     // Refresh spot data when reviews are updated
     useEffect(() => {
@@ -104,7 +146,7 @@ export default function RestaurantDetailScreen({ spot: initialSpot, onClose, onS
             if (onLocateOnMap) {
                 onLocateOnMap();
             } else {
-                router.push('/(tabs)/Map' as any);
+                router.push('/(tabs)/map' as any);
             }
         };
 

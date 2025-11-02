@@ -1,9 +1,12 @@
+import { useTheme } from '@/contexts/ThemeContext';
 import React from 'react';
 import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
 
 export default function LoadingScreen() {
+  const { theme } = useTheme();
+  
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
       <View style={styles.logoContainer}>
         <Image 
           source={require('@/assets/images/logo.png')}
@@ -11,9 +14,9 @@ export default function LoadingScreen() {
           resizeMode="contain"
         />
       </View>
-      <Text style={styles.title}>Budget Wise</Text>
-      <ActivityIndicator size="large" color="#1a7a5e" style={styles.loader} />
-      <Text style={styles.loadingText}>Loading...</Text>
+      <Text style={[styles.title, { color: theme.colors.text }]}>Budget Wise</Text>
+      <ActivityIndicator size="large" color={theme.colors.primary} style={styles.loader} />
+      <Text style={[styles.loadingText, { color: theme.colors.textSecondary }]}>Loading...</Text>
     </View>
   );
 }
@@ -21,7 +24,6 @@ export default function LoadingScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -39,7 +41,6 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 28,
     fontWeight: 'bold',
-    color: '#212121',
     marginBottom: 16,
   },
   loader: {
@@ -47,7 +48,6 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 16,
-    color: '#757575',
     marginTop: 16,
   },
 });

@@ -1,6 +1,6 @@
-import { supabase } from './supabase';
+import { logger } from '@/utils/logger';
 import * as ImagePicker from 'expo-image-picker';
-import { decode } from 'base64-arraybuffer';
+import { supabase } from './supabase';
 
 export type UserProfile = {
   id: string;
@@ -33,13 +33,13 @@ export const updateProfile = async (
       .single();
 
     if (error) {
-      console.error('Error updating profile:', error);
+      logger.error('[Profile] Error updating profile:', error);
       return { data: null, error: new Error(error.message) };
     }
 
     return { data: data as UserProfile, error: null };
   } catch (error) {
-    console.error('Unexpected error updating profile:', error);
+    logger.error('[Profile] Unexpected error updating profile:', error);
     return {
       data: null,
       error: error instanceof Error ? error : new Error('Failed to update profile'),
@@ -66,7 +66,7 @@ export const uploadAvatar = async (
       });
 
     if (uploadError) {
-      console.error('Error uploading avatar:', uploadError);
+      logger.error('[Profile] Error uploading avatar:', uploadError);
       return { url: null, error: new Error(uploadError.message) };
     }
 
@@ -76,7 +76,7 @@ export const uploadAvatar = async (
 
     return { url: publicUrlData.publicUrl, error: null };
   } catch (error) {
-    console.error('Unexpected error uploading avatar:', error);
+    logger.error('[Profile] Unexpected error uploading avatar:', error);
     return {
       url: null,
       error: error instanceof Error ? error : new Error('Failed to upload avatar'),
@@ -111,7 +111,7 @@ export const pickAndUploadAvatar = async (
     const imageUri = result.assets[0].uri;
     return await uploadAvatar(userId, imageUri);
   } catch (error) {
-    console.error('Unexpected error picking/uploading avatar:', error);
+    logger.error('[Profile] Unexpected error picking/uploading avatar:', error);
     return {
       url: null,
       error: error instanceof Error ? error : new Error('Failed to pick/upload avatar'),
@@ -132,13 +132,13 @@ export const deleteAvatar = async (
     const { error } = await supabase.storage.from('avatars').remove([path]);
 
     if (error) {
-      console.error('Error deleting avatar:', error);
+      logger.error('[Profile] Error deleting avatar:', error);
       return { error: new Error(error.message) };
     }
 
     return { error: null };
   } catch (error) {
-    console.error('Unexpected error deleting avatar:', error);
+    logger.error('[Profile] Unexpected error deleting avatar:', error);
     return {
       error: error instanceof Error ? error : new Error('Failed to delete avatar'),
     };
@@ -156,13 +156,13 @@ export const updateDefaultBudget = async (
       .eq('id', userId);
 
     if (error) {
-      console.error('Error updating default budget:', error);
+      logger.error('[Profile] Error updating default budget:', error);
       return { error: new Error(error.message) };
     }
 
     return { error: null };
   } catch (error) {
-    console.error('Unexpected error updating default budget:', error);
+    logger.error('[Profile] Unexpected error updating default budget:', error);
     return {
       error: error instanceof Error ? error : new Error('Failed to update default budget'),
     };
@@ -180,13 +180,13 @@ export const updatePreferences = async (
       .eq('id', userId);
 
     if (error) {
-      console.error('Error updating preferences:', error);
+      logger.error('[Profile] Error updating preferences:', error);
       return { error: new Error(error.message) };
     }
 
     return { error: null };
   } catch (error) {
-    console.error('Unexpected error updating preferences:', error);
+    logger.error('[Profile] Unexpected error updating preferences:', error);
     return {
       error: error instanceof Error ? error : new Error('Failed to update preferences'),
     };
@@ -204,13 +204,13 @@ export const getProfile = async (
       .single();
 
     if (error) {
-      console.error('Error fetching profile:', error);
+      logger.error('[Profile] Error fetching profile:', error);
       return { data: null, error: new Error(error.message) };
     }
 
     return { data: data as UserProfile, error: null };
   } catch (error) {
-    console.error('Unexpected error fetching profile:', error);
+    logger.error('[Profile] Unexpected error fetching profile:', error);
     return {
       data: null,
       error: error instanceof Error ? error : new Error('Failed to fetch profile'),

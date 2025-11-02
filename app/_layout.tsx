@@ -5,18 +5,22 @@ import { DarkTheme, DefaultTheme, ThemeProvider as NavigationThemeProvider } fro
 import * as Linking from 'expo-linking';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Component, useEffect, useState } from 'react';
-import { Alert, LogBox, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { LogBox } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
 
+import ErrorBoundary from '@/components/common/ErrorBoundary';
 import LoadingScreen from '@/components/common/LoadingScreen';
+import { useCustomAlert } from '@/components/ui/CustomAlert';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { FavoritesProvider } from '@/contexts/FavoritesContext';
 import { MapFocusProvider } from '@/contexts/MapFocusContext';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { initializeNetworkMonitoring, subscribeToNetworkChanges } from '@/services/networkDetector';
 import { supabase } from '@/services/supabase';
+import { logger } from '@/utils/logger';
 
 // Suppress known harmless warnings
 LogBox.ignoreLogs([
@@ -24,424 +28,326 @@ LogBox.ignoreLogs([
   'Possible unhandled promise rejection',
 ]);
 
-// Error Boundary Component
-class ErrorBoundary extends Component<
-  { children: React.ReactNode },
-  { hasError: boolean; error: Error | null }
-> {
-  constructor(props: { children: React.ReactNode }) {
-    super(props);
-    this.state = { hasError: false, error: null };
-  }
-
-  static getDerivedStateFromError(error: Error) {
-    return { hasError: true, error };
-  }
-
-  componentDidCatch(error: Error, errorInfo: any) {
-    console.error('App Error:', error, errorInfo);
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return (
-        <View style={errorStyles.container}>
-          <Text style={errorStyles.title}>Something went wrong</Text>
-          <Text style={errorStyles.message}>
-            {this.state.error?.message || 'An unexpected error occurred'}
-          </Text>
-          <Text style={errorStyles.detail}>Please restart the app</Text>
-        </View>
-      );
-    }
-
-    return this.props.children;
-  }
-}
-
-const errorStyles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    padding: 20,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    marginBottom: 10,
-    color: '#333',
-  },
-  message: {
-    fontSize: 16,
-    textAlign: 'center',
-    marginBottom: 10,
-    color: '#666',
-  },
-  detail: {
-    fontSize: 14,
-    color: '#999',
-  },
-});
-
 function RootLayoutNav() {
   const colorScheme = useColorScheme();
   const { session, isLoading } = useAuth();
   const segments = useSegments();
   const router = useRouter();
-  const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState<boolean | null>(null);
-  const [isCheckingOnboarding, setIsCheckingOnboarding] = useState(true);
-  const [hasCompletedPreferences, setHasCompletedPreferences] = useState<boolean | null>(null);
-  const [isCheckingPreferences, setIsCheckingPreferences] = useState(false);
-  const [isInitialLoad, setIsInitialLoad] = useState(true);
+  const { showAlert, AlertComponent } = useCustomAlert();
+  
+  // State management
+  const [onboardingComplete, setOnboardingComplete] = useState<boolean | null>(null);
+  const [isInitializing, setIsInitializing] = useState(true);
+  
+  // Prevent navigation loops
+  const isNavigatingRef = useRef(false);
+  const previousSegmentRef = useRef<string | undefined>(undefined);
+  const justCompletedOnboardingRef = useRef(false);
 
-    useEffect(() => {
-      const handleDeepLink = async (event: { url: string }) => {
-        console.log('[Deep Link] Received:', event.url);
+  // Check onboarding status once on mount and when segments change from onboarding
+  useEffect(() => {
+    const checkOnboarding = async () => {
+      try {
+        const completed = await AsyncStorage.getItem('hasCompletedOnboarding');
+        const isComplete = completed === 'true';
+        logger.log('[Layout] checkOnboarding:', { completed, isComplete });
+        setOnboardingComplete(isComplete);
+      } catch (error) {
+        logger.error('[Onboarding] Check error:', error);
+        setOnboardingComplete(false);
+      } finally {
+        setIsInitializing(false);
+      }
+    };
 
-        const url = Linking.parse(event.url);
-        console.log('[Deep Link] Parsed:', url);
+    logger.log('[Layout] Onboarding useEffect triggered:', { 
+      segments: segments[0], 
+      previousSegment: previousSegmentRef.current,
+      onboardingComplete 
+    });
 
-        if (url.path === 'auth/callback' || url.hostname === 'auth' || event.url.includes('#access_token')) {
-          try {
-            const hashParams = event.url.split('#')[1];
-            const queryParams = new URLSearchParams(hashParams || (url.queryParams as any));
+    // Initial check on mount
+    if (onboardingComplete === null && !previousSegmentRef.current) {
+      logger.log('[Layout] Initial onboarding check');
+      checkOnboarding();
+      previousSegmentRef.current = segments[0];
+      return;
+    }
+    
+    // Re-check when leaving onboarding screen - SYNCHRONOUSLY update state
+    const inOnboarding = segments[0] === '(onboarding)';
+    const wasInOnboarding = previousSegmentRef.current === '(onboarding)';
+    
+    logger.log('[Layout] Checking transition:', { inOnboarding, wasInOnboarding });
+    
+    // If we just left onboarding (previous was onboarding, current is not), re-check
+    if (wasInOnboarding && !inOnboarding) {
+      logger.log('[Layout] LEFT ONBOARDING - Setting state to true immediately and setting flag');
+      // Immediately set to true to prevent race condition
+      setOnboardingComplete(true);
+      // Set REF flag to let navigation guard know we just completed (refs update immediately)
+      justCompletedOnboardingRef.current = true;
+      logger.log('[Layout] justCompletedOnboardingRef set to:', justCompletedOnboardingRef.current);
+      // Verify with AsyncStorage in background
+      checkOnboarding();
+    }
+    
+    previousSegmentRef.current = segments[0];
+  }, [segments, onboardingComplete]); // Check when segments change
 
-            const accessToken = queryParams.get('access_token');
-            const refreshToken = queryParams.get('refresh_token');
-            const type = queryParams.get('type');
+  // Initialize network monitoring and offline support
+  useEffect(() => {
+    logger.log('[Network] Initializing network monitoring');
+    
+    // Initialize network detector
+    initializeNetworkMonitoring();
 
-            // CSRF validation for OAuth callback
-            const stateParam = queryParams.get('state');
-            const storedState = await AsyncStorage.getItem('oauth_state');
-            
-            if (stateParam && storedState && stateParam !== storedState) {
-              console.error('[Deep Link] CSRF validation failed');
-              Alert.alert('Security Error', 'Invalid authentication state. Please try again.');
-              await AsyncStorage.removeItem('oauth_state');
-              return;
-            }
-            
-            // Clean up state after validation
-            if (storedState) {
-              await AsyncStorage.removeItem('oauth_state');
-            }
+    // Subscribe to network changes
+    const unsubscribe = subscribeToNetworkChanges((status) => {
+      logger.log('[Network] Status changed:', status);
+      
+      // Optional: Could show a subtle notification to user
+      // For now, just log the change
+      if (status === 'offline') {
+        logger.log('[Network] App is now in offline mode');
+      } else if (status === 'online') {
+        logger.log('[Network] App is back online, syncing...');
+      }
+    });
 
-            if (__DEV__) {
-              console.log('[Deep Link] Token info:', {
-                hasAccessToken: !!accessToken,
-                hasRefreshToken: !!refreshToken,
-                type,
+    return () => {
+      unsubscribe();
+    };
+  }, []);
+
+  // Check preferences status when user session changes - REMOVED
+  // Preferences are now fully handled by the modal in for-you.tsx
+  // No need for root-level preferences checking or routing
+
+  // Handle deep links
+  useEffect(() => {
+    const handleDeepLink = async (event: { url: string }) => {
+      logger.log('[Deep Link] Received:', event.url);
+
+      const url = Linking.parse(event.url);
+      
+      if (url.path === 'auth/callback' || url.hostname === 'auth' || event.url.includes('#access_token')) {
+        try {
+          const hashParams = event.url.split('#')[1];
+          const queryParams = new URLSearchParams(hashParams || (url.queryParams as any));
+
+          const accessToken = queryParams.get('access_token');
+          const refreshToken = queryParams.get('refresh_token');
+          const type = queryParams.get('type');
+
+          // CSRF validation
+          const stateParam = queryParams.get('state');
+          const storedState = await AsyncStorage.getItem('oauth_state');
+          
+          if (stateParam && storedState && stateParam !== storedState) {
+            logger.error('[Deep Link] CSRF validation failed');
+            showAlert({
+              title: 'Security Error',
+              message: 'Invalid authentication state.',
+              buttons: [{ text: 'OK' }],
+            });
+            await AsyncStorage.removeItem('oauth_state');
+            return;
+          }
+          
+          if (storedState) {
+            await AsyncStorage.removeItem('oauth_state');
+          }
+
+          if (accessToken && refreshToken) {
+            const { data, error } = await supabase.auth.setSession({
+              access_token: accessToken,
+              refresh_token: refreshToken,
+            });
+
+            if (error) {
+              logger.error('[Deep Link] Session error:', error);
+              showAlert({
+                title: 'Error',
+                message: 'Failed to authenticate. Please try again.',
+                buttons: [{ text: 'OK' }],
               });
-            }
+            } else if (data?.session) {
+              logger.log('[Deep Link] Session set successfully');
 
-            if (accessToken && refreshToken) {
-              console.log('[Deep Link] Setting session...');
-              const { data, error } = await supabase.auth.setSession({
-                access_token: accessToken,
-                refresh_token: refreshToken,
-              });
-
-              if (error) {
-                console.error('[Deep Link] Error setting session:', error);
-                Alert.alert('Error', 'Failed to verify email. Please try again.');
-              } else if (data?.session) {
-                console.log('[Deep Link] Session set successfully:', {
-                  userId: data.user?.id,
-                  email: data.user?.email,
-                  type,
-                });
-
-                await new Promise((resolve) => setTimeout(resolve, 300));
-
-                if (type === 'recovery') {
-                  router.replace('/(auth)/reset-password' as any);
-                } else {
-                  const completed = await AsyncStorage.getItem('hasCompletedOnboarding');
-                  if (completed === 'true') {
-                    router.replace('/(tabs)' as any);
-                  } else {
-                    console.log('[Deep Link] User needs onboarding');
-                  }
+              if (type === 'recovery') {
+                router.replace('/(auth)/reset-password');
+              } else {
+                const completed = await AsyncStorage.getItem('hasCompletedOnboarding');
+                if (completed === 'true') {
+                  router.replace('/(tabs)');
                 }
               }
             }
-          } catch (error) {
-            console.error('[Deep Link] Error handling auth callback:', error);
-            Alert.alert('Error', 'Something went wrong. Please try logging in manually.');
-          }
-        }
-      };
-
-      Linking.getInitialURL().then((url) => {
-        if (url) {
-          console.log('[Deep Link] Initial URL:', url);
-          handleDeepLink({ url });
-        }
-      });
-
-      const subscription = Linking.addEventListener('url', handleDeepLink);
-
-      return () => {
-        subscription.remove();
-      };
-    }, [router]);
-
-    useEffect(() => {
-      const checkOnboarding = async () => {
-        try {
-          const completed = await AsyncStorage.getItem('hasCompletedOnboarding');
-          setHasCompletedOnboarding(completed === 'true');
-        } catch (error) {
-          console.error('Error checking onboarding status:', error);
-          setHasCompletedOnboarding(false);
-        } finally {
-          setIsCheckingOnboarding(false);
-          setIsInitialLoad(false);
-        }
-      };
-
-      checkOnboarding();
-    }, []);
-
-    // Removed wasteful polling interval - onboarding state is now updated
-    // immediately after completion via AsyncStorage.setItem in the onboarding flow
-
-    useEffect(() => {
-      let isMounted = true;
-
-      const checkPreferences = async () => {
-        if (!session) {
-          if (isMounted) {
-            setHasCompletedPreferences(null);
-            setIsCheckingPreferences(false);
-          }
-          return;
-        }
-
-        if (isMounted) {
-          setIsCheckingPreferences(true);
-        }
-
-        const userId = session.user.id;
-        const storageKey = `preferencesCompleted:${userId}`;
-        const metadataFlag = session.user.user_metadata?.needs_preferences;
-
-        try {
-          const cachedCompletion = await AsyncStorage.getItem(storageKey);
-          if (cachedCompletion === 'true') {
-            if (isMounted) {
-              setHasCompletedPreferences(true);
-            }
-            return;
-          }
-
-          if (metadataFlag === false) {
-            await AsyncStorage.setItem(storageKey, 'true');
-            if (isMounted) {
-              setHasCompletedPreferences(true);
-            }
-            return;
-          }
-
-          if (metadataFlag === true) {
-            if (isMounted) {
-              setHasCompletedPreferences(false);
-            }
-            return;
-          }
-
-          const { data, error } = await supabase
-            .from('user_preferences')
-            .select('user_id')
-            .eq('user_id', userId)
-            .maybeSingle();
-
-          if (error) {
-            console.error('Error checking preferences status:', error);
-          }
-
-          const hasPreferenceRecord = !!data;
-
-          if (hasPreferenceRecord) {
-            await AsyncStorage.setItem(storageKey, 'true');
-          } else if (metadataFlag === undefined) {
-            await AsyncStorage.setItem(storageKey, 'true');
-          }
-
-          if (isMounted) {
-            setHasCompletedPreferences(hasPreferenceRecord || metadataFlag !== true);
           }
         } catch (error) {
-          console.error('Error verifying user preferences:', error);
-          if (isMounted) {
-            setHasCompletedPreferences(metadataFlag !== true);
-          }
-        } finally {
-          if (isMounted) {
-            setIsCheckingPreferences(false);
-          }
+          logger.error('[Deep Link] Error:', error);
+          showAlert({
+            title: 'Error',
+            message: 'Something went wrong. Please try logging in manually.',
+            buttons: [{ text: 'OK' }],
+          });
         }
-      };
-
-      checkPreferences();
-
-      return () => {
-        isMounted = false;
-      };
-  }, [session, segments]);
-
-    useEffect(() => {
-      const rootSegment = segments[0];
-      const secondSegment = segments[1];
-      const inPreferences = rootSegment === '(onboarding)' && secondSegment === 'preferences';
-
-      if (
-        session &&
-        hasCompletedOnboarding &&
-        hasCompletedPreferences &&
-        inPreferences &&
-        !isCheckingPreferences
-      ) {
-        router.replace('/(tabs)/ForYou' as any);
       }
-    }, [
-      session,
-      hasCompletedOnboarding,
-      hasCompletedPreferences,
-      isCheckingPreferences,
-      segments,
-      router,
-    ]);
-
-    useEffect(() => {
-      if (
-        isLoading ||
-        isCheckingOnboarding ||
-        hasCompletedOnboarding === null ||
-        isCheckingPreferences ||
-        (session && hasCompletedPreferences === null)
-      ) {
-        return;
-      }
-
-      const rootSegment = segments[0];
-      const secondSegment = segments[1];
-
-      const inAuthGroup = rootSegment === '(auth)';
-      const inOnboardingGroup = rootSegment === '(onboarding)';
-      const inTabsGroup = rootSegment === '(tabs)';
-      const inResetPassword = rootSegment === 'reset-password';
-      const inSettings = rootSegment === 'settings';
-      const inAdmin = rootSegment === 'admin';
-      const inPreferences = rootSegment === '(onboarding)' && secondSegment === 'preferences';
-
-      if (hasCompletedOnboarding === false && !inOnboardingGroup) {
-        router.replace('/(onboarding)' as any);
-        return;
-      }
-
-      if (
-        session &&
-        hasCompletedOnboarding &&
-        hasCompletedPreferences === false &&
-        !inPreferences
-      ) {
-        router.replace('/(onboarding)/preferences' as any);
-        return;
-      }
-
-      if (
-        session &&
-        hasCompletedOnboarding &&
-        hasCompletedPreferences !== false &&
-        !inTabsGroup &&
-        !inResetPassword &&
-        !inSettings &&
-        !inAdmin &&
-        !inAuthGroup &&
-        !inPreferences
-      ) {
-        router.replace('/(tabs)' as any);
-        return;
-      }
-
-      if (hasCompletedOnboarding && !session && !inAuthGroup) {
-        router.replace('/(auth)/login' as any);
-      }
-    }, [
-      session,
-      segments,
-      isLoading,
-      router,
-      hasCompletedOnboarding,
-      isCheckingOnboarding,
-      hasCompletedPreferences,
-      isCheckingPreferences,
-    ]);
-
-    if (
-      isLoading ||
-      isCheckingOnboarding ||
-      isInitialLoad ||
-      hasCompletedOnboarding === null ||
-      isCheckingPreferences ||
-      (session && hasCompletedPreferences === null)
-    ) {
-      return <LoadingScreen />;
-    }
-
-    const getInitialRouteName = () => {
-      if (!hasCompletedOnboarding) return '(onboarding)';
-      if (session && hasCompletedOnboarding && hasCompletedPreferences === false) {
-        return '(onboarding)';
-      }
-      if (session && hasCompletedOnboarding) return '(tabs)';
-      return '(auth)';
     };
 
-    return (
-      <NavigationThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-        <Stack
-          screenOptions={{
-            headerShown: false,
-          }}
-          initialRouteName={getInitialRouteName()}
-        >
-          <Stack.Screen
-            name="(onboarding)"
-            options={{
-              headerShown: false,
-              gestureEnabled: false,
-            }}
-          />
-          <Stack.Screen
-            name="(auth)"
-            options={{
-              headerShown: false,
-              headerBackVisible: false,
-              gestureEnabled: false,
-            }}
-          />
-          <Stack.Screen
-            name="(tabs)"
-            options={{
-              headerShown: false,
-            }}
-          />
-          <Stack.Screen
-            name="settings"
-            options={{
-              headerShown: false,
-              presentation: 'card',
-            }}
-          />
-        </Stack>
-        <StatusBar style="auto" />
-      </NavigationThemeProvider>
-    );
+    Linking.getInitialURL().then((url) => {
+      if (url) handleDeepLink({ url });
+    });
+
+    const subscription = Linking.addEventListener('url', handleDeepLink);
+    return () => subscription.remove();
+  }, [router, showAlert]);
+
+  // Navigation guard - handle routing based on state
+  useEffect(() => {
+    logger.log('[Navigation Guard] useEffect triggered');
+    
+    // Wait for all checks to complete
+    if (isLoading || isInitializing || onboardingComplete === null) {
+      logger.log('[Navigation] Waiting for initialization:', { isLoading, isInitializing, onboardingComplete });
+      return;
+    }
+
+    // Prevent concurrent navigation actions
+    if (isNavigatingRef.current) {
+      logger.log('[Navigation] Navigation already in progress, skipping');
+      return;
+    }
+
+    const inAuth = segments[0] === '(auth)';
+    const inOnboarding = segments[0] === '(onboarding)';
+    const inTabs = segments[0] === '(tabs)';
+    const inSettings = segments[0] === 'settings';
+    const inAdmin = segments[0] === 'admin';
+    // const inPreferences = inTabs && segments[1] === 'SetPreferences'; // No longer used - modal approach
+
+    logger.log('[Navigation] Current state:', { 
+      onboardingComplete, 
+      hasSession: !!session, 
+      currentSegment: segments[0],
+      previousSegment: previousSegmentRef.current,
+      inAuth,
+      inOnboarding,
+      inTabs
+    });
+
+    const performNavigation = async (route: any) => {
+      logger.log('[Navigation] Navigating to:', route);
+      isNavigatingRef.current = true;
+      router.replace(route as any);
+      // Reset the lock after navigation completes
+      setTimeout(() => {
+        isNavigatingRef.current = false;
+      }, 500);
+    };
+
+    // Route 1: Onboarding not complete -> go to onboarding
+    // EXCEPTION: If we just completed onboarding, allow navigation to auth
+    
+    logger.log('[Navigation] Route 1 check:', { 
+      onboardingComplete, 
+      inOnboarding, 
+      justCompletedOnboarding: justCompletedOnboardingRef.current,
+      inAuth,
+      willRedirect: !onboardingComplete && !inOnboarding && !justCompletedOnboardingRef.current
+    });
+    
+    if (!onboardingComplete && !inOnboarding && !justCompletedOnboardingRef.current) {
+      logger.log('[Navigation] Route 1: Onboarding not complete, navigating to onboarding');
+      performNavigation('/(onboarding)');
+      return;
+    }
+    
+    // Clear the flag after one navigation cycle
+    if (justCompletedOnboardingRef.current && inAuth) {
+      logger.log('[Navigation] Clearing justCompletedOnboarding flag');
+      justCompletedOnboardingRef.current = false;
+    }
+
+    // Route 2: Onboarding complete but no session -> go to auth
+    if (onboardingComplete && !session && !inAuth) {
+      logger.log('[Navigation] Route 2: Onboarding complete, no session, navigating to login');
+      performNavigation('/(auth)/login');
+      return;
+    }
+
+    // Route 3: User logged in, onboarding complete -> go to tabs
+    // Preferences are handled by modal in for-you tab, not routing
+    if (session && onboardingComplete && !inTabs && !inSettings && !inAdmin) {
+      logger.log('[Navigation] Route 3: User logged in, navigating to tabs');
+      performNavigation('/(tabs)');
+      return;
+    }
+
+    logger.log('[Navigation] No navigation needed, staying on current screen');
+
+  }, [
+    isLoading,
+    isInitializing,
+    onboardingComplete,
+    session,
+    segments,
+    router,
+  ]);
+
+  // Show loading screen while initializing
+  if (isLoading || isInitializing || onboardingComplete === null) {
+    return <LoadingScreen />;
   }
+
+  return (
+    <NavigationThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+      {AlertComponent}
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          animation: 'none', // Changed from 'fade' to prevent flash
+        }}
+      >
+        <Stack.Screen
+          name="(onboarding)"
+          options={{
+            gestureEnabled: false,
+            animation: 'none',
+          }}
+        />
+        <Stack.Screen
+          name="(auth)"
+          options={{
+            headerBackVisible: false,
+            gestureEnabled: false,
+            animation: 'none',
+          }}
+        />
+        <Stack.Screen 
+          name="(tabs)" 
+          options={{
+            animation: 'none',
+          }}
+        />
+        <Stack.Screen 
+          name="admin"
+          options={{
+            animation: 'none',
+          }}
+        />
+        <Stack.Screen
+          name="settings"
+          options={{
+            presentation: 'card',
+          }}
+        />
+      </Stack>
+      <StatusBar style="auto" />
+    </NavigationThemeProvider>
+  );
+}
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
@@ -453,13 +359,12 @@ export default function RootLayout() {
     Poppins_700Bold,
   });
 
-  // Handle global errors
+  // Global error handler
   useEffect(() => {
     const errorHandler = (error: Error) => {
-      console.error('Global Error:', error);
+      logger.error('[Global] Unhandled error:', error);
     };
 
-    // Set up error handler for React Native
     const previousErrorHandler = (global as any).ErrorUtils?.getGlobalHandler?.();
     
     if ((global as any).ErrorUtils) {

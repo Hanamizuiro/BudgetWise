@@ -1,3 +1,4 @@
+import { logger } from '@/utils/logger';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 import { supabase } from './supabase';
 
@@ -22,28 +23,28 @@ export interface GoogleSignInResult {
  */
 export async function signInWithGoogleNative(): Promise<GoogleSignInResult> {
   try {
-    console.log('[Google Native] Checking Play Services...');
+    logger.log('[GoogleSignIn] Checking Play Services...');
     
     // Check if Play Services are available
     await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
     
     // Always revoke access/sign out first to ensure account picker is shown
     // This prevents auto-login with cached account
-    console.log('[Google Native] Clearing cached Google session...');
+    logger.log('[GoogleSignIn] Clearing cached Google session...');
     try {
       await GoogleSignin.revokeAccess();
       await GoogleSignin.signOut();
     } catch {
       // Ignore errors (user might not be signed in)
-      console.log('[Google Native] No cached session to clear');
+      logger.log('[GoogleSignIn] No cached session to clear');
     }
     
-    console.log('[Google Native] Prompting user to select account...');
+    logger.log('[GoogleSignIn] Prompting user to select account...');
     
     // Show native Google account picker
     const userInfo = await GoogleSignin.signIn();
     
-    console.log('[Google Native] User selected:', userInfo.data?.user?.email);
+    logger.log('[GoogleSignIn] User selected:', userInfo.data?.user?.email);
     
     // Get ID token from Google
     const idToken = userInfo.data?.idToken;
@@ -52,7 +53,7 @@ export async function signInWithGoogleNative(): Promise<GoogleSignInResult> {
       throw new Error('No ID token received from Google');
     }
     
-    console.log('[Google Native] Got ID token, signing in to Supabase...');
+    logger.log('[GoogleSignIn] Got ID token, signing in to Supabase...');
     
     // Sign in to Supabase with Google ID token
     const { data, error } = await supabase.auth.signInWithIdToken({
@@ -61,7 +62,7 @@ export async function signInWithGoogleNative(): Promise<GoogleSignInResult> {
     });
     
     if (error) {
-      console.error('[Google Native] Supabase sign-in error:', error);
+      logger.error('[GoogleSignIn] Supabase sign-in error:', error);
       return {
         user: null,
         session: null,
@@ -69,7 +70,7 @@ export async function signInWithGoogleNative(): Promise<GoogleSignInResult> {
       };
     }
     
-    console.log('[Google Native] Successfully signed in!');
+    logger.log('[GoogleSignIn] Successfully signed in!');
     
     // Create/update user profile
     if (data.user) {
@@ -82,7 +83,7 @@ export async function signInWithGoogleNative(): Promise<GoogleSignInResult> {
       error: null,
     };
   } catch (error: any) {
-    console.error('[Google Native] Error:', error);
+    logger.error('[GoogleSignIn] Error:', error);
     
     // Handle specific error codes
     if (error.code === statusCodes.SIGN_IN_CANCELLED) {
@@ -120,9 +121,9 @@ export async function signOutFromGoogle(): Promise<void> {
   try {
     await GoogleSignin.revokeAccess();
     await GoogleSignin.signOut();
-    console.log('[Google Native] Signed out successfully');
+    logger.log('[GoogleSignIn] Signed out successfully');
   } catch (error) {
-    console.error('[Google Native] Sign out error:', error);
+    logger.error('[GoogleSignIn] Sign out error:', error);
   }
 }
 
@@ -134,7 +135,7 @@ export async function isSignedInToGoogle(): Promise<boolean> {
     const currentUser = await GoogleSignin.getCurrentUser();
     return currentUser !== null;
   } catch (error) {
-    console.error('[Google Native] Error checking sign-in status:', error);
+    logger.error('[GoogleSignIn] Error checking sign-in status:', error);
     return false;
   }
 }
@@ -147,7 +148,7 @@ export async function getCurrentGoogleUser() {
     const userInfo = await GoogleSignin.getCurrentUser();
     return userInfo;
   } catch (error) {
-    console.error('[Google Native] Error getting current user:', error);
+    logger.error('[GoogleSignIn] Error getting current user:', error);
     return null;
   }
 }
@@ -157,7 +158,7 @@ export async function getCurrentGoogleUser() {
  */
 async function createOAuthProfile(user: any): Promise<void> {
   try {
-    console.log('[Google Native] Creating/updating user profile...');
+    logger.log('[GoogleSignIn] Creating/updating user profile...');
     
     const { error } = await supabase
       .from('users_profiles')
@@ -173,11 +174,11 @@ async function createOAuthProfile(user: any): Promise<void> {
       });
 
     if (error) {
-      console.error('[Google Native] Profile creation error:', error);
+      logger.error('[GoogleSignIn] Profile creation error:', error);
     } else {
-      console.log('[Google Native] Profile created/updated successfully');
+      logger.log('[GoogleSignIn] Profile created/updated successfully');
     }
   } catch (err) {
-    console.error('[Google Native] Profile creation exception:', err);
+    logger.error('[GoogleSignIn] Profile creation exception:', err);
   }
 }

@@ -1,11 +1,12 @@
+import { useCustomAlert } from '@/components/ui/CustomAlert';
 import { ThemedButton, ThemedCard, ThemedInput, ThemedText } from '@/components/ui/ThemedComponents';
 import { useTheme } from '@/contexts';
 import { resetPassword } from '@/services/authService';
+import { logger } from '@/utils/logger';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
-    Alert,
     KeyboardAvoidingView,
     Platform,
     ScrollView,
@@ -17,6 +18,7 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
+  const { showAlert, AlertComponent } = useCustomAlert();
   const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [emailSent, setEmailSent] = useState(false);
@@ -28,12 +30,20 @@ export default function ForgotPasswordScreen() {
 
   const handleResetPassword = async () => {
     if (!email.trim()) {
-      Alert.alert('Missing Information', 'Please enter your email address');
+      showAlert({
+        title: 'Missing Information',
+        message: 'Please enter your email address',
+        buttons: [{ text: 'OK' }],
+      });
       return;
     }
 
     if (!validateEmail(email)) {
-      Alert.alert('Invalid Email', 'Please enter a valid email address');
+      showAlert({
+        title: 'Invalid Email',
+        message: 'Please enter a valid email address',
+        buttons: [{ text: 'OK' }],
+      });
       return;
     }
 
@@ -42,27 +52,32 @@ export default function ForgotPasswordScreen() {
       const { error } = await resetPassword(email);
 
       if (error) {
-        Alert.alert(
-          'Reset Failed',
-          error.message || 'Could not send reset email. Please try again.'
-        );
+        showAlert({
+          title: 'Reset Failed',
+          message: error.message || 'Could not send reset email. Please try again.',
+          buttons: [{ text: 'OK' }],
+        });
       } else {
         setEmailSent(true);
         // Show success message
-        Alert.alert(
-          'Check Your Email 📧',
-          `We've sent a password reset link to ${email}. Please check your inbox and follow the instructions.`,
-          [
+        showAlert({
+          title: 'Check Your Email 📧',
+          message: `We've sent a password reset link to ${email}. Please check your inbox and follow the instructions.`,
+          buttons: [
             {
               text: 'OK',
               onPress: () => router.back(),
             },
-          ]
-        );
+          ],
+        });
       }
     } catch (error) {
-      Alert.alert('Error', 'An unexpected error occurred. Please try again.');
-      console.error(error);
+      showAlert({
+        title: 'Error',
+        message: 'An unexpected error occurred. Please try again.',
+        buttons: [{ text: 'OK' }],
+      });
+      logger.error('[ForgotPassword] Reset password error:', error);
     } finally {
       setIsLoading(false);
     }
@@ -80,6 +95,7 @@ export default function ForgotPasswordScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={[styles.container, { backgroundColor: colors.background }]}
     >
+      {AlertComponent}
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"

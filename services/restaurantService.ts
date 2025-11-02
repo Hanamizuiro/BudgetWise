@@ -1,32 +1,18 @@
+import { DiningSpot as DiningSpotType, SortOption as SortOptionType } from '@/types';
 import { logger } from '@/utils/logger';
-import { supabase } from './supabase'; // Assuming supabase.ts is in the same directory
+import { isOnline } from './networkDetector';
+import {
+    cacheDiningSpots,
+    cacheRecommendations,
+    getCachedDiningSpots,
+    getCachedRecommendations,
+    updateLastSyncTime
+} from './offlineCache';
+import { supabase } from './supabase';
 
-// Define and export a type for your data for app-wide type safety
-export type DiningSpot = {
-    id: string;                          // Changed from dining_spot_id
-    name: string;
-    description: string | null;
-    address: string | null;              // NEW: Restaurant address
-    longitude: number;
-    latitude: number;
-    price_range: number;                 // Changed from average_price (1-4 scale: $, $$, $$$, $$$$)
-    min_price: number | null;            // NEW: Minimum menu item price (auto-calculated)
-    max_price: number | null;            // NEW: Maximum menu item price (auto-calculated)
-    price_range_text: string | null;     // NEW: Human-readable price range (e.g., "₱50 - ₱400")
-    food_category: string | null;        // Food category (e.g., Fast Food, Street Food, Filipino Cuisine, etc.)
-    image_url: string | null;            // Changed from primary_photo_url
-    logo_image: string | null;           // NEW: Restaurant logo URL (different from main image)
-    phone: string | null;                // NEW: Phone number
-    website: string | null;              // NEW: Website URL
-    foodpanda_url: string | null;        // NEW: Foodpanda storefront link
-    hours: string | null;                // NEW: Operating hours
-    average_rating: number;              // Auto-calculated by database trigger
-    total_reviews: number;               // Auto-calculated by database trigger
-    created_at: string;
-    updated_at: string;
-};
-
-export type SortOption = 'none' | 'closest' | 'highest-rated' | 'budget' | 'moderate' | 'upscale' | 'fine-dining' | 'recommended';
+// Re-export types from centralized location for backward compatibility
+export type DiningSpot = DiningSpotType;
+export type SortOption = SortOptionType;
 
 const PRICE_RANGE_FALLBACK: Record<number, string> = {
     1: '₱0-100',
@@ -135,11 +121,13 @@ export const getTopRatedRestaurants = async (limit: number = 10): Promise<Dining
 
 /**
  * Get top most reviewed restaurants (sorted by review count)
+ * Only returns restaurants that actually have reviews
  */
-export const getTopReviewedRestaurants = async (limit: number = 3): Promise<DiningSpot[]> => {
+export const getTopReviewedRestaurants = async (limit: number = 10): Promise<DiningSpot[]> => {
     const { data, error } = await supabase
         .from('dining_spots')
         .select('*')
+        .gt('total_reviews', 0) // Only restaurants with at least 1 review
         .order('total_reviews', { ascending: false })
         .order('average_rating', { ascending: false })
         .limit(limit);
@@ -155,6 +143,23 @@ export const getTopReviewedRestaurants = async (limit: number = 3): Promise<Dini
 /**
  * Calculate distance between two coordinates using Haversine formula
  * Returns distance in kilometers
+
+* 
+ * @param lat1 - Latitude of first point (in degrees)
+ * @param lon1 - Longitude of first point (in degrees)
+ * @param lat2 - Latitude of second point (in degrees)
+ * @param lon2 - Longitude of second point (in degrees)
+ * @returns Distance in kilometers
+ * 
+ * @remarks
+ * Uses the Haversine formula for calculating great-circle distances between two points
+ * on a sphere given their longitudes and latitudes. Earth's radius is assumed to be 6371 km.
+ * 
+ * @example
+ * ```typescript
+ * const distance = calculateDistance(14.8578, 120.8136, 14.5995, 120.9842);
+ * console.log(`Distance: ${distance.toFixed(2)} km`); // Distance: 44.32 km
+ * ```
  */
 export const calculateDistance = (
     lat1: number,
@@ -183,20 +188,11 @@ export const getDiningSpots = async (
 
     // Filter by actual budget amount - show restaurants with menu items <= budget
     if (maxBudget && maxBudget > 0) {
-        // Only show restaurants where the minimum price is <= user's budget
+        // Show restaurants where the minimum price is <= user's budget
         // This means they can afford at least one item
         query = query.lte('min_price', maxBudget);
-    }
-
-    // Filter by price category from sort option
-    if (sortBy === 'budget') {
-        query = query.eq('price_range', 1);
-    } else if (sortBy === 'moderate') {
-        query = query.eq('price_range', 2);
-    } else if (sortBy === 'upscale') {
-        query = query.eq('price_range', 3);
-    } else if (sortBy === 'fine-dining') {
-        query = query.eq('price_range', 4);
+        // Ensure min_price is not null
+        query = query.not('min_price', 'is', null);
     }
 
     const { data, error } = await query;
@@ -249,6 +245,26 @@ export const getDiningSpotById = async (id: string): Promise<DiningSpot | null> 
 /**
  * Get nearby dining spots using PostGIS earth_distance function
  * This uses the database's spatial functions for accurate distance calculation
+ * 
+ * @param latitude - User's current latitude
+ * @param longitude - User's current longitude
+ * @param radiusMiles - Search radius in miles (default: 5)
+ * @param limit - Maximum number of results to return (default: 20)
+ * @returns Promise resolving to array of dining spots with distance_miles property
+ * 
+ * @remarks
+ * Uses PostgreSQL's PostGIS extension for accurate geospatial queries.
+ * Results are sorted by distance (closest first).
+ * Distance is calculated using earth_distance function which accounts for Earth's curvature.
+ * 
+ * @example
+ * ```typescript
+ * // Get restaurants within 3 miles of BSU
+ * const nearby = await getNearbyDiningSpots(14.8578, 120.8136, 3, 10);
+ * nearby.forEach(spot => {
+ *   console.log(`${spot.name}: ${spot.distance_miles.toFixed(2)} miles away`);
+ * });
+ * ```
  */
 export const getNearbyDiningSpots = async (
     latitude: number,
@@ -293,4 +309,366 @@ export const searchDiningSpots = async (
     }
 
     return data || [];
+};
+
+// ============================================================================
+// OFFLINE SUPPORT FUNCTIONS
+// ============================================================================
+
+/**
+ * Get dining spots with offline support
+ * Strategy: Show cached data immediately, then update in background if online
+ * 
+ * @param maxBudget - Filter by maximum budget
+ * @param sortBy - Sort option
+ * @param userLocation - User's current location for distance calculation
+ * @returns Promise<DiningSpot[]>
+ */
+export const getDiningSpotsOffline = async (
+    maxBudget?: number,
+    sortBy: SortOption = 'none',
+    userLocation?: { latitude: number; longitude: number }
+): Promise<DiningSpot[]> => {
+    try {
+        logger.log('[getDiningSpotsOffline] Called with:', { 
+            maxBudget, 
+            sortBy, 
+            hasLocation: !!userLocation,
+            isOnline: isOnline() 
+        });
+        
+        // STEP 1: Try cache first for instant load
+        const cached = await getCachedDiningSpots();
+        
+        if (cached && cached.length > 0) {
+            logger.log('[Offline] Using cached dining spots:', cached.length);
+            
+            // Apply filters to cached data
+            let filteredSpots = applyFiltersToSpots(cached, maxBudget, sortBy, userLocation);
+            
+            logger.log('[Offline] After filtering:', { 
+                original: cached.length, 
+                filtered: filteredSpots.length,
+                maxBudget,
+                sortBy
+            });
+            
+            // Background refresh if online (non-blocking)
+            if (isOnline()) {
+                refreshDiningSpotsInBackground(maxBudget, sortBy, userLocation);
+            }
+            
+            return filteredSpots;
+        }
+
+        // STEP 2: No cache available
+        if (!isOnline()) {
+            logger.warn('[Offline] No cached data and device is offline');
+            return [];
+        }
+
+        // STEP 3: Fetch fresh data
+        logger.log('[Offline] Fetching fresh data from database');
+        // CRITICAL FIX: Always fetch ALL spots without filters for caching
+        // Apply filters client-side after caching
+        const allSpots = await getDiningSpots(undefined, 'none', userLocation);
+        
+        logger.log('[Offline] Fetched fresh spots:', allSpots.length);
+        
+        // Cache the raw unfiltered data for future offline use
+        if (allSpots && allSpots.length > 0) {
+            await cacheDiningSpots(allSpots);
+            await updateLastSyncTime();
+        }
+        
+        // Now apply filters to the fresh data before returning
+        const filteredSpots = applyFiltersToSpots(allSpots, maxBudget, sortBy, userLocation);
+        logger.log('[Offline] After applying filters to fresh data:', filteredSpots.length);
+        
+        return filteredSpots;
+    } catch (error) {
+        logger.error('[Offline] Error in getDiningSpotsOffline:', error);
+        
+        // Fallback to cache on error
+        const cached = await getCachedDiningSpots();
+        return cached || [];
+    }
+};
+
+/**
+ * Background refresh for dining spots (non-blocking)
+ * Updates cache silently without affecting UI
+ */
+async function refreshDiningSpotsInBackground(
+    maxBudget?: number,
+    sortBy: SortOption = 'none',
+    userLocation?: { latitude: number; longitude: number }
+): Promise<void> {
+    try {
+        // CRITICAL FIX: Always fetch ALL spots without filters for caching
+        // Filters should only be applied client-side, not cached
+        const freshSpots = await getDiningSpots(undefined, 'none', userLocation);
+        
+        if (freshSpots && freshSpots.length > 0) {
+            await cacheDiningSpots(freshSpots);
+            await updateLastSyncTime();
+            logger.log('[Offline] Background sync complete:', freshSpots.length);
+        }
+    } catch (error) {
+        // Silently fail background sync - don't affect user experience
+        logger.error('[Offline] Background sync failed (non-critical):', error);
+    }
+}
+
+/**
+ * Apply filters to cached spots (client-side filtering)
+ * Used when working with cached data
+ */
+/**
+ * Apply filters to dining spots (client-side filtering)
+ * Used when working with cached data to avoid cache invalidation issues
+ * 
+ * @param spots - Array of dining spots to filter
+ * @param maxBudget - Maximum budget filter (shows restaurants where user can afford at least one item)
+ * @param sortBy - Sort option (none, closest, highest-rated, recommended)
+ * @param userLocation - User's current location for distance calculation (required for 'closest' sort)
+ * @returns Filtered and sorted array of dining spots
+ * 
+ * @remarks
+ * This function always operates on the provided spots array without fetching new data.
+ * Budget filter: Only shows restaurants where min_price <= maxBudget
+ * Distance sort: Requires userLocation parameter
+ * 
+ * @example
+ * ```typescript
+ * const filteredSpots = applyFiltersToSpots(
+ *   cachedSpots,
+ *   100, // ₱100 budget
+ *   'closest',
+ *   { latitude: 14.8578, longitude: 120.8136 }
+ * );
+ * ```
+ */
+function applyFiltersToSpots(
+    spots: DiningSpot[],
+    maxBudget?: number,
+    sortBy: SortOption = 'none',
+    userLocation?: { latitude: number; longitude: number }
+): DiningSpot[] {
+    logger.log('[applyFiltersToSpots] Input:', { 
+        spotsCount: spots.length, 
+        maxBudget, 
+        maxBudgetType: typeof maxBudget,
+        maxBudgetIsUndefined: maxBudget === undefined,
+        sortBy 
+    });
+    
+    let filtered = [...spots];
+
+    // Budget filter - show restaurants where user can afford at least one item
+    if (maxBudget && maxBudget > 0) {
+        logger.log('[applyFiltersToSpots] Applying budget filter, maxBudget:', maxBudget);
+        filtered = filtered.filter(spot => 
+            spot.min_price !== null && 
+            spot.min_price !== undefined && 
+            spot.min_price <= maxBudget
+        );
+        logger.log('[applyFiltersToSpots] After budget filter:', filtered.length);
+    } else {
+        logger.log('[applyFiltersToSpots] No budget filter applied (maxBudget is undefined or 0)');
+    }
+
+    // Apply sorting
+    if (sortBy === 'closest' && userLocation) {
+        filtered = filtered
+            .map(spot => ({
+                ...spot,
+                distance: calculateDistance(
+                    userLocation.latitude,
+                    userLocation.longitude,
+                    spot.latitude,
+                    spot.longitude
+                )
+            }))
+            .sort((a, b) => (a.distance || 0) - (b.distance || 0));
+    } else if (sortBy === 'highest-rated') {
+        filtered = filtered.sort((a, b) => (b.average_rating || 0) - (a.average_rating || 0));
+    }
+
+    logger.log('[applyFiltersToSpots] Final result:', filtered.length);
+    return filtered;
+}
+
+/**
+ * Get personalized recommendations with offline support
+ * 
+ * @param userId - User ID for personalized recommendations
+ * @param limit - Maximum number of recommendations
+ * @returns Promise<DiningSpot[]>
+ */
+export const getPersonalizedRecommendationsOffline = async (
+    userId: string,
+    limit: number = 10
+): Promise<DiningSpot[]> => {
+    if (!userId) {
+        logger.warn('[Recommendations] Missing userId, returning fallback');
+        return getTopReviewedRestaurants(limit);
+    }
+
+    try {
+        // Try cache first
+        const cached = await getCachedRecommendations();
+        
+        if (cached && cached.length > 0) {
+            logger.log('[Offline] Using cached recommendations:', cached.length);
+            
+            // Background refresh if online (fire and forget)
+            if (isOnline()) {
+                // Don't await - this is intentionally fire-and-forget
+                getPersonalizedRecommendations(userId, limit)
+                    .then(async (fresh) => {
+                        if (fresh && fresh.length > 0) {
+                            await cacheRecommendations(fresh);
+                            logger.log('[Offline] Recommendations updated in background');
+                        }
+                    })
+                    .catch(err => {
+                        // Silently fail - don't affect user experience
+                        logger.error('[Offline] Recommendations background sync failed (non-critical):', err);
+                    });
+            }
+            
+            return cached.slice(0, limit);
+        }
+
+        // No cache - check if online
+        if (!isOnline()) {
+            logger.warn('[Offline] No cached recommendations and offline');
+            return getTopReviewedRestaurants(limit);
+        }
+
+        // Fetch fresh recommendations
+        const recommendations = await getPersonalizedRecommendations(userId, limit);
+        
+        if (recommendations && recommendations.length > 0) {
+            await cacheRecommendations(recommendations);
+        }
+        
+        return recommendations;
+    } catch (error) {
+        logger.error('[Offline] Error in getPersonalizedRecommendationsOffline:', error);
+        
+        // Fallback to cache or top reviewed
+        const cached = await getCachedRecommendations();
+        return cached || getTopReviewedRestaurants(limit);
+    }
+};
+
+/**
+ * Retrieve the list of unique food categories available across dining spots.
+ * Prefers cached data for offline support and falls back to Supabase when online.
+ */
+export const getAvailableFoodCategories = async (): Promise<string[]> => {
+    try {
+        const categories = new Set<string>();
+
+        // Try cached dining spots first for instant/offline availability
+        const cachedSpots = await getCachedDiningSpots();
+        if (cachedSpots && cachedSpots.length > 0) {
+            cachedSpots.forEach(spot => {
+                const category = typeof spot.food_category === 'string' ? spot.food_category.trim() : '';
+                if (category.length > 0) {
+                    categories.add(category);
+                }
+            });
+        }
+
+        // If offline and we gathered categories from the cache, return them
+        if (!isOnline() && categories.size > 0) {
+            return Array.from(categories).sort((a, b) => a.localeCompare(b));
+        }
+
+        // If we still need categories (either cache empty or we're online and want fresh data)
+        if (isOnline()) {
+            const { data, error } = await supabase
+                .from('dining_spots')
+                .select('food_category')
+                .not('food_category', 'is', null)
+                .neq('food_category', '');
+
+            if (error) {
+                logger.error('[RestaurantService] Error fetching food categories:', error);
+            } else if (Array.isArray(data)) {
+                data.forEach(row => {
+                    const category = typeof row.food_category === 'string' ? row.food_category.trim() : '';
+                    if (category.length > 0) {
+                        categories.add(category);
+                    }
+                });
+            }
+        }
+
+        return Array.from(categories).sort((a, b) => a.localeCompare(b));
+    } catch (error) {
+        logger.error('[RestaurantService] Failed to assemble food categories:', error);
+        return [];
+    }
+};
+
+/**
+ * Get restaurants owned by the current user, or all restaurants if user is an admin
+ * Used by restaurant owners to manage their own restaurants
+ * Admins can manage all restaurants for moderation and support purposes
+ */
+export const getOwnedRestaurants = async (): Promise<DiningSpot[]> => {
+    try {
+        const { data: { user } } = await supabase.auth.getUser();
+        
+        if (!user) {
+            logger.warn('[RestaurantService] No authenticated user');
+            return [];
+        }
+
+        // Check if user is an admin
+        const { data: adminData } = await supabase
+            .from('admin_users')
+            .select('role')
+            .eq('user_id', user.id)
+            .single();
+
+        // If user is an admin, return all restaurants
+        if (adminData) {
+            logger.log('[RestaurantService] Admin user detected, fetching all restaurants');
+            const { data, error } = await supabase
+                .from('dining_spots')
+                .select('*')
+                .order('name', { ascending: true });
+
+            if (error) {
+                logger.error('[RestaurantService] Error fetching all restaurants for admin:', error);
+                return [];
+            }
+
+            return (data as DiningSpot[]) || [];
+        }
+
+        // Get restaurants where the current user is the owner
+        const { data, error } = await supabase
+            .from('dining_spots')
+            .select(`
+                *,
+                restaurant_owners!inner(user_id)
+            `)
+            .eq('restaurant_owners.user_id', user.id);
+
+        if (error) {
+            logger.error('[RestaurantService] Error fetching owned restaurants:', error);
+            return [];
+        }
+
+        return (data as DiningSpot[]) || [];
+    } catch (error) {
+        logger.error('[RestaurantService] Error in getOwnedRestaurants:', error);
+        return [];
+    }
 };

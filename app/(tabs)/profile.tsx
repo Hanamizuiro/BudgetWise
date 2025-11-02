@@ -1,12 +1,14 @@
+import { useCustomAlert } from '@/components/ui/CustomAlert';
 import { ThemedButton, ThemedInput, ThemedText } from '@/components/ui/ThemedComponents';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { checkIsAdmin } from '@/services/adminService';
 import { pickAndUploadAvatar, updateProfile } from '@/services/profileService';
+import { logger } from '@/utils/logger';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Image, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 export default function ProfileScreen() {
@@ -14,23 +16,24 @@ export default function ProfileScreen() {
   const { theme } = useTheme();
   const colors = theme.colors;
   const router = useRouter();
+  const { showAlert, AlertComponent } = useCustomAlert();
   
   const [isEditingName, setIsEditingName] = useState(false);
   const [fullName, setFullName] = useState(profile?.full_name || '');
   const [isUpdating, setIsUpdating] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
 
+  const checkAdminStatus = useCallback(async () => {
+    if (!user) return;
+    const adminStatus = await checkIsAdmin(user.id);
+    setIsAdmin(adminStatus);
+  }, [user]);
+
   useEffect(() => {
     if (user) {
       checkAdminStatus();
     }
-  }, [user]);
-
-  const checkAdminStatus = async () => {
-    if (!user) return;
-    const adminStatus = await checkIsAdmin(user.id);
-    setIsAdmin(adminStatus);
-  };
+  }, [user, checkAdminStatus]);
 
   const handleUpdateName = async () => {
     if (!user || !fullName.trim()) {
@@ -42,14 +45,14 @@ export default function ProfileScreen() {
       const { error } = await updateProfile(user.id, { full_name: fullName.trim() });
 
       if (error) {
-        console.error('Update failed:', error.message);
+        logger.error('[Profile] Update failed:', error.message);
       } else {
         await refreshProfile();
         setIsEditingName(false);
         // Silent success - no alert
       }
     } catch (err) {
-      console.error('Error updating name:', err);
+      logger.error('[Profile] Error updating name:', err);
     } finally {
       setIsUpdating(false);
     }
@@ -65,7 +68,11 @@ export default function ProfileScreen() {
       const { url, error } = await pickAndUploadAvatar(user.id);
       
       if (error) {
-        Alert.alert('Upload Failed', error.message);
+        showAlert({
+          title: 'Upload Failed',
+          message: error.message,
+          buttons: [{ text: 'OK' }],
+        });
         return;
       }
       
@@ -76,41 +83,58 @@ export default function ProfileScreen() {
         });
         
         if (updateError) {
-          Alert.alert('Update Failed', updateError.message);
+          showAlert({
+            title: 'Update Failed',
+            message: updateError.message,
+            buttons: [{ text: 'OK' }],
+          });
           return;
         }
         
         // Refresh the profile to show the new avatar
         await refreshProfile();
-        Alert.alert('Success', 'Profile picture updated successfully!');
+        showAlert({
+          title: 'Success',
+          message: 'Profile picture updated successfully!',
+          buttons: [{ text: 'OK' }],
+        });
       }
     } catch (error) {
-      console.error('Error uploading avatar:', error);
-      Alert.alert('Error', 'Failed to upload profile picture. Please try again.');
+      logger.error('[Profile] Error uploading avatar:', error);
+      showAlert({
+        title: 'Error',
+        message: 'Failed to upload profile picture. Please try again.',
+        buttons: [{ text: 'OK' }],
+      });
     } finally {
       setIsUpdating(false);
     }
   };
 
   const handleSignOut = async () => {
-    Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Sign Out',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await signOut();
-          } catch (error) {
-            console.error('Error signing out:', error);
-          }
+    showAlert({
+      title: 'Sign Out',
+      message: 'Are you sure you want to sign out?',
+      buttons: [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Sign Out',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await signOut();
+            } catch (error) {
+              logger.error('[Profile] Error signing out:', error);
+            }
+          },
         },
-      },
-    ]);
+      ],
+    });
   };
 
   return (
     <ScrollView style={[styles.container, { backgroundColor: colors.background }]}>
+      {AlertComponent}
       <Animated.View entering={FadeInDown.duration(500)} style={styles.content}>
         {/* Profile Header */}
         <View style={styles.profileHeader}>

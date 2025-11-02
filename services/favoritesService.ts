@@ -1,3 +1,4 @@
+import { logger } from '@/utils/logger';
 import { RealtimeChannel } from '@supabase/supabase-js';
 import { DiningSpot } from './restaurantService';
 import { supabase } from './supabase';
@@ -68,7 +69,7 @@ export const addFavorite = async (
           error: new Error('This restaurant is already in your favorites'),
         };
       }
-      console.error('Error adding favorite:', error);
+      logger.error('[Favorites] Error adding favorite:', error);
       return { data: null, error: new Error(error.message) };
     }
 
@@ -81,7 +82,7 @@ export const addFavorite = async (
 
     return { data: favoriteWithDetails, error: null };
   } catch (error) {
-    console.error('Unexpected error adding favorite:', error);
+    logger.error('[Favorites] Unexpected error adding favorite:', error);
     return {
       data: null,
       error: error instanceof Error ? error : new Error('Failed to add favorite'),
@@ -104,13 +105,13 @@ export const removeFavorite = async (
       .eq('restaurant_id', restaurantId);
 
     if (error) {
-      console.error('Error removing favorite:', error);
+      logger.error('[Favorites] Error removing favorite:', error);
       return { error: new Error(error.message) };
     }
 
     return { error: null };
   } catch (error) {
-    console.error('Unexpected error removing favorite:', error);
+    logger.error('[Favorites] Unexpected error removing favorite:', error);
     return {
       error: error instanceof Error ? error : new Error('Failed to remove favorite'),
     };
@@ -159,13 +160,13 @@ export const getFavorites = async (
       .order('created_at', { ascending: false });
 
     if (error) {
-      console.error('Error fetching favorites:', error);
+      logger.error('[Favorites] Error fetching favorites:', error);
       return { data: [], error: new Error(error.message) };
     }
 
     return { data: data || [], error: null };
   } catch (error) {
-    console.error('Unexpected error fetching favorites:', error);
+    logger.error('[Favorites] Unexpected error fetching favorites:', error);
     return {
       data: [],
       error: error instanceof Error ? error : new Error('Failed to fetch favorites'),
@@ -189,13 +190,13 @@ export const isFavorite = async (
       .maybeSingle();
 
     if (error) {
-      console.error('Error checking favorite:', error);
+      logger.error('[Favorites] Error checking favorite:', error);
       return { isFavorite: false, error: new Error(error.message) };
     }
 
     return { isFavorite: !!data, error: null };
   } catch (error) {
-    console.error('Unexpected error checking favorite:', error);
+    logger.error('[Favorites] Unexpected error checking favorite:', error);
     return {
       isFavorite: false,
       error: error instanceof Error ? error : new Error('Failed to check favorite'),
@@ -216,13 +217,13 @@ export const getFavoritesCount = async (
       .eq('user_id', userId);
 
     if (error) {
-      console.error('Error counting favorites:', error);
+      logger.error('[Favorites] Error counting favorites:', error);
       return { count: 0, error: new Error(error.message) };
     }
 
     return { count: count || 0, error: null };
   } catch (error) {
-    console.error('Unexpected error counting favorites:', error);
+    logger.error('[Favorites] Unexpected error counting favorites:', error);
     return {
       count: 0,
       error: error instanceof Error ? error : new Error('Failed to count favorites'),
@@ -264,7 +265,7 @@ export const toggleFavorite = async (
       return { isFavorite: true, error: null };
     }
   } catch (error) {
-    console.error('Unexpected error toggling favorite:', error);
+    logger.error('[Favorites] Unexpected error toggling favorite:', error);
     return {
       isFavorite: false,
       error: error instanceof Error ? error : new Error('Failed to toggle favorite'),
@@ -318,14 +319,14 @@ export const checkMultipleFavorites = async (
       .in('restaurant_id', restaurantIds);
 
     if (error) {
-      console.error('Error checking multiple favorites:', error);
+      logger.error('[Favorites] Error checking multiple favorites:', error);
       return { favorites: new Set(), error: new Error(error.message) };
     }
 
     const favoriteIds = new Set(data?.map((f) => f.restaurant_id) || []);
     return { favorites: favoriteIds, error: null };
   } catch (error) {
-    console.error('Unexpected error checking multiple favorites:', error);
+    logger.error('[Favorites] Unexpected error checking multiple favorites:', error);
     return {
       favorites: new Set(),
       error: error instanceof Error ? error : new Error('Failed to check favorites'),

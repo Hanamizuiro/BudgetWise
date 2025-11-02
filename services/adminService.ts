@@ -1,3 +1,5 @@
+import { logger } from '@/utils/logger';
+import { clearDiningSpotsCache, clearRecommendationsCache } from './offlineCache';
 import { supabase } from './supabase';
 
 // ============================================================================
@@ -84,14 +86,22 @@ export type DashboardStats = {
 
 export const checkIsAdmin = async (userId: string): Promise<boolean> => {
     try {
+        // Use maybeSingle() instead of single() to avoid errors when no record exists
         const { data, error } = await supabase
             .from('admin_users')
             .select('id')
             .eq('user_id', userId)
-            .single();
+            .maybeSingle();
 
-        return !error && !!data;
-    } catch {
+        if (error) {
+            logger.error('[AdminService] Error checking admin status:', error);
+            return false;
+        }
+
+        // Return true only if data exists
+        return data !== null;
+    } catch (error) {
+        logger.error('[AdminService] Unexpected error checking admin status:', error);
         return false;
     }
 };
@@ -101,10 +111,10 @@ export const getAdminUser = async (userId: string): Promise<AdminUser | null> =>
         .from('admin_users')
         .select('*')
         .eq('user_id', userId)
-        .single();
+        .maybeSingle();
 
     if (error) {
-        console.error('Error fetching admin user:', error);
+        logger.error('[Admin] Error fetching admin user:', error);
         return null;
     }
 
@@ -186,7 +196,7 @@ export const getDashboardStats = async (): Promise<DashboardStats | null> => {
             rejected_submissions: rejectedSubmissions || 0,
         };
     } catch (error) {
-        console.error('Error fetching dashboard stats:', error);
+        logger.error('[Admin] Error fetching dashboard stats:', error);
         return null;
     }
 };
@@ -203,7 +213,7 @@ export const getPendingOwners = async (): Promise<RestaurantOwner[]> => {
         .order('created_at', { ascending: false });
 
     if (error) {
-        console.error('Error fetching pending owners:', error);
+        logger.error('[Admin] Error fetching pending owners:', error);
         return [];
     }
 
@@ -217,7 +227,7 @@ export const getAllOwners = async (): Promise<RestaurantOwner[]> => {
         .order('created_at', { ascending: false });
 
     if (error) {
-        console.error('Error fetching all owners:', error);
+        logger.error('[Admin] Error fetching all owners:', error);
         return [];
     }
 
@@ -235,13 +245,13 @@ export const approveRestaurantOwner = async (
         });
 
         if (error) {
-            console.error('Error approving owner:', error);
+            logger.error('[Admin] Error approving owner:', error);
             return false;
         }
 
         return true;
     } catch (error) {
-        console.error('Error in approveRestaurantOwner:', error);
+        logger.error('[Admin] Error in approveRestaurantOwner:', error);
         return false;
     }
 };
@@ -260,7 +270,7 @@ export const rejectRestaurantOwner = async (
         .eq('id', ownerId);
 
     if (error) {
-        console.error('Error rejecting owner:', error);
+        logger.error('[Admin] Error rejecting owner:', error);
         return false;
     }
 
@@ -279,7 +289,7 @@ export const getPendingSubmissions = async (): Promise<RestaurantSubmission[]> =
         .order('created_at', { ascending: false });
 
     if (error) {
-        console.error('Error fetching pending submissions:', error);
+        logger.error('[Admin] Error fetching pending submissions:', error);
         return [];
     }
 
@@ -293,7 +303,7 @@ export const getAllSubmissions = async (): Promise<RestaurantSubmission[]> => {
         .order('created_at', { ascending: false });
 
     if (error) {
-        console.error('Error fetching all submissions:', error);
+        logger.error('[Admin] Error fetching all submissions:', error);
         return [];
     }
 
@@ -311,13 +321,13 @@ export const approveRestaurantSubmission = async (
         });
 
         if (error) {
-            console.error('Error approving submission:', error);
+            logger.error('[Admin] Error approving submission:', error);
             return null;
         }
 
         return data; // Returns the new dining_spot_id
     } catch (error) {
-        console.error('Error in approveRestaurantSubmission:', error);
+        logger.error('[Admin] Error in approveRestaurantSubmission:', error);
         return null;
     }
 };
@@ -337,7 +347,7 @@ export const rejectRestaurantSubmission = async (
         .eq('id', submissionId);
 
     if (error) {
-        console.error('Error rejecting submission:', error);
+        logger.error('[Admin] Error rejecting submission:', error);
         return false;
     }
 
@@ -370,9 +380,13 @@ export const createDiningSpot = async (spot: {
         .single();
 
     if (error) {
-        console.error('Error creating dining spot:', error);
+        logger.error('[Admin] Error creating dining spot:', error);
         return null;
     }
+
+    // Clear caches to force fresh data on next load
+    clearDiningSpotsCache();
+    clearRecommendationsCache();
 
     return data?.id || null;
 };
@@ -404,9 +418,13 @@ export const updateDiningSpot = async (
         .eq('id', spotId);
 
     if (error) {
-        console.error('Error updating dining spot:', error);
+        logger.error('[Admin] Error updating dining spot:', error);
         return false;
     }
+
+    // Clear caches to force fresh data on next load
+    clearDiningSpotsCache();
+    clearRecommendationsCache();
 
     return true;
 };
@@ -418,9 +436,13 @@ export const deleteDiningSpot = async (spotId: string): Promise<boolean> => {
         .eq('id', spotId);
 
     if (error) {
-        console.error('Error deleting dining spot:', error);
+        logger.error('[Admin] Error deleting dining spot:', error);
         return false;
     }
+
+    // Clear caches to force fresh data on next load
+    clearDiningSpotsCache();
+    clearRecommendationsCache();
 
     return true;
 };
@@ -437,7 +459,7 @@ export const getAuditLogs = async (limit: number = 50) => {
         .limit(limit);
 
     if (error) {
-        console.error('Error fetching audit logs:', error);
+        logger.error('[Admin] Error fetching audit logs:', error);
         return [];
     }
 

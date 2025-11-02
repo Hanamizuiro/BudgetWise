@@ -1,5 +1,6 @@
 import { useTheme } from '@/contexts/ThemeContext';
 import { DiningSpot } from '@/services/restaurantService';
+import { logger } from '@/utils/logger';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Image, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -134,7 +135,7 @@ export default function OverviewTab({ spot, useBottomSheet = true }: OverviewTab
                         onPress={() => {
                             if (spot.website) {
                                 const url = spot.website.startsWith('http') ? spot.website : `https://${spot.website}`;
-                                Linking.openURL(url).catch(err => console.error('Failed to open URL:', err));
+                                Linking.openURL(url).catch(err => logger.error('[OverviewTab] Failed to open URL:', err));
                             }
                         }}
                         activeOpacity={0.7}
@@ -162,7 +163,7 @@ export default function OverviewTab({ spot, useBottomSheet = true }: OverviewTab
                                 ? spot.foodpanda_url
                                 : `https://${spot.foodpanda_url}`;
                             if (cleaned) {
-                                Linking.openURL(cleaned).catch(err => console.error('Failed to open Foodpanda URL:', err));
+                                Linking.openURL(cleaned).catch(err => logger.error('[OverviewTab] Failed to open Foodpanda URL:', err));
                             }
                         }}
                         activeOpacity={0.7}

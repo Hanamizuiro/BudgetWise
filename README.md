@@ -9,6 +9,7 @@ A comprehensive React Native + Expo app that helps users discover, explore, and 
 ## ✨ Core Features
 
 ### For Users
+
 - 🗺️ **Interactive Map** - Real-time restaurant discovery with Mapbox
 - 🧭 **Turn-by-Turn Navigation** - Google Maps-like navigation to restaurants
 - 🌓 **Dark Mode** - Full dark/light theme support
@@ -19,6 +20,7 @@ A comprehensive React Native + Expo app that helps users discover, explore, and 
 - 📊 **Restaurant Analytics** - View ratings, reviews, and popularity metrics
 
 ### For Restaurant Owners
+
 - 🏪 **Owner Registration** - Apply to become a verified restaurant owner
 - 📝 **Restaurant Submission** - Submit new dining spots for approval
 - 🗂️ **Menu Management** - Create menus with sections (Appetizers, Mains, Desserts)
@@ -28,6 +30,7 @@ A comprehensive React Native + Expo app that helps users discover, explore, and 
 - 🎯 **Availability Management** - Toggle menu item availability in real-time
 
 ### For Administrators
+
 - 🔍 **Owner Verification** - Review and approve restaurant owner applications
 - � **Submission Moderation** - Review and moderate restaurant submissions
 - 🗄️ **Direct Database CRUD** - Create/edit/delete dining spots directly
@@ -36,6 +39,7 @@ A comprehensive React Native + Expo app that helps users discover, explore, and 
 - 👥 **Admin Management** - Create and manage admin accounts with role-based permissions
 
 ### System Features
+
 - 🔐 **Secure Authentication** - Email/password with Supabase Auth
 - � **Row-Level Security** - Database-level data access control
 - 📱 **Push Notifications** - Alerts for approvals and new reviews (planned)
@@ -54,13 +58,14 @@ A comprehensive React Native + Expo app that helps users discover, explore, and 
 
 ## 📞 Support & Contact
 
-- **Developer**: Group 10 CS 4A 
+- **Developer**: Group 10 CS 4A
 - **GitHub**: [@Hanamizuiro](https://github.com/Hanamizuiro)
 - **Repository**: [BudgetWise](https://github.com/Hanamizuiro/BudgetWise)
 
 ## 🗺️ Project Roadmap
 
 ### Current (v1.0.0)
+
 - ✅ Core restaurant discovery with map
 - ✅ Reviews and ratings system
 - ✅ User authentication and profiles
@@ -71,6 +76,7 @@ A comprehensive React Native + Expo app that helps users discover, explore, and 
 - ✅ Favorites system
 
 ### Planned (v1.1.0)
+
 - ⏳ Push notifications for approvals
 - ⏳ Email templates and notifications
 - ⏳ Analytics dashboard for owners
@@ -78,6 +84,7 @@ A comprehensive React Native + Expo app that helps users discover, explore, and 
 - ⏳ Bulk menu import (CSV/Excel)
 
 ### Future (v1.2.0+)
+
 - 🔜 Table reservation system
 - 🔜 Loyalty program integration
 - 🔜 Revenue insights for owners

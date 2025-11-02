@@ -1,90 +1,89 @@
 import { useTheme } from '@/contexts/ThemeContext';
 import { Ionicons } from '@expo/vector-icons';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import React from 'react';
+import { Tabs } from 'expo-router';
+import React, { useMemo } from 'react';
 
-// Import your screens
-// import DiscussionScreen from '@/app/(tabs)/DiscussionScreen';
-import FavoritesScreen from '@/app/(tabs)/FavoriteScreen';
-import MapScreen from '@/app/(tabs)/Map';
-import ProfileScreen from '@/app/(tabs)/ProfileScreen';
-import RecommendedScreen from '@/app/(tabs)/RecommendedScreen';
-
-const Tab = createBottomTabNavigator();
-
-export default function MainTabs() {
+/**
+ * Tab Navigator Layout
+ * Manages bottom tab bar navigation with 4 visible tabs and several hidden screens
+ */
+export default function TabLayout() {
     const { theme } = useTheme();
     
+    // Memoize screen options to prevent unnecessary re-renders
+    const screenOptions = useMemo(() => ({
+        headerShown: false,
+        tabBarActiveTintColor: theme.colors.primary,
+        tabBarInactiveTintColor: theme.colors.textSecondary,
+        tabBarStyle: {
+            backgroundColor: theme.colors.surface,
+            borderTopColor: theme.colors.border,
+            paddingBottom: 8,
+            paddingTop: 8,
+            height: 60,
+        },
+        tabBarLabelStyle: {
+            fontSize: 12,
+            fontWeight: '600' as const,
+        },
+    }), [theme]);
+    
     return (
-        <Tab.Navigator
-            screenOptions={{
-                headerShown: false,
-                tabBarActiveTintColor: theme.colors.primary,
-                tabBarInactiveTintColor: theme.colors.textSecondary,
-                tabBarStyle: {
-                    backgroundColor: theme.colors.surface,
-                    borderTopColor: theme.colors.border,
-                    paddingBottom: 8,
-                    paddingTop: 8,
-                    height: 60,
-                },
-                tabBarLabelStyle: {
-                    fontSize: 12,
-                    fontWeight: '600',
-                },
-            }}
+        <Tabs
+            initialRouteName="map"
+            screenOptions={screenOptions}
         >
-            <Tab.Screen 
-                name="Map" 
-                component={MapScreen} 
+            {/* Hidden routes - not shown in tab bar */}
+            <Tabs.Screen 
+                name="index"
+                options={{ href: null }}
+            />
+            <Tabs.Screen 
+                name="preferences"
+                options={{ href: null }}
+            />
+            <Tabs.Screen 
+                name="DiscussionScreen"
+                options={{ href: null }}
+            />
+            
+            {/* Visible tabs */}
+            <Tabs.Screen 
+                name="map" 
                 options={{ 
-                    tabBarLabel: 'Discover',
+                    title: 'Discover',
                     tabBarIcon: ({ color, size }) => (
                         <Ionicons name="map-outline" size={size} color={color} />
                     ),
                 }}
             />
-            <Tab.Screen 
-                name="ForYou" 
-                component={RecommendedScreen} 
+            <Tabs.Screen 
+                name="for-you" 
                 options={{ 
-                    tabBarLabel: 'For You',
+                    title: 'For You',
                     tabBarIcon: ({ color, size }) => (
                         <Ionicons name="heart-outline" size={size} color={color} />
                     ),
                 }}
             />
-            <Tab.Screen 
-                name="Favorites" 
-                component={FavoritesScreen} 
+            <Tabs.Screen 
+                name="favorites" 
                 options={{ 
-                    tabBarLabel: 'Favorites',
+                    title: 'Favorites',
                     tabBarIcon: ({ color, size }) => (
                         <Ionicons name="star-outline" size={size} color={color} />
                     ),
                 }}
             />
-            {/* Community tab commented out - no functionality yet */}
-            {/* <Tab.Screen 
-                name="Discussion" 
-                component={DiscussionScreen} 
+            <Tabs.Screen 
+                name="profile" 
                 options={{ 
-                    tabBarLabel: 'Community',
-                    tabBarIcon: ({ color, size }) => (
-                        <Ionicons name="chatbubbles-outline" size={size} color={color} />
-                    ),
-                }}
-            /> */}
-            <Tab.Screen 
-                name="Profile" 
-                component={ProfileScreen} 
-                options={{ 
-                    tabBarLabel: 'Profile',
+                    title: 'Profile',
                     tabBarIcon: ({ color, size }) => (
                         <Ionicons name="person-outline" size={size} color={color} />
                     ),
                 }}
             />
-        </Tab.Navigator>
+        </Tabs>
     );
 }

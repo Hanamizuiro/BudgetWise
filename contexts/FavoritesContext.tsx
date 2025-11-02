@@ -1,11 +1,14 @@
 import {
-  Favorite,
-  addFavorite as addFavoriteService,
-  getFavorites as getFavoritesService,
-  removeFavorite as removeFavoriteService,
-  subscribeFavorites,
-  unsubscribeFavorites,
+    Favorite,
+    addFavorite as addFavoriteService,
+    getFavorites as getFavoritesService,
+    removeFavorite as removeFavoriteService,
+    subscribeFavorites,
+    unsubscribeFavorites,
 } from '@/services/favoritesService';
+import { isOnline } from '@/services/networkDetector';
+import { cacheFavorites, getCachedFavorites } from '@/services/offlineCache';
+import { subscribeToDiningSpotsChanges, unsubscribeChannel } from '@/services/realtimeSync';
 import { DiningSpot } from '@/services/restaurantService';
 import { logger } from '@/utils/logger';
 import { RealtimeChannel } from '@supabase/supabase-js';
@@ -38,19 +41,30 @@ export const FavoritesProvider = ({ children }: FavoritesProviderProps) => {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [realtimeChannel, setRealtimeChannel] = useState<RealtimeChannel | null>(null);
+  
+  // Use refs for realtime channels to avoid dependency issues
+  const favoritesChannelRef = React.useRef<RealtimeChannel | null>(null);
+  const diningSpotsChannelRef = React.useRef<RealtimeChannel | null>(null);
+
+  // Use a ref to track if we're currently loading to prevent double loads
+  const isLoadingRef = React.useRef(false);
 
   const cleanupRealtimeSubscription = useCallback(async () => {
-    if (realtimeChannel) {
-      await unsubscribeFavorites(realtimeChannel);
-      setRealtimeChannel(null);
+    if (favoritesChannelRef.current) {
+      await unsubscribeFavorites(favoritesChannelRef.current);
+      favoritesChannelRef.current = null;
     }
-  }, [realtimeChannel]);
+    if (diningSpotsChannelRef.current) {
+      await unsubscribeChannel(diningSpotsChannelRef.current);
+      diningSpotsChannelRef.current = null;
+    }
+  }, []); // No dependencies needed since we use refs
 
   const setupRealtimeSubscription = useCallback(() => {
     if (!user) return;
 
-    const channel = subscribeFavorites(user.id, (payload) => {
+    // Subscribe to favorites table changes (add/remove favorites)
+    const favoritesChannel = subscribeFavorites(user.id, (payload) => {
       if (payload.eventType === 'INSERT') {
         const newFavorite = payload.new as Favorite;
         setFavorites((prev) => [newFavorite, ...prev]);
@@ -71,28 +85,88 @@ export const FavoritesProvider = ({ children }: FavoritesProviderProps) => {
       }
     });
 
-    setRealtimeChannel(channel);
+    favoritesChannelRef.current = favoritesChannel;
+
+    // Subscribe to dining_spots table changes (restaurant updates)
+    const diningSpotsChannel = subscribeToDiningSpotsChanges((payload) => {
+      if (payload.eventType === 'UPDATE' || payload.eventType === 'INSERT') {
+        const updatedSpot = payload.new as DiningSpot;
+        logger.log('[Favorites] Dining spot updated, refreshing favorites list:', updatedSpot.id);
+        
+        // Update the dining_spots data in favorites
+        setFavorites((prev) =>
+          prev.map((favorite) => {
+            if (favorite.restaurant_id === updatedSpot.id) {
+              return {
+                ...favorite,
+                dining_spots: updatedSpot,
+              };
+            }
+            return favorite;
+          })
+        );
+      } else if (payload.eventType === 'DELETE') {
+        const deletedSpot = payload.old as DiningSpot;
+        logger.log('[Favorites] Dining spot deleted, removing from favorites:', deletedSpot.id);
+        
+        // Remove favorites for deleted dining spots
+        setFavorites((prev) => prev.filter((f) => f.restaurant_id !== deletedSpot.id));
+        setFavoriteIds((prev) => {
+          const newSet = new Set(prev);
+          newSet.delete(deletedSpot.id);
+          return newSet;
+        });
+      }
+    });
+
+    diningSpotsChannelRef.current = diningSpotsChannel;
   }, [user]);
 
   const loadFavorites = useCallback(async () => {
     if (!user) return;
+    
+    // Prevent double loads
+    if (isLoadingRef.current) {
+      logger.log('[Favorites] Already loading, skipping duplicate load');
+      return;
+    }
 
     try {
+      isLoadingRef.current = true;
       setIsLoading(true);
       setError(null);
 
-      const { data, error: fetchError } = await getFavoritesService(user.id);
+      // STEP 1: Try cache first for instant load
+      const cached = await getCachedFavorites(user.id);
+      if (cached && cached.length > 0) {
+        logger.log('[Favorites] Using cached favorites:', cached.length);
+        setFavorites(cached);
+        setFavoriteIds(new Set(cached.map((f) => f.restaurant_id)));
+      }
 
-      if (fetchError) {
-        setError(fetchError.message);
-      } else {
-        setFavorites(data);
-        setFavoriteIds(new Set(data.map((f) => f.restaurant_id)));
+      // STEP 2: Fetch fresh data if online
+      if (isOnline()) {
+        const { data, error: fetchError } = await getFavoritesService(user.id);
+
+        if (fetchError) {
+          setError(fetchError.message);
+          // Keep cached data on error
+        } else {
+          setFavorites(data);
+          setFavoriteIds(new Set(data.map((f) => f.restaurant_id)));
+          
+          // Update cache
+          await cacheFavorites(user.id, data);
+        }
+      } else if (!cached || cached.length === 0) {
+        // Offline and no cache
+        logger.warn('[Favorites] Offline mode with no cached data');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load favorites');
     } finally {
       setIsLoading(false);
+      isLoadingRef.current = false;
     }
   }, [user]);
 
@@ -104,6 +178,7 @@ export const FavoritesProvider = ({ children }: FavoritesProviderProps) => {
       setFavorites([]);
       setFavoriteIds(new Set());
       setIsLoading(false);
+      isLoadingRef.current = false;
       cleanupRealtimeSubscription();
     }
 

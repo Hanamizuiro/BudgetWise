@@ -1,5 +1,6 @@
 import { getCurrentSession, getCurrentUser, getUserProfile, UserProfile } from '@/services/authService';
 import { supabase } from '@/services/supabase';
+import { logger } from '@/utils/logger';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Session, User } from '@supabase/supabase-js';
 import React, { createContext, ReactNode, useContext, useEffect, useState } from 'react';
@@ -24,6 +25,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  
+  // Prevent concurrent sign out operations
+  const isSigningOut = React.useRef(false);
 
   // Function to refresh user profile
   const refreshProfile = async () => {
@@ -35,6 +39,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   // Function to sign out
   const signOut = async () => {
+    // Prevent race condition with concurrent signOut calls
+    if (isSigningOut.current) {
+      logger.warn('[Auth] SignOut already in progress, skipping');
+      return;
+    }
+    
+    isSigningOut.current = true;
+    
     try {
       await supabase.auth.signOut();
       
@@ -52,8 +64,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
       
       // The navigation will be handled by _layout.tsx based on session state
     } catch (error) {
-      console.error('Error signing out:', error);
+      logger.error('[Auth] Error signing out:', error);
       throw error;
+    } finally {
+      isSigningOut.current = false;
     }
   };
 
@@ -75,7 +89,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
           }
         }
       } catch (error) {
-        console.error('Error initializing auth:', error);
+        logger.error('[Auth] Error initializing auth:', error);
       } finally {
         setIsLoading(false);
       }
@@ -86,7 +100,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     // Listen for auth changes
     const { data: authListener } = supabase.auth.onAuthStateChange(
       async (event, newSession) => {
-        console.log('Auth state changed:', event);
+        logger.log('[Auth] Auth state changed:', event);
         setSession(newSession);
 
         if (newSession?.user) {

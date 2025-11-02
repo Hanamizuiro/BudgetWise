@@ -1,3 +1,4 @@
+import { useCustomAlert } from '@/components/ui/CustomAlert';
 import { ThemedText } from '@/components/ui/ThemedComponents';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -5,7 +6,7 @@ import { checkIsAdmin, DashboardStats, getDashboardStats } from '@/services/admi
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 const IMPLEMENTED_ADMIN_ROUTES = new Set<string>([
     '/admin/dining-spots',
@@ -16,6 +17,7 @@ export default function AdminDashboardScreen() {
     const { theme } = useTheme();
     const { user } = useAuth();
     const router = useRouter();
+    const { showAlert, AlertComponent } = useCustomAlert();
     const [isAdmin, setIsAdmin] = useState(false);
     const [isLoading, setIsLoading] = useState(true);
     const [isRefreshing, setIsRefreshing] = useState(false);
@@ -29,8 +31,13 @@ export default function AdminDashboardScreen() {
 
     const checkAdminAccess = useCallback(async () => {
         if (!user) {
-            Alert.alert('Access Denied', 'Please log in to access the admin dashboard');
-            router.back();
+            showAlert({
+                title: 'Access Denied',
+                message: 'Please log in to access the admin dashboard',
+                buttons: [{ text: 'OK', onPress: () => router.back() }],
+            });
+            setIsAdmin(false);
+            setIsLoading(false);
             return;
         }
 
@@ -38,14 +45,18 @@ export default function AdminDashboardScreen() {
         setIsAdmin(adminStatus);
 
         if (!adminStatus) {
-            Alert.alert('Access Denied', 'You do not have admin privileges');
-            router.back();
+            showAlert({
+                title: 'Access Denied',
+                message: 'You do not have admin privileges',
+                buttons: [{ text: 'OK', onPress: () => router.back() }],
+            });
+            setIsLoading(false);
             return;
         }
 
         await loadStats();
         setIsLoading(false);
-    }, [user, router, loadStats]);
+    }, [user, router, loadStats, showAlert]);
 
     useEffect(() => {
         checkAdminAccess();
@@ -58,9 +69,11 @@ export default function AdminDashboardScreen() {
 
     const navigateTo = (screen: string) => {
         if (!IMPLEMENTED_ADMIN_ROUTES.has(screen)) {
-            Alert.alert(
-                'Coming Soon',
-            );
+            showAlert({
+                title: 'Coming Soon',
+                message: 'This feature is under development and will be available soon.',
+                buttons: [{ text: 'OK' }],
+            });
             return;
         }
 
@@ -79,18 +92,23 @@ export default function AdminDashboardScreen() {
     }
 
     if (!isAdmin) {
-        return null;
+        return (
+            <>
+                {AlertComponent}
+            </>
+        );
     }
 
     return (
         <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+            {AlertComponent}
             {/* Header */}
             <View style={[styles.header, { backgroundColor: theme.colors.surface, borderBottomColor: theme.colors.border }]}>
                 <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
                     <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
                 </TouchableOpacity>
                 <View style={styles.headerContent}>
-                    <ThemedText variant="title" style={styles.headerTitle}>
+                    <ThemedText variant="h2" style={styles.headerTitle}>
                         Admin Dashboard
                     </ThemedText>
                     <ThemedText variant="caption" style={{ color: theme.colors.textSecondary }}>
@@ -114,7 +132,7 @@ export default function AdminDashboardScreen() {
             >
                 {/* Stats Overview */}
                 <View style={styles.section}>
-                    <ThemedText variant="subtitle" style={styles.sectionTitle}>
+                    <ThemedText variant="h3" style={styles.sectionTitle}>
                         📊 Overview Statistics
                     </ThemedText>
                     <View style={styles.statsGrid}>
@@ -162,7 +180,7 @@ export default function AdminDashboardScreen() {
 
                 {/* Pending Actions */}
                 <View style={styles.section}>
-                    <ThemedText variant="subtitle" style={styles.sectionTitle}>
+                    <ThemedText variant="h3" style={styles.sectionTitle}>
                         ⚠️ Pending Actions
                     </ThemedText>
                     
@@ -223,7 +241,7 @@ export default function AdminDashboardScreen() {
 
                 {/* Management Tools */}
                 <View style={styles.section}>
-                    <ThemedText variant="subtitle" style={styles.sectionTitle}>
+                    <ThemedText variant="h3" style={styles.sectionTitle}>
                         🛠️ Management Tools
                     </ThemedText>
 
@@ -311,7 +329,7 @@ export default function AdminDashboardScreen() {
                 {/* Quick Stats */}
                 {stats && (
                     <View style={styles.section}>
-                        <ThemedText variant="subtitle" style={styles.sectionTitle}>
+                        <ThemedText variant="h3" style={styles.sectionTitle}>
                             📈 Detailed Statistics
                         </ThemedText>
                         <View style={[styles.detailCard, { backgroundColor: theme.colors.surface, ...theme.shadows.sm }]}>

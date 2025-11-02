@@ -1,8 +1,12 @@
 import { useTheme } from '@/contexts/ThemeContext';
-import { getRestaurantMenu, MenuCategoryWithItems } from '@/services/menuService';
+import { getRestaurantMenuOffline, MenuCategoryWithItems, MenuItemVariant } from '@/services/menuService';
+import { subscribeToMenuCategoriesChanges, subscribeToMenuItemsChanges, subscribeToMenuItemVariantsChanges, unsubscribeChannel } from '@/services/realtimeSync';
+import { supabase } from '@/services/supabase';
+import { logger } from '@/utils/logger';
 import { Ionicons } from '@expo/vector-icons';
-import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RealtimeChannel } from '@supabase/supabase-js';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 interface MenuTabProps {
     restaurantId: string;
@@ -13,22 +17,152 @@ export default function MenuTab({ restaurantId, useBottomSheet = true }: MenuTab
     const { theme } = useTheme();
     const [menuCategories, setMenuCategories] = useState<MenuCategoryWithItems[]>([]);
     const [loading, setLoading] = useState(true);
+    const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({}); // itemId -> variantId
+    const [itemVariants, setItemVariants] = useState<Record<string, MenuItemVariant[]>>({}); // itemId -> variants[]
+    
+    // Real-time sync refs
+    const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
 
     const fetchMenu = useCallback(async () => {
+        let isMounted = true;
+        
         try {
             setLoading(true);
-            const menu = await getRestaurantMenu(restaurantId);
+            // Use offline-enabled function
+            const menu = await getRestaurantMenuOffline(restaurantId);
+            
+            if (!isMounted) return;
             setMenuCategories(menu);
+            
+            // Load variants for items that have them - OPTIMIZED: Batch loading
+            const variantsMap: Record<string, MenuItemVariant[]> = {};
+            const defaultSelectionsMap: Record<string, string> = {};
+            
+            // Collect all items with variants
+            const itemsWithVariants: { id: string }[] = [];
+            for (const category of menu) {
+                for (const item of category.items) {
+                    if (item.has_variants) {
+                        itemsWithVariants.push({ id: item.id });
+                    }
+                }
+            }
+            
+            // Batch load all variants in a single query
+            if (itemsWithVariants.length > 0) {
+                try {
+                    const itemIds = itemsWithVariants.map(item => item.id);
+                    const { data: allVariants, error } = await supabase
+                        .from('menu_item_variants')
+                        .select('*')
+                        .in('menu_item_id', itemIds)
+                        .order('sort_order', { ascending: true });
+                    
+                    if (error) throw error;
+                    
+                    if (!isMounted) return;
+                    
+                    // Group variants by menu_item_id
+                    if (allVariants) {
+                        for (const variant of allVariants) {
+                            if (!variantsMap[variant.menu_item_id]) {
+                                variantsMap[variant.menu_item_id] = [];
+                            }
+                            variantsMap[variant.menu_item_id].push(variant);
+                            
+                            // Set default selections
+                            if (variant.is_default) {
+                                defaultSelectionsMap[variant.menu_item_id] = variant.id;
+                            }
+                        }
+                        
+                        // If no default was set, use first variant
+                        for (const itemId in variantsMap) {
+                            if (!defaultSelectionsMap[itemId] && variantsMap[itemId].length > 0) {
+                                defaultSelectionsMap[itemId] = variantsMap[itemId][0].id;
+                            }
+                        }
+                    }
+                } catch (error) {
+                    logger.error('[MenuTab] Error loading variants in batch:', error);
+                }
+            }
+            
+            if (!isMounted) return;
+            setItemVariants(variantsMap);
+            setSelectedVariants(defaultSelectionsMap);
         } catch (error) {
-            console.error('Error fetching menu:', error);
+            logger.error('[MenuTab] Error fetching menu:', error);
         } finally {
-            setLoading(false);
+            if (isMounted) {
+                setLoading(false);
+            }
         }
+        
+        return () => { isMounted = false; };
     }, [restaurantId]);
 
     useEffect(() => {
         fetchMenu();
     }, [fetchMenu]);
+
+    // Real-time synchronization: Refresh menu when admin updates it
+    useEffect(() => {
+        logger.log('[MenuTab] Setting up real-time subscriptions for restaurant:', restaurantId);
+
+        // Subscribe to menu items changes
+        const menuItemsChannel = subscribeToMenuItemsChanges((payload) => {
+            logger.log('[MenuTab] Menu item changed, refreshing menu:', payload.eventType);
+            // Only refresh if the change is for this restaurant
+            const item = payload.new || payload.old;
+            if (item && (item as any).dining_spot_id === restaurantId) {
+                fetchMenu();
+            }
+        });
+
+        // Subscribe to menu categories changes
+        const categoriesChannel = subscribeToMenuCategoriesChanges((payload) => {
+            logger.log('[MenuTab] Menu category changed, refreshing menu:', payload.eventType);
+            // Only refresh if the change is for this restaurant
+            const category = payload.new || payload.old;
+            if (category && (category as any).dining_spot_id === restaurantId) {
+                fetchMenu();
+            }
+        });
+
+        // Subscribe to menu item variants changes
+        const variantsChannel = subscribeToMenuItemVariantsChanges((payload) => {
+            logger.log('[MenuTab] Menu item variant changed, refreshing menu:', payload.eventType);
+            // Refresh menu when variants are added/updated/deleted
+            fetchMenu();
+        });
+
+        realtimeChannelsRef.current = [menuItemsChannel, categoriesChannel, variantsChannel];
+
+        // Cleanup subscriptions on unmount
+        return () => {
+            logger.log('[MenuTab] Cleaning up real-time subscriptions');
+            realtimeChannelsRef.current.forEach(channel => {
+                unsubscribeChannel(channel);
+            });
+            realtimeChannelsRef.current = [];
+        };
+    }, [restaurantId, fetchMenu]);
+
+    // Helper function to get current price for an item
+    const getCurrentPrice = (itemId: string, basePrice: number): number => {
+        if (!itemVariants[itemId] || itemVariants[itemId].length === 0) {
+            return basePrice;
+        }
+        
+        const selectedVariantId = selectedVariants[itemId];
+        if (!selectedVariantId) {
+            return basePrice;
+        }
+        
+        const variant = itemVariants[itemId].find(v => v.id === selectedVariantId);
+        return variant ? variant.price : basePrice;
+    };
 
     const renderHeader = () => (
         <>
@@ -57,30 +191,97 @@ export default function MenuTab({ restaurantId, useBottomSheet = true }: MenuTab
                 </Text>
             )}
 
-            {category.items.map((item) => (
-                <View 
-                    key={item.id} 
-                    style={[styles.menuItem, { 
-                        backgroundColor: theme.colors.surface,
-                        borderColor: theme.colors.border 
-                    }]}
-                >
-                    <View style={styles.itemHeader}>
-                        <View style={styles.itemTitleRow}>
-                            <Text style={[styles.itemName, { color: theme.colors.text }]}>
-                                {item.name}
+            {category.items.map((item) => {
+                const variants = itemVariants[item.id] || [];
+                const hasVariants = item.has_variants && variants.length > 0;
+                const currentPrice = hasVariants 
+                    ? getCurrentPrice(item.id, item.base_price || item.price)
+                    : item.price;
+                
+                return (
+                    <View 
+                        key={item.id} 
+                        style={[styles.menuItem, { 
+                            backgroundColor: theme.colors.surface,
+                            borderColor: theme.colors.border 
+                        }]}
+                    >
+                        <View style={styles.itemHeader}>
+                            <View style={styles.itemTitleRow}>
+                                <Text style={[styles.itemName, { color: theme.colors.text }]}>
+                                    {item.name}
+                                </Text>
+                                {item.is_popular && (
+                                    <View style={[styles.popularBadge, { backgroundColor: theme.colors.primary }]}>
+                                        <Ionicons name="star" size={12} color="#fff" />
+                                        <Text style={styles.popularText}>Popular</Text>
+                                    </View>
+                                )}
+                            </View>
+                            <Text style={[styles.itemPrice, { color: theme.colors.primary }]}>
+                                {hasVariants && 'from '}₱{currentPrice.toFixed(0)}
                             </Text>
-                            {item.is_popular && (
-                                <View style={[styles.popularBadge, { backgroundColor: theme.colors.primary }]}>
-                                    <Ionicons name="star" size={12} color="#fff" />
-                                    <Text style={styles.popularText}>Popular</Text>
-                                </View>
-                            )}
                         </View>
-                        <Text style={[styles.itemPrice, { color: theme.colors.primary }]}>
-                            ₱{item.price.toFixed(0)}
-                        </Text>
-                    </View>
+                        
+                        {/* Variant Selector */}
+                        {hasVariants && (
+                            <View style={styles.variantSelector}>
+                                <Text style={[styles.variantLabel, { color: theme.colors.textSecondary }]}>
+                                    Select Size:
+                                </Text>
+                                <ScrollView 
+                                    horizontal 
+                                    showsHorizontalScrollIndicator={false}
+                                    style={styles.variantOptions}
+                                >
+                                    {variants.map((variant) => {
+                                        const isSelected = selectedVariants[item.id] === variant.id;
+                                        return (
+                                            <TouchableOpacity
+                                                key={variant.id}
+                                                style={[
+                                                    styles.variantOption,
+                                                    {
+                                                        backgroundColor: isSelected 
+                                                            ? theme.colors.primary 
+                                                            : theme.colors.background,
+                                                        borderColor: isSelected 
+                                                            ? theme.colors.primary 
+                                                            : theme.colors.border,
+                                                    }
+                                                ]}
+                                                onPress={() => setSelectedVariants(prev => ({
+                                                    ...prev,
+                                                    [item.id]: variant.id
+                                                }))}
+                                            >
+                                                <Text style={[
+                                                    styles.variantOptionText,
+                                                    { 
+                                                        color: isSelected 
+                                                            ? '#FFF' 
+                                                            : theme.colors.text 
+                                                    }
+                                                ]}>
+                                                    {variant.name}
+                                                    {variant.size_value && ` (${variant.size_value})`}
+                                                </Text>
+                                                <Text style={[
+                                                    styles.variantPrice,
+                                                    { 
+                                                        color: isSelected 
+                                                            ? '#FFF' 
+                                                            : theme.colors.primary 
+                                                    }
+                                                ]}>
+                                                    ₱{variant.price.toFixed(0)}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        );
+                                    })}
+                                </ScrollView>
+                            </View>
+                        )}
                     
                     {item.description && (
                         <Text style={[styles.itemDescription, { color: theme.colors.textSecondary }]}>
@@ -125,7 +326,8 @@ export default function MenuTab({ restaurantId, useBottomSheet = true }: MenuTab
                         )}
                     </View>
                 </View>
-            ))}
+                );
+            })}
         </View>
     );
 
@@ -292,5 +494,38 @@ const styles = StyleSheet.create({
     dietaryTagText: {
         fontSize: 11,
         fontWeight: '600',
+    },
+    variantSelector: {
+        marginTop: 12,
+        paddingTop: 12,
+        borderTopWidth: 1,
+        borderTopColor: '#E0E0E0',
+    },
+    variantLabel: {
+        fontSize: 13,
+        fontWeight: '600',
+        marginBottom: 8,
+    },
+    variantOptions: {
+        flexDirection: 'row',
+        gap: 8,
+    },
+    variantOption: {
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        borderRadius: 8,
+        borderWidth: 1.5,
+        marginRight: 8,
+        minWidth: 80,
+        alignItems: 'center',
+    },
+    variantOptionText: {
+        fontSize: 13,
+        fontWeight: '600',
+        marginBottom: 2,
+    },
+    variantPrice: {
+        fontSize: 12,
+        fontWeight: '500',
     },
 });

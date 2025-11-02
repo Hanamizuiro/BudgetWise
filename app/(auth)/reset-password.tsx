@@ -1,13 +1,14 @@
+import { useCustomAlert } from '@/components/ui/CustomAlert';
 import { ThemedText } from '@/components/ui/ThemedComponents';
 import { useTheme } from '@/contexts/ThemeContext';
 import { updatePassword } from '@/services/authService';
 import { supabase } from '@/services/supabase';
+import { logger } from '@/utils/logger';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
     ActivityIndicator,
-    Alert,
     KeyboardAvoidingView,
     Platform,
     ScrollView,
@@ -21,6 +22,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 export default function ResetPasswordScreen() {
     const { theme } = useTheme();
     const router = useRouter();
+    const { showAlert, AlertComponent } = useCustomAlert();
     const { mode } = useLocalSearchParams<{ mode?: string }>();
     const isChangeMode = mode === 'change';
     const isRecoveryMode = !isChangeMode;
@@ -35,8 +37,14 @@ export default function ResetPasswordScreen() {
     const [isLoading, setIsLoading] = useState(false);
 
     const validatePassword = (password: string): string | null => {
-        if (password.length < 6) {
-            return 'Password must be at least 6 characters long';
+        if (password.length < 8) {
+            return 'Password must be at least 8 characters long';
+        }
+        // Add more security: check for at least one letter and one number
+        const hasLetter = /[a-zA-Z]/.test(password);
+        const hasNumber = /\d/.test(password);
+        if (!hasLetter || !hasNumber) {
+            return 'Password must contain at least one letter and one number';
         }
         return null;
     };
@@ -48,23 +56,39 @@ export default function ResetPasswordScreen() {
 
         // Validation
     if (isChangeMode && !trimmedCurrentPassword) {
-            Alert.alert('Current Password Required', 'Please enter your current password.');
+            showAlert({
+                title: 'Current Password Required',
+                message: 'Please enter your current password.',
+                buttons: [{ text: 'OK' }],
+            });
             return;
         }
 
         if (!trimmedNewPassword || !trimmedConfirmPassword) {
-            Alert.alert('Error', 'Please fill in all fields');
+            showAlert({
+                title: 'Error',
+                message: 'Please fill in all fields',
+                buttons: [{ text: 'OK' }],
+            });
             return;
         }
 
         const passwordError = validatePassword(trimmedNewPassword);
         if (passwordError) {
-            Alert.alert('Invalid Password', passwordError);
+            showAlert({
+                title: 'Invalid Password',
+                message: passwordError,
+                buttons: [{ text: 'OK' }],
+            });
             return;
         }
 
         if (trimmedNewPassword !== trimmedConfirmPassword) {
-            Alert.alert('Error', 'Passwords do not match');
+            showAlert({
+                title: 'Error',
+                message: 'Passwords do not match',
+                buttons: [{ text: 'OK' }],
+            });
             return;
         }
 
@@ -75,23 +99,27 @@ export default function ResetPasswordScreen() {
             const { data: { session }, error: sessionError } = await supabase.auth.getSession();
             
             if (sessionError || !session) {
-                Alert.alert(
-                    'Session Expired',
-                    'Your password reset link has expired or is invalid. Please request a new password reset link.',
-                    [
+                showAlert({
+                    title: 'Session Expired',
+                    message: 'Your password reset link has expired or is invalid. Please request a new password reset link.',
+                    buttons: [
                         {
                             text: 'OK',
                             onPress: () => router.replace('/(auth)/login' as any),
                         },
-                    ]
-                );
+                    ],
+                });
                 return;
             }
 
             if (isChangeMode) {
                 const userEmail = session.user?.email;
                 if (!userEmail) {
-                    Alert.alert('Error', 'Unable to verify your account. Please sign in again.');
+                    showAlert({
+                        title: 'Error',
+                        message: 'Unable to verify your account. Please sign in again.',
+                        buttons: [{ text: 'OK' }],
+                    });
                     return;
                 }
 
@@ -101,7 +129,11 @@ export default function ResetPasswordScreen() {
                 });
 
                 if (reauthError) {
-                    Alert.alert('Incorrect Password', 'Your current password is incorrect. Please try again.');
+                    showAlert({
+                        title: 'Incorrect Password',
+                        message: 'Your current password is incorrect. Please try again.',
+                        buttons: [{ text: 'OK' }],
+                    });
                     return;
                 }
             }
@@ -109,26 +141,34 @@ export default function ResetPasswordScreen() {
             const { error } = await updatePassword(trimmedNewPassword);
 
             if (error) {
-                console.error('Error updating password:', error);
-                Alert.alert('Error', error.message || 'Failed to update password');
+                logger.error('[ResetPassword] Error updating password:', error);
+                showAlert({
+                    title: 'Error',
+                    message: error.message || 'Failed to update password',
+                    buttons: [{ text: 'OK' }],
+                });
             } else {
                 await supabase.auth.signOut({ scope: 'local' });
-                Alert.alert(
-                    'Success',
-                    'Your password has been updated successfully! Please sign in with your new password.',
-                    [
+                showAlert({
+                    title: 'Success',
+                    message: 'Your password has been updated successfully! Please sign in with your new password.',
+                    buttons: [
                         {
                             text: 'OK',
                             onPress: () => {
                                 router.replace('/(auth)/login' as any);
                             },
                         },
-                    ]
-                );
+                    ],
+                });
             }
         } catch (error: any) {
-            console.error('Unexpected error:', error);
-            Alert.alert('Error', error?.message || 'An unexpected error occurred. Please try again.');
+            logger.error('[ResetPassword] Unexpected error:', error);
+            showAlert({
+                title: 'Error',
+                message: error?.message || 'An unexpected error occurred. Please try again.',
+                buttons: [{ text: 'OK' }],
+            });
         } finally {
             setIsLoading(false);
         }
@@ -136,6 +176,7 @@ export default function ResetPasswordScreen() {
 
     return (
         <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+            {AlertComponent}
             <KeyboardAvoidingView
                 style={styles.keyboardView}
                 behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -258,12 +299,22 @@ export default function ResetPasswordScreen() {
                         </ThemedText>
                         <View style={styles.requirement}>
                             <Ionicons
-                                name={newPassword.length >= 6 ? 'checkmark-circle' : 'ellipse-outline'}
+                                name={newPassword.length >= 8 ? 'checkmark-circle' : 'ellipse-outline'}
                                 size={16}
-                                color={newPassword.length >= 6 ? colors.success : colors.textSecondary}
+                                color={newPassword.length >= 8 ? colors.success : colors.textSecondary}
                             />
                             <ThemedText variant="small" color="secondary">
-                                At least 6 characters
+                                At least 8 characters
+                            </ThemedText>
+                        </View>
+                        <View style={styles.requirement}>
+                            <Ionicons
+                                name={/[a-zA-Z]/.test(newPassword) && /\d/.test(newPassword) ? 'checkmark-circle' : 'ellipse-outline'}
+                                size={16}
+                                color={/[a-zA-Z]/.test(newPassword) && /\d/.test(newPassword) ? colors.success : colors.textSecondary}
+                            />
+                            <ThemedText variant="small" color="secondary">
+                                Contains letters and numbers
                             </ThemedText>
                         </View>
                         <View style={styles.requirement}>

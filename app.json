@@ -4,13 +4,18 @@
     "slug": "BudgetWise",
     "version": "1.0.0",
     "orientation": "portrait",
-  "icon": "./assets/images/logo-bg.png",
+  "icon": "./assets/images/logo.png",
     "scheme": "budgetwise",
     "userInterfaceStyle": "automatic",
     "splash": {
       "image": "./assets/images/logo.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#FFFFFF",
+      "dark": {
+        "image": "./assets/images/logo.png",
+        "resizeMode": "contain",
+        "backgroundColor": "#1a1a1a"
+      }
     },
     "newArchEnabled": true,
     "ios": {
@@ -46,7 +51,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/images/logo-bg.png",
+        "foregroundImage": "./assets/images/logo.png",
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,

@@ -1,14 +1,16 @@
-// import DiscussionTab from '@/components/features/restaurant/tabs/DiscussionTab';
 import MenuTab from '@/components/features/restaurant/tabs/MenuTab';
 import OverviewTab from '@/components/features/restaurant/tabs/OverviewTab';
 import ReviewsTab from '@/components/features/restaurant/tabs/ReviewsTab';
 import ReviewForm from '@/components/features/reviews/ReviewForm';
 import { useFavorites } from '@/contexts/FavoritesContext';
 import { useTheme } from '@/contexts/ThemeContext';
+import { subscribeToDiningSpotsChanges, subscribeToReviewsChanges, unsubscribeChannel } from '@/services/realtimeSync';
 import { DiningSpot, getDiningSpotById } from '@/services/restaurantService';
+import { logger } from '@/utils/logger';
 import { Ionicons } from '@expo/vector-icons';
 import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
-import React, { useEffect, useState } from 'react';
+import { RealtimeChannel } from '@supabase/supabase-js';
+import React, { memo, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 interface RestaurantBottomSheetProps {
@@ -21,7 +23,7 @@ interface RestaurantBottomSheetProps {
 
 type TabType = 'overview' | 'menu' | 'reviews'; // 'discussion' commented out
 
-export default function RestaurantBottomSheet({ 
+function RestaurantBottomSheet({ 
     spot: initialSpot, 
     onGetDirections, 
     isLoadingDirections = false,
@@ -34,13 +36,86 @@ export default function RestaurantBottomSheet({
     const [activeTab, setActiveTab] = useState<TabType>('overview');
     const [reviewFormVisible, setReviewFormVisible] = useState(false);
     const [editingReview, setEditingReview] = useState<any>(null);
-    const [refreshKey, setRefreshKey] = useState(0);
     const [spot, setSpot] = useState<DiningSpot | null>(initialSpot);
+    
+    // Real-time sync refs
+    const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
 
     // Update local spot when initialSpot changes
     useEffect(() => {
-        setSpot(initialSpot);
-    }, [initialSpot]);
+        if (initialSpot) {
+            // Update if spot doesn't exist, ID changed, or any property changed
+            if (!spot || initialSpot.id !== spot.id || JSON.stringify(initialSpot) !== JSON.stringify(spot)) {
+                logger.log('[RestaurantBottomSheet] Updating spot from props:', initialSpot.id);
+                setSpot(initialSpot);
+            }
+        }
+    }, [initialSpot, spot]);
+
+    // Real-time synchronization: Refresh spot when admin updates it or when reviews change
+    useEffect(() => {
+        if (!spot) return;
+
+        logger.log('[RestaurantBottomSheet] Setting up real-time subscriptions for spot:', spot.id);
+
+        const spotId = spot.id; // Capture for stable dependency
+
+        // Subscribe to dining spots changes
+        const diningSpotsChannel = subscribeToDiningSpotsChanges(async (payload) => {
+            const updatedSpotData = payload.new as any;
+            
+            // Only refresh if this is the spot we're viewing
+            if (updatedSpotData && updatedSpotData.id === spotId) {
+                logger.log('[RestaurantBottomSheet] Spot updated, refreshing data:', payload.eventType);
+                
+                // Fetch fresh data
+                const freshSpot = await getDiningSpotById(spotId);
+                if (freshSpot) {
+                    setSpot(freshSpot);
+                    
+                    // Notify parent
+                    if (onSpotUpdate) {
+                        onSpotUpdate(freshSpot);
+                    }
+                }
+            }
+        });
+
+        // Subscribe to reviews changes
+        const reviewsChannel = subscribeToReviewsChanges(async (payload) => {
+            const reviewData = (payload.new || payload.old) as any;
+            
+            // Only refresh if the review is for this restaurant
+            if (reviewData && reviewData.restaurant_id === spotId) {
+                logger.log('[RestaurantBottomSheet] Review changed, refreshing spot ratings:', payload.eventType);
+                
+                // Fetch fresh data to get updated ratings
+                const freshSpot = await getDiningSpotById(spotId);
+                if (freshSpot) {
+                    // Update the spot with new ratings
+                    setSpot(freshSpot);
+                    
+                    // Notify parent
+                    if (onSpotUpdate) {
+                        onSpotUpdate(freshSpot);
+                    }
+                }
+            }
+        });
+
+        realtimeChannelsRef.current = [diningSpotsChannel, reviewsChannel];
+
+        // Cleanup subscriptions
+        return () => {
+            logger.log('[RestaurantBottomSheet] Cleaning up real-time subscriptions');
+            realtimeChannelsRef.current.forEach(channel => {
+                unsubscribeChannel(channel);
+            });
+            realtimeChannelsRef.current = [];
+        };
+        // We only want to re-subscribe when the spot ID changes, not when other properties change
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [spot?.id, onSpotUpdate]);
 
     if (!spot) {
         return null;
@@ -61,7 +136,7 @@ export default function RestaurantBottomSheet({
                 await Linking.openURL(normalized);
             }
         } catch (error) {
-            console.error('Failed to open Foodpanda link:', error);
+            logger.error('[RestaurantBottomSheet] Failed to open Foodpanda link:', error);
         }
     };
 
@@ -71,38 +146,17 @@ export default function RestaurantBottomSheet({
             await toggleFavorite(spot);
             // Silent success - no alert needed
         } catch (error) {
-            console.error('Error toggling favorite:', error);
+            logger.error('[RestaurantBottomSheet] Error toggling favorite:', error);
         } finally {
             setIsTogglingFavorite(false);
         }
     };
 
-    const handleReviewSuccess = async () => {
-        // Wait a bit for database trigger to complete
-        await new Promise(resolve => setTimeout(resolve, 500));
-        
-        // Refresh spot data - only update rating fields to preserve other data
-        const updatedSpot = await getDiningSpotById(spot.id);
-        if (updatedSpot) {
-            // Create updated spot with preserved data
-            const newSpot = {
-                ...spot,
-                average_rating: updatedSpot.average_rating,
-                total_reviews: updatedSpot.total_reviews
-            };
-            
-            // Update local state
-            setSpot(newSpot);
-            
-            // Notify parent component of the update
-            if (onSpotUpdate) {
-                onSpotUpdate(newSpot);
-            }
-        }
-        
-        // Trigger reviews list refresh
-        setRefreshKey(prev => prev + 1);
+    const handleReviewSuccess = () => {
+        // Real-time subscription will handle updating ratings automatically
+        // Just close the form and switch to reviews tab
         setEditingReview(null);
+        setReviewFormVisible(false);
         setActiveTab('reviews');
     };
 
@@ -226,7 +280,6 @@ export default function RestaurantBottomSheet({
                         <ReviewsTab
                             restaurantId={spot.id}
                             onWriteReview={handleWriteReview}
-                            refreshTrigger={refreshKey}
                         />
                     )}
                     {/* Discussion tab commented out - no functionality yet */}
@@ -309,4 +362,19 @@ const styles = StyleSheet.create({
         fontWeight: '500',
     },
 
+});
+
+// Export with React.memo to prevent unnecessary re-renders (Performance Optimization)
+// Only re-render when spot ID or rating changes
+export default memo(RestaurantBottomSheet, (prevProps, nextProps) => {
+    if (!prevProps.spot && !nextProps.spot) return true;
+    if (!prevProps.spot || !nextProps.spot) return false;
+    
+    return (
+        prevProps.spot.id === nextProps.spot.id &&
+        prevProps.spot.average_rating === nextProps.spot.average_rating &&
+        prevProps.spot.total_reviews === nextProps.spot.total_reviews &&
+        prevProps.isLoadingDirections === nextProps.isLoadingDirections &&
+        prevProps.hasRoute === nextProps.hasRoute
+    );
 });

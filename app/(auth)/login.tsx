@@ -1,11 +1,14 @@
+import { useCustomAlert } from '@/components/ui/CustomAlert';
 import { ThemedButton, ThemedDivider, ThemedInput, ThemedText } from '@/components/ui/ThemedComponents';
 import { useTheme } from '@/contexts';
 import { signIn, signInWithGoogle } from '@/services/authService';
+import { haptics } from '@/utils/haptics';
+import { logger } from '@/utils/logger';
+import { checkRateLimit, formatCooldown, resetRateLimit } from '@/utils/rateLimit';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
-  Alert,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -18,73 +21,140 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
 export default function LoginScreen() {
   const router = useRouter();
+  const { showAlert, AlertComponent } = useCustomAlert();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
   const handleLogin = async () => {
-    if (!email || !password) {
-      Alert.alert('Missing Information', 'Please enter both email and password');
+    // Trim inputs
+    const trimmedEmail = email.trim();
+    const trimmedPassword = password.trim();
+
+    // Basic validation
+    if (!trimmedEmail || !trimmedPassword) {
+      await haptics.warning();
+      showAlert({
+        title: 'Missing Information',
+        message: 'Please enter both email and password',
+        buttons: [{ text: 'OK' }],
+      });
       return;
     }
 
+    // Email format validation
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(trimmedEmail)) {
+      await haptics.warning();
+      showAlert({
+        title: 'Invalid Email',
+        message: 'Please enter a valid email address',
+        buttons: [{ text: 'OK' }],
+      });
+      return;
+    }
+
+    // Check rate limit
+    const rateLimitKey = `login:${trimmedEmail.toLowerCase()}`;
+    const rateLimit = checkRateLimit(rateLimitKey, 5); // Max 5 attempts
+    
+    if (!rateLimit.isAllowed) {
+      await haptics.error();
+      showAlert({
+        title: 'Too Many Attempts',
+        message: `Please wait ${formatCooldown(rateLimit.cooldownMs)} before trying again.`,
+        buttons: [{ text: 'OK' }],
+      });
+      return;
+    }
+
+    await haptics.medium(); // Tactile feedback on login attempt
     setIsLoading(true);
     try {
-      const { user, error } = await signIn(email, password);
+      const { user, error } = await signIn(trimmedEmail, trimmedPassword);
 
       if (error) {
-        Alert.alert('Login Failed', error.message || 'Invalid email or password. Please try again.');
+        await haptics.error();
+        showAlert({
+          title: 'Login Failed',
+          message: error.message || 'Invalid email or password. Please try again.',
+          buttons: [{ text: 'OK' }],
+        });
       } else if (user) {
-        console.log('Login successful');
-        // Navigate to main app
-        router.replace('/(tabs)' as any);
+        await haptics.success(); // Success feedback
+        resetRateLimit(rateLimitKey); // Reset on success
+        logger.log('[Login] Login successful');
+        // Navigation will be handled automatically by _layout.tsx
+        // It will redirect to preferences if needed, or to tabs if preferences are complete
       }
     } catch (error) {
-      Alert.alert('Error', 'An unexpected error occurred. Please try again.');
-      console.error(error);
+      await haptics.error();
+      showAlert({
+        title: 'Error',
+        message: 'An unexpected error occurred. Please try again.',
+        buttons: [{ text: 'OK' }],
+      });
+      logger.error('[Login] Login error:', error);
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleGoogleSignIn = async () => {
-    console.log('[Login] Starting Google Sign-In...');
+    logger.log('[Login] Starting Google Sign-In...');
+    await haptics.medium(); // Tactile feedback
     setIsLoading(true);
     try {
       const res = await signInWithGoogle();
-      console.log('[Login] Google Sign-In response:', { 
+      logger.log('[Login] Google Sign-In response:', { 
         hasError: !!res.error, 
         hasSession: !!res.session, 
         hasUser: !!res.user 
       });
       
       if (res.error) {
-        console.error('[Login] Google Sign-In error:', res.error);
-        Alert.alert(
-          'Google Sign In Failed', 
-          res.error.message || 'Could not connect with Google. Please try again.'
-        );
+        await haptics.error();
+        logger.error('[Login] Google Sign-In error:', res.error);
+        showAlert({
+          title: 'Google Sign In Failed',
+          message: res.error.message || 'Could not connect with Google. Please try again.',
+          buttons: [{ text: 'OK' }],
+        });
       } else if (res.session || res.user) {
-        console.log('[Login] Google Sign-In successful, navigating to app...');
-        router.replace('/(tabs)' as any);
+        await haptics.success();
+        logger.log('[Login] Google Sign-In successful, navigating to app...');
+        // Navigation will be handled automatically by _layout.tsx
+        // It will redirect to preferences if needed, or to tabs if preferences are complete
       } else {
-        console.warn('[Login] Google Sign-In incomplete - no session or user');
-        Alert.alert('Error', 'Google sign-in did not complete. Please try again.');
+        await haptics.warning();
+        logger.warn('[Login] Google Sign-In incomplete - no session or user');
+        showAlert({
+          title: 'Error',
+          message: 'Google sign-in did not complete. Please try again.',
+          buttons: [{ text: 'OK' }],
+        });
       }
     } catch (error) {
-      console.error('[Login] Unexpected Google Sign-In error:', error);
-      Alert.alert('Error', 'An unexpected error occurred with Google Sign In');
+      await haptics.error();
+      logger.error('[Login] Unexpected Google Sign-In error:', error);
+      showAlert({
+        title: 'Error',
+        message: 'An unexpected error occurred with Google Sign In',
+        buttons: [{ text: 'OK' }],
+      });
     } finally {
       setIsLoading(false);
     }
   };
 
   const navigateToRegister = () => {
+    haptics.light(); // Light feedback for navigation
     router.push('/(auth)/register' as any);
   };
 
   const navigateToForgotPassword = () => {
+    haptics.light(); // Light feedback for navigation
     router.push('/(auth)/forgot-password' as any);
   };
 
@@ -96,6 +166,7 @@ export default function LoginScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={[styles.container, { backgroundColor: colors.background }]}
     >
+      {AlertComponent}
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
@@ -153,7 +224,10 @@ export default function LoginScreen() {
               leftIcon={<Ionicons name="lock-closed-outline" size={20} color={colors.textSecondary} />}
               rightIcon={
                 <TouchableOpacity 
-                  onPress={() => setShowPassword(!showPassword)}
+                  onPress={() => {
+                    haptics.light();
+                    setShowPassword(!showPassword);
+                  }}
                   disabled={isLoading}
                 >
                   <Ionicons

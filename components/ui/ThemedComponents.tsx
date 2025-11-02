@@ -24,7 +24,7 @@ import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 interface ThemedTextProps {
   children: React.ReactNode;
   style?: TextStyle;
-  variant?: 'h1' | 'h2' | 'h3' | 'h4' | 'body' | 'caption' | 'small';
+  variant?: 'h1' | 'h2' | 'h3' | 'h4' | 'body' | 'caption' | 'small' | 'title' | 'subtitle';
   color?: 'primary' | 'secondary' | 'tertiary' | 'inverse' | 'error' | 'success';
   weight?: 'regular' | 'medium' | 'semiBold' | 'bold';
   align?: 'left' | 'center' | 'right';
@@ -61,6 +61,16 @@ export function ThemedText({
     h4: {
       fontSize: theme.typography.fontSize.xl,
       lineHeight: theme.typography.fontSize.xl * 1.4,
+      fontFamily: theme.typography.fontFamily.semiBold,
+    },
+    title: {
+      fontSize: theme.typography.fontSize['3xl'],
+      lineHeight: theme.typography.fontSize['3xl'] * 1.2,
+      fontFamily: theme.typography.fontFamily.bold,
+    },
+    subtitle: {
+      fontSize: theme.typography.fontSize.lg,
+      lineHeight: theme.typography.fontSize.lg * 1.4,
       fontFamily: theme.typography.fontFamily.semiBold,
     },
     body: {

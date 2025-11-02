@@ -1,5 +1,11 @@
 import { Stack } from 'expo-router';
+import React from 'react';
 
+/**
+ * Authentication Flow Layout
+ * Handles login, registration, password reset, and OAuth callbacks
+ * Prevents back navigation and gestures for security
+ */
 export default function AuthLayout() {
   return (
     <Stack
@@ -13,26 +19,31 @@ export default function AuthLayout() {
       <Stack.Screen 
         name="login" 
         options={{
-          headerShown: false,
-          headerBackVisible: false,
+          title: 'Login',
         }}
       />
       <Stack.Screen 
         name="register"
         options={{
-          headerShown: false,
+          title: 'Register',
         }}
       />
       <Stack.Screen 
         name="forgot-password"
         options={{
-          headerShown: false,
+          title: 'Forgot Password',
+        }}
+      />
+      <Stack.Screen 
+        name="reset-password"
+        options={{
+          title: 'Reset Password',
         }}
       />
       <Stack.Screen 
         name="callback"
         options={{
-          headerShown: false,
+          title: 'Authenticating...',
         }}
       />
     </Stack>

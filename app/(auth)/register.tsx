@@ -1,23 +1,27 @@
+import { useCustomAlert } from '@/components/ui/CustomAlert';
 import { ThemedButton, ThemedDivider, ThemedInput, ThemedText } from '@/components/ui/ThemedComponents';
 import { useTheme } from '@/contexts';
 import { signInWithGoogle, signUp } from '@/services/authService';
+import { haptics } from '@/utils/haptics';
+import { logger } from '@/utils/logger';
+import { checkRateLimit, formatCooldown, resetRateLimit } from '@/utils/rateLimit';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
-  Alert,
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  TouchableOpacity,
-  View,
+    Image,
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    TouchableOpacity,
+    View,
 } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
 export default function RegisterScreen() {
   const router = useRouter();
+  const { showAlert, AlertComponent } = useCustomAlert();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -28,34 +32,77 @@ export default function RegisterScreen() {
 
   const validateForm = () => {
     if (!fullName.trim()) {
-      Alert.alert('Missing Information', 'Please enter your full name');
+      haptics.warning();
+      showAlert({
+        title: 'Missing Information',
+        message: 'Please enter your full name',
+        buttons: [{ text: 'OK' }],
+      });
       return false;
     }
 
     if (!email.trim()) {
-      Alert.alert('Missing Information', 'Please enter your email');
+      haptics.warning();
+      showAlert({
+        title: 'Missing Information',
+        message: 'Please enter your email',
+        buttons: [{ text: 'OK' }],
+      });
       return false;
     }
 
     // Basic email validation
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {
-      Alert.alert('Invalid Email', 'Please enter a valid email address');
+      haptics.warning();
+      showAlert({
+        title: 'Invalid Email',
+        message: 'Please enter a valid email address',
+        buttons: [{ text: 'OK' }],
+      });
       return false;
     }
 
     if (!password) {
-      Alert.alert('Missing Information', 'Please enter a password');
+      haptics.warning();
+      showAlert({
+        title: 'Missing Information',
+        message: 'Please enter a password',
+        buttons: [{ text: 'OK' }],
+      });
       return false;
     }
 
-    if (password.length < 6) {
-      Alert.alert('Weak Password', 'Password must be at least 6 characters long');
+    if (password.length < 8) {
+      haptics.warning();
+      showAlert({
+        title: 'Weak Password',
+        message: 'Password must be at least 8 characters long',
+        buttons: [{ text: 'OK' }],
+      });
+      return false;
+    }
+
+    // Check for at least one letter and one number
+    const hasLetter = /[a-zA-Z]/.test(password);
+    const hasNumber = /\d/.test(password);
+    if (!hasLetter || !hasNumber) {
+      haptics.warning();
+      showAlert({
+        title: 'Weak Password',
+        message: 'Password must contain at least one letter and one number',
+        buttons: [{ text: 'OK' }],
+      });
       return false;
     }
 
     if (password !== confirmPassword) {
-      Alert.alert('Password Mismatch', 'Passwords do not match. Please try again.');
+      haptics.warning();
+      showAlert({
+        title: 'Password Mismatch',
+        message: 'Passwords do not match. Please try again.',
+        buttons: [{ text: 'OK' }],
+      });
       return false;
     }
 
@@ -67,76 +114,118 @@ export default function RegisterScreen() {
       return;
     }
 
+    // Check rate limit
+    const rateLimitKey = `register:${email.toLowerCase()}`;
+    const rateLimit = checkRateLimit(rateLimitKey, 3); // Max 3 registration attempts
+    
+    if (!rateLimit.isAllowed) {
+      await haptics.error();
+      showAlert({
+        title: 'Too Many Attempts',
+        message: `Please wait ${formatCooldown(rateLimit.cooldownMs)} before trying again.`,
+        buttons: [{ text: 'OK' }],
+      });
+      return;
+    }
+
+    await haptics.medium(); // Tactile feedback
     setIsLoading(true);
     try {
       const { user, error } = await signUp(email, password, fullName);
 
       if (error) {
-        Alert.alert('Registration Failed', error.message || 'Could not create account. Please try again.');
+        await haptics.error();
+        showAlert({
+          title: 'Registration Failed',
+          message: error.message || 'Could not create account. Please try again.',
+          buttons: [{ text: 'OK' }],
+        });
       } else if (user) {
-        Alert.alert(
-          'Welcome to Budget Wise! 🎉',
-          'Your account has been created successfully. Check your email to verify your account',
-          [
+        await haptics.success();
+        resetRateLimit(rateLimitKey); // Reset on success
+        showAlert({
+          title: 'Welcome to Budget Wise! 🎉',
+          message: 'Your account has been created successfully. Check your email to verify your account',
+          buttons: [
             {
               text: 'Get Started',
               onPress: () => {
                 router.replace('/(auth)/login');
               },
             },
-          ]
-        );
+          ],
+        });
       }
     } catch (error) {
-      Alert.alert('Error', 'An unexpected error occurred. Please try again.');
-      console.error(error);
+      await haptics.error();
+      showAlert({
+        title: 'Error',
+        message: 'An unexpected error occurred. Please try again.',
+        buttons: [{ text: 'OK' }],
+      });
+      logger.error('[Register] Registration error:', error);
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleGoogleSignIn = async () => {
-    console.log('[Register] Starting Google Sign-In...');
+    logger.log('[Register] Starting Google Sign-In...');
+    await haptics.medium(); // Tactile feedback
     setIsLoading(true);
     try {
       const res = await signInWithGoogle();
-      console.log('[Register] Google Sign-In response:', { 
+      logger.log('[Register] Google Sign-In response:', { 
         hasError: !!res.error, 
         hasSession: !!res.session, 
         hasUser: !!res.user 
       });
       
       if (res.error) {
-        console.error('[Register] Google Sign-In error:', res.error);
-        Alert.alert(
-          'Google Sign In Failed', 
-          res.error.message || 'Could not connect with Google. Please try again.'
-        );
+        await haptics.error();
+        logger.error('[Register] Google Sign-In error:', res.error);
+        showAlert({
+          title: 'Google Sign In Failed',
+          message: res.error.message || 'Could not connect with Google. Please try again.',
+          buttons: [{ text: 'OK' }],
+        });
       } else if (res.session || res.user) {
-        console.log('[Register] Google Sign-In successful, navigating to app...');
-        Alert.alert(
-          'Welcome! 🎉',
-          'Successfully signed in with Google.',
-          [
+        await haptics.success();
+        logger.log('[Register] Google Sign-In successful, navigating to app...');
+        showAlert({
+          title: 'Welcome! 🎉',
+          message: 'Successfully signed in with Google. Set up your preferences to get personalized recommendations!',
+          buttons: [
             {
               text: 'Continue',
-              onPress: () => router.replace('/(tabs)' as any),
+              // Navigation will be handled automatically by _layout.tsx
             },
-          ]
-        );
+          ],
+        });
       } else {
-        console.warn('[Register] Google Sign-In incomplete - no session or user');
-        Alert.alert('Error', 'Google sign-in did not complete. Please try again.');
+        await haptics.warning();
+        logger.warn('[Register] Google Sign-In incomplete - no session or user');
+        showAlert({
+          title: 'Error',
+          message: 'Google sign-in did not complete. Please try again.',
+          buttons: [{ text: 'OK' }],
+        });
       }
     } catch (error) {
-      console.error('[Register] Unexpected Google Sign-In error:', error);
-      Alert.alert('Error', 'An unexpected error occurred with Google Sign In');
+      await haptics.error();
+      logger.error('[Register] Unexpected Google Sign-In error:', error);
+      showAlert({
+        title: 'Error',
+        message: 'An unexpected error occurred with Google Sign In',
+        buttons: [{ text: 'OK' }],
+      });
     } finally {
       setIsLoading(false);
     }
   };
 
   const navigateToLogin = () => {
+    haptics.light(); // Light feedback for navigation
     router.push('/(auth)/login' as any);
   };
 
@@ -148,6 +237,7 @@ export default function RegisterScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={[styles.container, { backgroundColor: colors.background }]}
     >
+      {AlertComponent}
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
@@ -217,7 +307,10 @@ export default function RegisterScreen() {
                 leftIcon={<Ionicons name="lock-closed-outline" size={20} color={colors.textSecondary} />}
                 rightIcon={
                   <TouchableOpacity 
-                    onPress={() => setShowPassword(!showPassword)}
+                    onPress={() => {
+                      haptics.light();
+                      setShowPassword(!showPassword);
+                    }}
                     disabled={isLoading}
                   >
                     <Ionicons
@@ -229,7 +322,7 @@ export default function RegisterScreen() {
                 }
               />
               <ThemedText variant="small" color="secondary" style={styles.hint}>
-                Must be at least 6 characters
+                Must be at least 8 characters with letters and numbers
               </ThemedText>
             </View>
 
@@ -245,7 +338,10 @@ export default function RegisterScreen() {
               leftIcon={<Ionicons name="lock-closed-outline" size={20} color={colors.textSecondary} />}
               rightIcon={
                 <TouchableOpacity
-                  onPress={() => setShowConfirmPassword(!showConfirmPassword)}
+                  onPress={() => {
+                    haptics.light();
+                    setShowConfirmPassword(!showConfirmPassword);
+                  }}
                   disabled={isLoading}
                 >
                   <Ionicons

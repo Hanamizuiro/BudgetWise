@@ -2,16 +2,26 @@ import BottomSheet from '@gorhom/bottom-sheet';
 import Mapbox from '@rnmapbox/maps';
 import * as Location from 'expo-location';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Image, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Image, StyleSheet, TouchableOpacity, View } from 'react-native';
 
 // Import services and components
 import NavigationPanel from '@/components/features/map/NavigationPanel';
 import SearchBar from '@/components/features/map/SearchBar';
 import RestaurantBottomSheet from '@/components/features/restaurant/RestaurantBottomSheet';
+import { useCustomAlert } from '@/components/ui/CustomAlert';
+import { TIMING } from '@/constants/config';
 import { useAuth } from '@/contexts/AuthContext';
 import { useMapFocus } from '@/contexts/MapFocusContext';
 import { useTheme } from '@/contexts/ThemeContext';
-import { DiningSpot, getDiningSpots, getPersonalizedRecommendations, SortOption } from '@/services/restaurantService';
+import { useDebounce } from '@/hooks/useDebounce';
+import { isOnline } from '@/services/networkDetector';
+import { subscribeToDiningSpotsChanges, subscribeToReviewsChanges, unsubscribeChannel } from '@/services/realtimeSync';
+import {
+    DiningSpot,
+    getDiningSpotsOffline
+} from '@/services/restaurantService';
+import { logger } from '@/utils/logger';
+import { RealtimeChannel } from '@supabase/supabase-js';
 
 Mapbox.setAccessToken(process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN || '');
 
@@ -25,13 +35,17 @@ const MapScreen: React.FC = () => {
     const { theme } = useTheme();
     const { user } = useAuth();
     const { request: focusRequest, clearRequest } = useMapFocus();
+    const { showAlert, AlertComponent } = useCustomAlert();
     
     // State management with TypeScript types
     const [diningSpots, setDiningSpots] = useState<DiningSpot[]>([]);
     const [selectedSpot, setSelectedSpot] = useState<DiningSpot | null>(null);
-    const [budget, setBudget] = useState<string>(''); // Budget input string
-    const [priceRange, setPriceRange] = useState<number | undefined>(undefined); // Changed from budget string to number
-    const [sortBy, setSortBy] = useState<SortOption>('none');
+    const [budget, setBudget] = useState<string>(''); // Budget input string for search bar
+    const [maxBudget, setMaxBudget] = useState<number | undefined>(undefined); // Actual peso amount for filtering (e.g., 50, 100, 200)
+    
+    // Debounce budget input to prevent excessive API calls (Performance Optimization)
+    const debouncedBudget = useDebounce(budget, TIMING.DEBOUNCE_DELAY);
+    
     const [userLocation, setUserLocation] = useState<{ latitude: number; longitude: number }>({
         latitude: BSU_COORDINATES[1],
         longitude: BSU_COORDINATES[0]
@@ -43,6 +57,17 @@ const MapScreen: React.FC = () => {
     const [currentStepIndex, setCurrentStepIndex] = useState(0);
     const [distanceToDestination, setDistanceToDestination] = useState<number | null>(null);
     const [isMapReady, setIsMapReady] = useState(false);
+    // Track offline mode for potential UI indicators
+    const [, setIsOfflineMode] = useState(!isOnline());
+
+    // Real-time sync refs
+    const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
+    
+    // Use ref for userLocation to avoid triggering fetchSpots on every location update
+    const userLocationRef = useRef<{ latitude: number; longitude: number }>({
+        latitude: BSU_COORDINATES[1],
+        longitude: BSU_COORDINATES[0]
+    });
 
     // Bottom sheet setup
     const sheetRef = useRef<BottomSheet>(null);
@@ -92,7 +117,7 @@ const MapScreen: React.FC = () => {
             try {
                 const { status } = await Location.requestForegroundPermissionsAsync();
                 if (status !== 'granted') {
-                    console.warn('Location permission not granted');
+                    logger.warn('Location permission not granted');
                     return;
                 }
 
@@ -104,15 +129,18 @@ const MapScreen: React.FC = () => {
                     },
                     (loc) => {
                         if (loc && loc.coords) {
-                            setUserLocation({
+                            const newLocation = {
                                 latitude: loc.coords.latitude,
                                 longitude: loc.coords.longitude,
-                            });
+                            };
+                            // Update both state (for display) and ref (for fetchSpots)
+                            setUserLocation(newLocation);
+                            userLocationRef.current = newLocation;
                         }
                     }
                 );
             } catch (err) {
-                console.error('Error starting location watch:', err);
+                logger.error('Error starting location watch:', err);
             }
         };
 
@@ -125,54 +153,106 @@ const MapScreen: React.FC = () => {
         };
     }, []);
 
-    // Handle budget input - now uses actual peso amount for filtering
+    // Handle budget input - convert to actual peso amount for filtering
     const handleBudgetChange = useCallback((value: string) => {
         setBudget(value);
-        
-        // Parse budget as actual peso amount
-        const budgetNum = parseInt(value) || 0;
-        
-        // Set undefined to show all, or the actual amount to filter
-        if (budgetNum === 0 || value === '') {
-            setPriceRange(undefined); // No filter - show all restaurants
-        } else {
-            setPriceRange(budgetNum); // Filter by actual budget amount (e.g., 10, 50, 100 pesos)
-        }
     }, []);
 
-    // Fetch data based on price range and sort changes
-    // Note: userLocation is NOT in dependencies to avoid refetching on every location update
+    // Update maxBudget when debounced budget changes (prevents excessive API calls)
     useEffect(() => {
+        // If empty or just whitespace, clear the filter
+        if (!debouncedBudget || debouncedBudget.trim() === '') {
+            setMaxBudget(undefined); // No filter - show all restaurants
+            return;
+        }
+        
+        // Parse budget as actual peso amount
+        const budgetNum = parseInt(debouncedBudget);
+        
+        // If not a valid number or 0, clear filter
+        if (isNaN(budgetNum) || budgetNum === 0) {
+            setMaxBudget(undefined); // No filter - show all restaurants
+        } else {
+            setMaxBudget(budgetNum); // Filter by actual budget amount (e.g., 10, 50, 100 pesos)
+        }
+    }, [debouncedBudget]);
+
+    // Fetch data based on budget changes
+    // Note: Using userLocationRef instead of userLocation state to avoid refetching on every location update
+    const fetchSpots = useCallback(async () => {
         const userId = user?.id;
-        const fetchSpots = async () => {
-            try {
-                // Handle personalized recommendations
-                if (sortBy === 'recommended' && userId) {
-                    const recommendedSpots = await getPersonalizedRecommendations(userId);
-                    if (recommendedSpots && recommendedSpots.length > 0) {
-                        setDiningSpots(recommendedSpots);
-                    }
-                } else {
-                    const spots = await getDiningSpots(priceRange, sortBy, userLocation);
-                    setDiningSpots(spots);
-                }
-            } catch (error) {
-                console.error('[Map] Error fetching dining spots:', error);
-                // On error, fetch all spots without filters
-                const spots = await getDiningSpots(undefined, 'none', userLocation);
-                setDiningSpots(spots);
-            }
-        };
+        
+        logger.log('[Map] Fetching spots with filters:', { 
+            maxBudget, 
+            budgetString: budget,
+            hasUser: !!userId 
+        });
+        
+        try {
+            // Update offline mode indicator
+            setIsOfflineMode(!isOnline());
+            
+            // Use offline-enabled function with ref location
+            const spots = await getDiningSpotsOffline(maxBudget, 'none', userLocationRef.current);
+            logger.log('[Map] Loaded filtered spots:', { 
+                count: spots.length, 
+                maxBudget,
+                firstFewSpots: spots.slice(0, 3).map(s => ({ id: s.id, name: s.name, min_price: s.min_price }))
+            });
+            setDiningSpots(spots);
+        } catch (error) {
+            logger.error('[Map] Error fetching dining spots:', error);
+            // On error, try to get cached data without filter
+            const spots = await getDiningSpotsOffline(undefined, 'none', userLocationRef.current);
+            logger.log('[Map] Fallback spots loaded:', spots.length);
+            setDiningSpots(spots);
+        }
+    }, [maxBudget, budget, user?.id]); // Added budget to see the string value
+
+    useEffect(() => {
         fetchSpots();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [priceRange, sortBy, user?.id]);
+    }, [fetchSpots]);
+
+    // Real-time synchronization: Refresh data when admin updates database
+    useEffect(() => {
+        logger.log('[Map] Setting up real-time subscriptions');
+
+        // Subscribe to dining spots changes
+        const diningSpotsChannel = subscribeToDiningSpotsChanges((payload) => {
+            logger.log('[Map] Dining spot changed, refreshing data:', payload.eventType);
+            fetchSpots();
+        });
+
+        // Subscribe to reviews changes (affects ratings)
+        const reviewsChannel = subscribeToReviewsChanges((payload) => {
+            logger.log('[Map] Review changed, refreshing data:', payload.eventType);
+            fetchSpots();
+        });
+
+        realtimeChannelsRef.current = [diningSpotsChannel, reviewsChannel];
+
+        // Cleanup subscriptions on unmount
+        return () => {
+            logger.log('[Map] Cleaning up real-time subscriptions');
+            realtimeChannelsRef.current.forEach(channel => {
+                unsubscribeChannel(channel);
+            });
+            realtimeChannelsRef.current = [];
+        };
+    }, [fetchSpots]);
 
     // **CHANGE 1: More reliable marker press handler**
     // This function will now be passed to the TouchableOpacity's onPress prop.
     const handleMarkerPress = useCallback((spot: DiningSpot) => {
-        setSelectedSpot((prev) => (prev?.id === spot.id ? { ...spot } : spot));
+        logger.log('[Map] Marker pressed:', spot.name);
+        
+        // Set selected spot first
+        setSelectedSpot(spot);
+        
+        // Snap to index immediately - no delay needed
         sheetRef.current?.snapToIndex(0);
 
+        // Animate camera to the spot
         safeSetCamera({
             centerCoordinate: [spot.longitude, spot.latitude],
             zoomLevel: 17,
@@ -284,15 +364,23 @@ const MapScreen: React.FC = () => {
                     }, 1500);
                 }
             } else {
-                Alert.alert('Error', 'No route found');
+                showAlert({
+                    title: 'Error',
+                    message: 'No route found',
+                    buttons: [{ text: 'OK' }],
+                });
             }
         } catch (error) {
-            console.error('Error fetching directions:', error);
-            Alert.alert('Error', 'Failed to fetch directions. Please try again.');
+            logger.error('Error fetching directions:', error);
+            showAlert({
+                title: 'Error',
+                message: 'Failed to fetch directions. Please try again.',
+                buttons: [{ text: 'OK' }],
+            });
         } finally {
             setIsLoadingRoute(false);
         }
-    }, [selectedSpot, userLocation, startNavigation, safeFitBounds, isMapReady]);
+    }, [selectedSpot, userLocation, startNavigation, safeFitBounds, isMapReady, showAlert]);
 
     const processedRequestRef = useRef<string | null>(null);
 
@@ -307,14 +395,14 @@ const MapScreen: React.FC = () => {
         }
 
         if (diningSpots.length === 0) {
-            console.log('[Map] Focus request received, waiting for dining spots to load...');
+            logger.log('[Map] Focus request received, waiting for dining spots to load...');
             return;
         }
 
         const spot = diningSpots.find((item) => item.id === focusRequest.spotId);
 
         if (!spot) {
-            console.warn('[Map] Focus request spot not found:', focusRequest.spotId);
+            logger.warn('[Map] Focus request spot not found:', focusRequest.spotId);
             processedRequestRef.current = focusRequest.id;
             clearRequest();
             return;
@@ -322,7 +410,7 @@ const MapScreen: React.FC = () => {
 
         processedRequestRef.current = focusRequest.id;
 
-        console.log('[Map] Focusing map on requested spot:', spot.name);
+        logger.log('[Map] Focusing map on requested spot:', spot.name);
 
         handleMarkerPress(spot);
 
@@ -375,6 +463,7 @@ const MapScreen: React.FC = () => {
 
     return (
         <View style={styles.container}>
+            {AlertComponent}
             <MapView 
                 style={styles.map} 
                 styleURL={mapStyle}
@@ -442,16 +531,16 @@ const MapScreen: React.FC = () => {
                                     onPress={() => handleMarkerPress(spot)} 
                                     style={[
                                         styles.markerContainer,
-                                        isSelected ? styles.markerContainerSelected : null
+                                        isSelected && styles.markerContainerSelected
                                     ]}
-                                    activeOpacity={0.7}
-                                    hitSlop={{ top: 20, bottom: 20, left: 20, right: 20 }}
+                                    activeOpacity={0.6}
+                                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                                 >
                                     {spot.logo_image ? (
                                         // Logo image marker with shadow and border
                                         <View style={[
                                             styles.imageMarkerWrapper,
-                                            isSelected ? styles.markerSelected : null
+                                            isSelected && styles.markerSelected
                                         ]}>
                                             <Image 
                                                 source={{ uri: spot.logo_image }}
@@ -463,7 +552,7 @@ const MapScreen: React.FC = () => {
                                         // Fallback to BudgetWise logo when no restaurant logo is set
                                         <View style={[
                                             styles.imageMarkerWrapper,
-                                            isSelected ? styles.markerSelected : null
+                                            isSelected && styles.markerSelected
                                         ]}>
                                             <Image 
                                                 source={require('@/assets/images/markers.png')}
@@ -494,8 +583,6 @@ const MapScreen: React.FC = () => {
                 <SearchBar 
                     budget={budget}
                     onBudgetChange={handleBudgetChange}
-                    currentSort={sortBy}
-                    onSortChange={setSortBy}
                     allSpots={diningSpots}
                     onRestaurantSelect={handleMarkerPress}
                 />

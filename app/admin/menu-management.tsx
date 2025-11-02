@@ -1,20 +1,29 @@
+import VariantManager from '@/components/features/admin/VariantManager';
+import { useCustomAlert } from '@/components/ui/CustomAlert';
 import { ThemedText } from '@/components/ui/ThemedComponents';
 import { useTheme } from '@/contexts/ThemeContext';
-import { createMenuCategory, createMenuItem, deleteMenuCategory, deleteMenuItem, getRestaurantMenu, MenuCategoryWithItems, updateMenuCategory, updateMenuItem } from '@/services/menuService';
-import { DiningSpot, getDiningSpots } from '@/services/restaurantService';
+import { createMenuCategory, createMenuItem, deleteMenuCategory, deleteMenuItem, getMenuItemVariants, getRestaurantMenu, MenuCategoryWithItems, MenuItemVariant, updateMenuCategory, updateMenuItem } from '@/services/menuService';
+import { subscribeToMenuCategoriesChanges, subscribeToMenuItemsChanges, subscribeToMenuItemVariantsChanges, unsubscribeChannel } from '@/services/realtimeSync';
+import { DiningSpot, getOwnedRestaurants } from '@/services/restaurantService';
+import { logger } from '@/utils/logger';
 import { Ionicons } from '@expo/vector-icons';
+import { RealtimeChannel } from '@supabase/supabase-js';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 export default function MenuManagementScreen() {
     const { theme } = useTheme();
     const router = useRouter();
+    const { showAlert, AlertComponent } = useCustomAlert();
     const [restaurants, setRestaurants] = useState<DiningSpot[]>([]);
     const [selectedRestaurant, setSelectedRestaurant] = useState<DiningSpot | null>(null);
     const [menu, setMenu] = useState<MenuCategoryWithItems[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [isLoadingMenu, setIsLoadingMenu] = useState(false);
+    
+    // Real-time sync refs
+    const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
 
     // Modals
     const [sectionModalVisible, setSectionModalVisible] = useState(false);
@@ -37,14 +46,20 @@ export default function MenuManagementScreen() {
         serving_size: '',
         spice_level: '0',
         is_popular: false,
+        has_variants: false,
+        is_available: true,
     });
+
+    // State for managing variants
+    const [itemVariants, setItemVariants] = useState<MenuItemVariant[]>([]);
+    const [isLoadingVariants, setIsLoadingVariants] = useState(false);
 
     useEffect(() => {
         loadRestaurants();
     }, []);
 
     const loadRestaurants = async () => {
-        const spots = await getDiningSpots();
+        const spots = await getOwnedRestaurants();
         setRestaurants(spots);
         setIsLoading(false);
     };
@@ -60,6 +75,43 @@ export default function MenuManagementScreen() {
         setSelectedRestaurant(restaurant);
         loadMenu(restaurant);
     };
+
+    // Real-time synchronization: Refresh menu when changes detected
+    useEffect(() => {
+        if (!selectedRestaurant) return;
+
+        logger.log('[MenuManagement] Setting up real-time subscriptions');
+
+        // Subscribe to menu items changes
+        const menuItemsChannel = subscribeToMenuItemsChanges((payload) => {
+            logger.log('[MenuManagement] Menu item changed, refreshing menu:', payload.eventType);
+            loadMenu(selectedRestaurant);
+        });
+
+        // Subscribe to menu categories changes
+        const categoriesChannel = subscribeToMenuCategoriesChanges((payload) => {
+            logger.log('[MenuManagement] Menu category changed, refreshing menu:', payload.eventType);
+            loadMenu(selectedRestaurant);
+        });
+
+        // Subscribe to menu item variants changes
+        const variantsChannel = subscribeToMenuItemVariantsChanges((payload) => {
+            logger.log('[MenuManagement] Menu item variant changed, refreshing menu:', payload.eventType);
+            // Refresh menu when variants change
+            loadMenu(selectedRestaurant);
+        });
+
+        realtimeChannelsRef.current = [menuItemsChannel, categoriesChannel, variantsChannel];
+
+        // Cleanup subscriptions
+        return () => {
+            logger.log('[MenuManagement] Cleaning up real-time subscriptions');
+            realtimeChannelsRef.current.forEach(channel => {
+                unsubscribeChannel(channel);
+            });
+            realtimeChannelsRef.current = [];
+        };
+    }, [selectedRestaurant]);
 
     // ========================================================================
     // Section Management
@@ -82,7 +134,11 @@ export default function MenuManagementScreen() {
 
     const handleSaveSection = async () => {
         if (!sectionForm.name.trim()) {
-            Alert.alert('Error', 'Section name is required');
+            showAlert({
+                title: 'Error',
+                message: 'Section name is required',
+                buttons: [{ text: 'OK' }],
+            });
             return;
         }
 
@@ -95,7 +151,11 @@ export default function MenuManagementScreen() {
                     name: sectionForm.name,
                     description: sectionForm.description || undefined,
                 });
-                Alert.alert('Success', 'Section updated successfully');
+                showAlert({
+                    title: 'Success',
+                    message: 'Section updated successfully',
+                    buttons: [{ text: 'OK' }],
+                });
             } else {
                 // Create new section
                 await createMenuCategory(
@@ -104,22 +164,30 @@ export default function MenuManagementScreen() {
                     sectionForm.description || undefined,
                     menu.length
                 );
-                Alert.alert('Success', 'Section created successfully');
+                showAlert({
+                    title: 'Success',
+                    message: 'Section created successfully',
+                    buttons: [{ text: 'OK' }],
+                });
             }
 
             setSectionModalVisible(false);
             loadMenu(selectedRestaurant);
         } catch (error) {
-            console.error('Error saving section:', error);
-            Alert.alert('Error', 'An error occurred while saving section');
+            logger.error('[MenuManagement] Error saving section:', error);
+            showAlert({
+                title: 'Error',
+                message: 'An error occurred while saving section',
+                buttons: [{ text: 'OK' }],
+            });
         }
     };
 
     const handleDeleteSection = (section: MenuCategoryWithItems) => {
-        Alert.alert(
-            'Delete Section',
-            `Are you sure you want to delete "${section.name}"? All items in this section will also be deleted.`,
-            [
+        showAlert({
+            title: 'Delete Section',
+            message: `Are you sure you want to delete "${section.name}"? All items in this section will also be deleted.`,
+            buttons: [
                 { text: 'Cancel', style: 'cancel' },
                 {
                     text: 'Delete',
@@ -127,16 +195,24 @@ export default function MenuManagementScreen() {
                     onPress: async () => {
                         try {
                             await deleteMenuCategory(section.id);
-                            Alert.alert('Success', 'Section deleted successfully');
+                            showAlert({
+                                title: 'Success',
+                                message: 'Section deleted successfully',
+                                buttons: [{ text: 'OK' }],
+                            });
                             if (selectedRestaurant) loadMenu(selectedRestaurant);
                         } catch (error) {
-                            console.error('Error deleting section:', error);
-                            Alert.alert('Error', 'Failed to delete section');
+                            logger.error('[MenuManagement] Error deleting section:', error);
+                            showAlert({
+                                title: 'Error',
+                                message: 'Failed to delete section',
+                                buttons: [{ text: 'OK' }],
+                            });
                         }
                     },
                 },
-            ]
-        );
+            ],
+        });
     };
 
     // ========================================================================
@@ -153,11 +229,13 @@ export default function MenuManagementScreen() {
             serving_size: '',
             spice_level: '0',
             is_popular: false,
+            has_variants: false,
+            is_available: true,
         });
         setItemModalVisible(true);
     };
 
-    const handleEditItem = (item: any, section: MenuCategoryWithItems) => {
+    const handleEditItem = async (item: any, section: MenuCategoryWithItems) => {
         setEditingItem(item);
         setSelectedSectionForItem(section);
         setItemForm({
@@ -167,19 +245,50 @@ export default function MenuManagementScreen() {
             serving_size: item.serving_size || '',
             spice_level: (item.spice_level || 0).toString(),
             is_popular: item.is_popular,
+            has_variants: item.has_variants || false,
+            is_available: item.is_available !== undefined ? item.is_available : true,
         });
+        
+        // Load variants if the item has them
+        if (item.has_variants) {
+            await loadItemVariants(item.id);
+        } else {
+            setItemVariants([]);
+        }
+        
         setItemModalVisible(true);
     };
 
+    const loadItemVariants = async (menuItemId: string) => {
+        setIsLoadingVariants(true);
+        try {
+            const variants = await getMenuItemVariants(menuItemId);
+            setItemVariants(variants);
+        } catch (error) {
+            logger.error('[MenuManagement] Error loading variants:', error);
+            setItemVariants([]);
+        } finally {
+            setIsLoadingVariants(false);
+        }
+    };
+
     const handleSaveItem = async () => {
-        if (!itemForm.name.trim() || !itemForm.price.trim()) {
-            Alert.alert('Error', 'Name and price are required');
+        if (!itemForm.name.trim() || (!itemForm.has_variants && !itemForm.price.trim())) {
+            showAlert({
+                title: 'Error',
+                message: itemForm.has_variants ? 'Name is required' : 'Name and price are required',
+                buttons: [{ text: 'OK' }],
+            });
             return;
         }
 
-        const price = parseFloat(itemForm.price);
-        if (isNaN(price) || price < 0) {
-            Alert.alert('Error', 'Invalid price');
+        const price = itemForm.has_variants ? 0 : parseFloat(itemForm.price);
+        if (!itemForm.has_variants && (isNaN(price) || price < 0)) {
+            showAlert({
+                title: 'Error',
+                message: 'Invalid price',
+                buttons: [{ text: 'OK' }],
+            });
             return;
         }
 
@@ -195,8 +304,14 @@ export default function MenuManagementScreen() {
                     serving_size: itemForm.serving_size || undefined,
                     spice_level: parseInt(itemForm.spice_level) || undefined,
                     is_popular: itemForm.is_popular,
+                    has_variants: itemForm.has_variants,
+                    is_available: itemForm.is_available,
                 });
-                Alert.alert('Success', 'Item updated successfully');
+                showAlert({
+                    title: 'Success',
+                    message: 'Item updated successfully',
+                    buttons: [{ text: 'OK' }],
+                });
             } else {
                 // Create new item
                 await createMenuItem(
@@ -209,25 +324,34 @@ export default function MenuManagementScreen() {
                         serving_size: itemForm.serving_size || undefined,
                         spice_level: parseInt(itemForm.spice_level) || undefined,
                         is_popular: itemForm.is_popular,
+                        is_available: itemForm.is_available,
                         display_order: selectedSectionForItem.items.length,
                     }
                 );
-                Alert.alert('Success', 'Item created successfully');
+                showAlert({
+                    title: 'Success',
+                    message: 'Item created successfully',
+                    buttons: [{ text: 'OK' }],
+                });
             }
 
             setItemModalVisible(false);
             loadMenu(selectedRestaurant);
         } catch (error) {
-            console.error('Error saving item:', error);
-            Alert.alert('Error', 'An error occurred while saving item');
+            logger.error('[MenuManagement] Error saving item:', error);
+            showAlert({
+                title: 'Error',
+                message: 'An error occurred while saving item',
+                buttons: [{ text: 'OK' }],
+            });
         }
     };
 
     const handleDeleteItem = (item: any) => {
-        Alert.alert(
-            'Delete Item',
-            `Are you sure you want to delete "${item.name}"?`,
-            [
+        showAlert({
+            title: 'Delete Item',
+            message: `Are you sure you want to delete "${item.name}"?`,
+            buttons: [
                 { text: 'Cancel', style: 'cancel' },
                 {
                     text: 'Delete',
@@ -235,16 +359,24 @@ export default function MenuManagementScreen() {
                     onPress: async () => {
                         try {
                             await deleteMenuItem(item.id);
-                            Alert.alert('Success', 'Item deleted successfully');
+                            showAlert({
+                                title: 'Success',
+                                message: 'Item deleted successfully',
+                                buttons: [{ text: 'OK' }],
+                            });
                             if (selectedRestaurant) loadMenu(selectedRestaurant);
                         } catch (error) {
-                            console.error('Error deleting item:', error);
-                            Alert.alert('Error', 'Failed to delete item');
+                            logger.error('[MenuManagement] Error deleting item:', error);
+                            showAlert({
+                                title: 'Error',
+                                message: 'Failed to delete item',
+                                buttons: [{ text: 'OK' }],
+                            });
                         }
                     },
                 },
-            ]
-        );
+            ],
+        });
     };
 
     if (isLoading) {
@@ -569,6 +701,75 @@ export default function MenuManagementScreen() {
                         </TouchableOpacity>
 
                         <TouchableOpacity
+                            style={styles.checkboxRow}
+                            onPress={() => setItemForm({ ...itemForm, is_available: !itemForm.is_available })}
+                        >
+                            <View style={[styles.checkbox, { borderColor: theme.colors.border }]}>
+                                {itemForm.is_available && (
+                                    <Ionicons name="checkmark" size={18} color={theme.colors.primary} />
+                                )}
+                            </View>
+                            <View style={{ flex: 1 }}>
+                                <Text style={[styles.checkboxLabel, { color: theme.colors.text }]}>
+                                    Available Today
+                                </Text>
+                                <Text style={[styles.checkboxSubtext, { color: theme.colors.textSecondary }]}>
+                                    Uncheck to hide this item from customers (sold out, seasonal, etc.)
+                                </Text>
+                            </View>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            style={styles.checkboxRow}
+                            onPress={() => {
+                                const newHasVariants = !itemForm.has_variants;
+                                setItemForm({ ...itemForm, has_variants: newHasVariants });
+                                // Clear variants if disabling
+                                if (!newHasVariants) {
+                                    setItemVariants([]);
+                                }
+                            }}
+                        >
+                            <View style={[styles.checkbox, { borderColor: theme.colors.border }]}>
+                                {itemForm.has_variants && (
+                                    <Ionicons name="checkmark" size={18} color={theme.colors.primary} />
+                                )}
+                            </View>
+                            <View style={{ flex: 1 }}>
+                                <Text style={[styles.checkboxLabel, { color: theme.colors.text }]}>
+                                    Has Multiple Sizes/Variants
+                                </Text>
+                                <Text style={[styles.checkboxSubtext, { color: theme.colors.textSecondary }]}>
+                                    Enable if this item has different sizes or variants with different prices
+                                </Text>
+                            </View>
+                        </TouchableOpacity>
+
+                        {/* Show VariantManager if item has variants and is being edited */}
+                        {itemForm.has_variants && editingItem && (
+                            <VariantManager
+                                menuItemId={editingItem.id}
+                                variants={itemVariants}
+                                onVariantsChange={() => {
+                                    loadItemVariants(editingItem.id);
+                                    if (selectedRestaurant) {
+                                        loadMenu(selectedRestaurant);
+                                    }
+                                }}
+                            />
+                        )}
+
+                        {/* Show info message if has variants enabled but not saved yet */}
+                        {itemForm.has_variants && !editingItem && (
+                            <View style={[styles.infoBox, { backgroundColor: theme.colors.primaryLight + '20', borderColor: theme.colors.primary }]}>
+                                <Ionicons name="information-circle" size={20} color={theme.colors.primary} />
+                                <Text style={[styles.infoText, { color: theme.colors.text }]}>
+                                    Save the item first, then you can add size variants
+                                </Text>
+                            </View>
+                        )}
+
+                        <TouchableOpacity
                             style={[styles.saveButton, { backgroundColor: theme.colors.primary }]}
                             onPress={handleSaveItem}
                         >
@@ -579,6 +780,9 @@ export default function MenuManagementScreen() {
                     </ScrollView>
                 </View>
             </Modal>
+
+            {/* Alert Component - Required for showAlert to work */}
+            {AlertComponent}
         </View>
     );
 }
@@ -719,6 +923,25 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     checkboxLabel: { fontSize: 16 },
+    checkboxSubtext: { 
+        fontSize: 13, 
+        marginTop: 4,
+        lineHeight: 18,
+    },
+    infoBox: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        padding: 12,
+        borderRadius: 8,
+        borderWidth: 1,
+        marginTop: 16,
+        gap: 8,
+    },
+    infoText: {
+        fontSize: 14,
+        flex: 1,
+        lineHeight: 20,
+    },
     saveButton: {
         marginTop: 24,
         paddingVertical: 16,

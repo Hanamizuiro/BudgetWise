@@ -1,11 +1,12 @@
+import { useCustomAlert } from '@/components/ui/CustomAlert';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { createReview, Review, updateReview } from '@/services/reviewsService';
+import { logger } from '@/utils/logger';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import {
     ActivityIndicator,
-    Alert,
     KeyboardAvoidingView,
     Modal,
     Platform,
@@ -36,6 +37,7 @@ export default function ReviewForm({
 }: ReviewFormProps) {
     const { user } = useAuth();
     const { theme } = useTheme();
+    const { showAlert, AlertComponent } = useCustomAlert();
     const [rating, setRating] = useState(existingReview?.rating || 0);
     const [title, setTitle] = useState(existingReview?.title || '');
     const [comment, setComment] = useState(existingReview?.comment || '');
@@ -52,12 +54,20 @@ export default function ReviewForm({
 
     const handleSubmit = async () => {
         if (rating === 0) {
-            Alert.alert('Rating Required', 'Please select a star rating');
+            showAlert({
+                title: 'Rating Required',
+                message: 'Please select a star rating',
+                buttons: [{ text: 'OK' }],
+            });
             return;
         }
 
         if (!user) {
-            Alert.alert('Sign In Required', 'Please sign in to submit a review');
+            showAlert({
+                title: 'Sign In Required',
+                message: 'Please sign in to submit a review',
+                buttons: [{ text: 'OK' }],
+            });
             return;
         }
 
@@ -73,7 +83,11 @@ export default function ReviewForm({
                     visit_date: visitDate || undefined,
                 });
 
-                Alert.alert('Success', 'Review updated successfully!');
+                showAlert({
+                    title: 'Success',
+                    message: 'Review updated successfully!',
+                    buttons: [{ text: 'OK' }],
+                });
             } else {
                 // Submit new review
                 const result = await createReview(
@@ -88,14 +102,22 @@ export default function ReviewForm({
                     throw new Error(result.error || 'Failed to create review');
                 }
 
-                Alert.alert('Success', 'Review submitted successfully!');
+                showAlert({
+                    title: 'Success',
+                    message: 'Review submitted successfully!',
+                    buttons: [{ text: 'OK' }],
+                });
             }
 
             await onSuccess();
             handleClose();
         } catch (error: any) {
-            console.error('Error submitting review:', error);
-            Alert.alert('Error', error.message || 'Failed to submit review. Please try again.');
+            logger.error('[ReviewForm] Error submitting review:', error);
+            showAlert({
+                title: 'Error',
+                message: error.message || 'Failed to submit review. Please try again.',
+                buttons: [{ text: 'OK' }],
+            });
         } finally {
             setIsSubmitting(false);
         }
@@ -136,6 +158,7 @@ export default function ReviewForm({
             presentationStyle="pageSheet"
             onRequestClose={handleClose}
         >
+            {AlertComponent}
             <KeyboardAvoidingView
                 style={[styles.container, { backgroundColor: theme.colors.background }]}
                 behavior={Platform.OS === 'ios' ? 'padding' : undefined}

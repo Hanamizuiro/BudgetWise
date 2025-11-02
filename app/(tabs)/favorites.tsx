@@ -191,7 +191,7 @@ const FavoritesScreen: React.FC = () => {
                         spot={selectedRestaurant}
                         onClose={handleCloseDetail}
                         onSpotUpdate={handleSpotUpdate}
-                        onLocateOnMap={() => router.push('/(tabs)/Map' as any)}
+                        onLocateOnMap={() => router.push('/(tabs)/map' as any)}
                     />
                 )}
             </Modal>

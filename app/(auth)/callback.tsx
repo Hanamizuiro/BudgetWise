@@ -1,4 +1,5 @@
 import { handleOAuthCallback } from '@/services/authService';
+import { logger } from '@/utils/logger';
 import { useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { ActivityIndicator, View } from 'react-native';
@@ -20,7 +21,7 @@ export default function OAuthCallbackScreen() {
         // Navigation will be handled automatically by AuthContext
         // which will detect the new session and navigate to (tabs)
       } catch (error) {
-        console.error('OAuth callback error:', error);
+        logger.error('[Callback] OAuth callback error:', error);
         // On error, redirect back to login
         router.replace('/(auth)/login');
       }

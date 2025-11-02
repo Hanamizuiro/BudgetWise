@@ -1,14 +1,12 @@
 import { useTheme } from '@/contexts/ThemeContext';
-import { DiningSpot, SortOption } from '@/services/restaurantService';
+import { DiningSpot } from '@/services/restaurantService';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
-import { Modal, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 interface SearchBarProps {
     budget: string;
     onBudgetChange: (value: string) => void;
-    currentSort: SortOption;
-    onSortChange: (sort: SortOption) => void;
     allSpots: DiningSpot[]; // All available dining spots for suggestions
     onRestaurantSelect?: (spot: DiningSpot) => void; // Callback when restaurant is selected
 }
@@ -16,33 +14,12 @@ interface SearchBarProps {
 export default function SearchBar({ 
     budget, 
     onBudgetChange, 
-    currentSort, 
-    onSortChange,
     allSpots,
     onRestaurantSelect
 }: SearchBarProps) {
     const { theme } = useTheme();
-    const [modalVisible, setModalVisible] = useState(false);
     const [showSuggestions, setShowSuggestions] = useState(false);
     const [suggestions, setSuggestions] = useState<DiningSpot[]>([]);
-
-    const sortOptions: { value: SortOption; label: string; icon: string }[] = [
-        { value: 'none', label: 'Show All', icon: 'list-outline' },
-        { value: 'recommended', label: 'Recommended for You', icon: 'heart-outline' },
-        // { value: 'closest', label: 'Closest', icon: 'navigate-outline' },
-        // { value: 'highest-rated', label: 'Highest Rated', icon: 'star-outline' },
-        { value: 'budget', label: 'Budget (₱100-200)', icon: 'cash-outline' },
-        { value: 'moderate', label: 'Moderate (₱200-400)', icon: 'cash-outline' },
-        { value: 'upscale', label: 'Upscale (₱500-1000)', icon: 'restaurant-outline' },
-        { value: 'fine-dining', label: 'Fine Dining (₱1000+)', icon: 'wine-outline' },
-    ];
-
-    const currentOption = sortOptions.find(opt => opt.value === currentSort) || sortOptions[0];
-
-    const handleSelect = (value: SortOption) => {
-        onSortChange(value);
-        setModalVisible(false);
-    };
 
     // Filter suggestions based on budget input
     useEffect(() => {
@@ -116,13 +93,6 @@ export default function SearchBar({
                         <Ionicons name="close-circle" size={20} color={theme.colors.textSecondary} />
                     </TouchableOpacity>
                 )}
-                <TouchableOpacity
-                    style={[styles.filterButton, { backgroundColor: theme.colors.background }]}
-                    onPress={() => setModalVisible(true)}
-                    activeOpacity={0.7}
-                >
-                    <Ionicons name={currentOption.icon as any} size={18} color={theme.colors.primary} />
-                </TouchableOpacity>
             </View>
 
             {/* Suggestions Dropdown */}
@@ -167,72 +137,6 @@ export default function SearchBar({
                     ))}
                 </View>
             )}
-
-            {/* Sort Modal */}
-            <Modal
-                visible={modalVisible}
-                transparent
-                animationType="fade"
-                onRequestClose={() => setModalVisible(false)}
-            >
-                <TouchableOpacity
-                    style={styles.modalOverlay}
-                    activeOpacity={1}
-                    onPress={() => setModalVisible(false)}
-                >
-                    <View style={[styles.modalContent, { 
-                        backgroundColor: theme.colors.surface,
-                        ...theme.shadows.lg 
-                    }]}>
-                        <View style={[styles.modalHeader, { 
-                            borderBottomColor: theme.colors.border 
-                        }]}>
-                            <Text style={[styles.modalTitle, { color: theme.colors.text }]}>
-                                Filter by Price Range
-                            </Text>
-                            <TouchableOpacity
-                                onPress={() => setModalVisible(false)}
-                                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                            >
-                                <Ionicons name="close" size={24} color={theme.colors.textSecondary} />
-                            </TouchableOpacity>
-                        </View>
-                        
-                        {sortOptions.map((option) => {
-                            const isSelected = currentSort === option.value;
-                            return (
-                                <TouchableOpacity
-                                    key={option.value}
-                                    style={[
-                                        styles.optionItem,
-                                        isSelected && { backgroundColor: theme.colors.primaryLight }
-                                    ]}
-                                    onPress={() => handleSelect(option.value)}
-                                    activeOpacity={0.7}
-                                >
-                                    <View style={styles.optionLeft}>
-                                        <Ionicons
-                                            name={option.icon as any}
-                                            size={24}
-                                            color={isSelected ? theme.colors.primary : theme.colors.textSecondary}
-                                        />
-                                        <Text style={[
-                                            styles.optionText,
-                                            { color: isSelected ? theme.colors.text : theme.colors.text },
-                                            isSelected && { fontWeight: '600' }
-                                        ]}>
-                                            {option.label}
-                                        </Text>
-                                    </View>
-                                    {isSelected && (
-                                        <Ionicons name="checkmark" size={24} color={theme.colors.primary} />
-                                    )}
-                                </TouchableOpacity>
-                            );
-                        })}
-                    </View>
-                </TouchableOpacity>
-            </Modal>
         </>
     );
 }
@@ -257,55 +161,6 @@ const styles = StyleSheet.create({
         fontSize: 16,
         paddingVertical: 10,
         paddingHorizontal: 8,
-    },
-    filterButton: {
-        width: 36,
-        height: 36,
-        borderRadius: 18,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    modalOverlay: {
-        flex: 1,
-        backgroundColor: 'rgba(0, 0, 0, 0.5)',
-        justifyContent: 'center',
-        alignItems: 'center',
-        padding: 20,
-    },
-    modalContent: {
-        borderRadius: 16,
-        width: '100%',
-        maxWidth: 400,
-        padding: 20,
-    },
-    modalHeader: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 20,
-        paddingBottom: 16,
-        borderBottomWidth: 1,
-    },
-    modalTitle: {
-        fontSize: 20,
-        fontWeight: 'bold',
-    },
-    optionItem: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingVertical: 16,
-        paddingHorizontal: 12,
-        borderRadius: 12,
-        marginBottom: 8,
-    },
-    optionLeft: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-    },
-    optionText: {
-        fontSize: 16,
     },
     suggestionsContainer: {
         position: 'absolute',
