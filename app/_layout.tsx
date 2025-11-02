@@ -20,7 +20,15 @@ import { ThemeProvider } from '@/contexts/ThemeContext';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { initializeNetworkMonitoring, subscribeToNetworkChanges } from '@/services/networkDetector';
 import { supabase } from '@/services/supabase';
+import { checkEnvironmentVariables } from '@/utils/envCheck';
 import { logger } from '@/utils/logger';
+
+// Check environment variables on app startup
+const envCheck = checkEnvironmentVariables();
+if (!envCheck.allPresent) {
+  logger.error('[App] Missing environment variables - app may not work correctly');
+  logger.error('[App] Missing:', envCheck.missing);
+}
 
 // Suppress known harmless warnings
 LogBox.ignoreLogs([
