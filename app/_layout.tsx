@@ -20,15 +20,31 @@ import { ThemeProvider } from '@/contexts/ThemeContext';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { initializeNetworkMonitoring, subscribeToNetworkChanges } from '@/services/networkDetector';
 import { supabase } from '@/services/supabase';
-import { checkEnvironmentVariables } from '@/utils/envCheck';
+import { checkEnvironmentVariables, getEnvErrorMessage } from '@/utils/envCheck';
 import { logger } from '@/utils/logger';
 
 // Check environment variables on app startup
+logger.log('='.repeat(80));
+logger.log('🚀 APP STARTING - Environment Check');
+logger.log('='.repeat(80));
+
 const envCheck = checkEnvironmentVariables();
 if (!envCheck.allPresent) {
-  logger.error('[App] Missing environment variables - app may not work correctly');
-  logger.error('[App] Missing:', envCheck.missing);
+  logger.error('❌ CRITICAL: Missing environment variables!');
+  logger.error('Missing:', envCheck.missing);
+  logger.error('Message:', getEnvErrorMessage(envCheck));
+  
+  // Show alert to user in production
+  if (!__DEV__) {
+    setTimeout(() => {
+      alert(`Configuration Error: ${getEnvErrorMessage(envCheck)}`);
+    }, 1000);
+  }
+} else {
+  logger.log('✅ All environment variables present');
 }
+
+logger.log('='.repeat(80));
 
 // Suppress known harmless warnings
 LogBox.ignoreLogs([

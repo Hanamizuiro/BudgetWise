@@ -28,7 +28,16 @@ class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    logger.error('[ErrorBoundary] Caught error:', error, errorInfo);
+    // ALWAYS log the error details for debugging
+    logger.error('[ErrorBoundary] Caught error:', error);
+    logger.error('[ErrorBoundary] Error message:', error.message);
+    logger.error('[ErrorBoundary] Error stack:', error.stack);
+    logger.error('[ErrorBoundary] Component stack:', errorInfo.componentStack);
+    
+    // Log in a format that's easy to find in production logs
+    console.error('🚨 CRASH DETECTED 🚨');
+    console.error('Error:', error.message);
+    console.error('Stack:', error.stack);
     
     // TODO: Send to crash reporting service (e.g., Sentry, Firebase Crashlytics)
     // This should be implemented when adding production monitoring
@@ -54,10 +63,13 @@ class ErrorBoundary extends Component<Props, State> {
           <Text style={styles.emoji}>😕</Text>
           <Text style={styles.title}>Something went wrong</Text>
           <Text style={styles.message}>
-            {__DEV__ 
-              ? this.state.error?.message 
-              : 'We encountered an unexpected error. Please try restarting the app.'}
+            We encountered an unexpected error. Please try restarting the app.
           </Text>
+          {this.state.error && (
+            <Text style={styles.errorDetails}>
+              Error: {this.state.error.message}
+            </Text>
+          )}
           <TouchableOpacity 
             style={styles.button} 
             onPress={this.handleReset}
@@ -98,6 +110,14 @@ const styles = StyleSheet.create({
     marginBottom: 30,
     color: '#666',
     lineHeight: 24,
+    paddingHorizontal: 20,
+  },
+  errorDetails: {
+    fontSize: 12,
+    textAlign: 'center',
+    marginBottom: 20,
+    color: '#999',
+    fontFamily: 'monospace',
     paddingHorizontal: 20,
   },
   button: {

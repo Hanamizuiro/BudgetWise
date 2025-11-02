@@ -23,7 +23,22 @@ import {
 import { logger } from '@/utils/logger';
 import { RealtimeChannel } from '@supabase/supabase-js';
 
-Mapbox.setAccessToken(process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN || '');
+// Initialize Mapbox with error handling
+const mapboxToken = process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN || '';
+if (!mapboxToken) {
+  logger.error('[Map] CRITICAL: Mapbox access token is missing!');
+  logger.error('[Map] Map functionality will not work. Check EAS Secrets configuration.');
+} else {
+  logger.log('[Map] Mapbox token loaded:', mapboxToken.substring(0, 10) + '...');
+}
+
+try {
+  Mapbox.setAccessToken(mapboxToken);
+  logger.log('[Map] Mapbox initialized successfully');
+} catch (error) {
+  logger.error('[Map] Mapbox initialization failed:', error);
+  logger.error('[Map] Token:', mapboxToken ? `${mapboxToken.substring(0, 10)}...` : 'EMPTY');
+}
 
 // The Mapbox module attaches its UI components as properties on the default export.
 // Cast to any so TypeScript stays out of the way while we selectively pull them in.
