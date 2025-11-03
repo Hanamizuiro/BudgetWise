@@ -433,7 +433,26 @@ const MapScreen: React.FC = () => {
     const handleGetDirections = useCallback(async (targetSpot?: DiningSpot) => {
         const destinationSpot = targetSpot ?? selectedSpot;
 
-        if (!destinationSpot) return;
+        if (!destinationSpot) {
+            logger.log('[Directions] No destination spot selected');
+            return;
+        }
+
+        if (!userLocation) {
+            logger.log('[Directions] No user location available');
+            showAlert({
+                title: 'Location Required',
+                message: 'Please enable location services to get directions.',
+                buttons: [{ text: 'OK' }],
+            });
+            return;
+        }
+
+        logger.log('[Directions] Starting directions request', {
+            destination: destinationSpot.name,
+            userLocation: `${userLocation.latitude}, ${userLocation.longitude}`,
+            destinationLocation: `${destinationSpot.latitude}, ${destinationSpot.longitude}`
+        });
 
         setIsLoadingRoute(true);
         setRouteGeoJSON(null);
@@ -444,14 +463,40 @@ const MapScreen: React.FC = () => {
             // Use Constants.expoConfig to get token (same as module initialization)
             const accessToken = Constants.expoConfig?.extra?.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN || mapboxToken;
             
+            logger.log('[Directions] Mapbox token available:', !!accessToken, `(length: ${accessToken?.length})`);
+            
             // Enhanced Mapbox Directions API with voice instructions and banner instructions
             const url = `https://api.mapbox.com/directions/v5/mapbox/walking/${origin};${destination}?geometries=geojson&overview=full&steps=true&banner_instructions=true&voice_instructions=true&annotations=distance,duration,speed&alternatives=false&access_token=${accessToken}`;
             
+            logger.log('[Directions] API URL:', url.replace(accessToken || '', 'pk.***'));
+            
             const response = await fetch(url);
+            logger.log('[Directions] Response status:', response.status, response.statusText);
+            
             const data = await response.json();
+            logger.log('[Directions] API Response:', {
+                hasRoutes: !!data.routes,
+                routesCount: data.routes?.length || 0,
+                code: data.code,
+                message: data.message,
+                error: data.error
+            });
+            logger.log('[Directions] API Response:', {
+                hasRoutes: !!data.routes,
+                routesCount: data.routes?.length || 0,
+                code: data.code,
+                message: data.message,
+                error: data.error
+            });
             
             if (data.routes && data.routes.length > 0) {
                 const route = data.routes[0];
+                logger.log('[Directions] Route found:', {
+                    distance: route.distance,
+                    duration: route.duration,
+                    steps: route.legs[0]?.steps?.length || 0
+                });
+                
                 const routeFeature = {
                     type: 'Feature',
                     properties: {},
@@ -484,17 +529,22 @@ const MapScreen: React.FC = () => {
                     }, 1500);
                 }
             } else {
+                logger.error('[Directions] No routes returned by API', {
+                    fullResponse: JSON.stringify(data, null, 2),
+                    origin,
+                    destination
+                });
                 showAlert({
-                    title: 'Error',
-                    message: 'No route found',
+                    title: 'No Route Found',
+                    message: data.message || data.error || 'Could not find a walking route to this location. This might be due to:\n\n• Location too far away\n• No pedestrian paths available\n• Invalid coordinates\n\nPlease try a closer location.',
                     buttons: [{ text: 'OK' }],
                 });
             }
         } catch (error) {
-            logger.error('Error fetching directions:', error);
+            logger.error('[Directions] Error fetching directions:', error);
             showAlert({
-                title: 'Error',
-                message: 'Failed to fetch directions. Please try again.',
+                title: 'Connection Error',
+                message: `Failed to fetch directions: ${error instanceof Error ? error.message : 'Unknown error'}. Please check your internet connection and try again.`,
                 buttons: [{ text: 'OK' }],
             });
         } finally {
