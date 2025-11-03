@@ -52,10 +52,11 @@ function NavigationPanel({
 
     // Generate clean instruction text from maneuver type and modifier
     const displayInstruction = useMemo(() => {
-        if (!maneuverType || !maneuverModifier) return currentInstruction;
+        // Only fall back to currentInstruction if we have neither type nor modifier
+        if (!maneuverType && !maneuverModifier) return currentInstruction;
         
-        const type = maneuverType.toLowerCase();
-        const modifier = maneuverModifier.toLowerCase();
+        const type = (maneuverType || '').toLowerCase();
+        const modifier = (maneuverModifier || '').toLowerCase();
         
         // Arrival
         if (type.includes('arrive')) {
@@ -77,6 +78,15 @@ function NavigationPanel({
             if (modifier.includes('slight') && modifier.includes('right')) return 'Slight right';
             if (modifier.includes('left')) return 'Turn left';
             if (modifier.includes('right')) return 'Turn right';
+            // If we have turn but no clear modifier, check if it's straight
+            if (modifier.includes('straight')) return 'Continue straight';
+        }
+        
+        // New / Notification (Mapbox sometimes uses "new name")
+        if (type.includes('new name')) {
+            if (modifier.includes('straight')) return 'Continue straight';
+            if (modifier.includes('left')) return 'Continue left';
+            if (modifier.includes('right')) return 'Continue right';
         }
         
         // Merge
@@ -98,7 +108,7 @@ function NavigationPanel({
             return 'Enter roundabout';
         }
         
-        // Continue / Straight
+        // Continue / Straight (check modifier first for more specific direction)
         if (modifier.includes('straight') || type.includes('continue')) {
             return 'Continue straight';
         }
@@ -108,8 +118,21 @@ function NavigationPanel({
             return 'Make a U-turn';
         }
         
-        // Fallback to original instruction
-        return currentInstruction;
+        // If we have a modifier but couldn't match above, use it directly
+        if (modifier) {
+            if (modifier.includes('left')) return 'Turn left';
+            if (modifier.includes('right')) return 'Turn right';
+            if (modifier.includes('straight')) return 'Continue straight';
+        }
+        
+        // Last resort: use original instruction but clean up compass directions
+        const cleanedInstruction = currentInstruction
+            .replace(/\b(head|turn|walk)\s+(east|west|north|south)\b/gi, (match, action, direction) => {
+                // We have a maneuver but couldn't map it - at least remove compass words
+                return `${action} ahead`;
+            });
+        
+        return cleanedInstruction;
     }, [maneuverType, maneuverModifier, currentInstruction]);
 
     // Memoize icon calculation to prevent flicker
