@@ -495,8 +495,39 @@ const MapScreen: React.FC = () => {
                     geometry: route.geometry
                 };
                 
-                // Store route steps for turn-by-turn navigation
-                setRouteSteps(route.legs[0].steps || []);
+                // Process and clean up route steps for turn-by-turn navigation
+                // Replace compass directions with user-friendly left/right instructions
+                const processedSteps = (route.legs[0].steps || []).map((step: any) => {
+                    if (!step.maneuver || !step.maneuver.instruction) return step;
+                    
+                    let instruction = step.maneuver.instruction;
+                    const maneuverType = step.maneuver.type?.toLowerCase() || '';
+                    const modifier = step.maneuver.modifier?.toLowerCase() || '';
+                    
+                    // Replace compass directions with actual turn directions
+                    if (modifier.includes('left')) {
+                        instruction = instruction.replace(/\b(east|west|north|south)\b/gi, 'left');
+                        instruction = instruction.replace(/Head left/i, 'Turn left');
+                    } else if (modifier.includes('right')) {
+                        instruction = instruction.replace(/\b(east|west|north|south)\b/gi, 'right');
+                        instruction = instruction.replace(/Head right/i, 'Turn right');
+                    } else if (modifier.includes('straight') || modifier.includes('uturn')) {
+                        // Keep straight or u-turn instructions as-is
+                    } else if (maneuverType.includes('depart')) {
+                        // Clean up departure instructions
+                        instruction = instruction.replace(/Head (east|west|north|south)/i, 'Head straight');
+                    }
+                    
+                    return {
+                        ...step,
+                        maneuver: {
+                            ...step.maneuver,
+                            instruction: instruction
+                        }
+                    };
+                });
+                
+                setRouteSteps(processedSteps);
                 setCurrentStepIndex(0);
                 setDistanceToDestination(route.distance);
                 
