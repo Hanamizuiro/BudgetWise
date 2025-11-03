@@ -393,12 +393,13 @@ const MapScreen: React.FC = () => {
             return;
         }
 
+        // Smooth follow with longer animation duration for fluid movement
         safeSetCamera({
             centerCoordinate: [userLocation.longitude, userLocation.latitude],
             zoomLevel: 17,
             pitch: 60,
             heading: 0,
-            animationDuration: 750,
+            animationDuration: 1000, // Longer duration for smoother following
         });
     }, [userLocation, isNavigating, safeSetCamera]);
 
@@ -505,28 +506,39 @@ const MapScreen: React.FC = () => {
                 setRouteGeoJSON(routeFeature);
                 setIsNavigating(true);
                 
-                // Smoothly transition to navigation view with consistent two-step animation
+                // Smoothly transition to navigation view with elegant three-step animation
                 if (isMapReady) {
-                    // Step 1: Reset camera to a neutral overview position (fast, 300ms)
-                    // This ensures we always start from the same state for consistency
+                    // Step 1: Quick zoom out to overview (200ms)
+                    // Shows user where they are in relation to destination
                     safeSetCamera({
                         centerCoordinate: [userLocation.longitude, userLocation.latitude],
-                        zoomLevel: 13, // Overview level
+                        zoomLevel: 14, // Medium overview level
                         pitch: 0,
                         heading: 0,
-                        animationDuration: 300, // Quick reset
+                        animationDuration: 200,
                     });
                     
-                    // Step 2: Smoothly zoom into navigation view (after reset completes)
+                    // Step 2: Begin tilting and zooming in (starts at 250ms)
+                    setTimeout(() => {
+                        safeSetCamera({
+                            centerCoordinate: [userLocation.longitude, userLocation.latitude],
+                            zoomLevel: 16.5,
+                            pitch: 45, // Start tilting
+                            heading: 0,
+                            animationDuration: 600,
+                        });
+                    }, 250);
+                    
+                    // Step 3: Final navigation view with full tilt (starts at 900ms)
                     setTimeout(() => {
                         safeSetCamera({
                             centerCoordinate: [userLocation.longitude, userLocation.latitude],
                             zoomLevel: 17,
-                            pitch: 60,
+                            pitch: 60, // Full navigation tilt
                             heading: 0,
-                            animationDuration: 1200, // Smooth zoom in
+                            animationDuration: 500,
                         });
-                    }, 350); // Start after reset animation completes
+                    }, 900);
                 }
             } else {
                 logger.error('[Directions] No routes returned by API', {
@@ -615,11 +627,22 @@ const MapScreen: React.FC = () => {
         setSelectedSpot(null);
         sheetRef.current?.close();
 
+        // Smooth two-step exit animation from navigation mode
+        // Step 1: Reduce tilt while maintaining zoom (500ms)
         safeSetCamera({
-            zoomLevel: 15,
-            pitch: 0,
-            animationDuration: 1000,
+            zoomLevel: 17,
+            pitch: 30, // Half tilt
+            animationDuration: 500,
         });
+        
+        // Step 2: Final zoom out to overview with flat view (starts at 550ms)
+        setTimeout(() => {
+            safeSetCamera({
+                zoomLevel: 15,
+                pitch: 0, // Flat view
+                animationDuration: 800,
+            });
+        }, 550);
 
         // CRITICAL FIX: Delay setting isNavigating to false
         // This prevents MapView styleURL from changing immediately
