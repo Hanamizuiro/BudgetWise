@@ -504,17 +504,28 @@ const MapScreen: React.FC = () => {
                 setRouteGeoJSON(routeFeature);
                 setIsNavigating(true);
                 
-                // Smoothly transition to navigation view
+                // Smoothly transition to navigation view with consistent two-step animation
                 if (isMapReady) {
-                    // Instead of showing full route then jumping, go directly to navigation view
-                    // with a smooth animated transition
+                    // Step 1: Reset camera to a neutral overview position (fast, 300ms)
+                    // This ensures we always start from the same state for consistency
                     safeSetCamera({
                         centerCoordinate: [userLocation.longitude, userLocation.latitude],
-                        zoomLevel: 17,
-                        pitch: 60,
+                        zoomLevel: 13, // Overview level
+                        pitch: 0,
                         heading: 0,
-                        animationDuration: 1500, // Smooth 1.5 second transition
+                        animationDuration: 300, // Quick reset
                     });
+                    
+                    // Step 2: Smoothly zoom into navigation view (after reset completes)
+                    setTimeout(() => {
+                        safeSetCamera({
+                            centerCoordinate: [userLocation.longitude, userLocation.latitude],
+                            zoomLevel: 17,
+                            pitch: 60,
+                            heading: 0,
+                            animationDuration: 1200, // Smooth zoom in
+                        });
+                    }, 350); // Start after reset animation completes
                 }
             } else {
                 logger.error('[Directions] No routes returned by API', {
