@@ -131,18 +131,6 @@ const MapScreen: React.FC = () => {
         cameraRef.current.setCamera(config);
     }, [isMapReady]);
 
-    const safeFitBounds = useCallback((
-        ne: [number, number],
-        sw: [number, number],
-        padding: number | number[],
-        duration?: number
-    ) => {
-        if (!isMapReady || !cameraRef.current || typeof cameraRef.current.fitBounds !== 'function') {
-            return;
-        }
-        cameraRef.current.fitBounds(ne, sw, padding, duration);
-    }, [isMapReady]);
-
     // Calculate distance between two coordinates (Haversine formula)
     const calculateDistance = useCallback((
         lat1: number,
@@ -399,22 +387,7 @@ const MapScreen: React.FC = () => {
             prevSpot?.id === updatedSpot.id ? updatedSpot : prevSpot
         );
     }, []);
-
-    // Start real-time navigation
-    const startNavigation = useCallback(() => {
-        if (!userLocation) {
-            return;
-        }
-
-        safeSetCamera({
-            centerCoordinate: [userLocation.longitude, userLocation.latitude],
-            zoomLevel: 17,
-            pitch: 60,
-            heading: 0,
-            animationDuration: 1000,
-        });
-    }, [userLocation, safeSetCamera]);
-
+    // Auto-follow user during navigation with smooth camera updates
     useEffect(() => {
         if (!isNavigating) {
             return;
@@ -531,21 +504,17 @@ const MapScreen: React.FC = () => {
                 setRouteGeoJSON(routeFeature);
                 setIsNavigating(true);
                 
-                // Animate camera to show full route briefly, then zoom to user
+                // Smoothly transition to navigation view
                 if (isMapReady) {
-                    const coordinates = route.geometry.coordinates;
-                    const bounds = {
-                        ne: [Math.max(...coordinates.map((c: number[]) => c[0])), Math.max(...coordinates.map((c: number[]) => c[1]))],
-                        sw: [Math.min(...coordinates.map((c: number[]) => c[0])), Math.min(...coordinates.map((c: number[]) => c[1]))]
-                    };
-                    
-                    // Show full route for 1.5 seconds, then zoom to user location
-                    safeFitBounds(bounds.ne as [number, number], bounds.sw as [number, number], [50, 50, 50, 50], 1000);
-                    
-                    // Wait for fitBounds animation to complete, then start navigation view
-                    setTimeout(() => {
-                        startNavigation();
-                    }, 1500);
+                    // Instead of showing full route then jumping, go directly to navigation view
+                    // with a smooth animated transition
+                    safeSetCamera({
+                        centerCoordinate: [userLocation.longitude, userLocation.latitude],
+                        zoomLevel: 17,
+                        pitch: 60,
+                        heading: 0,
+                        animationDuration: 1500, // Smooth 1.5 second transition
+                    });
                 }
             } else {
                 logger.error('[Directions] No routes returned by API', {
@@ -569,7 +538,7 @@ const MapScreen: React.FC = () => {
         } finally {
             setIsLoadingRoute(false);
         }
-    }, [userLocation, startNavigation, safeFitBounds, isMapReady, showAlert]);
+    }, [userLocation, safeSetCamera, isMapReady, showAlert]);
 
     const processedRequestRef = useRef<string | null>(null);
 
