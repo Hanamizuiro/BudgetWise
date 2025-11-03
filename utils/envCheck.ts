@@ -2,11 +2,12 @@
  * Environment Variables Diagnostic Utility
  * 
  * Helps debug EAS production builds by checking which environment variables
- * are properly loaded.
+ * are properly loaded from app.config.js extra.
  * 
  * Usage: Call checkEnvironmentVariables() on app startup to verify config.
  */
 
+import Constants from 'expo-constants';
 import { logger } from './logger';
 
 interface EnvCheckResult {
@@ -34,8 +35,11 @@ export function checkEnvironmentVariables(): EnvCheckResult {
   const present: string[] = [];
   const details: Record<string, { present: boolean; length: number }> = {};
 
+  // Get environment variables from Constants.expoConfig.extra (where app.config.js puts them)
+  const extra = Constants.expoConfig?.extra || {};
+
   for (const varName of requiredVars) {
-    const value = (process.env as Record<string, string | undefined>)[varName];
+    const value = extra[varName] as string | undefined;
     const isPresent = !!value && value.length > 0;
 
     details[varName] = {

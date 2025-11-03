@@ -1,5 +1,6 @@
 import BottomSheet from '@gorhom/bottom-sheet';
 import Mapbox from '@rnmapbox/maps';
+import Constants from 'expo-constants';
 import * as Location from 'expo-location';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, StyleSheet, TouchableOpacity, View } from 'react-native';
@@ -23,8 +24,8 @@ import {
 import { logger } from '@/utils/logger';
 import { RealtimeChannel } from '@supabase/supabase-js';
 
-// Initialize Mapbox with error handling
-const mapboxToken = process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN || '';
+// Initialize Mapbox with error handling - Get token from app.config.js extra
+const mapboxToken = Constants.expoConfig?.extra?.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN || '';
 if (!mapboxToken) {
   logger.error('[Map] CRITICAL: Mapbox access token is missing!');
   logger.error('[Map] Map functionality will not work. Check EAS Secrets configuration.');

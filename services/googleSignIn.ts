@@ -1,12 +1,13 @@
 import { logger } from '@/utils/logger';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
+import Constants from 'expo-constants';
 import { supabase } from './supabase';
 
-// Configure Google Sign-In
+// Configure Google Sign-In - Get credentials from app.config.js extra
 // iOS Client ID is configured for native iOS Google Sign-In
 GoogleSignin.configure({
-  webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '',
-  iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || '', // For native iOS sign-in
+  webClientId: Constants.expoConfig?.extra?.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '',
+  iosClientId: Constants.expoConfig?.extra?.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || '', // For native iOS sign-in
   offlineAccess: true,
   scopes: ['profile', 'email'],
 });

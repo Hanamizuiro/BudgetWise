@@ -188,7 +188,7 @@ export default function LoginScreen() {
                 resizeMode="contain"
               />
             </View>
-            <ThemedText variant="h2" style={styles.title}>Welcome to Budget Wise</ThemedText>
+            <ThemedText variant="h2" style={styles.title}>Welcome</ThemedText>
             <ThemedText variant="body" color="secondary" style={styles.subtitle}>
               Sign in to continue to Budget Wise
             </ThemedText>
