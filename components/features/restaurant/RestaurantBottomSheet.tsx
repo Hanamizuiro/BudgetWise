@@ -15,7 +15,7 @@ import { ActivityIndicator, Linking, StyleSheet, Text, TouchableOpacity, View } 
 
 interface RestaurantBottomSheetProps {
     spot: DiningSpot | null;
-    onGetDirections?: () => void;
+    onGetDirections?: (spot: DiningSpot) => void;
     isLoadingDirections?: boolean;
     hasRoute?: boolean;
     onSpotUpdate?: (updatedSpot: DiningSpot) => void; // Callback to notify parent of updates
@@ -197,14 +197,14 @@ function RestaurantBottomSheet({
                                 </TouchableOpacity>
                             )}
                         {/* Directions Button */}
-                        {onGetDirections && (
+                        {onGetDirections && spot && (
                             <TouchableOpacity
                                 style={[
                                     styles.actionButton,
                                     { backgroundColor: theme.colors.surface },
                                     hasRoute && { backgroundColor: theme.colors.primary }
                                 ]}
-                                onPress={onGetDirections}
+                                onPress={() => onGetDirections(spot)}
                                 disabled={isLoadingDirections}
                                 activeOpacity={0.7}
                             >

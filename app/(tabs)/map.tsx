@@ -430,11 +430,11 @@ const MapScreen: React.FC = () => {
     }, [userLocation, isNavigating, safeSetCamera]);
 
     // Fetch walking directions from Mapbox Directions API with enhanced navigation
-    const handleGetDirections = useCallback(async (targetSpot?: DiningSpot) => {
-        const destinationSpot = targetSpot ?? selectedSpot;
+    const handleGetDirections = useCallback(async (targetSpot: DiningSpot) => {
+        const destinationSpot = targetSpot;
 
         if (!destinationSpot) {
-            logger.log('[Directions] No destination spot selected');
+            logger.log('[Directions] No destination spot provided');
             return;
         }
 
@@ -443,6 +443,25 @@ const MapScreen: React.FC = () => {
             showAlert({
                 title: 'Location Required',
                 message: 'Please enable location services to get directions.',
+                buttons: [{ text: 'OK' }],
+            });
+            return;
+        }
+
+        // Validate destination coordinates
+        logger.log('[Directions] Destination spot object:', {
+            id: destinationSpot.id,
+            name: destinationSpot.name,
+            latitude: destinationSpot.latitude,
+            longitude: destinationSpot.longitude,
+            keys: Object.keys(destinationSpot)
+        });
+
+        if (!destinationSpot.latitude || !destinationSpot.longitude) {
+            logger.error('[Directions] Missing coordinates in destination spot:', destinationSpot);
+            showAlert({
+                title: 'Invalid Location',
+                message: 'This restaurant does not have valid coordinates. Please select another location.',
                 buttons: [{ text: 'OK' }],
             });
             return;
@@ -550,7 +569,7 @@ const MapScreen: React.FC = () => {
         } finally {
             setIsLoadingRoute(false);
         }
-    }, [selectedSpot, userLocation, startNavigation, safeFitBounds, isMapReady, showAlert]);
+    }, [userLocation, startNavigation, safeFitBounds, isMapReady, showAlert]);
 
     const processedRequestRef = useRef<string | null>(null);
 
