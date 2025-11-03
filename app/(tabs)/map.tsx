@@ -299,8 +299,11 @@ const MapScreen: React.FC = () => {
         // Set selected spot first
         setSelectedSpot(spot);
         
-        // Snap to index immediately - no delay needed
-        sheetRef.current?.snapToIndex(0);
+        // Use requestAnimationFrame to ensure state updates before opening sheet
+        requestAnimationFrame(() => {
+            // Snap to first index (25% height) - this opens the bottom sheet
+            sheetRef.current?.snapToIndex(0);
+        });
 
         // Animate camera to the spot
         safeSetCamera({
@@ -372,7 +375,8 @@ const MapScreen: React.FC = () => {
         try {
             const origin = `${userLocation.longitude},${userLocation.latitude}`;
             const destination = `${destinationSpot.longitude},${destinationSpot.latitude}`;
-            const accessToken = process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN;
+            // Use Constants.expoConfig to get token (same as module initialization)
+            const accessToken = Constants.expoConfig?.extra?.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN || mapboxToken;
             
             // Enhanced Mapbox Directions API with voice instructions and banner instructions
             const url = `https://api.mapbox.com/directions/v5/mapbox/walking/${origin};${destination}?geometries=geojson&overview=full&steps=true&banner_instructions=true&voice_instructions=true&annotations=distance,duration,speed&alternatives=false&access_token=${accessToken}`;
