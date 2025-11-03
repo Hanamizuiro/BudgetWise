@@ -27,12 +27,15 @@ export interface UserPreferences {
 /**
  * Check if user has completed preferences setup
  * Uses database as single source of truth
+ * 
+ * Returns true if:
+ * - User has a preferences record (even if empty) - means they've seen the setup
  */
 export async function hasCompletedPreferences(userId: string): Promise<boolean> {
   try {
     const { data, error } = await supabase
       .from('user_preferences')
-      .select('food_categories')
+      .select('user_id')
       .eq('user_id', userId)
       .maybeSingle();
 
@@ -41,14 +44,41 @@ export async function hasCompletedPreferences(userId: string): Promise<boolean> 
       return false;
     }
 
-    // Consider completed if they have at least one category selected
-    const hasPreferences = data?.food_categories && 
-                          Array.isArray(data.food_categories) && 
-                          data.food_categories.length > 0;
+    // If a record exists, user has completed the setup (even if they skipped)
+    const hasSeenSetup = !!data;
 
-    return hasPreferences;
+    return hasSeenSetup;
   } catch (error) {
     logger.error('[PreferencesService] Exception checking preferences:', error);
+    return false;
+  }
+}
+
+/**
+ * Check if user has actually selected any preferences
+ * Used for UI display (showing "Popular" vs "For You")
+ */
+export async function hasSelectedPreferences(userId: string): Promise<boolean> {
+  try {
+    const { data, error } = await supabase
+      .from('user_preferences')
+      .select('food_categories')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (error) {
+      logger.error('[PreferencesService] Error checking selected preferences:', error);
+      return false;
+    }
+
+    // Check if they have at least one category selected
+    const hasCategories = data?.food_categories && 
+                         Array.isArray(data.food_categories) && 
+                         data.food_categories.length > 0;
+
+    return hasCategories;
+  } catch (error) {
+    logger.error('[PreferencesService] Exception checking selected preferences:', error);
     return false;
   }
 }

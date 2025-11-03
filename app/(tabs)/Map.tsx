@@ -1,9 +1,8 @@
 import BottomSheet from '@gorhom/bottom-sheet';
-import Mapbox from '@rnmapbox/maps';
 import Constants from 'expo-constants';
 import * as Location from 'expo-location';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 // Import services and components
 import NavigationPanel from '@/components/features/map/NavigationPanel';
@@ -24,42 +23,70 @@ import {
 import { logger } from '@/utils/logger';
 import { RealtimeChannel } from '@supabase/supabase-js';
 
-// Initialize Mapbox with error handling - Get token from app.config.js extra
-// Using a default empty token if missing to prevent module load failure
+// Initialize Mapbox with error handling, but guard against module load failures so tabs can still register
 const mapboxToken = Constants.expoConfig?.extra?.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN || 'pk.PLACEHOLDER';
 
-logger.log('[Map] Initializing Mapbox...');
-if (!mapboxToken || mapboxToken === 'pk.PLACEHOLDER') {
-  logger.error('[Map] CRITICAL: Mapbox access token is missing!');
-  logger.error('[Map] Map functionality will be limited. Check EAS Secrets configuration.');
-} else {
-  logger.log('[Map] Mapbox token found:', mapboxToken.substring(0, 10) + '...');
-}
+let MapView: any = null;
+let Camera: any = null;
+let LocationPuck: any = null;
+let ShapeSource: any = null;
+let LineLayer: any = null;
+let MarkerView: any = null;
+let mapboxInitializationError: Error | null = null;
 
-// Always attempt to set the token, even if it's a placeholder
-// This prevents module initialization errors
 try {
-  Mapbox.setAccessToken(mapboxToken);
-  logger.log('[Map] Mapbox.setAccessToken() called successfully');
-} catch (error) {
-  logger.error('[Map] Mapbox.setAccessToken() failed:', error);
-  // Don't throw - allow module to load even if Mapbox fails
-}
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const rawMapboxModule = require('@rnmapbox/maps');
+    const MapboxModule = rawMapboxModule?.default ?? rawMapboxModule;
 
-// The Mapbox module attaches its UI components as properties on the default export.
-// Cast to any so TypeScript stays out of the way while we selectively pull them in.
-const { MapView, Camera, LocationPuck, ShapeSource, LineLayer, MarkerView } = Mapbox as any;
+    logger.log('[Map] Attempting to initialize Mapbox module');
+
+    if (!mapboxToken || mapboxToken === 'pk.PLACEHOLDER') {
+        logger.error('[Map] CRITICAL: Mapbox access token is missing!');
+        logger.error('[Map] Map functionality will be limited. Check EAS Secrets configuration.');
+    } else {
+        logger.log('[Map] Mapbox token found:', mapboxToken.substring(0, 10) + '...');
+    }
+
+    if (typeof MapboxModule?.setAccessToken === 'function') {
+        try {
+            MapboxModule.setAccessToken(mapboxToken);
+            logger.log('[Map] Mapbox.setAccessToken() executed');
+        } catch (error) {
+            logger.error('[Map] Mapbox.setAccessToken() threw an error:', error);
+        }
+    } else {
+        logger.error('[Map] Mapbox module did not expose setAccessToken');
+    }
+
+    MapView = MapboxModule?.MapView ?? null;
+    Camera = MapboxModule?.Camera ?? null;
+    LocationPuck = MapboxModule?.LocationPuck ?? null;
+    ShapeSource = MapboxModule?.ShapeSource ?? null;
+    LineLayer = MapboxModule?.LineLayer ?? null;
+    MarkerView = MapboxModule?.MarkerView ?? null;
+
+    logger.log('[Map] Mapbox components availability check:', {
+        MapView: !!MapView,
+        Camera: !!Camera,
+        LocationPuck: !!LocationPuck,
+        ShapeSource: !!ShapeSource,
+        LineLayer: !!LineLayer,
+        MarkerView: !!MarkerView,
+    });
+} catch (error) {
+    mapboxInitializationError = error as Error;
+    logger.error('[Map] Failed to load Mapbox module:', error);
+}
 
 const BSU_COORDINATES = [120.8136, 14.8578]; // [longitude, latitude]
-
-logger.log('[Map] Module loaded successfully, MapScreen component available');
 
 const MapScreen: React.FC = () => {
     const { theme } = useTheme();
     const { user } = useAuth();
     const { request: focusRequest, clearRequest } = useMapFocus();
     const { showAlert, AlertComponent } = useCustomAlert();
-    
+
     // State management with TypeScript types
     const [diningSpots, setDiningSpots] = useState<DiningSpot[]>([]);
     const [selectedSpot, setSelectedSpot] = useState<DiningSpot | null>(null);
@@ -482,6 +509,30 @@ const MapScreen: React.FC = () => {
         }, 100);
     }, [safeSetCamera]);
 
+    const isMapboxReady = !!MapView && !!Camera && !!ShapeSource && !!LineLayer && !!LocationPuck && !!MarkerView;
+
+    useEffect(() => {
+        if (!isMapboxReady) {
+            logger.error('[Map] Mapbox components unavailable; showing fallback UI', {
+                hasToken: !!mapboxToken && mapboxToken !== 'pk.PLACEHOLDER',
+                mapboxInitializationError: mapboxInitializationError?.message,
+            });
+        }
+    }, [isMapboxReady]);
+
+    if (!isMapboxReady) {
+        return (
+            <View style={styles.mapUnavailableContainer}>
+                <Text style={styles.mapUnavailableTitle}>Map Unavailable</Text>
+                <Text style={styles.mapUnavailableMessage}>
+                    {mapboxInitializationError
+                        ? 'We could not load the map components on this device. Please restart the app or contact support.'
+                        : 'Map configuration appears to be missing. Please verify the Mapbox token in EAS Secrets and rebuild the app.'}
+                </Text>
+            </View>
+        );
+    }
+
     const mapStyle = "mapbox://styles/mapbox/streets-v12";
 
     return (
@@ -644,6 +695,26 @@ const MapScreen: React.FC = () => {
 const styles = StyleSheet.create({
     container: { flex: 1 },
     map: { flex: 1 },
+    mapUnavailableContainer: {
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: '#FFFFFF',
+        padding: 24,
+    },
+    mapUnavailableTitle: {
+        fontSize: 20,
+        fontWeight: '600',
+        marginBottom: 12,
+        color: '#1A1A1A',
+        textAlign: 'center',
+    },
+    mapUnavailableMessage: {
+        fontSize: 14,
+        color: '#555555',
+        textAlign: 'center',
+        lineHeight: 20,
+    },
     markerContainer: {
         height: 36,
         width: 36,

@@ -2,7 +2,7 @@
 import RestaurantDetailScreen from '@/components/features/restaurant/RestaurantDetailScreen';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
-import { hasCompletedPreferences } from '@/services/preferencesService';
+import { hasCompletedPreferences, hasSelectedPreferences } from '@/services/preferencesService';
 import { subscribeToDiningSpotsChanges, subscribeToReviewsChanges, unsubscribeChannel } from '@/services/realtimeSync';
 import {
     DiningSpot,
@@ -127,9 +127,9 @@ const RecommendedScreen: React.FC = () => {
             // Don't reset the preferences check flag - it should only run once on mount
             // The useEffect above handles the initial check
             
-            // Recheck if user has preferences set (for UI display only)
+            // Recheck if user has SELECTED preferences (for UI display only)
             if (user?.id) {
-                hasCompletedPreferences(user.id).then(setHasPreferences);
+                hasSelectedPreferences(user.id).then(setHasPreferences);
             }
             
             // Load recommendations immediately when screen comes into focus
