@@ -25,20 +25,25 @@ import { logger } from '@/utils/logger';
 import { RealtimeChannel } from '@supabase/supabase-js';
 
 // Initialize Mapbox with error handling - Get token from app.config.js extra
-const mapboxToken = Constants.expoConfig?.extra?.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN || '';
-if (!mapboxToken) {
+// Using a default empty token if missing to prevent module load failure
+const mapboxToken = Constants.expoConfig?.extra?.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN || 'pk.PLACEHOLDER';
+
+logger.log('[Map] Initializing Mapbox...');
+if (!mapboxToken || mapboxToken === 'pk.PLACEHOLDER') {
   logger.error('[Map] CRITICAL: Mapbox access token is missing!');
-  logger.error('[Map] Map functionality will not work. Check EAS Secrets configuration.');
+  logger.error('[Map] Map functionality will be limited. Check EAS Secrets configuration.');
 } else {
-  logger.log('[Map] Mapbox token loaded:', mapboxToken.substring(0, 10) + '...');
+  logger.log('[Map] Mapbox token found:', mapboxToken.substring(0, 10) + '...');
 }
 
+// Always attempt to set the token, even if it's a placeholder
+// This prevents module initialization errors
 try {
   Mapbox.setAccessToken(mapboxToken);
-  logger.log('[Map] Mapbox initialized successfully');
+  logger.log('[Map] Mapbox.setAccessToken() called successfully');
 } catch (error) {
-  logger.error('[Map] Mapbox initialization failed:', error);
-  logger.error('[Map] Token:', mapboxToken ? `${mapboxToken.substring(0, 10)}...` : 'EMPTY');
+  logger.error('[Map] Mapbox.setAccessToken() failed:', error);
+  // Don't throw - allow module to load even if Mapbox fails
 }
 
 // The Mapbox module attaches its UI components as properties on the default export.
@@ -46,6 +51,8 @@ try {
 const { MapView, Camera, LocationPuck, ShapeSource, LineLayer, MarkerView } = Mapbox as any;
 
 const BSU_COORDINATES = [120.8136, 14.8578]; // [longitude, latitude]
+
+logger.log('[Map] Module loaded successfully, MapScreen component available');
 
 const MapScreen: React.FC = () => {
     const { theme } = useTheme();

@@ -5,11 +5,11 @@ module.exports = () => {
       slug: "BudgetWise",
       version: "1.0.0",
       orientation: "portrait",
-      icon: "./assets/images/logo.png",
+      icon: "./assets/images/logo-bg.png",
       scheme: "budgetwise",
       userInterfaceStyle: "automatic",
       splash: {
-        image: "./assets/images/logo.png",
+        image: "./assets/images/logo-bg.png",
         resizeMode: "contain",
         backgroundColor: "#FFFFFF",
         dark: {
@@ -52,7 +52,7 @@ module.exports = () => {
       },
       android: {
         adaptiveIcon: {
-          foregroundImage: "./assets/images/logo.png",
+          foregroundImage: "./assets/images/logo-bg.png",
           backgroundColor: "#ffffff"
         },
         edgeToEdgeEnabled: true,
