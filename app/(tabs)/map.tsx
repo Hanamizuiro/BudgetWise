@@ -106,6 +106,8 @@ const MapScreen: React.FC = () => {
     const [routeSteps, setRouteSteps] = useState<any[]>([]);
     const [currentStepIndex, setCurrentStepIndex] = useState(0);
     const [distanceToDestination, setDistanceToDestination] = useState<number | null>(null);
+    const [distanceToNextManeuver, setDistanceToNextManeuver] = useState<number>(0);
+    const [currentSpeed, setCurrentSpeed] = useState<number>(0);
     const [isMapReady, setIsMapReady] = useState(false);
     // Track offline mode for potential UI indicators
     const [, setIsOfflineMode] = useState(!isOnline());
@@ -141,6 +143,27 @@ const MapScreen: React.FC = () => {
         cameraRef.current.fitBounds(ne, sw, padding, duration);
     }, [isMapReady]);
 
+    // Calculate distance between two coordinates (Haversine formula)
+    const calculateDistance = useCallback((
+        lat1: number,
+        lon1: number,
+        lat2: number,
+        lon2: number
+    ): number => {
+        const R = 6371e3; // Earth's radius in meters
+        const φ1 = (lat1 * Math.PI) / 180;
+        const φ2 = (lat2 * Math.PI) / 180;
+        const Δφ = ((lat2 - lat1) * Math.PI) / 180;
+        const Δλ = ((lon2 - lon1) * Math.PI) / 180;
+
+        const a =
+            Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
+            Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+        return R * c; // Distance in meters
+    }, []);
+
     // Focus camera on BSU once the map has finished loading
     useEffect(() => {
         if (!isMapReady) {
@@ -162,6 +185,7 @@ const MapScreen: React.FC = () => {
     // Subscribe to real-time location updates
     useEffect(() => {
         let subscriber: Location.LocationSubscription | null = null;
+        let lastUpdateTime = Date.now();
 
         const startWatching = async () => {
             try {
@@ -174,7 +198,7 @@ const MapScreen: React.FC = () => {
                 subscriber = await Location.watchPositionAsync(
                     {
                         accuracy: Location.Accuracy.Highest,
-                        timeInterval: 2000,
+                        timeInterval: 1000, // Update every second during navigation
                         distanceInterval: 2,
                     },
                     (loc) => {
@@ -183,9 +207,51 @@ const MapScreen: React.FC = () => {
                                 latitude: loc.coords.latitude,
                                 longitude: loc.coords.longitude,
                             };
+                            
+                            // Calculate speed
+                            const now = Date.now();
+                            const timeDiff = (now - lastUpdateTime) / 1000; // seconds
+                            if (loc.coords.speed !== null && loc.coords.speed !== undefined) {
+                                setCurrentSpeed(loc.coords.speed);
+                            }
+                            lastUpdateTime = now;
+                            
                             // Update both state (for display) and ref (for fetchSpots)
                             setUserLocation(newLocation);
                             userLocationRef.current = newLocation;
+                            
+                            // Update navigation progress if navigating
+                            if (isNavigating && routeSteps.length > 0 && currentStepIndex < routeSteps.length) {
+                                const currentStep = routeSteps[currentStepIndex];
+                                if (currentStep && currentStep.maneuver) {
+                                    const stepLocation = currentStep.maneuver.location;
+                                    const distanceToManeuver = calculateDistance(
+                                        newLocation.latitude,
+                                        newLocation.longitude,
+                                        stepLocation[1],
+                                        stepLocation[0]
+                                    );
+                                    
+                                    setDistanceToNextManeuver(distanceToManeuver);
+                                    
+                                    // Auto-advance to next step if within 20 meters of maneuver
+                                    if (distanceToManeuver < 20 && currentStepIndex < routeSteps.length - 1) {
+                                        logger.log('[Map] Advancing to next step:', currentStepIndex + 1);
+                                        setCurrentStepIndex(currentStepIndex + 1);
+                                    }
+                                }
+                                
+                                // Update remaining distance to destination
+                                if (selectedSpot) {
+                                    const distToDest = calculateDistance(
+                                        newLocation.latitude,
+                                        newLocation.longitude,
+                                        selectedSpot.latitude,
+                                        selectedSpot.longitude
+                                    );
+                                    setDistanceToDestination(distToDest);
+                                }
+                            }
                         }
                     }
                 );
@@ -201,7 +267,7 @@ const MapScreen: React.FC = () => {
                 subscriber.remove();
             }
         };
-    }, []);
+    }, [isNavigating, routeSteps, currentStepIndex, selectedSpot, calculateDistance]);
 
     // Handle budget input - convert to actual peso amount for filtering
     const handleBudgetChange = useCallback((value: string) => {
@@ -649,10 +715,13 @@ const MapScreen: React.FC = () => {
             {isNavigating && routeGeoJSON && (
                 <NavigationPanel
                     currentInstruction={routeSteps[currentStepIndex]?.maneuver?.instruction || 'Follow the route'}
-                    distanceToNext={routeSteps[currentStepIndex]?.distance || 0}
+                    distanceToNext={distanceToNextManeuver || routeSteps[currentStepIndex]?.distance || 0}
                     distanceToDestination={distanceToDestination || 0}
-                    estimatedTime={routeSteps.reduce((sum, step) => sum + (step.duration || 0), 0)}
+                    estimatedTime={routeSteps.slice(currentStepIndex).reduce((sum, step) => sum + (step.duration || 0), 0)}
                     onEndNavigation={handleEndNavigation}
+                    maneuverType={routeSteps[currentStepIndex]?.maneuver?.type}
+                    nextInstruction={routeSteps[currentStepIndex + 1]?.maneuver?.instruction}
+                    currentSpeed={currentSpeed}
                 />
             )}
 
