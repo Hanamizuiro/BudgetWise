@@ -3,14 +3,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import React, { useMemo } from 'react';
 
-/**
- * Tab Navigator Layout
- * Manages bottom tab bar navigation with 4 visible tabs and several hidden screens
- */
 export default function TabLayout() {
     const { theme } = useTheme();
     
-    // Memoize screen options to prevent unnecessary re-renders
     const screenOptions = useMemo(() => ({
         headerShown: false,
         tabBarActiveTintColor: theme.colors.primary,
@@ -33,7 +28,7 @@ export default function TabLayout() {
             initialRouteName="map"
             screenOptions={screenOptions}
         >
-            {/* Hidden routes - not shown in tab bar */}
+           
             <Tabs.Screen 
                 name="index"
                 options={{ href: null }}
