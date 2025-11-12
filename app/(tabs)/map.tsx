@@ -3,8 +3,6 @@ import Constants from 'expo-constants';
 import * as Location from 'expo-location';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-
-// Import services and components
 import NavigationPanel from '@/components/features/map/NavigationPanel';
 import SearchBar from '@/components/features/map/SearchBar';
 import RestaurantBottomSheet from '@/components/features/restaurant/RestaurantBottomSheet';
