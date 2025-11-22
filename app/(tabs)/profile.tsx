@@ -265,6 +265,20 @@ export default function ProfileScreen() {
           
           <TouchableOpacity 
             style={styles.actionRow}
+            onPress={() => router.push('/submit-spot' as any)}
+          >
+            <View style={[styles.iconCircle, { backgroundColor: '#FFF3E0' }]}>
+              <Ionicons name="storefront-outline" size={20} color="#FF9800" />
+            </View>
+            <View style={styles.infoContent}>
+              <ThemedText variant="body" weight="medium">Submit Dining Spot</ThemedText>
+              <ThemedText variant="small" color="secondary">Share your favorite spots</ThemedText>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
+          </TouchableOpacity>
+          
+          <TouchableOpacity 
+            style={styles.actionRow}
             onPress={() => router.push('/settings' as any)}
           >
             <View style={[styles.iconCircle, { backgroundColor: '#E3F2FD' }]}>

@@ -66,9 +66,20 @@ export default function MenuManagementScreen() {
 
     const loadMenu = async (restaurant: DiningSpot) => {
         setIsLoadingMenu(true);
-        const menuData = await getRestaurantMenu(restaurant.id);
-        setMenu(menuData);
-        setIsLoadingMenu(false);
+        try {
+            const menuData = await getRestaurantMenu(restaurant.id);
+            setMenu(menuData);
+        } catch (error) {
+            logger.error('[MenuManagement] Error loading menu for restaurant:', restaurant.id, error);
+            setMenu([]);
+            showAlert({
+                title: 'Error Loading Menu',
+                message: `Failed to load menu for "${restaurant.name}". The restaurant may have incomplete details or there may be a database issue. You can still add menu sections and items.`,
+                buttons: [{ text: 'OK' }],
+            });
+        } finally {
+            setIsLoadingMenu(false);
+        }
     };
 
     const handleSelectRestaurant = (restaurant: DiningSpot) => {
@@ -83,22 +94,34 @@ export default function MenuManagementScreen() {
         logger.log('[MenuManagement] Setting up real-time subscriptions');
 
         // Subscribe to menu items changes
-        const menuItemsChannel = subscribeToMenuItemsChanges((payload) => {
+        const menuItemsChannel = subscribeToMenuItemsChanges(async (payload) => {
             logger.log('[MenuManagement] Menu item changed, refreshing menu:', payload.eventType);
-            loadMenu(selectedRestaurant);
+            try {
+                await loadMenu(selectedRestaurant);
+            } catch (error) {
+                logger.error('[MenuManagement] Error refreshing menu after item change:', error);
+            }
         });
 
         // Subscribe to menu categories changes
-        const categoriesChannel = subscribeToMenuCategoriesChanges((payload) => {
+        const categoriesChannel = subscribeToMenuCategoriesChanges(async (payload) => {
             logger.log('[MenuManagement] Menu category changed, refreshing menu:', payload.eventType);
-            loadMenu(selectedRestaurant);
+            try {
+                await loadMenu(selectedRestaurant);
+            } catch (error) {
+                logger.error('[MenuManagement] Error refreshing menu after category change:', error);
+            }
         });
 
         // Subscribe to menu item variants changes
-        const variantsChannel = subscribeToMenuItemVariantsChanges((payload) => {
+        const variantsChannel = subscribeToMenuItemVariantsChanges(async (payload) => {
             logger.log('[MenuManagement] Menu item variant changed, refreshing menu:', payload.eventType);
             // Refresh menu when variants change
-            loadMenu(selectedRestaurant);
+            try {
+                await loadMenu(selectedRestaurant);
+            } catch (error) {
+                logger.error('[MenuManagement] Error refreshing menu after variant change:', error);
+            }
         });
 
         realtimeChannelsRef.current = [menuItemsChannel, categoriesChannel, variantsChannel];

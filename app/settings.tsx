@@ -30,8 +30,8 @@ export default function SettingsScreen() {
     const [isDeleting, setIsDeleting] = useState(false);
 
     const handleChangePassword = () => {
-        // Navigate to reset password within auth flow
-        router.push('/(auth)/reset-password' as any);
+        // Navigate to reset password within auth flow with change mode
+        router.push('/(auth)/reset-password?mode=change' as any);
     };
 
     const handleHelpSupport = () => {

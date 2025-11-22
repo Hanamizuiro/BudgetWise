@@ -19,6 +19,7 @@ import {
     getDiningSpotsOffline
 } from '@/services/restaurantService';
 import { logger } from '@/utils/logger';
+import { haptics } from '@/utils/haptics';
 import { RealtimeChannel } from '@supabase/supabase-js';
 
 // Initialize Mapbox with error handling, but guard against module load failures so tabs can still register
@@ -99,6 +100,7 @@ const MapScreen: React.FC = () => {
         longitude: BSU_COORDINATES[0]
     });
     const [routeGeoJSON, setRouteGeoJSON] = useState<any>(null);
+    const [fullRouteGeometry, setFullRouteGeometry] = useState<any>(null);
     const [isLoadingRoute, setIsLoadingRoute] = useState(false);
     const [isNavigating, setIsNavigating] = useState(false);
     const [routeSteps, setRouteSteps] = useState<any[]>([]);
@@ -149,6 +151,39 @@ const MapScreen: React.FC = () => {
 
         return R * c; // Distance in meters
     }, []);
+
+    // Trim route to show only remaining path ahead of user
+    const getTrimmedRoute = useCallback((
+        fullGeometry: any,
+        userLat: number,
+        userLng: number
+    ): any => {
+        if (!fullGeometry || !fullGeometry.coordinates || fullGeometry.coordinates.length === 0) {
+            return fullGeometry;
+        }
+
+        const coords = fullGeometry.coordinates;
+        let closestIndex = 0;
+        let minDistance = Infinity;
+
+        // Find closest point on route to user's current location
+        for (let i = 0; i < coords.length; i++) {
+            const [lng, lat] = coords[i];
+            const dist = calculateDistance(userLat, userLng, lat, lng);
+            if (dist < minDistance) {
+                minDistance = dist;
+                closestIndex = i;
+            }
+        }
+
+        // Return only coordinates from closest point onwards (path ahead)
+        // Add a small buffer to avoid cutting too aggressively
+        const startIndex = Math.max(0, closestIndex - 2);
+        return {
+            ...fullGeometry,
+            coordinates: coords.slice(startIndex)
+        };
+    }, [calculateDistance]);
 
     // Focus camera on BSU once the map has finished loading
     useEffect(() => {
@@ -237,6 +272,20 @@ const MapScreen: React.FC = () => {
                                     );
                                     setDistanceToDestination(distToDest);
                                 }
+                                
+                                // Trim route to show only path ahead
+                                if (fullRouteGeometry) {
+                                    const trimmedGeometry = getTrimmedRoute(
+                                        fullRouteGeometry,
+                                        newLocation.latitude,
+                                        newLocation.longitude
+                                    );
+                                    setRouteGeoJSON({
+                                        type: 'Feature',
+                                        properties: {},
+                                        geometry: trimmedGeometry
+                                    });
+                                }
                             }
                         }
                     }
@@ -253,7 +302,7 @@ const MapScreen: React.FC = () => {
                 subscriber.remove();
             }
         };
-    }, [isNavigating, routeSteps, currentStepIndex, selectedSpot, calculateDistance]);
+    }, [isNavigating, routeSteps, currentStepIndex, selectedSpot, calculateDistance, fullRouteGeometry, getTrimmedRoute]);
 
     // Handle budget input - convert to actual peso amount for filtering
     const handleBudgetChange = useCallback((value: string) => {
@@ -348,20 +397,20 @@ const MapScreen: React.FC = () => {
     const handleMarkerPress = useCallback((spot: DiningSpot) => {
         logger.log('[Map] Marker pressed:', spot.name);
         
+        // Immediate haptic feedback for better responsiveness
+        haptics.light();
+        
         // Set selected spot first
         setSelectedSpot(spot);
         
-        // Use requestAnimationFrame to ensure state updates before opening sheet
-        requestAnimationFrame(() => {
-            // Snap to first index (25% height) - this opens the bottom sheet
-            sheetRef.current?.snapToIndex(0);
-        });
+        // Open bottom sheet immediately (no delay)
+        sheetRef.current?.snapToIndex(0);
 
-        // Animate camera to the spot
+        // Animate camera to the spot with shorter duration
         safeSetCamera({
             centerCoordinate: [spot.longitude, spot.latitude],
             zoomLevel: 17,
-            animationDuration: 750,
+            animationDuration: 400,
         });
     }, [safeSetCamera]);
 
@@ -499,7 +548,8 @@ const MapScreen: React.FC = () => {
                 setCurrentStepIndex(0);
                 setDistanceToDestination(route.distance);
                 
-                // Set route data first
+                // Store both full route and initial display route
+                setFullRouteGeometry(route.geometry);
                 setRouteGeoJSON(routeFeature);
                 setIsNavigating(true);
                 
@@ -607,6 +657,7 @@ const MapScreen: React.FC = () => {
     const handleEndNavigation = useCallback(() => {
         // Clear route and navigation UI first
         setRouteGeoJSON(null);
+        setFullRouteGeometry(null);
         setRouteSteps([]);
         setCurrentStepIndex(0);
         setDistanceToDestination(null);

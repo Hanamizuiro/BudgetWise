@@ -367,6 +367,12 @@ function RootLayoutNav() {
             presentation: 'card',
           }}
         />
+        <Stack.Screen
+          name="submit-spot"
+          options={{
+            presentation: 'card',
+          }}
+        />
       </Stack>
       <StatusBar style="auto" />
     </NavigationThemeProvider>
