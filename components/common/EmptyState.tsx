@@ -1,8 +1,8 @@
-import { ThemedText } from '@/components/ui/ThemedComponents';
-import { useTheme } from '@/contexts/ThemeContext';
-import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ThemedText } from "@/components/ui/ThemedComponents";
+import { useTheme } from "@/contexts/ThemeContext";
+import { Ionicons } from "@expo/vector-icons";
+import React from "react";
+import { StyleSheet, TouchableOpacity, View } from "react-native";
 
 export interface EmptyStateProps {
   /** Icon name from Ionicons */
@@ -25,7 +25,7 @@ export interface EmptyStateProps {
 
 /**
  * Reusable EmptyState component for consistent empty state displays
- * 
+ *
  * Usage:
  * ```tsx
  * <EmptyState
@@ -41,7 +41,7 @@ export interface EmptyStateProps {
  * ```
  */
 export const EmptyState: React.FC<EmptyStateProps> = ({
-  icon = 'file-tray-outline',
+  icon = "file-tray-outline",
   title,
   description,
   action,
@@ -53,24 +53,29 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
 
   return (
     <View style={styles.container}>
-      <View style={[styles.iconContainer, { backgroundColor: colors.surfaceVariant }]}>
+      <View
+        style={[
+          styles.iconContainer,
+          { backgroundColor: colors.surfaceVariant },
+        ]}
+      >
         <Ionicons
           name={icon}
           size={iconSize}
           color={iconColor || colors.textSecondary}
         />
       </View>
-      
+
       <ThemedText variant="h4" weight="bold" style={styles.title}>
         {title}
       </ThemedText>
-      
+
       {description && (
         <ThemedText variant="body" color="secondary" style={styles.description}>
           {description}
         </ThemedText>
       )}
-      
+
       {action && (
         <TouchableOpacity
           style={[styles.actionButton, { backgroundColor: colors.primary }]}
@@ -81,7 +86,11 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
           {action.icon && (
             <Ionicons name={action.icon} size={20} color={colors.textInverse} />
           )}
-          <ThemedText variant="body" weight="semiBold" style={{ color: colors.textInverse }}>
+          <ThemedText
+            variant="body"
+            weight="semiBold"
+            style={{ color: colors.textInverse }}
+          >
             {action.label}
           </ThemedText>
         </TouchableOpacity>
@@ -93,8 +102,8 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
     padding: 32,
     minHeight: 300,
   },
@@ -102,22 +111,22 @@ const styles = StyleSheet.create({
     width: 120,
     height: 120,
     borderRadius: 60,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
     marginBottom: 24,
   },
   title: {
-    textAlign: 'center',
+    textAlign: "center",
     marginBottom: 8,
   },
   description: {
-    textAlign: 'center',
+    textAlign: "center",
     maxWidth: 280,
     marginBottom: 24,
   },
   actionButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 8,
     paddingHorizontal: 24,
     paddingVertical: 14,

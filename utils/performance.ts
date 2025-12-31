@@ -1,15 +1,15 @@
 /**
  * Performance Monitoring Utility
- * 
+ *
  * Tracks operation timing, memory usage, and performance metrics.
  * Integrates with logging system and can be connected to analytics platforms.
- * 
+ *
  * Usage:
  * ```typescript
  * const metric = startPerformanceMetric('loadRecommendations');
  * await fetchData();
  * metric.end();
- * 
+ *
  * // Or with automatic tracking:
  * await measurePerformance('fetchMenu', async () => {
  *   return await fetchMenuData();
@@ -17,15 +17,15 @@
  * ```
  */
 
-import React from 'react';
-import { logger } from './logger';
+import React from "react";
+import { logger } from "./logger";
 
 // For React import
 
 /**
  * FlatList configuration for optimal performance
  * Apply these props to all FlatList components for consistent performance
- * 
+ *
  * Usage:
  * ```tsx
  * <FlatList
@@ -101,7 +101,7 @@ export function startPerformanceMetric(
   metadata?: Record<string, any>
 ): { end: (additionalMetadata?: Record<string, any>) => PerformanceMetric } {
   const startTime = Date.now();
-  
+
   if (__DEV__) {
     logger.log(`[Performance] 📊 Started: ${name}`);
   }
@@ -124,7 +124,10 @@ export function startPerformanceMetric(
 
       // Trim old metrics if we exceed the limit
       if (performanceMetrics.length > MAX_METRICS_STORED * 10) {
-        performanceMetrics.splice(0, performanceMetrics.length - MAX_METRICS_STORED);
+        performanceMetrics.splice(
+          0,
+          performanceMetrics.length - MAX_METRICS_STORED
+        );
       }
 
       // Update performance report
@@ -132,7 +135,7 @@ export function startPerformanceMetric(
 
       // Log in development
       if (__DEV__) {
-        const emoji = duration > SLOW_OPERATION_THRESHOLD ? '🐌' : '⚡';
+        const emoji = duration > SLOW_OPERATION_THRESHOLD ? "🐌" : "⚡";
         logger.log(
           `[Performance] ${emoji} Completed: ${name} in ${duration}ms`,
           additionalMetadata
@@ -160,13 +163,16 @@ export async function measurePerformance<T>(
   metadata?: Record<string, any>
 ): Promise<T> {
   const metric = startPerformanceMetric(name, metadata);
-  
+
   try {
     const result = await operation();
     metric.end({ success: true });
     return result;
   } catch (error) {
-    metric.end({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
+    metric.end({
+      success: false,
+      error: error instanceof Error ? error.message : "Unknown error",
+    });
     throw error;
   }
 }
@@ -180,13 +186,16 @@ export function measurePerformanceSync<T>(
   metadata?: Record<string, any>
 ): T {
   const metric = startPerformanceMetric(name, metadata);
-  
+
   try {
     const result = operation();
     metric.end({ success: true });
     return result;
   } catch (error) {
-    metric.end({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
+    metric.end({
+      success: false,
+      error: error instanceof Error ? error.message : "Unknown error",
+    });
     throw error;
   }
 }
@@ -236,10 +245,11 @@ export function getAllPerformanceReports(): Map<string, PerformanceReport> {
 /**
  * Get recent metrics for an operation
  */
-export function getRecentMetrics(name: string, count: number = 10): PerformanceMetric[] {
-  return performanceMetrics
-    .filter((m) => m.name === name)
-    .slice(-count);
+export function getRecentMetrics(
+  name: string,
+  count: number = 10
+): PerformanceMetric[] {
+  return performanceMetrics.filter((m) => m.name === name).slice(-count);
 }
 
 /**
@@ -249,7 +259,7 @@ export function clearPerformanceData(): void {
   performanceMetrics.length = 0;
   performanceReports.clear();
   if (__DEV__) {
-    logger.log('[Performance] 🧹 Cleared all performance data');
+    logger.log("[Performance] 🧹 Cleared all performance data");
   }
 }
 
@@ -259,29 +269,30 @@ export function clearPerformanceData(): void {
 export function logPerformanceSummary(): void {
   if (!__DEV__) return;
 
-  logger.log('[Performance] 📊 Performance Summary:');
-  logger.log('=====================================');
+  logger.log("[Performance] 📊 Performance Summary:");
+  logger.log("=====================================");
 
   const reports = Array.from(performanceReports.entries());
-  
+
   if (reports.length === 0) {
-    logger.log('No performance data collected yet.');
+    logger.log("No performance data collected yet.");
     return;
   }
 
   reports
     .sort((a, b) => b[1].averageDuration - a[1].averageDuration) // Sort by slowest avg
     .forEach(([name, report]) => {
-      const emoji = report.averageDuration > SLOW_OPERATION_THRESHOLD ? '🐌' : '⚡';
+      const emoji =
+        report.averageDuration > SLOW_OPERATION_THRESHOLD ? "🐌" : "⚡";
       logger.log(`${emoji} ${name}:`);
       logger.log(`  Avg: ${report.averageDuration.toFixed(2)}ms`);
       logger.log(`  Min: ${report.minDuration}ms`);
       logger.log(`  Max: ${report.maxDuration}ms`);
       logger.log(`  Calls: ${report.totalCalls}`);
-      logger.log('---');
+      logger.log("---");
     });
 
-  logger.log('=====================================');
+  logger.log("=====================================");
 }
 
 /**
@@ -306,18 +317,19 @@ export function exportPerformanceData(): {
  */
 export function useRenderPerformance(componentName: string) {
   const renderStart = React.useRef(Date.now());
-  
+
   React.useEffect(() => {
     if (__DEV__) {
       const renderEnd = Date.now();
       const duration = renderEnd - renderStart.current;
-      
-      if (duration > 16) { // >16ms means dropped frame (60fps)
+
+      if (duration > 16) {
+        // >16ms means dropped frame (60fps)
         logger.warn(
           `[Performance] Slow render: ${componentName} took ${duration}ms (>16ms for 60fps)`
         );
       }
-      
+
       // Reset for next render
       renderStart.current = Date.now();
     }
