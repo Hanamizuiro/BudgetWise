@@ -2,25 +2,31 @@ import VariantManager from '@/components/features/admin/VariantManager';
 import { useCustomAlert } from '@/components/ui/CustomAlert';
 import { ThemedText } from '@/components/ui/ThemedComponents';
 import { useTheme } from '@/contexts/ThemeContext';
-import { createMenuCategory, createMenuItem, deleteMenuCategory, deleteMenuItem, getMenuItemVariants, getRestaurantMenu, MenuCategoryWithItems, MenuItemVariant, updateMenuCategory, updateMenuItem } from '@/services/menuService';
+import { createMenuCategory, createMenuItem, deleteMenuCategory, deleteMenuItem, fetchNutritionForMenuItem, getMenuItemVariants, getRestaurantMenu, MenuCategoryWithItems, MenuItemVariant, updateMenuCategory, updateMenuItem } from '@/services/menuService';
+import { getNutritionWithFallback, parseServingSizeToGrams } from '@/services/nutritionService';
 import { subscribeToMenuCategoriesChanges, subscribeToMenuItemsChanges, subscribeToMenuItemVariantsChanges, unsubscribeChannel } from '@/services/realtimeSync';
 import { DiningSpot, getOwnedRestaurants } from '@/services/restaurantService';
 import { logger } from '@/utils/logger';
+import { combineValidators, sanitizeInput, validateMaxLength, validateMinLength, validateNumber, validateRequired } from '@/utils/validation';
 import { Ionicons } from '@expo/vector-icons';
 import { RealtimeChannel } from '@supabase/supabase-js';
-import { useRouter } from 'expo-router';
-import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 export default function MenuManagementScreen() {
     const { theme } = useTheme();
     const router = useRouter();
+    const params = useLocalSearchParams<{ ownerOnly?: string }>();
+    const isOwnerOnly = params.ownerOnly === 'true';
+    
     const { showAlert, AlertComponent } = useCustomAlert();
     const [restaurants, setRestaurants] = useState<DiningSpot[]>([]);
     const [selectedRestaurant, setSelectedRestaurant] = useState<DiningSpot | null>(null);
     const [menu, setMenu] = useState<MenuCategoryWithItems[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [isLoadingMenu, setIsLoadingMenu] = useState(false);
+    const [isRefreshing, setIsRefreshing] = useState(false);
     
     // Real-time sync refs
     const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
@@ -45,6 +51,8 @@ export default function MenuManagementScreen() {
         price: '',
         serving_size: '',
         spice_level: '0',
+        calories: '',
+        allergens: [] as string[],
         is_popular: false,
         has_variants: false,
         is_available: true,
@@ -53,16 +61,36 @@ export default function MenuManagementScreen() {
     // State for managing variants
     const [itemVariants, setItemVariants] = useState<MenuItemVariant[]>([]);
     const [isLoadingVariants, setIsLoadingVariants] = useState(false);
+    const [isFetchingNutrition, setIsFetchingNutrition] = useState(false);
 
     useEffect(() => {
         loadRestaurants();
-    }, []);
+    }, [isOwnerOnly]);
 
     const loadRestaurants = async () => {
-        const spots = await getOwnedRestaurants();
+        // Pass ownerOnly flag to only show owner's restaurants (not all for admins)
+        const spots = await getOwnedRestaurants(isOwnerOnly);
         setRestaurants(spots);
         setIsLoading(false);
+        
+        // Auto-select if only one restaurant (skip selection screen)
+        if (spots.length === 1) {
+            setSelectedRestaurant(spots[0]);
+            loadMenu(spots[0]);
+        }
     };
+
+    const handleRefresh = useCallback(async () => {
+        if (!selectedRestaurant) {
+            setIsRefreshing(true);
+            await loadRestaurants();
+            setIsRefreshing(false);
+        } else {
+            setIsRefreshing(true);
+            await loadMenu(selectedRestaurant);
+            setIsRefreshing(false);
+        }
+    }, [selectedRestaurant]);
 
     const loadMenu = async (restaurant: DiningSpot) => {
         setIsLoadingMenu(true);
@@ -156,23 +184,46 @@ export default function MenuManagementScreen() {
     };
 
     const handleSaveSection = async () => {
-        if (!sectionForm.name.trim()) {
+        // Validate section name
+        const nameError = combineValidators(
+            () => validateRequired(sectionForm.name, 'Section name'),
+            () => validateMinLength(sectionForm.name, 2, 'Section name'),
+            () => validateMaxLength(sectionForm.name, 50, 'Section name')
+        );
+
+        if (nameError) {
             showAlert({
-                title: 'Error',
-                message: 'Section name is required',
+                title: 'Validation Error',
+                message: nameError,
                 buttons: [{ text: 'OK' }],
             });
             return;
         }
 
+        // Validate description if provided
+        if (sectionForm.description) {
+            const descError = validateMaxLength(sectionForm.description, 200, 'Description');
+            if (descError) {
+                showAlert({
+                    title: 'Validation Error',
+                    message: descError,
+                    buttons: [{ text: 'OK' }],
+                });
+                return;
+            }
+        }
+
         if (!selectedRestaurant) return;
 
         try {
+            const sanitizedName = sanitizeInput(sectionForm.name);
+            const sanitizedDesc = sectionForm.description ? sanitizeInput(sectionForm.description) : undefined;
+
             if (editingSection) {
                 // Update existing section
                 await updateMenuCategory(editingSection.id, {
-                    name: sectionForm.name,
-                    description: sectionForm.description || undefined,
+                    name: sanitizedName,
+                    description: sanitizedDesc,
                 });
                 showAlert({
                     title: 'Success',
@@ -183,8 +234,8 @@ export default function MenuManagementScreen() {
                 // Create new section
                 await createMenuCategory(
                     selectedRestaurant.id,
-                    sectionForm.name,
-                    sectionForm.description || undefined,
+                    sanitizedName,
+                    sanitizedDesc,
                     menu.length
                 );
                 showAlert({
@@ -251,6 +302,8 @@ export default function MenuManagementScreen() {
             price: '',
             serving_size: '',
             spice_level: '0',
+            calories: '',
+            allergens: [],
             is_popular: false,
             has_variants: false,
             is_available: true,
@@ -267,6 +320,8 @@ export default function MenuManagementScreen() {
             price: item.price.toString(),
             serving_size: item.serving_size || '',
             spice_level: (item.spice_level || 0).toString(),
+            calories: item.calories ? item.calories.toString() : '',
+            allergens: item.allergens || [],
             is_popular: item.is_popular,
             has_variants: item.has_variants || false,
             is_available: item.is_available !== undefined ? item.is_available : true,
@@ -295,37 +350,197 @@ export default function MenuManagementScreen() {
         }
     };
 
-    const handleSaveItem = async () => {
-        if (!itemForm.name.trim() || (!itemForm.has_variants && !itemForm.price.trim())) {
+    const handleFetchNutrition = async () => {
+        if (!itemForm.name.trim()) {
             showAlert({
-                title: 'Error',
-                message: itemForm.has_variants ? 'Name is required' : 'Name and price are required',
+                title: 'Item Name Required',
+                message: 'Please enter the item name before fetching nutrition data.',
                 buttons: [{ text: 'OK' }],
             });
             return;
         }
 
-        const price = itemForm.has_variants ? 0 : parseFloat(itemForm.price);
-        if (!itemForm.has_variants && (isNaN(price) || price < 0)) {
+        setIsFetchingNutrition(true);
+        try {
+            // Parse serving size if provided
+            const servingGrams = itemForm.serving_size 
+                ? parseServingSizeToGrams(itemForm.serving_size) 
+                : undefined;
+
+            const nutrition = await getNutritionWithFallback(
+                itemForm.name, 
+                servingGrams || 100
+            );
+
+            if (nutrition) {
+                // Update the form with fetched calories
+                setItemForm(prev => ({
+                    ...prev,
+                    calories: Math.round(nutrition.calories).toString(),
+                }));
+
+                showAlert({
+                    title: 'Nutrition Data Fetched',
+                    message: `Found nutrition data for "${itemForm.name}":\n\n` +
+                        `• Calories: ${Math.round(nutrition.calories)} kcal\n` +
+                        `• Protein: ${nutrition.protein_g?.toFixed(1)}g\n` +
+                        `• Carbs: ${nutrition.carbs_g?.toFixed(1)}g\n` +
+                        `• Fat: ${nutrition.fat_g?.toFixed(1)}g\n\n` +
+                        `Per ${servingGrams || 100}g serving.\n\n` +
+                        `Note: Full nutrition data will be saved when you create/update the item.`,
+                    buttons: [{ text: 'OK' }],
+                });
+            } else {
+                showAlert({
+                    title: 'No Data Found',
+                    message: `Could not find nutrition data for "${itemForm.name}". You can enter calories manually or try a different item name.`,
+                    buttons: [{ text: 'OK' }],
+                });
+            }
+        } catch (error) {
+            logger.error('[MenuManagement] Error fetching nutrition:', error);
             showAlert({
                 title: 'Error',
-                message: 'Invalid price',
+                message: 'Failed to fetch nutrition data. Please try again or enter calories manually.',
+                buttons: [{ text: 'OK' }],
+            });
+        } finally {
+            setIsFetchingNutrition(false);
+        }
+    };
+
+    // Handler to fetch nutrition for existing menu item and save to DB
+    const handleFetchNutritionForExistingItem = async (item: any) => {
+        setIsFetchingNutrition(true);
+        try {
+            const updatedItem = await fetchNutritionForMenuItem(item.id, item.serving_size);
+            
+            if (updatedItem) {
+                showAlert({
+                    title: 'Nutrition Updated',
+                    message: `Nutrition data for "${item.name}" has been updated:\n\n` +
+                        `• Calories: ${Math.round(updatedItem.calories || 0)} kcal\n` +
+                        `• Protein: ${updatedItem.protein_g?.toFixed(1) || 'N/A'}g\n` +
+                        `• Carbs: ${updatedItem.carbs_g?.toFixed(1) || 'N/A'}g\n` +
+                        `• Fat: ${updatedItem.fat_g?.toFixed(1) || 'N/A'}g`,
+                    buttons: [{ text: 'OK' }],
+                });
+                
+                // Refresh menu to show updated data
+                if (selectedRestaurant) {
+                    await loadMenu(selectedRestaurant);
+                }
+            } else {
+                showAlert({
+                    title: 'No Data Found',
+                    message: `Could not find nutrition data for "${item.name}".`,
+                    buttons: [{ text: 'OK' }],
+                });
+            }
+        } catch (error) {
+            logger.error('[MenuManagement] Error fetching nutrition for item:', error);
+            showAlert({
+                title: 'Error',
+                message: 'Failed to fetch nutrition data.',
+                buttons: [{ text: 'OK' }],
+            });
+        } finally {
+            setIsFetchingNutrition(false);
+        }
+    };
+
+    const handleSaveItem = async () => {
+        // Validate item name
+        const nameError = combineValidators(
+            () => validateRequired(itemForm.name, 'Item name'),
+            () => validateMinLength(itemForm.name, 2, 'Item name'),
+            () => validateMaxLength(itemForm.name, 100, 'Item name')
+        );
+
+        if (nameError) {
+            showAlert({
+                title: 'Validation Error',
+                message: nameError,
                 buttons: [{ text: 'OK' }],
             });
             return;
+        }
+
+        // Validate description if provided
+        if (itemForm.description) {
+            const descError = validateMaxLength(itemForm.description, 500, 'Description');
+            if (descError) {
+                showAlert({
+                    title: 'Validation Error',
+                    message: descError,
+                    buttons: [{ text: 'OK' }],
+                });
+                return;
+            }
+        }
+
+        // Validate price for non-variant items
+        let price = 0;
+        if (!itemForm.has_variants) {
+            const priceError = combineValidators(
+                () => validateRequired(itemForm.price, 'Price'),
+                () => validateNumber(itemForm.price, 0, 100000)
+            );
+
+            if (priceError) {
+                showAlert({
+                    title: 'Validation Error',
+                    message: priceError,
+                    buttons: [{ text: 'OK' }],
+                });
+                return;
+            }
+
+            price = parseFloat(itemForm.price);
+        }
+
+        // Validate optional numeric fields
+        if (itemForm.spice_level && itemForm.spice_level.trim()) {
+            const spiceError = validateNumber(itemForm.spice_level, 0, 5);
+            if (spiceError) {
+                showAlert({
+                    title: 'Validation Error',
+                    message: `Spice level ${spiceError.toLowerCase()}`,
+                    buttons: [{ text: 'OK' }],
+                });
+                return;
+            }
+        }
+
+        if (itemForm.calories && itemForm.calories.trim()) {
+            const caloriesError = validateNumber(itemForm.calories, 0, 10000);
+            if (caloriesError) {
+                showAlert({
+                    title: 'Validation Error',
+                    message: `Calories ${caloriesError.toLowerCase()}`,
+                    buttons: [{ text: 'OK' }],
+                });
+                return;
+            }
         }
 
         if (!selectedRestaurant || !selectedSectionForItem) return;
 
         try {
+            const sanitizedName = sanitizeInput(itemForm.name);
+            const sanitizedDesc = itemForm.description ? sanitizeInput(itemForm.description) : undefined;
+            const sanitizedServingSize = itemForm.serving_size ? sanitizeInput(itemForm.serving_size) : undefined;
+
             if (editingItem) {
                 // Update existing item
                 await updateMenuItem(editingItem.id, {
-                    name: itemForm.name,
-                    description: itemForm.description || undefined,
+                    name: sanitizedName,
+                    description: sanitizedDesc,
                     price: price,
-                    serving_size: itemForm.serving_size || undefined,
+                    serving_size: sanitizedServingSize,
                     spice_level: parseInt(itemForm.spice_level) || undefined,
+                    calories: itemForm.calories ? parseInt(itemForm.calories) : undefined,
+                    allergens: itemForm.allergens.length > 0 ? itemForm.allergens : undefined,
                     is_popular: itemForm.is_popular,
                     has_variants: itemForm.has_variants,
                     is_available: itemForm.is_available,
@@ -341,11 +556,13 @@ export default function MenuManagementScreen() {
                     selectedSectionForItem.id,
                     selectedRestaurant.id,
                     {
-                        name: itemForm.name,
-                        description: itemForm.description || undefined,
+                        name: sanitizedName,
+                        description: sanitizedDesc,
                         price: price,
-                        serving_size: itemForm.serving_size || undefined,
+                        serving_size: sanitizedServingSize,
                         spice_level: parseInt(itemForm.spice_level) || undefined,
+                        calories: itemForm.calories ? parseInt(itemForm.calories) : undefined,
+                        allergens: itemForm.allergens.length > 0 ? itemForm.allergens : undefined,
                         is_popular: itemForm.is_popular,
                         is_available: itemForm.is_available,
                         display_order: selectedSectionForItem.items.length,
@@ -423,7 +640,17 @@ export default function MenuManagementScreen() {
 
             {!selectedRestaurant ? (
                 /* Restaurant Selection */
-                <ScrollView style={styles.scrollView}>
+                <ScrollView 
+                    style={styles.scrollView}
+                    refreshControl={
+                        <RefreshControl
+                            refreshing={isRefreshing}
+                            onRefresh={handleRefresh}
+                            colors={[theme.colors.primary]}
+                            tintColor={theme.colors.primary}
+                        />
+                    }
+                >
                     <View style={styles.section}>
                         <ThemedText variant="subtitle" style={styles.sectionTitle}>
                             Select a Restaurant
@@ -454,10 +681,13 @@ export default function MenuManagementScreen() {
                 <View style={{ flex: 1 }}>
                     {/* Selected Restaurant Header */}
                     <View style={[styles.selectedHeader, { backgroundColor: theme.colors.surface, borderBottomColor: theme.colors.border }]}>
-                        <TouchableOpacity onPress={() => setSelectedRestaurant(null)}>
-                            <Ionicons name="arrow-back" size={20} color={theme.colors.primary} />
-                        </TouchableOpacity>
-                        <View style={{ flex: 1, marginLeft: 12 }}>
+                        {/* Only show back arrow if there are multiple restaurants */}
+                        {restaurants.length > 1 && (
+                            <TouchableOpacity onPress={() => setSelectedRestaurant(null)}>
+                                <Ionicons name="arrow-back" size={20} color={theme.colors.primary} />
+                            </TouchableOpacity>
+                        )}
+                        <View style={{ flex: 1, marginLeft: restaurants.length > 1 ? 12 : 0 }}>
                             <Text style={[styles.selectedName, { color: theme.colors.text }]}>
                                 {selectedRestaurant.name}
                             </Text>
@@ -479,7 +709,17 @@ export default function MenuManagementScreen() {
                             <ActivityIndicator size="large" color={theme.colors.primary} />
                         </View>
                     ) : (
-                        <ScrollView style={styles.menuScroll}>
+                        <ScrollView 
+                            style={styles.menuScroll}
+                            refreshControl={
+                                <RefreshControl
+                                    refreshing={isRefreshing}
+                                    onRefresh={handleRefresh}
+                                    colors={[theme.colors.primary]}
+                                    tintColor={theme.colors.primary}
+                                />
+                            }
+                        >
                             {menu.length === 0 ? (
                                 <View style={styles.emptyState}>
                                     <Ionicons name="restaurant-outline" size={64} color={theme.colors.border} />
@@ -539,6 +779,12 @@ export default function MenuManagementScreen() {
                                                             <Text style={[styles.itemName, { color: theme.colors.text }]}>
                                                                 {item.name}
                                                             </Text>
+                                                            {item.calories && (
+                                                                <View style={styles.nutritionBadge}>
+                                                                    <Ionicons name="flame" size={10} color="#FF6B35" />
+                                                                    <Text style={styles.nutritionBadgeText}>{Math.round(item.calories)}</Text>
+                                                                </View>
+                                                            )}
                                                             {item.is_popular && (
                                                                 <View style={[styles.popularBadge, { backgroundColor: '#FFC107' }]}>
                                                                     <Ionicons name="star" size={12} color="#FFF" />
@@ -568,6 +814,17 @@ export default function MenuManagementScreen() {
                                                         </View>
                                                     </View>
                                                     <View style={styles.itemActions}>
+                                                        <TouchableOpacity
+                                                            style={styles.iconButton}
+                                                            onPress={() => handleFetchNutritionForExistingItem(item)}
+                                                            disabled={isFetchingNutrition}
+                                                        >
+                                                            <Ionicons 
+                                                                name="nutrition" 
+                                                                size={18} 
+                                                                color={isFetchingNutrition ? theme.colors.textSecondary : '#4CAF50'} 
+                                                            />
+                                                        </TouchableOpacity>
                                                         <TouchableOpacity
                                                             style={styles.iconButton}
                                                             onPress={() => handleEditItem(item, section)}
@@ -708,6 +965,77 @@ export default function MenuManagementScreen() {
                             keyboardType="number-pad"
                             maxLength={1}
                         />
+
+                        <ThemedText variant="subtitle" style={styles.label}>Calories</ThemedText>
+                        <View style={styles.calorieInputRow}>
+                            <TextInput
+                                style={[styles.input, styles.calorieInput, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
+                                value={itemForm.calories}
+                                onChangeText={(text) => setItemForm({ ...itemForm, calories: text })}
+                                placeholder="e.g., 450"
+                                placeholderTextColor={theme.colors.textSecondary}
+                                keyboardType="number-pad"
+                            />
+                            <TouchableOpacity
+                                style={[styles.fetchNutritionButton, { backgroundColor: theme.colors.primary, opacity: isFetchingNutrition ? 0.7 : 1 }]}
+                                onPress={handleFetchNutrition}
+                                disabled={isFetchingNutrition}
+                            >
+                                {isFetchingNutrition ? (
+                                    <ActivityIndicator size="small" color="#FFF" />
+                                ) : (
+                                    <>
+                                        <Ionicons name="nutrition" size={18} color="#FFF" />
+                                        <Text style={styles.fetchNutritionText}>Auto-Fetch</Text>
+                                    </>
+                                )}
+                            </TouchableOpacity>
+                        </View>
+                        <Text style={[styles.helperText, { color: theme.colors.textSecondary }]}>
+                            Tap "Auto-Fetch" to estimate calories from the item name
+                        </Text>
+
+                        <ThemedText variant="subtitle" style={styles.label}>Allergens</ThemedText>
+                        <View style={styles.allergenGrid}>
+                            {['peanuts', 'tree_nuts', 'milk', 'eggs', 'fish', 'shellfish', 'soy', 'wheat', 'sesame', 'gluten'].map((allergen) => (
+                                <TouchableOpacity
+                                    key={allergen}
+                                    style={[
+                                        styles.allergenChip,
+                                        {
+                                            backgroundColor: itemForm.allergens.includes(allergen)
+                                                ? '#FFF3E0'
+                                                : theme.colors.surface,
+                                            borderColor: itemForm.allergens.includes(allergen)
+                                                ? '#FF9800'
+                                                : theme.colors.border,
+                                        },
+                                    ]}
+                                    onPress={() => {
+                                        const newAllergens = itemForm.allergens.includes(allergen)
+                                            ? itemForm.allergens.filter((a) => a !== allergen)
+                                            : [...itemForm.allergens, allergen];
+                                        setItemForm({ ...itemForm, allergens: newAllergens });
+                                    }}
+                                >
+                                    <Text
+                                        style={[
+                                            styles.allergenChipText,
+                                            {
+                                                color: itemForm.allergens.includes(allergen)
+                                                    ? '#E65100'
+                                                    : theme.colors.text,
+                                            },
+                                        ]}
+                                    >
+                                        {allergen.replace(/_/g, ' ')}
+                                    </Text>
+                                    {itemForm.allergens.includes(allergen) && (
+                                        <Ionicons name="checkmark-circle" size={16} color="#FF9800" />
+                                    )}
+                                </TouchableOpacity>
+                            ))}
+                        </View>
 
                         <TouchableOpacity
                             style={styles.checkboxRow}
@@ -892,6 +1220,22 @@ const styles = StyleSheet.create({
         gap: 2,
     },
     popularText: { fontSize: 10, fontWeight: 'bold', color: '#FFF' },
+    nutritionBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 5,
+        paddingVertical: 2,
+        borderRadius: 8,
+        backgroundColor: '#FFF5F0',
+        borderWidth: 1,
+        borderColor: '#FFCCC0',
+        gap: 2,
+    },
+    nutritionBadgeText: {
+        fontSize: 9,
+        fontWeight: '600',
+        color: '#FF6B35',
+    },
     itemDesc: { fontSize: 14, marginBottom: 6 },
     itemMeta: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     itemPrice: { fontSize: 16, fontWeight: 'bold' },
@@ -950,6 +1294,52 @@ const styles = StyleSheet.create({
         fontSize: 13, 
         marginTop: 4,
         lineHeight: 18,
+    },
+    allergenGrid: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 8,
+        marginTop: 8,
+    },
+    allergenChip: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        borderRadius: 16,
+        borderWidth: 1,
+        gap: 4,
+    },
+    allergenChipText: {
+        fontSize: 13,
+        fontWeight: '500',
+        textTransform: 'capitalize',
+    },
+    calorieInputRow: {
+        flexDirection: 'row',
+        gap: 10,
+    },
+    calorieInput: {
+        flex: 1,
+    },
+    fetchNutritionButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 12,
+        paddingVertical: 12,
+        borderRadius: 8,
+        gap: 6,
+        minWidth: 110,
+    },
+    fetchNutritionText: {
+        color: '#FFF',
+        fontSize: 13,
+        fontWeight: '600',
+    },
+    helperText: {
+        fontSize: 12,
+        marginTop: 6,
     },
     infoBox: {
         flexDirection: 'row',

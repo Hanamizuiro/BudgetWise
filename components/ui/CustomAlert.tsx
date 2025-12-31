@@ -52,10 +52,10 @@ export default function CustomAlert({
 
   const getIconColorForTitle = (titleText: string): string => {
     const lowerTitle = titleText.toLowerCase();
-    if (lowerTitle.includes('success')) return '#4CAF50';
-    if (lowerTitle.includes('error') || lowerTitle.includes('failed')) return '#F44336';
-    if (lowerTitle.includes('warning')) return '#FF9800';
-    if (lowerTitle.includes('access denied')) return '#9C27B0';
+    if (lowerTitle.includes('success')) return theme.colors.success;
+    if (lowerTitle.includes('error') || lowerTitle.includes('failed')) return theme.colors.error;
+    if (lowerTitle.includes('warning')) return theme.colors.warning;
+    if (lowerTitle.includes('access denied')) return theme.colors.purple;
     return theme.colors.primary;
   };
 
@@ -111,14 +111,14 @@ export default function CustomAlert({
                   key={index}
                   style={[
                     styles.button,
-                    isDestructive && styles.destructiveButton,
+                    isDestructive && { backgroundColor: theme.colors.error },
                     isCancel && [styles.cancelButton, { borderColor: theme.colors.border }],
                     buttons.length === 1 && styles.singleButton,
                     {
                       backgroundColor: isCancel
                         ? 'transparent'
                         : isDestructive
-                        ? '#F44336'
+                        ? theme.colors.error
                         : theme.colors.primary,
                     },
                   ]}
@@ -201,7 +201,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   destructiveButton: {
-    backgroundColor: '#F44336',
+    // Color set dynamically via theme.colors.error
   },
   cancelButton: {
     backgroundColor: 'transparent',

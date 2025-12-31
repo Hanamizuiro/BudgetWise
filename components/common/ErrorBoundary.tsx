@@ -1,6 +1,7 @@
+import { Colors } from '@/constants/theme.config';
 import { logger } from '@/utils/logger';
 import React, { Component, ErrorInfo, ReactNode } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Appearance, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 interface Props {
   children: ReactNode;
@@ -11,6 +12,15 @@ interface State {
   hasError: boolean;
   error: Error | null;
 }
+
+/**
+ * Get current theme colors based on system preference
+ * ErrorBoundary is a class component so we check system preference directly
+ */
+const getThemeColors = () => {
+  const colorScheme = Appearance.getColorScheme();
+  return colorScheme === 'dark' ? Colors.dark : Colors.light;
+};
 
 /**
  * Error Boundary Component
@@ -57,25 +67,30 @@ class ErrorBoundary extends Component<Props, State> {
         return this.props.fallback;
       }
 
-      // Default error UI
+      // Get theme colors at render time
+      const colors = getThemeColors();
+
+      // Default error UI with theme support
       return (
-        <View style={styles.container}>
+        <View style={[styles.container, { backgroundColor: colors.background }]}>
           <Text style={styles.emoji}>😕</Text>
-          <Text style={styles.title}>Something went wrong</Text>
-          <Text style={styles.message}>
+          <Text style={[styles.title, { color: colors.text }]}>Something went wrong</Text>
+          <Text style={[styles.message, { color: colors.textSecondary }]}>
             We encountered an unexpected error. Please try restarting the app.
           </Text>
           {this.state.error && (
-            <Text style={styles.errorDetails}>
+            <Text style={[styles.errorDetails, { color: colors.textTertiary }]}>
               Error: {this.state.error.message}
             </Text>
           )}
           <TouchableOpacity 
-            style={styles.button} 
+            style={[styles.button, { backgroundColor: colors.primary }]} 
             onPress={this.handleReset}
             activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Try again to recover from error"
           >
-            <Text style={styles.buttonText}>Try Again</Text>
+            <Text style={[styles.buttonText, { color: colors.textInverse }]}>Try Again</Text>
           </TouchableOpacity>
         </View>
       );
@@ -91,7 +106,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
-    backgroundColor: '#F5F5F5',
   },
   emoji: {
     fontSize: 64,
@@ -101,14 +115,12 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: 'bold',
     marginBottom: 10,
-    color: '#333',
     textAlign: 'center',
   },
   message: {
     fontSize: 16,
     textAlign: 'center',
     marginBottom: 30,
-    color: '#666',
     lineHeight: 24,
     paddingHorizontal: 20,
   },
@@ -116,12 +128,10 @@ const styles = StyleSheet.create({
     fontSize: 12,
     textAlign: 'center',
     marginBottom: 20,
-    color: '#999',
     fontFamily: 'monospace',
     paddingHorizontal: 20,
   },
   button: {
-    backgroundColor: '#007AFF',
     paddingHorizontal: 32,
     paddingVertical: 14,
     borderRadius: 12,
@@ -132,7 +142,6 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
   },
   buttonText: {
-    color: '#FFF',
     fontSize: 16,
     fontWeight: '600',
   },

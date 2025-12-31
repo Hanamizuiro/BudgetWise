@@ -96,10 +96,12 @@ export type UserProfile = {
  */
 export type Review = {
     id: string;
-    dining_spot_id: string;
+    restaurant_id: string;  // Consistent with reviewsService and database
     user_id: string;
     rating: number;
+    title: string | null;
     comment: string | null;
+    visit_date: string | null;
     created_at: string;
     updated_at: string;
     user?: {
@@ -114,8 +116,9 @@ export type Review = {
 export type Favorite = {
     id: string;
     user_id: string;
-    dining_spot_id: string;
+    restaurant_id: string;  // Consistent naming with other types
     created_at: string;
+    dining_spots?: DiningSpot;  // Optional joined data
 };
 
 /**
@@ -137,17 +140,33 @@ export type MenuCategory = {
 export type MenuItem = {
     id: string;
     dining_spot_id: string;
-    category_id: string;
+    section_id: string; // Fixed: was category_id
     name: string;
     description: string | null;
-    current_price: number;
-    original_price: number | null;
+    price: number; // Fixed: was current_price
+    image_url: string | null;
     is_available: boolean;
     is_popular: boolean;
-    image_url: string | null;
-    allergens: string[] | null;
-    dietary_tags: string[] | null;
+    allergens: string[] | null; // Array of allergen strings
+    dietary_tags: string[] | null; // vegetarian, vegan, gluten-free, etc.
+    spice_level: number | null; // 0-5 scale
+    serving_size: string | null;
+    calories: number | null; // Calorie count
+    // Extended nutrition fields
+    protein_g: number | null;        // Protein in grams
+    carbs_g: number | null;          // Carbohydrates in grams
+    fat_g: number | null;            // Total fat in grams
+    fiber_g: number | null;          // Dietary fiber in grams
+    sugar_g: number | null;          // Sugar in grams
+    sodium_mg: number | null;        // Sodium in milligrams
+    saturated_fat_g: number | null;  // Saturated fat in grams
+    cholesterol_mg: number | null;   // Cholesterol in milligrams
+    serving_size_g: number | null;   // Serving size in grams
+    nutrition_source: 'api' | 'manual' | 'estimated' | null;  // Source of nutrition data
+    nutrition_fetched_at: string | null;  // When nutrition was last fetched
     display_order: number;
+    has_variants: boolean; // Indicates if item has multiple variants
+    base_price: number; // Base/starting price (typically lowest variant price)
     created_at: string;
     updated_at: string;
 };

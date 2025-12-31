@@ -1,8 +1,13 @@
+import { AllergenBadges } from '@/components/features/restaurant/AllergenBadges';
+import { CalorieDisplay } from '@/components/features/restaurant/CalorieDisplay';
+import { NutritionalInfoModal } from '@/components/features/restaurant/NutritionalInfoModal';
+import { SmartFoodDescription } from '@/components/features/restaurant/SmartFoodDescription';
 import { useTheme } from '@/contexts/ThemeContext';
-import { getRestaurantMenuOffline, MenuCategoryWithItems, MenuItemVariant } from '@/services/menuService';
+import { getRestaurantMenuOffline, MenuCategoryWithItems, MenuItem, MenuItemVariant } from '@/services/menuService';
 import { subscribeToMenuCategoriesChanges, subscribeToMenuItemsChanges, subscribeToMenuItemVariantsChanges, unsubscribeChannel } from '@/services/realtimeSync';
 import { supabase } from '@/services/supabase';
 import { logger } from '@/utils/logger';
+import { FLATLIST_CONFIG } from '@/utils/performance';
 import { Ionicons } from '@expo/vector-icons';
 import { RealtimeChannel } from '@supabase/supabase-js';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -11,14 +16,23 @@ import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, TouchableOpa
 interface MenuTabProps {
     restaurantId: string;
     useBottomSheet?: boolean; // Whether this is used in BottomSheet context
+    highlightedItemId?: string; // Menu item to highlight and scroll to
 }
 
-export default function MenuTab({ restaurantId, useBottomSheet = true }: MenuTabProps) {
+export default function MenuTab({ restaurantId, useBottomSheet = true, highlightedItemId }: MenuTabProps) {
     const { theme } = useTheme();
     const [menuCategories, setMenuCategories] = useState<MenuCategoryWithItems[]>([]);
     const [loading, setLoading] = useState(true);
     const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({}); // itemId -> variantId
     const [itemVariants, setItemVariants] = useState<Record<string, MenuItemVariant[]>>({}); // itemId -> variants[]
+    const [selectedMenuItem, setSelectedMenuItem] = useState<MenuItem | null>(null);
+    const [isNutritionalModalVisible, setIsNutritionalModalVisible] = useState(false);
+    const [highlightedItem, setHighlightedItem] = useState<string | null>(highlightedItemId || null);
+    const scrollViewRef = useRef<ScrollView>(null);
+    const itemRefsMap = useRef<Record<string, View | null>>({});
+    
+    // Timeout refs for cleanup (prevents memory leaks)
+    const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     
     // Real-time sync refs
     const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
@@ -105,6 +119,37 @@ export default function MenuTab({ restaurantId, useBottomSheet = true }: MenuTab
     useEffect(() => {
         fetchMenu();
     }, [fetchMenu]);
+
+    // Auto-scroll to highlighted item after menu loads
+    useEffect(() => {
+        if (highlightedItemId && !loading && menuCategories.length > 0) {
+            // Small delay to ensure layout is complete
+            const timer = setTimeout(() => {
+                const itemRef = itemRefsMap.current[highlightedItemId];
+                if (itemRef && scrollViewRef.current) {
+                    itemRef.measureLayout(
+                        scrollViewRef.current as any,
+                        (_left, top) => {
+                            scrollViewRef.current?.scrollTo({ y: top - 20, animated: true });
+                        },
+                        () => logger.warn('[MenuTab] Failed to measure highlighted item')
+                    );
+                }
+                
+                // Clear highlight after 2 seconds - store in ref for cleanup
+                highlightTimerRef.current = setTimeout(() => setHighlightedItem(null), 2000);
+            }, 300);
+
+            return () => {
+                clearTimeout(timer);
+                // Also clear inner highlight timer to prevent memory leak
+                if (highlightTimerRef.current) {
+                    clearTimeout(highlightTimerRef.current);
+                    highlightTimerRef.current = null;
+                }
+            };
+        }
+    }, [highlightedItemId, loading, menuCategories]);
 
     // Real-time synchronization: Refresh menu when admin updates it
     useEffect(() => {
@@ -198,13 +243,24 @@ export default function MenuTab({ restaurantId, useBottomSheet = true }: MenuTab
                     ? getCurrentPrice(item.id, item.base_price || item.price)
                     : item.price;
                 
+                const isHighlighted = highlightedItem === item.id;
+                
                 return (
                     <View 
-                        key={item.id} 
-                        style={[styles.menuItem, { 
-                            backgroundColor: theme.colors.surface,
-                            borderColor: theme.colors.border 
-                        }]}
+                        key={item.id}
+                        ref={ref => {
+                            if (ref) {
+                                itemRefsMap.current[item.id] = ref;
+                            }
+                        }}
+                        style={[
+                            styles.menuItem, 
+                            { 
+                                backgroundColor: isHighlighted ? theme.colors.primary + '10' : theme.colors.surface,
+                                borderColor: isHighlighted ? theme.colors.primary : theme.colors.border,
+                                borderWidth: isHighlighted ? 2 : 1,
+                            }
+                        ]}
                     >
                         <View style={styles.itemHeader}>
                             <View style={styles.itemTitleRow}>
@@ -219,7 +275,7 @@ export default function MenuTab({ restaurantId, useBottomSheet = true }: MenuTab
                                 )}
                             </View>
                             <Text style={[styles.itemPrice, { color: theme.colors.primary }]}>
-                                {hasVariants && 'from '}₱{currentPrice.toFixed(0)}
+                                {hasVariants ? 'from ' : ''}₱{currentPrice.toFixed(0)}
                             </Text>
                         </View>
                         
@@ -264,7 +320,7 @@ export default function MenuTab({ restaurantId, useBottomSheet = true }: MenuTab
                                                     }
                                                 ]}>
                                                     {variant.name}
-                                                    {variant.size_value && ` (${variant.size_value})`}
+                                                    {variant.size_value ? ` (${variant.size_value})` : ''}
                                                 </Text>
                                                 <Text style={[
                                                     styles.variantPrice,
@@ -283,10 +339,27 @@ export default function MenuTab({ restaurantId, useBottomSheet = true }: MenuTab
                             </View>
                         )}
                     
+                    {/* Smart Food Description with allergen highlighting */}
                     {item.description && (
-                        <Text style={[styles.itemDescription, { color: theme.colors.textSecondary }]}>
-                            {item.description}
-                        </Text>
+                        <SmartFoodDescription 
+                            description={item.description}
+                            allergens={item.allergens}
+                            maxLines={3}
+                        />
+                    )}
+
+                    {/* Calorie Display */}
+                    {item.calories !== null && item.calories !== undefined && item.calories > 0 && (
+                        <View style={styles.calorieContainer}>
+                            <CalorieDisplay calories={item.calories} compact />
+                        </View>
+                    )}
+
+                    {/* Allergen Badges */}
+                    {item.allergens && item.allergens.length > 0 && (
+                        <View style={styles.allergenContainer}>
+                            <AllergenBadges allergens={item.allergens} compact />
+                        </View>
                     )}
 
                     {/* Additional details */}
@@ -325,6 +398,22 @@ export default function MenuTab({ restaurantId, useBottomSheet = true }: MenuTab
                             </View>
                         )}
                     </View>
+
+                    {/* View Nutritional Info Button */}
+                    {((item.calories !== null && item.calories !== undefined && item.calories > 0) || (item.allergens && item.allergens.length > 0) || (item.dietary_tags && item.dietary_tags.length > 0)) && (
+                        <TouchableOpacity
+                            style={[styles.viewDetailsButton, { borderColor: theme.colors.primary }]}
+                            onPress={() => {
+                                setSelectedMenuItem(item);
+                                setIsNutritionalModalVisible(true);
+                            }}
+                        >
+                            <Ionicons name="nutrition" size={16} color={theme.colors.primary} />
+                            <Text style={[styles.viewDetailsText, { color: theme.colors.primary }]}>
+                                View Nutritional Info
+                            </Text>
+                        </TouchableOpacity>
+                    )}
                 </View>
                 );
             })}
@@ -346,26 +435,47 @@ export default function MenuTab({ restaurantId, useBottomSheet = true }: MenuTab
     // Outside BottomSheet, use FlatList
     if (useBottomSheet) {
         return (
-            <ScrollView showsVerticalScrollIndicator={false}>
-                {renderHeader()}
-                {menuCategories.map((category) => (
-                    <View key={category.id}>
-                        {renderCategory({ item: category })}
-                    </View>
-                ))}
-            </ScrollView>
+            <>
+                <ScrollView showsVerticalScrollIndicator={false}>
+                    {renderHeader()}
+                    {menuCategories.map((category) => (
+                        <View key={category.id}>
+                            {renderCategory({ item: category })}
+                        </View>
+                    ))}
+                </ScrollView>
+                <NutritionalInfoModal
+                    item={selectedMenuItem}
+                    isVisible={isNutritionalModalVisible}
+                    onClose={() => {
+                        setIsNutritionalModalVisible(false);
+                        setSelectedMenuItem(null);
+                    }}
+                />
+            </>
         );
     }
 
     return (
-        <FlatList
-            data={menuCategories}
-            keyExtractor={(item: MenuCategoryWithItems) => item.id}
-            renderItem={renderCategory}
-            ListHeaderComponent={renderHeader}
-            contentContainerStyle={styles.scrollContent}
-            showsVerticalScrollIndicator={false}
-        />
+        <>
+            <FlatList
+                data={menuCategories}
+                keyExtractor={(item: MenuCategoryWithItems) => item.id}
+                renderItem={renderCategory}
+                ListHeaderComponent={renderHeader}
+                contentContainerStyle={styles.scrollContent}
+                showsVerticalScrollIndicator={false}
+                {...FLATLIST_CONFIG}
+            />
+            <NutritionalInfoModal
+                item={selectedMenuItem}
+                isVisible={isNutritionalModalVisible}
+                onClose={() => {
+                    setIsNutritionalModalVisible(false);
+                    setSelectedMenuItem(null);
+                }}
+            />
+        </>
     );
 }
 
@@ -493,6 +603,28 @@ const styles = StyleSheet.create({
     },
     dietaryTagText: {
         fontSize: 11,
+        fontWeight: '600',
+    },
+    calorieContainer: {
+        marginTop: 8,
+        alignSelf: 'flex-start',
+    },
+    allergenContainer: {
+        marginTop: 8,
+    },
+    viewDetailsButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        marginTop: 12,
+        paddingVertical: 8,
+        paddingHorizontal: 12,
+        borderRadius: 8,
+        borderWidth: 1,
+    },
+    viewDetailsText: {
+        fontSize: 13,
         fontWeight: '600',
     },
     variantSelector: {

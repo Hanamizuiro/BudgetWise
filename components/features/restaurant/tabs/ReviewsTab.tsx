@@ -8,6 +8,7 @@ import {
     ReviewWithProfile,
 } from '@/services/reviewsService';
 import { logger } from '@/utils/logger';
+import { FLATLIST_CONFIG } from '@/utils/performance';
 import { Ionicons } from '@expo/vector-icons';
 import { RealtimeChannel } from '@supabase/supabase-js';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -320,6 +321,7 @@ export default function ReviewsTab({ restaurantId, onWriteReview, useBottomSheet
                         tintColor={theme.colors.primary}
                     />
                 }
+                {...FLATLIST_CONFIG}
             />
         </>
     );

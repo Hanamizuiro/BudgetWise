@@ -16,6 +16,47 @@ interface RateLimitState {
 
 const rateLimitStates = new Map<string, RateLimitState>();
 
+// Cleanup interval - runs every 5 minutes to remove expired entries
+let cleanupIntervalId: ReturnType<typeof setInterval> | null = null;
+
+/**
+ * Start the cleanup interval for rate limit states
+ * Removes entries that have expired (cooldownUntil in the past)
+ */
+export function startRateLimitCleanup(): void {
+  if (cleanupIntervalId) return; // Already running
+  
+  cleanupIntervalId = setInterval(() => {
+    const now = Date.now();
+    let cleaned = 0;
+    
+    for (const [key, state] of rateLimitStates.entries()) {
+      // Remove if cooldown expired and no recent activity (5+ min old)
+      if (state.cooldownUntil < now && now - state.lastAttempt > 5 * 60 * 1000) {
+        rateLimitStates.delete(key);
+        cleaned++;
+      }
+    }
+    
+    if (cleaned > 0) {
+      logger.log(`[RateLimit] Cleaned ${cleaned} expired entries`);
+    }
+  }, 5 * 60 * 1000); // Run every 5 minutes
+}
+
+/**
+ * Stop the cleanup interval
+ */
+export function stopRateLimitCleanup(): void {
+  if (cleanupIntervalId) {
+    clearInterval(cleanupIntervalId);
+    cleanupIntervalId = null;
+  }
+}
+
+// Auto-start cleanup when module loads
+startRateLimitCleanup();
+
 /**
  * Check if an action is rate limited
  * @param key - Unique identifier for the action (e.g., 'login:email@example.com')

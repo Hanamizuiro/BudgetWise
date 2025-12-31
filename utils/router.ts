@@ -32,14 +32,23 @@ export type AppRoute =
   | '/(tabs)/preferences'
   | '/(tabs)/DiscussionScreen'
   
-  // Settings
+  // Owner
+  | '/(owner)/dashboard'
+  
+  // Settings & User Actions
   | '/settings'
+  | '/change-password'
+  | '/submit-spot'
   
   // Admin
   | '/admin'
   | '/admin/index'
   | '/admin/dining-spots'
-  | '/admin/menu-management';
+  | '/admin/menu-management'
+  | '/admin/pending-submissions'
+  | '/admin/pending-owners'
+  | '/admin/all-owners'
+  | '/admin/audit-logs';
 
 // Define valid tab routes (for direct tab navigation)
 export type TabRoute = 

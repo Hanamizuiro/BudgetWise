@@ -1,5 +1,14 @@
 import { logger } from '@/utils/logger';
+import { isOnline } from './networkDetector';
 import { supabase } from './supabase';
+
+// Network check helper - returns error result if offline
+const checkOnline = (operation: string): { success: false; error: string } | null => {
+    if (!isOnline()) {
+        return { success: false, error: `Cannot ${operation} while offline. Please check your connection.` };
+    }
+    return null;
+};
 
 export type SpotSubmissionStatus = 'pending' | 'approved' | 'rejected' | 'changes_requested';
 
@@ -25,6 +34,7 @@ export type SpotSubmission = {
     admin_notes: string | null;
     rejection_reason: string | null;
     dining_spot_id: string | null;
+    restaurant_id?: string | null; // Alias for dining_spot_id for compatibility
     created_at: string;
     updated_at: string;
 };
@@ -56,6 +66,10 @@ export const registerAsOwner = async (data: {
     email: string;
     user_id: string;
 }): Promise<{ success: boolean; error?: string; ownerId?: string }> => {
+    // Check network connectivity first
+    const offlineError = checkOnline('register as owner');
+    if (offlineError) return offlineError;
+    
     try {
         // Check if user is already registered
         const { data: existingOwner } = await supabase
@@ -130,7 +144,8 @@ export const getOwnerStatus = async (userId: string): Promise<RestaurantOwner | 
 };
 
 /**
- * Submit a new dining spot for approval
+ * Submit a new dining spot for admin approval
+ * Each user can only submit ONE dining spot
  */
 export const submitDiningSpot = async (data: {
     owner_id: string;
@@ -148,7 +163,28 @@ export const submitDiningSpot = async (data: {
     image_url: string | null;
     logo_image: string | null;
 }): Promise<{ success: boolean; error?: string; submissionId?: string }> => {
+    // Check network connectivity first
+    const offlineError = checkOnline('submit dining spot');
+    if (offlineError) return offlineError;
+    
     try {
+        // Check if user already has a submission (limit to 1 per user)
+        const { data: existingSubmissions, error: checkError } = await supabase
+            .from('restaurant_submissions')
+            .select('id, name')
+            .eq('owner_id', data.owner_id);
+
+        if (checkError) {
+            logger.error('[SpotSubmission] Error checking existing submissions:', checkError);
+        }
+
+        if (existingSubmissions && existingSubmissions.length > 0) {
+            return {
+                success: false,
+                error: `You have already submitted a dining spot ("${existingSubmissions[0].name}"). Each user can only submit one dining spot.`,
+            };
+        }
+
         const { data: submission, error } = await supabase
             .from('restaurant_submissions')
             .insert({
@@ -246,6 +282,10 @@ export const updateSubmission = async (
         logo_image: string | null;
     }>
 ): Promise<{ success: boolean; error?: string }> => {
+    // Check network connectivity first
+    const offlineError = checkOnline('update submission');
+    if (offlineError) return offlineError;
+    
     try {
         const { error } = await supabase
             .from('restaurant_submissions')
@@ -278,6 +318,10 @@ export const updateSubmission = async (
  * Delete a submission (only if pending)
  */
 export const deleteSubmission = async (submissionId: string): Promise<{ success: boolean; error?: string }> => {
+    // Check network connectivity first
+    const offlineError = checkOnline('delete submission');
+    if (offlineError) return offlineError;
+    
     try {
         const { error } = await supabase
             .from('restaurant_submissions')
@@ -300,5 +344,76 @@ export const deleteSubmission = async (submissionId: string): Promise<{ success:
             success: false,
             error: 'An unexpected error occurred',
         };
+    }
+};
+
+/**
+ * Toggle visibility of a dining spot (hide/show from public)
+ */
+export const toggleDiningSpotVisibility = async (
+    diningSpotId: string,
+    isVisible: boolean
+): Promise<{ success: boolean; error?: string }> => {
+    // Validate diningSpotId
+    if (!diningSpotId) {
+        return {
+            success: false,
+            error: 'Invalid dining spot ID',
+        };
+    }
+    
+    // Check network connectivity first
+    const offlineError = checkOnline('update visibility');
+    if (offlineError) return offlineError;
+    
+    try {
+        const { error } = await supabase
+            .from('dining_spots')
+            .update({
+                is_visible: isVisible,
+                updated_at: new Date().toISOString(),
+            })
+            .eq('id', diningSpotId);
+
+        if (error) {
+            logger.error('[SpotSubmission] Error toggling visibility:', error);
+            return {
+                success: false,
+                error: error.message || 'Failed to update visibility',
+            };
+        }
+
+        return { success: true };
+    } catch (error) {
+        logger.error('[SpotSubmission] Error in toggleDiningSpotVisibility:', error);
+        return {
+            success: false,
+            error: 'An unexpected error occurred',
+        };
+    }
+};
+
+/**
+ * Get visibility status of a dining spot
+ */
+export const getDiningSpotVisibility = async (
+    diningSpotId: string
+): Promise<{ isVisible: boolean | null; error?: string }> => {
+    try {
+        const { data, error } = await supabase
+            .from('dining_spots')
+            .select('is_visible')
+            .eq('id', diningSpotId)
+            .single();
+
+        if (error) {
+            logger.error('[SpotSubmission] Error getting visibility:', error);
+            return { isVisible: null, error: error.message };
+        }
+
+        return { isVisible: data?.is_visible ?? true };
+    } catch (error) {
+        logger.error('[SpotSubmission] Error in getDiningSpotVisibility:', error);
+        return { isVisible: null, error: 'An unexpected error occurred' };
     }
 };

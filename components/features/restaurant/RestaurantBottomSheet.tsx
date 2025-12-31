@@ -37,6 +37,14 @@ function RestaurantBottomSheet({
     const [reviewFormVisible, setReviewFormVisible] = useState(false);
     const [editingReview, setEditingReview] = useState<any>(null);
     const [spot, setSpot] = useState<DiningSpot | null>(initialSpot);
+    const highlightedMenuItemId = (initialSpot as any)?._highlightedMenuItemId;
+
+    // Auto-switch to menu tab if menu item is highlighted
+    useEffect(() => {
+        if (highlightedMenuItemId) {
+            setActiveTab('menu');
+        }
+    }, [highlightedMenuItemId]);
     
     // Real-time sync refs
     const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
@@ -275,7 +283,12 @@ function RestaurantBottomSheet({
                 {/* Tab Content */}
                 <View style={styles.tabContent}>
                     {activeTab === 'overview' && <OverviewTab spot={spot} />}
-                    {activeTab === 'menu' && <MenuTab restaurantId={spot.id} />}
+                    {activeTab === 'menu' && (
+                        <MenuTab 
+                            restaurantId={spot.id} 
+                            highlightedItemId={highlightedMenuItemId}
+                        />
+                    )}
                     {activeTab === 'reviews' && (
                         <ReviewsTab
                             restaurantId={spot.id}

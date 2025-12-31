@@ -1,6 +1,15 @@
 import { logger } from '@/utils/logger';
 import * as ImagePicker from 'expo-image-picker';
+import { isOnline } from './networkDetector';
 import { supabase } from './supabase';
+
+// Network check helper
+const requireOnline = (operation: string): Error | null => {
+    if (!isOnline()) {
+        return new Error(`Cannot ${operation} while offline. Please check your connection.`);
+    }
+    return null;
+};
 
 export type UserProfile = {
   id: string;
@@ -24,6 +33,10 @@ export const updateProfile = async (
   userId: string,
   updates: UpdateProfileData
 ): Promise<{ data: UserProfile | null; error: Error | null }> => {
+  // Check network connectivity first
+  const offlineError = requireOnline('update profile');
+  if (offlineError) return { data: null, error: offlineError };
+  
   try {
     const { data, error } = await supabase
       .from('users_profiles')
@@ -51,6 +64,10 @@ export const uploadAvatar = async (
   userId: string,
   imageUri: string
 ): Promise<{ url: string | null; error: Error | null }> => {
+  // Check network connectivity first
+  const offlineError = requireOnline('upload avatar');
+  if (offlineError) return { url: null, error: offlineError };
+  
   try {
     const response = await fetch(imageUri);
     const blob = await response.blob();
@@ -122,6 +139,10 @@ export const pickAndUploadAvatar = async (
 export const deleteAvatar = async (
   avatarUrl: string
 ): Promise<{ error: Error | null }> => {
+  // Check network connectivity first
+  const offlineError = requireOnline('delete avatar');
+  if (offlineError) return { error: offlineError };
+  
   try {
     const path = avatarUrl.split('/avatars/')[1];
 
@@ -149,6 +170,10 @@ export const updateDefaultBudget = async (
   userId: string,
   budget: number
 ): Promise<{ error: Error | null }> => {
+  // Check network connectivity first
+  const offlineError = requireOnline('update budget');
+  if (offlineError) return { error: offlineError };
+  
   try {
     const { error } = await supabase
       .from('users_profiles')
@@ -173,6 +198,10 @@ export const updatePreferences = async (
   userId: string,
   preferences: Record<string, any>
 ): Promise<{ error: Error | null }> => {
+  // Check network connectivity first
+  const offlineError = requireOnline('update preferences');
+  if (offlineError) return { error: offlineError };
+  
   try {
     const { error } = await supabase
       .from('users_profiles')

@@ -1,10 +1,10 @@
 import { useTheme } from '@/contexts/ThemeContext';
+import { FLATLIST_CONFIG } from '@/utils/performance';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import {
     FlatList,
     Image,
-    RefreshControl,
     ScrollView,
     StyleSheet,
     Text,
@@ -67,13 +67,10 @@ export default function DiscussionScreen() {
     const { theme } = useTheme();
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('All');
-    const [refreshing, setRefreshing] = useState(false);
     const [posts] = useState<DiscussionPost[]>(MOCK_POSTS);
 
-    const handleRefresh = () => {
-        setRefreshing(true);
-        setTimeout(() => setRefreshing(false), 1000);
-    };
+    // Note: Refresh disabled until backend is implemented
+    // The "Coming Soon" overlay currently covers this screen
 
     const renderPost = ({ item }: { item: DiscussionPost }) => (
         <TouchableOpacity style={[styles.postCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]} activeOpacity={0.7}>
@@ -170,20 +167,12 @@ export default function DiscussionScreen() {
                 })}
             </ScrollView>
 
-            {/* Posts List */}
+            {/* Posts List - RefreshControl disabled until backend is implemented */}
             <FlatList
                 data={posts}
                 renderItem={renderPost}
                 keyExtractor={(item) => item.id}
                 contentContainerStyle={styles.listContainer}
-                refreshControl={
-                    <RefreshControl 
-                        refreshing={refreshing} 
-                        onRefresh={handleRefresh}
-                        colors={[theme.colors.primary]}
-                        tintColor={theme.colors.primary}
-                    />
-                }
                 ListEmptyComponent={
                     <View style={styles.emptyContainer}>
                         <Ionicons name="chatbubbles-outline" size={64} color={theme.colors.border} />
@@ -191,12 +180,13 @@ export default function DiscussionScreen() {
                         <Text style={[styles.emptyText, { color: theme.colors.textSecondary }]}>Be the first to start a conversation!</Text>
                     </View>
                 }
+                {...FLATLIST_CONFIG}
             />
 
             {/* Coming Soon Overlay */}
             <View style={styles.comingSoonOverlay}>
                 <View style={styles.comingSoonCard}>
-                    <Ionicons name="hammer-outline" size={48} color="#4CAF50" />
+                    <Ionicons name="hammer-outline" size={48} color={theme.colors.success} />
                     <Text style={styles.comingSoonTitle}>Coming Soon!</Text>
                     <Text style={styles.comingSoonText}>
                         We&apos;re building an amazing community discussion feature.

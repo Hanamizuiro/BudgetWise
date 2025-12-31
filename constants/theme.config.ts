@@ -12,6 +12,7 @@ export const Colors = {
     // Accent Colors
     accent: '#FFC107',
     accentDark: '#FFA000',
+    accentBackground: '#FFF8E1',
     error: '#FF4444',
     errorBackground: '#FFEBEE',
     success: '#4CAF50',
@@ -20,6 +21,12 @@ export const Colors = {
     warningBackground: '#FFF3E0',
     info: '#2196F3',
     infoBackground: '#E3F2FD',
+    
+    // Extended Semantic Colors
+    purple: '#9C27B0',
+    purpleBackground: '#F3E5F5',
+    teal: '#009688',
+    tealBackground: '#E0F2F1',
     
     // Background Colors
     background: '#FFFFFF',
@@ -55,6 +62,7 @@ export const Colors = {
     // Accent Colors
     accent: '#FFD54F',
     accentDark: '#FFC107',
+    accentBackground: '#3D2C1A',
     error: '#FF6B6B',
     errorBackground: '#3C1F1F',
     success: '#66BB6A',
@@ -63,6 +71,12 @@ export const Colors = {
     warningBackground: '#3D2C1A',
     info: '#64B5F6',
     infoBackground: '#1A2D3D',
+    
+    // Extended Semantic Colors
+    purple: '#CE93D8',
+    purpleBackground: '#2D1F30',
+    teal: '#4DB6AC',
+    tealBackground: '#1A2D2D',
     
     // Background Colors
     background: '#121212',

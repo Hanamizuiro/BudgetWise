@@ -25,9 +25,8 @@ export const logger = {
   },
 
   error: (...args: any[]) => {
-    if (isDevelopment) {
-      console.error(...args);
-    }
+    // Always log errors, even in production, for debugging critical issues
+    console.error(...args);
   },
 
   debug: (...args: any[]) => {

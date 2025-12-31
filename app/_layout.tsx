@@ -16,6 +16,7 @@ import { useCustomAlert } from '@/components/ui/CustomAlert';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { FavoritesProvider } from '@/contexts/FavoritesContext';
 import { MapFocusProvider } from '@/contexts/MapFocusContext';
+import { SearchProvider } from '@/contexts/SearchContext';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { initializeNetworkMonitoring, subscribeToNetworkChanges } from '@/services/networkDetector';
@@ -249,6 +250,9 @@ function RootLayoutNav() {
     const inTabs = segments[0] === '(tabs)';
     const inSettings = segments[0] === 'settings';
     const inAdmin = segments[0] === 'admin';
+    const inOwner = segments[0] === '(owner)';
+    const inChangePassword = segments[0] === 'change-password';
+    const inSubmitSpot = segments[0] === 'submit-spot';
     // const inPreferences = inTabs && segments[1] === 'SetPreferences'; // No longer used - modal approach
 
     logger.log('[Navigation] Current state:', { 
@@ -303,7 +307,8 @@ function RootLayoutNav() {
 
     // Route 3: User logged in, onboarding complete -> go to tabs
     // Preferences are handled by modal in for-you tab, not routing
-    if (session && onboardingComplete && !inTabs && !inSettings && !inAdmin) {
+    // Exclude settings, admin, owner, change-password, and submit-spot screens
+    if (session && onboardingComplete && !inTabs && !inSettings && !inAdmin && !inOwner && !inChangePassword && !inSubmitSpot) {
       logger.log('[Navigation] Route 3: User logged in, navigating to tabs');
       performNavigation('/(tabs)');
       return;
@@ -368,9 +373,24 @@ function RootLayoutNav() {
           }}
         />
         <Stack.Screen
+          name="change-password"
+          options={{
+            presentation: 'card',
+            animation: 'slide_from_right',
+          }}
+        />
+        <Stack.Screen
           name="submit-spot"
           options={{
             presentation: 'card',
+            animation: 'slide_from_right',
+          }}
+        />
+        <Stack.Screen
+          name="(owner)"
+          options={{
+            presentation: 'card',
+            animation: 'slide_from_right',
           }}
         />
       </Stack>
@@ -417,11 +437,13 @@ export default function RootLayout() {
       <GestureHandlerRootView style={{ flex: 1 }}>
         <ThemeProvider>
           <AuthProvider>
-            <FavoritesProvider>
-              <MapFocusProvider>
-                <RootLayoutNav />
-              </MapFocusProvider>
-            </FavoritesProvider>
+            <SearchProvider>
+              <FavoritesProvider>
+                <MapFocusProvider>
+                  <RootLayoutNav />
+                </MapFocusProvider>
+              </FavoritesProvider>
+            </SearchProvider>
           </AuthProvider>
         </ThemeProvider>
       </GestureHandlerRootView>

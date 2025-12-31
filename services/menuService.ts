@@ -1,5 +1,6 @@
 import { logger } from '@/utils/logger';
 import { isOnline } from './networkDetector';
+import { getNutritionWithFallback, parseServingSizeToGrams } from './nutritionService';
 import { cacheMenu, clearMenuCache, getCachedMenu } from './offlineCache';
 import { supabase } from './supabase';
 
@@ -36,9 +37,23 @@ export interface MenuItem {
     image_url: string | null;
     is_available: boolean;
     is_popular: boolean;
-    dietary_tags: string[] | null;
-    spice_level: number | null;
+    allergens: string[] | null;      // Array of allergen strings (peanuts, nuts, milk, eggs, etc.)
+    dietary_tags: string[] | null;   // vegetarian, vegan, gluten-free, etc.
+    spice_level: number | null;      // 0-5 scale
     serving_size: string | null;
+    calories: number | null;         // Calorie count for nutritional intelligence
+    // Extended nutrition fields
+    protein_g: number | null;        // Protein in grams
+    carbs_g: number | null;          // Carbohydrates in grams
+    fat_g: number | null;            // Total fat in grams
+    fiber_g: number | null;          // Dietary fiber in grams
+    sugar_g: number | null;          // Sugar in grams
+    sodium_mg: number | null;        // Sodium in milligrams
+    saturated_fat_g: number | null;  // Saturated fat in grams
+    cholesterol_mg: number | null;   // Cholesterol in milligrams
+    serving_size_g: number | null;   // Serving size in grams
+    nutrition_source: 'api' | 'manual' | 'estimated' | null;  // Source of nutrition data
+    nutrition_fetched_at: string | null;  // When nutrition was last fetched
     display_order: number;
     has_variants: boolean;           // Indicates if item has multiple variants
     base_price: number;              // Base/starting price (typically lowest variant price)
@@ -186,6 +201,7 @@ export async function createMenuCategory(
 
 /**
  * Create a new menu item (for restaurant owners)
+ * Optionally fetches nutrition data from API
  */
 export async function createMenuItem(
     categoryId: string,
@@ -195,26 +211,104 @@ export async function createMenuItem(
         description?: string;
         price: number;
         image_url?: string;
+        allergens?: string[];
         dietary_tags?: string[];
         spice_level?: number;
         serving_size?: string;
+        calories?: number;
         display_order?: number;
         is_popular?: boolean;
         is_available?: boolean;
         has_variants?: boolean;
+        // Nutrition fields (can be manually provided or auto-fetched)
+        protein_g?: number;
+        carbs_g?: number;
+        fat_g?: number;
+        fiber_g?: number;
+        sugar_g?: number;
+        sodium_mg?: number;
+        saturated_fat_g?: number;
+        cholesterol_mg?: number;
+        serving_size_g?: number;
+        nutrition_source?: 'api' | 'manual' | 'estimated';
+    },
+    options?: {
+        fetchNutrition?: boolean;  // Whether to auto-fetch nutrition from API
     }
 ): Promise<MenuItem> {
     try {
+        let nutritionData: Partial<MenuItem> = {};
+        
+        // Auto-fetch nutrition if requested and no manual data provided
+        if (options?.fetchNutrition && !itemData.calories && !itemData.protein_g) {
+            logger.log('[Menu] Fetching nutrition data for:', itemData.name);
+            
+            // Parse serving size to grams for API query
+            const portionGrams = itemData.serving_size 
+                ? parseServingSizeToGrams(itemData.serving_size) 
+                : null;
+            
+            const { data, source } = await getNutritionWithFallback(itemData.name, {
+                portionGrams: portionGrams || undefined,
+                portionSize: itemData.serving_size || undefined,
+            });
+            
+            nutritionData = {
+                calories: data.calories,
+                protein_g: data.protein_g,
+                carbs_g: data.carbs_g,
+                fat_g: data.fat_g,
+                fiber_g: data.fiber_g,
+                sugar_g: data.sugar_g,
+                sodium_mg: data.sodium_mg,
+                saturated_fat_g: data.saturated_fat_g,
+                cholesterol_mg: data.cholesterol_mg,
+                serving_size_g: data.serving_size_g,
+                nutrition_source: source,
+                nutrition_fetched_at: new Date().toISOString(),
+            };
+            
+            logger.log('[Menu] Nutrition data fetched:', source, nutritionData);
+        } else if (itemData.calories || itemData.protein_g) {
+            // Manual nutrition data provided
+            nutritionData = {
+                calories: itemData.calories,
+                protein_g: itemData.protein_g,
+                carbs_g: itemData.carbs_g,
+                fat_g: itemData.fat_g,
+                fiber_g: itemData.fiber_g,
+                sugar_g: itemData.sugar_g,
+                sodium_mg: itemData.sodium_mg,
+                saturated_fat_g: itemData.saturated_fat_g,
+                cholesterol_mg: itemData.cholesterol_mg,
+                serving_size_g: itemData.serving_size_g,
+                nutrition_source: itemData.nutrition_source || 'manual',
+                nutrition_fetched_at: new Date().toISOString(),
+            };
+        }
+        
         const { data, error } = await supabase
             .from('menu_items')
             .insert({
                 section_id: categoryId,
                 dining_spot_id: restaurantId,
-                ...itemData,
+                name: itemData.name,
+                description: itemData.description,
+                price: itemData.price,
+                image_url: itemData.image_url,
+                allergens: itemData.allergens,
+                dietary_tags: itemData.dietary_tags,
+                spice_level: itemData.spice_level,
+                serving_size: itemData.serving_size,
+                display_order: itemData.display_order,
+                is_popular: itemData.is_popular,
+                is_available: itemData.is_available,
                 // Set base_price to the price value (required field)
                 base_price: itemData.price,
                 // Default has_variants to false if not provided
                 has_variants: itemData.has_variants ?? false,
+                // Spread nutrition data
+                ...nutritionData,
             })
             .select()
             .single();
@@ -290,6 +384,132 @@ export async function updateMenuItem(
         return data;
     } catch (error) {
         logger.error('[Menu] Error updating menu item:', error);
+        throw error;
+    }
+}
+
+/**
+ * Fetch and update nutrition data for an existing menu item
+ * Useful for batch updating items or refreshing stale data
+ * 
+ * @param itemId - Menu item ID
+ * @returns Updated MenuItem with nutrition data
+ */
+export async function fetchNutritionForMenuItem(itemId: string): Promise<MenuItem> {
+    try {
+        // Get current item data
+        const { data: item, error: fetchError } = await supabase
+            .from('menu_items')
+            .select('*')
+            .eq('id', itemId)
+            .single();
+        
+        if (fetchError) throw fetchError;
+        if (!item) throw new Error('Menu item not found');
+        
+        logger.log('[Menu] Fetching nutrition for existing item:', item.name);
+        
+        // Parse serving size to grams for API query
+        const portionGrams = item.serving_size 
+            ? parseServingSizeToGrams(item.serving_size) 
+            : null;
+        
+        const { data: nutritionData, source } = await getNutritionWithFallback(item.name, {
+            portionGrams: portionGrams || undefined,
+            portionSize: item.serving_size || undefined,
+        });
+        
+        // Update the item with nutrition data
+        const { data: updatedItem, error: updateError } = await supabase
+            .from('menu_items')
+            .update({
+                calories: nutritionData.calories,
+                protein_g: nutritionData.protein_g,
+                carbs_g: nutritionData.carbs_g,
+                fat_g: nutritionData.fat_g,
+                fiber_g: nutritionData.fiber_g,
+                sugar_g: nutritionData.sugar_g,
+                sodium_mg: nutritionData.sodium_mg,
+                saturated_fat_g: nutritionData.saturated_fat_g,
+                cholesterol_mg: nutritionData.cholesterol_mg,
+                serving_size_g: nutritionData.serving_size_g,
+                nutrition_source: source,
+                nutrition_fetched_at: new Date().toISOString(),
+            })
+            .eq('id', itemId)
+            .select()
+            .single();
+        
+        if (updateError) throw updateError;
+        
+        // Clear menu cache for this restaurant
+        if (updatedItem?.dining_spot_id) {
+            clearMenuCache(updatedItem.dining_spot_id);
+        }
+        
+        logger.log('[Menu] Nutrition updated for item:', item.name, source);
+        return updatedItem;
+    } catch (error) {
+        logger.error('[Menu] Error fetching nutrition for item:', error);
+        throw error;
+    }
+}
+
+/**
+ * Batch fetch nutrition for multiple menu items
+ * Useful for populating nutrition data for an entire restaurant menu
+ * 
+ * @param restaurantId - Restaurant ID
+ * @param onProgress - Optional callback for progress updates
+ * @returns Number of items updated
+ */
+export async function batchFetchNutritionForRestaurant(
+    restaurantId: string,
+    onProgress?: (current: number, total: number) => void
+): Promise<{ updated: number; failed: number }> {
+    try {
+        // Get all menu items without nutrition data
+        const { data: items, error } = await supabase
+            .from('menu_items')
+            .select('id, name')
+            .eq('dining_spot_id', restaurantId)
+            .is('calories', null);
+        
+        if (error) throw error;
+        if (!items || items.length === 0) {
+            logger.log('[Menu] No items need nutrition data');
+            return { updated: 0, failed: 0 };
+        }
+        
+        logger.log('[Menu] Batch fetching nutrition for', items.length, 'items');
+        
+        let updated = 0;
+        let failed = 0;
+        
+        for (let i = 0; i < items.length; i++) {
+            try {
+                await fetchNutritionForMenuItem(items[i].id);
+                updated++;
+            } catch (err) {
+                logger.error('[Menu] Failed to fetch nutrition for:', items[i].name, err);
+                failed++;
+            }
+            
+            // Report progress
+            if (onProgress) {
+                onProgress(i + 1, items.length);
+            }
+            
+            // Add small delay to avoid rate limiting
+            if (i < items.length - 1) {
+                await new Promise(resolve => setTimeout(resolve, 200));
+            }
+        }
+        
+        logger.log('[Menu] Batch nutrition fetch complete:', { updated, failed });
+        return { updated, failed };
+    } catch (error) {
+        logger.error('[Menu] Error in batch nutrition fetch:', error);
         throw error;
     }
 }
@@ -787,5 +1007,97 @@ export async function setDefaultVariant(
     } catch (error) {
         logger.error('[MenuService] Error setting default variant:', error);
         throw error;
+    }
+}
+
+// ============================================================================
+// Nutrition Statistics
+// ============================================================================
+
+export interface NutritionStats {
+    total_items: number;
+    items_with_nutrition: number;
+    items_without_nutrition: number;
+    nutrition_coverage_percent: number;
+    items_by_source: {
+        api: number;
+        manual: number;
+        estimated: number;
+    };
+}
+
+/**
+ * Get nutrition statistics for a restaurant's menu items
+ * @param restaurantId - Dining spot ID
+ * @returns Promise<NutritionStats> - Nutrition coverage statistics
+ */
+export async function getMenuNutritionStats(
+    restaurantId: string
+): Promise<NutritionStats> {
+    try {
+        // Fetch all menu items for this restaurant
+        const { data: items, error } = await supabase
+            .from('menu_items')
+            .select('id, calories, nutrition_source')
+            .eq('dining_spot_id', restaurantId);
+
+        if (error) throw error;
+
+        const totalItems = items?.length || 0;
+        const itemsWithNutrition = items?.filter(i => i.calories !== null).length || 0;
+        const itemsWithoutNutrition = totalItems - itemsWithNutrition;
+
+        // Count by nutrition source
+        const apiCount = items?.filter(i => i.nutrition_source === 'api').length || 0;
+        const manualCount = items?.filter(i => i.nutrition_source === 'manual').length || 0;
+        const estimatedCount = items?.filter(i => i.nutrition_source === 'estimated').length || 0;
+
+        return {
+            total_items: totalItems,
+            items_with_nutrition: itemsWithNutrition,
+            items_without_nutrition: itemsWithoutNutrition,
+            nutrition_coverage_percent: totalItems > 0 
+                ? Math.round((itemsWithNutrition / totalItems) * 100) 
+                : 0,
+            items_by_source: {
+                api: apiCount,
+                manual: manualCount,
+                estimated: estimatedCount,
+            },
+        };
+    } catch (error) {
+        logger.error('[MenuService] Error getting nutrition stats:', error);
+        return {
+            total_items: 0,
+            items_with_nutrition: 0,
+            items_without_nutrition: 0,
+            nutrition_coverage_percent: 0,
+            items_by_source: { api: 0, manual: 0, estimated: 0 },
+        };
+    }
+}
+
+/**
+ * Get menu items that are missing nutrition data
+ * @param restaurantId - Dining spot ID
+ * @returns Promise<MenuItem[]> - Items without calories
+ */
+export async function getItemsMissingNutrition(
+    restaurantId: string
+): Promise<MenuItem[]> {
+    try {
+        const { data, error } = await supabase
+            .from('menu_items')
+            .select('*')
+            .eq('dining_spot_id', restaurantId)
+            .is('calories', null)
+            .order('name', { ascending: true });
+
+        if (error) throw error;
+
+        return data || [];
+    } catch (error) {
+        logger.error('[MenuService] Error getting items missing nutrition:', error);
+        return [];
     }
 }

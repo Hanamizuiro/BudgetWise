@@ -39,12 +39,6 @@ module.exports = () => {
                 "budgetwise",
                 "com.googleusercontent.apps.1031486348087-8id2i7c03lokfqjo3a5gu02lrl87e3h0"
               ]
-            },
-            {
-              CFBundleURLSchemes: [
-                "budgetwise",
-                "com.googleusercontent.apps.1031486348087-8id2i7c03lokfqjo3a5gu02lrl87e3h0"
-              ]
             }
           ],
           ITSAppUsesNonExemptEncryption: false
@@ -61,7 +55,7 @@ module.exports = () => {
           "android.permission.ACCESS_COARSE_LOCATION",
           "android.permission.ACCESS_FINE_LOCATION"
         ],
-        package: "com.anonymous.BudgetWise",
+        package: "com.budgetwise.app",
         intentFilters: [
           {
             action: "VIEW",
@@ -90,7 +84,7 @@ module.exports = () => {
         [
           "@rnmapbox/maps",
           {
-            RNMAPBOX_MAPS_DOWNLOAD_TOKEN: "sk.eyJ1IjoiaGFuYW1penVpcm8iLCJhIjoiY21ncDc3M3g2MXdmMDJrcXdyOG0zM3Y2eSJ9.xl3PCt-vcWA6R4oai7au9A"
+            RNMAPBOX_MAPS_DOWNLOAD_TOKEN: process.env.RNMAPBOX_MAPS_DOWNLOAD_TOKEN || process.env.EXPO_PUBLIC_MAPBOX_DOWNLOAD_TOKEN
           }
         ],
         [
@@ -116,7 +110,8 @@ module.exports = () => {
         EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN,
         EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
         EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
-        EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID
+        EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID,
+        EXPO_PUBLIC_MAPBOX_DOWNLOAD_TOKEN: process.env.EXPO_PUBLIC_MAPBOX_DOWNLOAD_TOKEN
       }
     }
   };

@@ -1,6 +1,14 @@
 import { logger } from '@/utils/logger';
+import { isOnline } from './networkDetector';
 import { clearDiningSpotsCache, clearRecommendationsCache } from './offlineCache';
 import { supabase } from './supabase';
+
+// Network check helper - throws if offline
+const requireOnline = (operation: string) => {
+    if (!isOnline()) {
+        throw new Error(`Cannot ${operation} while offline. Please check your connection.`);
+    }
+};
 
 // ============================================================================
 // Admin User Types
@@ -70,11 +78,7 @@ export type DashboardStats = {
     total_dining_spots: number;
     total_users: number;
     total_reviews: number;
-    pending_owners: number;
     pending_submissions: number;
-    total_owners: number;
-    approved_owners: number;
-    rejected_owners: number;
     total_submissions: number;
     approved_submissions: number;
     rejected_submissions: number;
@@ -142,26 +146,6 @@ export const getDashboardStats = async (): Promise<DashboardStats | null> => {
             .from('reviews')
             .select('*', { count: 'exact', head: true });
 
-        // Get restaurant owners stats
-        const { count: pendingOwners } = await supabase
-            .from('restaurant_owners')
-            .select('*', { count: 'exact', head: true })
-            .eq('verification_status', 'pending');
-
-        const { count: totalOwners } = await supabase
-            .from('restaurant_owners')
-            .select('*', { count: 'exact', head: true });
-
-        const { count: approvedOwners } = await supabase
-            .from('restaurant_owners')
-            .select('*', { count: 'exact', head: true })
-            .eq('verification_status', 'approved');
-
-        const { count: rejectedOwners } = await supabase
-            .from('restaurant_owners')
-            .select('*', { count: 'exact', head: true })
-            .eq('verification_status', 'rejected');
-
         // Get submissions stats
         const { count: pendingSubmissions } = await supabase
             .from('restaurant_submissions')
@@ -186,11 +170,7 @@ export const getDashboardStats = async (): Promise<DashboardStats | null> => {
             total_dining_spots: spotsCount || 0,
             total_users: usersCount || 0,
             total_reviews: reviewsCount || 0,
-            pending_owners: pendingOwners || 0,
             pending_submissions: pendingSubmissions || 0,
-            total_owners: totalOwners || 0,
-            approved_owners: approvedOwners || 0,
-            rejected_owners: rejectedOwners || 0,
             total_submissions: totalSubmissions || 0,
             approved_submissions: approvedSubmissions || 0,
             rejected_submissions: rejectedSubmissions || 0,
@@ -239,6 +219,8 @@ export const approveRestaurantOwner = async (
     adminUserId: string
 ): Promise<boolean> => {
     try {
+        requireOnline('approve restaurant owner');
+        
         const { error } = await supabase.rpc('approve_restaurant_owner', {
             owner_uuid: ownerId,
             admin_uuid: adminUserId,
@@ -260,6 +242,8 @@ export const rejectRestaurantOwner = async (
     ownerId: string,
     reason: string
 ): Promise<boolean> => {
+    requireOnline('reject restaurant owner');
+    
     const { error } = await supabase
         .from('restaurant_owners')
         .update({
@@ -315,17 +299,91 @@ export const approveRestaurantSubmission = async (
     adminUserId: string
 ): Promise<string | null> => {
     try {
-        const { data, error } = await supabase.rpc('approve_restaurant_submission', {
-            submission_uuid: submissionId,
-            admin_uuid: adminUserId,
-        });
+        requireOnline('approve restaurant submission');
+        
+        // Step 1: Get the submission details
+        const { data: submission, error: fetchError } = await supabase
+            .from('restaurant_submissions')
+            .select(`
+                *,
+                restaurant_owners!inner (
+                    id,
+                    user_id
+                )
+            `)
+            .eq('id', submissionId)
+            .single();
 
-        if (error) {
-            logger.error('[Admin] Error approving submission:', error);
+        if (fetchError || !submission) {
+            logger.error('[Admin] Error fetching submission:', fetchError);
             return null;
         }
 
-        return data; // Returns the new dining_spot_id
+        // Get the actual user_id from restaurant_owners (not the owner record id)
+        const userId = (submission as any).restaurant_owners?.user_id;
+        
+        // Step 2: Create the dining spot with the correct owner_id (user_id)
+        const { data: diningSpot, error: createError } = await supabase
+            .from('dining_spots')
+            .insert({
+                name: submission.name,
+                description: submission.description,
+                address: submission.address,
+                latitude: submission.latitude,
+                longitude: submission.longitude,
+                price_range: submission.price_range,
+                food_category: submission.food_category,
+                image_url: submission.image_url,
+                logo_image: submission.logo_image,
+                phone: submission.phone,
+                website: submission.website,
+                foodpanda_url: submission.foodpanda_url,
+                hours: submission.hours,
+                owner_id: userId, // Use user_id, not restaurant_owner.id
+                is_visible: true,
+            })
+            .select('id')
+            .single();
+
+        if (createError || !diningSpot) {
+            logger.error('[Admin] Error creating dining spot:', createError);
+            return null;
+        }
+
+        // Step 3: Update the submission status
+        const { error: updateError } = await supabase
+            .from('restaurant_submissions')
+            .update({
+                submission_status: 'approved',
+                dining_spot_id: diningSpot.id,
+                reviewed_at: new Date().toISOString(),
+                reviewed_by: adminUserId,
+                updated_at: new Date().toISOString(),
+            })
+            .eq('id', submissionId);
+
+        if (updateError) {
+            logger.error('[Admin] Error updating submission status:', updateError);
+            // Rollback: delete the created dining spot
+            await supabase.from('dining_spots').delete().eq('id', diningSpot.id);
+            return null;
+        }
+
+        // Step 4: Log the audit action (ignore errors)
+        try {
+            await supabase.from('admin_audit_logs').insert({
+                admin_user_id: adminUserId,
+                action_type: 'approve_submission',
+                target_type: 'restaurant_submission',
+                target_id: submissionId,
+                new_values: { dining_spot_id: diningSpot.id },
+                notes: `Approved submission and created dining spot: ${submission.name}`,
+            });
+        } catch {
+            // Ignore audit log errors
+        }
+
+        return diningSpot.id;
     } catch (error) {
         logger.error('[Admin] Error in approveRestaurantSubmission:', error);
         return null;
@@ -336,6 +394,8 @@ export const rejectRestaurantSubmission = async (
     submissionId: string,
     reason: string
 ): Promise<boolean> => {
+    requireOnline('reject restaurant submission');
+    
     const { error } = await supabase
         .from('restaurant_submissions')
         .update({
@@ -373,6 +433,8 @@ export const createDiningSpot = async (spot: {
     foodpanda_url: string | null;
     hours: string | null;
 }): Promise<string | null> => {
+    requireOnline('create dining spot');
+    
     const { data, error } = await supabase
         .from('dining_spots')
         .insert(spot)
@@ -409,6 +471,8 @@ export const updateDiningSpot = async (
         hours: string | null;
     }>
 ): Promise<boolean> => {
+    requireOnline('update dining spot');
+    
     const { error } = await supabase
         .from('dining_spots')
         .update({
@@ -430,6 +494,8 @@ export const updateDiningSpot = async (
 };
 
 export const deleteDiningSpot = async (spotId: string): Promise<boolean> => {
+    requireOnline('delete dining spot');
+    
     const { error } = await supabase
         .from('dining_spots')
         .delete()

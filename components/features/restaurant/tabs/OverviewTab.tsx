@@ -65,15 +65,29 @@ export default function OverviewTab({ spot, useBottomSheet = true }: OverviewTab
             </View>
 
             {/* Food Category Section */}
-            {spot.food_category && (
-                <View style={styles.section}>
-                    <View style={styles.sectionHeader}>
-                        <Ionicons name="restaurant-outline" size={24} color="#FF9800" />
-                        <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Food Category</Text>
+            {spot.food_category && (() => {
+                const categories = spot.food_category.split(',').map(c => c.trim()).filter(Boolean);
+                return (
+                    <View style={styles.section}>
+                        <View style={styles.sectionHeader}>
+                            <Ionicons name="restaurant-outline" size={24} color={theme.colors.warning} />
+                            <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Food Category</Text>
+                        </View>
+                        <View style={styles.categoryChipsContainer}>
+                            {categories.map((category, index) => (
+                                <View 
+                                    key={index} 
+                                    style={[styles.categoryChip, { backgroundColor: theme.colors.primary + '20' }]}
+                                >
+                                    <Text style={[styles.categoryChipText, { color: theme.colors.primary }]}>
+                                        {category}
+                                    </Text>
+                                </View>
+                            ))}
+                        </View>
                     </View>
-                    <Text style={[styles.infoText, { color: theme.colors.textSecondary }]}>{spot.food_category}</Text>
-                </View>
-            )}
+                );
+            })()}
 
             {/* Rating Section */}
             {spot.average_rating !== undefined && spot.average_rating > 0 && (
@@ -95,7 +109,7 @@ export default function OverviewTab({ spot, useBottomSheet = true }: OverviewTab
             {spot.description && (
                 <View style={styles.section}>
                     <View style={styles.sectionHeader}>
-                        <Ionicons name="information-circle-outline" size={24} color="#2196F3" />
+                        <Ionicons name="information-circle-outline" size={24} color={theme.colors.info} />
                         <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>About</Text>
                     </View>
                     <Text style={[styles.description, { color: theme.colors.textSecondary }]}>{spot.description}</Text>
@@ -117,7 +131,7 @@ export default function OverviewTab({ spot, useBottomSheet = true }: OverviewTab
             {spot.phone && (
                 <View style={styles.section}>
                     <View style={styles.sectionHeader}>
-                        <Ionicons name="call-outline" size={24} color="#4CAF50" />
+                        <Ionicons name="call-outline" size={24} color={theme.colors.success} />
                         <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Phone</Text>
                     </View>
                     <Text style={[styles.infoText, { color: theme.colors.primary }]}>{spot.phone}</Text>
@@ -128,7 +142,7 @@ export default function OverviewTab({ spot, useBottomSheet = true }: OverviewTab
             {spot.website && (
                 <View style={styles.section}>
                     <View style={styles.sectionHeader}>
-                        <Ionicons name="globe-outline" size={24} color="#2196F3" />
+                        <Ionicons name="globe-outline" size={24} color={theme.colors.info} />
                         <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Website</Text>
                     </View>
                     <TouchableOpacity 
@@ -276,6 +290,21 @@ const styles = StyleSheet.create({
         fontSize: 16,
         lineHeight: 22,
         marginLeft: 32,
+    },
+    categoryChipsContainer: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        marginLeft: 32,
+        gap: 8,
+    },
+    categoryChip: {
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: 16,
+    },
+    categoryChipText: {
+        fontSize: 14,
+        fontWeight: '600',
     },
     linkText: {
         textDecorationLine: 'underline',

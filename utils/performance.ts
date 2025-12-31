@@ -22,6 +22,53 @@ import { logger } from './logger';
 
 // For React import
 
+/**
+ * FlatList configuration for optimal performance
+ * Apply these props to all FlatList components for consistent performance
+ * 
+ * Usage:
+ * ```tsx
+ * <FlatList
+ *   data={items}
+ *   renderItem={renderItem}
+ *   {...FLATLIST_CONFIG}
+ * />
+ * ```
+ */
+export const FLATLIST_CONFIG = {
+  /** Number of items to render in initial batch */
+  initialNumToRender: 10,
+  /** Maximum items to render per batch during scroll */
+  maxToRenderPerBatch: 10,
+  /** How many items to keep mounted outside viewable area */
+  windowSize: 5,
+  /** Remove items that are far from viewable area */
+  removeClippedSubviews: true,
+  /** Update cell height immediately */
+  updateCellsBatchingPeriod: 50,
+} as const;
+
+/**
+ * FlatList config for smaller lists (< 20 items)
+ */
+export const FLATLIST_CONFIG_SMALL = {
+  initialNumToRender: 5,
+  maxToRenderPerBatch: 5,
+  windowSize: 3,
+  removeClippedSubviews: false, // Not needed for small lists
+} as const;
+
+/**
+ * FlatList config for large lists (100+ items)
+ */
+export const FLATLIST_CONFIG_LARGE = {
+  initialNumToRender: 15,
+  maxToRenderPerBatch: 15,
+  windowSize: 7,
+  removeClippedSubviews: true,
+  updateCellsBatchingPeriod: 100,
+} as const;
+
 export interface PerformanceMetric {
   name: string;
   startTime: number;

@@ -1,13 +1,8 @@
-import BottomSheet from '@gorhom/bottom-sheet';
-import Constants from 'expo-constants';
-import * as Location from 'expo-location';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import NavigationPanel from '@/components/features/map/NavigationPanel';
 import SearchBar from '@/components/features/map/SearchBar';
 import RestaurantBottomSheet from '@/components/features/restaurant/RestaurantBottomSheet';
 import { useCustomAlert } from '@/components/ui/CustomAlert';
-import { TIMING } from '@/constants/config';
+import { LOCATION, NAVIGATION, TIMING } from '@/constants/config';
 import { useAuth } from '@/contexts/AuthContext';
 import { useMapFocus } from '@/contexts/MapFocusContext';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -18,9 +13,15 @@ import {
     DiningSpot,
     getDiningSpotsOffline
 } from '@/services/restaurantService';
-import { logger } from '@/utils/logger';
 import { haptics } from '@/utils/haptics';
+import { logger } from '@/utils/logger';
+import { Ionicons } from '@expo/vector-icons';
+import BottomSheet from '@gorhom/bottom-sheet';
 import { RealtimeChannel } from '@supabase/supabase-js';
+import Constants from 'expo-constants';
+import * as Location from 'expo-location';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 // Initialize Mapbox with error handling, but guard against module load failures so tabs can still register
 const mapboxToken = Constants.expoConfig?.extra?.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN || 'pk.PLACEHOLDER';
@@ -30,6 +31,9 @@ let Camera: any = null;
 let LocationPuck: any = null;
 let ShapeSource: any = null;
 let LineLayer: any = null;
+let CircleLayer: any = null;
+let SymbolLayer: any = null;
+let Images: any = null;
 let MarkerView: any = null;
 let mapboxInitializationError: Error | null = null;
 
@@ -63,6 +67,9 @@ try {
     LocationPuck = MapboxModule?.LocationPuck ?? null;
     ShapeSource = MapboxModule?.ShapeSource ?? null;
     LineLayer = MapboxModule?.LineLayer ?? null;
+    CircleLayer = MapboxModule?.CircleLayer ?? null;
+    SymbolLayer = MapboxModule?.SymbolLayer ?? null;
+    Images = MapboxModule?.Images ?? null;
     MarkerView = MapboxModule?.MarkerView ?? null;
 
     logger.log('[Map] Mapbox components availability check:', {
@@ -71,14 +78,16 @@ try {
         LocationPuck: !!LocationPuck,
         ShapeSource: !!ShapeSource,
         LineLayer: !!LineLayer,
-        MarkerView: !!MarkerView,
+        CircleLayer: !!CircleLayer,
+        SymbolLayer: !!SymbolLayer,
+        Images: !!Images,
     });
 } catch (error) {
     mapboxInitializationError = error as Error;
     logger.error('[Map] Failed to load Mapbox module:', error);
 }
 
-const BSU_COORDINATES = [120.8136, 14.8578]; // [longitude, latitude]
+const BSU_COORDINATES = [LOCATION.BSU_COORDINATES.longitude, LOCATION.BSU_COORDINATES.latitude]; // [longitude, latitude]
 
 const MapScreen: React.FC = () => {
     const { theme } = useTheme();
@@ -114,6 +123,12 @@ const MapScreen: React.FC = () => {
 
     // Real-time sync refs
     const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
+    
+    // Track if component is mounted to prevent memory leaks
+    const isMountedRef = useRef(true);
+    
+    // Use ref for fetchSpots to avoid recreating subscriptions when fetchSpots changes
+    const fetchSpotsRef = useRef<() => Promise<void>>(() => Promise.resolve());
     
     // Use ref for userLocation to avoid triggering fetchSpots on every location update
     const userLocationRef = useRef<{ latitude: number; longitude: number }>({
@@ -205,8 +220,10 @@ const MapScreen: React.FC = () => {
 
     // Subscribe to real-time location updates
     useEffect(() => {
+        // Set mounted flag on mount
+        isMountedRef.current = true;
+        
         let subscriber: Location.LocationSubscription | null = null;
-        let lastUpdateTime = Date.now();
 
         const startWatching = async () => {
             try {
@@ -223,19 +240,19 @@ const MapScreen: React.FC = () => {
                         distanceInterval: 2,
                     },
                     (loc) => {
+                        // Guard against state updates after unmount (memory leak prevention)
+                        if (!isMountedRef.current) return;
+                        
                         if (loc && loc.coords) {
                             const newLocation = {
                                 latitude: loc.coords.latitude,
                                 longitude: loc.coords.longitude,
                             };
                             
-                            // Calculate speed
-                            const now = Date.now();
-                            const timeDiff = (now - lastUpdateTime) / 1000; // seconds
+                            // Update speed from device
                             if (loc.coords.speed !== null && loc.coords.speed !== undefined) {
                                 setCurrentSpeed(loc.coords.speed);
                             }
-                            lastUpdateTime = now;
                             
                             // Update both state (for display) and ref (for fetchSpots)
                             setUserLocation(newLocation);
@@ -255,8 +272,8 @@ const MapScreen: React.FC = () => {
                                     
                                     setDistanceToNextManeuver(distanceToManeuver);
                                     
-                                    // Auto-advance to next step if within 20 meters of maneuver
-                                    if (distanceToManeuver < 20 && currentStepIndex < routeSteps.length - 1) {
+                                    // Auto-advance to next step if within threshold of maneuver
+                                    if (distanceToManeuver < NAVIGATION.STEP_ADVANCE_THRESHOLD && currentStepIndex < routeSteps.length - 1) {
                                         logger.log('[Map] Advancing to next step:', currentStepIndex + 1);
                                         setCurrentStepIndex(currentStepIndex + 1);
                                     }
@@ -298,6 +315,8 @@ const MapScreen: React.FC = () => {
         startWatching();
 
         return () => {
+            // Mark as unmounted to prevent state updates
+            isMountedRef.current = false;
             if (subscriber) {
                 subscriber.remove();
             }
@@ -360,24 +379,30 @@ const MapScreen: React.FC = () => {
         }
     }, [maxBudget, budget, user?.id]); // Added budget to see the string value
 
+    // Keep ref updated with latest fetchSpots
+    useEffect(() => {
+        fetchSpotsRef.current = fetchSpots;
+    }, [fetchSpots]);
+
     useEffect(() => {
         fetchSpots();
     }, [fetchSpots]);
 
     // Real-time synchronization: Refresh data when admin updates database
+    // Using ref to avoid recreating subscriptions when fetchSpots changes
     useEffect(() => {
         logger.log('[Map] Setting up real-time subscriptions');
 
-        // Subscribe to dining spots changes
+        // Subscribe to dining spots changes - use ref to get latest fetchSpots
         const diningSpotsChannel = subscribeToDiningSpotsChanges((payload) => {
             logger.log('[Map] Dining spot changed, refreshing data:', payload.eventType);
-            fetchSpots();
+            fetchSpotsRef.current();
         });
 
         // Subscribe to reviews changes (affects ratings)
         const reviewsChannel = subscribeToReviewsChanges((payload) => {
             logger.log('[Map] Review changed, refreshing data:', payload.eventType);
-            fetchSpots();
+            fetchSpotsRef.current();
         });
 
         realtimeChannelsRef.current = [diningSpotsChannel, reviewsChannel];
@@ -390,28 +415,35 @@ const MapScreen: React.FC = () => {
             });
             realtimeChannelsRef.current = [];
         };
-    }, [fetchSpots]);
+    }, []); // Empty deps - subscriptions created once, use ref for latest callback
 
-    // **CHANGE 1: More reliable marker press handler**
-    // This function will now be passed to the TouchableOpacity's onPress prop.
-    const handleMarkerPress = useCallback((spot: DiningSpot) => {
-        logger.log('[Map] Marker pressed:', spot.name);
-        
-        // Immediate haptic feedback for better responsiveness
+    // **OPTIMIZED: Ultra-responsive marker press handler**
+    // Uses requestAnimationFrame and batched updates for instant feedback
+    const handleMarkerPress = useCallback((spot: DiningSpot, menuItemId?: string) => {
+        // Immediate haptic feedback (non-blocking)
         haptics.light();
         
-        // Set selected spot first
-        setSelectedSpot(spot);
+        // Store menu item ID if provided (for deep linking)
+        if (menuItemId) {
+            (spot as any)._highlightedMenuItemId = menuItemId;
+        }
         
-        // Open bottom sheet immediately (no delay)
-        sheetRef.current?.snapToIndex(0);
-
-        // Animate camera to the spot with shorter duration
-        safeSetCamera({
-            centerCoordinate: [spot.longitude, spot.latitude],
-            zoomLevel: 17,
-            animationDuration: 400,
+        // Batch state updates together for single re-render
+        // Use requestAnimationFrame to ensure UI thread is responsive
+        requestAnimationFrame(() => {
+            // Set selected spot and open bottom sheet in same frame
+            setSelectedSpot(spot);
+            sheetRef.current?.snapToIndex(0);
+            
+            // Camera animation with reduced duration for snappier feel
+            safeSetCamera({
+                centerCoordinate: [spot.longitude, spot.latitude],
+                zoomLevel: 17,
+                animationDuration: 300, // Reduced from 400ms
+            });
         });
+        
+        logger.log('[Map] Marker pressed:', spot.name);
     }, [safeSetCamera]);
 
     // **CHANGE 2: A handler to sync state when the user manually closes the sheet**
@@ -678,6 +710,7 @@ const MapScreen: React.FC = () => {
         }, 100);
     }, [safeSetCamera]);
 
+    // Check if all required Mapbox components are available
     const isMapboxReady = !!MapView && !!Camera && !!ShapeSource && !!LineLayer && !!LocationPuck && !!MarkerView;
 
     useEffect(() => {
@@ -761,52 +794,29 @@ const MapScreen: React.FC = () => {
                         </ShapeSource>
                     )}
 
-                    {/* Render custom markers with logo images */}
-                    {isMapReady && diningSpots.map((spot) => {
-                        const isSelected = selectedSpot?.id === spot.id;
-                        
-                        return (
-                            <MarkerView
-                                key={spot.id}  // Updated from dining_spot_id
-                                coordinate={[spot.longitude, spot.latitude]}
+                    {/* Render dining spot markers using MarkerView with custom React Native styling */}
+                    {isMapReady && diningSpots.length > 0 && MarkerView && diningSpots.map((spot) => (
+                        <MarkerView
+                            key={spot.id}
+                            id={`marker-${spot.id}`}
+                            coordinate={[spot.longitude, spot.latitude]}
+                            anchor={{ x: 0.5, y: 0.5 }}
+                        >
+                            <TouchableOpacity
+                                onPress={() => handleMarkerPress(spot)}
+                                style={[
+                                    styles.markerContainer,
+                                    selectedSpot?.id === spot.id && styles.markerContainerSelected,
+                                ]}
                             >
-                                <TouchableOpacity 
-                                    onPress={() => handleMarkerPress(spot)} 
-                                    style={[
-                                        styles.markerContainer,
-                                        isSelected && styles.markerContainerSelected
-                                    ]}
-                                    activeOpacity={0.6}
-                                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                                >
-                                    {spot.logo_image ? (
-                                        // Logo image marker with shadow and border
-                                        <View style={[
-                                            styles.imageMarkerWrapper,
-                                            isSelected && styles.markerSelected
-                                        ]}>
-                                            <Image 
-                                                source={{ uri: spot.logo_image }}
-                                                style={styles.markerImage}
-                                                defaultSource={require('@/assets/images/markers.png')}
-                                            />
-                                        </View>
-                                    ) : (
-                                        // Fallback to BudgetWise logo when no restaurant logo is set
-                                        <View style={[
-                                            styles.imageMarkerWrapper,
-                                            isSelected && styles.markerSelected
-                                        ]}>
-                                            <Image 
-                                                source={require('@/assets/images/markers.png')}
-                                                style={styles.markerImage}
-                                            />
-                                        </View>
-                                    )}
-                                </TouchableOpacity>
-                            </MarkerView>
-                        );
-                    })}
+                                <Ionicons
+                                    name="restaurant"
+                                    size={selectedSpot?.id === spot.id ? 16 : 14}
+                                    color="#4CAF50"
+                                />
+                            </TouchableOpacity>
+                        </MarkerView>
+                    ))}
                 </>
             </MapView>
 
@@ -832,21 +842,24 @@ const MapScreen: React.FC = () => {
                     onBudgetChange={handleBudgetChange}
                     allSpots={diningSpots}
                     onRestaurantSelect={handleMarkerPress}
+                    userLocation={userLocation}
+                    maxBudget={maxBudget}
                 />
             )}
 
-            {/* **CHANGE 3: Render BottomSheet UNCONDITIONALLY** */}
-            {/* The sheet is now always present in the component tree, but starts closed (index={-1}). */}
-            {/* This ensures the ref is always stable and ready. */}
+            {/* **Optimized BottomSheet with faster animation** */}
             <BottomSheet
                 ref={sheetRef}
                 index={-1} // Start closed
                 snapPoints={snapPoints}
                 enablePanDownToClose={true}
                 enableDynamicSizing={false}
-                onClose={handleSheetClose} // Use the callback to sync state
+                onClose={handleSheetClose}
                 backgroundStyle={{ backgroundColor: theme.colors.surface, borderRadius: 24 }}
                 handleIndicatorStyle={{ backgroundColor: theme.colors.border }}
+                animateOnMount={false}
+                enableContentPanningGesture={true}
+                enableHandlePanningGesture={true}
             >
                 {/* We now conditionally render the *content* inside the sheet. */}
                 {/* The `key` prop is crucial: it forces the component to remount with fresh data when the spot changes. */}
@@ -868,6 +881,30 @@ const MapScreen: React.FC = () => {
 const styles = StyleSheet.create({
     container: { flex: 1 },
     map: { flex: 1 },
+    markerContainer: {
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        backgroundColor: '#FFFFFF',
+        borderWidth: 2,
+        borderColor: '#4CAF50',
+        alignItems: 'center',
+        justifyContent: 'center',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.25,
+        shadowRadius: 3,
+        elevation: 4,
+    },
+    markerContainerSelected: {
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+        borderWidth: 3,
+        shadowOpacity: 0.35,
+        shadowRadius: 5,
+        elevation: 6,
+    },
     mapUnavailableContainer: {
         flex: 1,
         alignItems: 'center',
@@ -887,62 +924,6 @@ const styles = StyleSheet.create({
         color: '#555555',
         textAlign: 'center',
         lineHeight: 20,
-    },
-    markerContainer: {
-        height: 36,
-        width: 36,
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 1000,
-        overflow: 'visible',
-    },
-    markerContainerSelected: {
-        transform: [{ scale: 1.15 }],
-    },
-    imageMarkerWrapper: {
-        height: 32,
-        width: 32,
-        borderRadius: 16,
-        overflow: 'hidden',
-        borderColor: '#4CAF50',
-        borderWidth: 2,
-        backgroundColor: '#fff',
-        alignItems: 'center',
-        justifyContent: 'center',
-        // Android shadow
-        elevation: 6,
-        // iOS shadow
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.3,
-        shadowRadius: 3,
-    },
-    markerImage: {
-        height: 26,
-        width: 26,
-        borderRadius: 13,
-        resizeMode: 'cover',
-    },
-    marker: {
-        height: 24,
-        width: 24,
-        backgroundColor: '#4CAF50',
-        borderRadius: 12,
-        borderColor: 'white',
-        borderWidth: 3,
-        elevation: 6,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 3 },
-        shadowOpacity: 0.3,
-        shadowRadius: 4,
-    },
-    markerSelected: {
-        borderColor: '#2196F3',
-        borderWidth: 3,
-        // Enhanced shadow for selected state
-        elevation: 10,
-        shadowOpacity: 0.5,
-        shadowRadius: 5,
     },
     bottomSheetBackground: {
         backgroundColor: '#f8f8f8',

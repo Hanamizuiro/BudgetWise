@@ -11,6 +11,7 @@ import {
     getTopReviewedRestaurants
 } from '@/services/restaurantService';
 import { logger } from '@/utils/logger';
+import { FLATLIST_CONFIG } from '@/utils/performance';
 import { Ionicons } from '@expo/vector-icons';
 import { RealtimeChannel } from '@supabase/supabase-js';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -37,8 +38,17 @@ const RecommendedScreen: React.FC = () => {
     const [detailModalVisible, setDetailModalVisible] = useState(false);
     const [hasPreferences, setHasPreferences] = useState<boolean>(false); // Track if user has preferences
     const isLoadingRef = useRef(false);
+    const isMountedRef = useRef(true); // Track if component is mounted
     const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
     const hasCheckedPreferences = useRef(false); // One-time check per mount
+
+    // Cleanup on unmount
+    useEffect(() => {
+        isMountedRef.current = true;
+        return () => {
+            isMountedRef.current = false;
+        };
+    }, []);
 
     // Check preferences ONCE on mount - Industry standard pattern
     useEffect(() => {
@@ -81,7 +91,7 @@ const RecommendedScreen: React.FC = () => {
         if (isLoadingRef.current) return;
         try {
             isLoadingRef.current = true;
-            if (showLoader) setIsLoading(true);
+            if (showLoader && isMountedRef.current) setIsLoading(true);
             let spots: DiningSpot[] = [];
             if (user) {
                 spots = await getPersonalizedRecommendationsOffline(user.id, 10);
@@ -103,12 +113,18 @@ const RecommendedScreen: React.FC = () => {
             } else {
                 spots = await getTopReviewedRestaurants(10);
             }
-            setRecommendations(spots);
+            if (isMountedRef.current) {
+                setRecommendations(spots);
+            }
         } catch (error) {
             logger.error('[ForYou] Error loading recommendations:', error);
-            setRecommendations([]);
+            if (isMountedRef.current) {
+                setRecommendations([]);
+            }
         } finally {
-            setIsLoading(false);
+            if (isMountedRef.current) {
+                setIsLoading(false);
+            }
             isLoadingRef.current = false;
         }
     }, [user]);
@@ -145,14 +161,10 @@ const RecommendedScreen: React.FC = () => {
     useEffect(() => {
         if (!user) return;
         const spotsChannel = subscribeToDiningSpotsChanges(
-            () => loadRecommendations(false),
-            // @ts-expect-error - Logger accepts multiple args, TS cache issue
-            (error: unknown) => logger.error('[ForYou] Realtime spots error:', error)
+            () => loadRecommendations(false)
         );
         const reviewsChannel = subscribeToReviewsChanges(
-            () => loadRecommendations(false),
-            // @ts-expect-error - Logger accepts multiple args, TS cache issue
-            (error: unknown) => logger.error('[ForYou] Realtime reviews error:', error)
+            () => loadRecommendations(false)
         );
         realtimeChannelsRef.current = [spotsChannel, reviewsChannel];
         return () => {
@@ -173,18 +185,28 @@ const RecommendedScreen: React.FC = () => {
             style={[styles.restaurantCard, { backgroundColor: theme.colors.surface }]}
             onPress={() => handleRestaurantPress(item)}
             activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel={`View ${item.name || 'restaurant'} details. ${item.average_rating ? `Rating ${item.average_rating.toFixed(1)} stars` : ''}`}
         >
             <View style={styles.imageContainer}>
                 <Image 
-                    source={{ uri: item.image_url || 'https://via.placeholder.com/400' }} 
-                    style={styles.restaurantImage}
+                    source={{ uri: item.image_url || undefined }} 
+                    style={[styles.restaurantImage, { backgroundColor: theme.colors.surfaceVariant }]}
                     resizeMode="cover"
+                    defaultSource={require('@/assets/images/logo-bg.png')}
                 />
-                {item.food_category && (
-                    <View style={[styles.categoryBadge, { backgroundColor: 'rgba(0, 0, 0, 0.7)' }]}>
-                        <Text style={styles.categoryText}>{item.food_category}</Text>
-                    </View>
-                )}
+                {item.food_category && (() => {
+                    const categories = item.food_category.split(',').map(c => c.trim()).filter(Boolean);
+                    const firstCategory = categories[0];
+                    const extraCount = categories.length - 1;
+                    return (
+                        <View style={[styles.categoryBadge, { backgroundColor: 'rgba(0, 0, 0, 0.7)' }]}>
+                            <Text style={[styles.categoryText, { color: theme.colors.textInverse }]}>
+                                {firstCategory}{extraCount > 0 ? ` +${extraCount}` : ''}
+                            </Text>
+                        </View>
+                    );
+                })()}
             </View>
             <View style={styles.restaurantInfo}>
                 <Text style={[styles.restaurantName, { color: theme.colors.text }]} numberOfLines={2}>
@@ -207,7 +229,7 @@ const RecommendedScreen: React.FC = () => {
                     </View>
                     {(item.average_rating !== null && item.average_rating !== undefined) && (
                         <View style={styles.detailRow}>
-                            <Ionicons name="star" size={18} color="#FFD700" />
+                            <Ionicons name="star" size={18} color={theme.colors.accent} />
                             <Text style={[styles.detailText, { color: theme.colors.text }]}>
                                 {item.average_rating.toFixed(1)}
                             </Text>
@@ -243,9 +265,11 @@ const RecommendedScreen: React.FC = () => {
                         router.push('/(tabs)/preferences?firstTime=true');
                     }}
                     activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Set your dining preferences"
                 >
-                    <Ionicons name="options" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
-                    <Text style={styles.preferencesButtonText}>Set Preferences</Text>
+                    <Ionicons name="options" size={20} color={theme.colors.textInverse} style={{ marginRight: 8 }} />
+                    <Text style={[styles.preferencesButtonText, { color: theme.colors.textInverse }]}>Set Preferences</Text>
                 </TouchableOpacity>
             ) : null}
         </View>
@@ -303,6 +327,7 @@ const RecommendedScreen: React.FC = () => {
                 }
                 ListEmptyComponent={renderEmptyState}
                 showsVerticalScrollIndicator={false}
+                {...FLATLIST_CONFIG}
             />
             <Modal
                 visible={detailModalVisible}
@@ -384,7 +409,7 @@ const styles = StyleSheet.create({
     restaurantImage: { 
         width: '100%', 
         height: 220,
-        backgroundColor: '#f0f0f0',
+        // backgroundColor set dynamically via style prop
     },
     categoryBadge: {
         position: 'absolute',
@@ -396,7 +421,7 @@ const styles = StyleSheet.create({
         backdropFilter: 'blur(10px)',
     },
     categoryText: {
-        color: '#FFFFFF',
+        // color set dynamically via style prop for dark mode support
         fontSize: 13,
         fontWeight: '700',
         textTransform: 'capitalize',
@@ -483,7 +508,7 @@ const styles = StyleSheet.create({
         elevation: 4,
     },
     preferencesButtonText: { 
-        color: '#FFFFFF', 
+        // color set dynamically via style prop for dark mode support
         fontSize: 17, 
         fontWeight: '700',
         letterSpacing: 0.5,

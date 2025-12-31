@@ -122,9 +122,21 @@ export const removeFavorite = async (
  * Get all favorites for a user with restaurant details
  */
 export const getFavorites = async (
-  userId: string
-): Promise<{ data: any[]; error: Error | null }> => {
+  userId: string,
+  options?: { page?: number; pageSize?: number }
+): Promise<{ data: any[]; error: Error | null; hasMore?: boolean; totalCount?: number }> => {
   try {
+    const page = options?.page || 1;
+    const pageSize = options?.pageSize || 20;
+    const from = (page - 1) * pageSize;
+    const to = from + pageSize - 1;
+
+    // Get total count
+    const { count } = await supabase
+      .from('user_favorites')
+      .select('*', { count: 'exact', head: true })
+      .eq('user_id', userId);
+
     const { data, error } = await supabase
       .from('user_favorites')
       .select(`
@@ -157,19 +169,25 @@ export const getFavorites = async (
         )
       `)
       .eq('user_id', userId)
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .range(from, to);
 
     if (error) {
       logger.error('[Favorites] Error fetching favorites:', error);
-      return { data: [], error: new Error(error.message) };
+      return { data: [], error: new Error(error.message), hasMore: false, totalCount: 0 };
     }
 
-    return { data: data || [], error: null };
+    const totalCount = count || 0;
+    const hasMore = to < totalCount - 1;
+
+    return { data: data || [], error: null, hasMore, totalCount };
   } catch (error) {
     logger.error('[Favorites] Unexpected error fetching favorites:', error);
     return {
       data: [],
       error: error instanceof Error ? error : new Error('Failed to fetch favorites'),
+      hasMore: false,
+      totalCount: 0,
     };
   }
 };
@@ -227,6 +245,33 @@ export const getFavoritesCount = async (
     return {
       count: 0,
       error: error instanceof Error ? error : new Error('Failed to count favorites'),
+    };
+  }
+};
+
+/**
+ * Get count of favorites for a specific restaurant
+ */
+export const getRestaurantFavoritesCount = async (
+  restaurantId: string
+): Promise<{ count: number; error: Error | null }> => {
+  try {
+    const { count, error } = await supabase
+      .from('user_favorites')
+      .select('*', { count: 'exact', head: true })
+      .eq('restaurant_id', restaurantId);
+
+    if (error) {
+      logger.error('[Favorites] Error counting restaurant favorites:', error);
+      return { count: 0, error: new Error(error.message) };
+    }
+
+    return { count: count || 0, error: null };
+  } catch (error) {
+    logger.error('[Favorites] Unexpected error counting restaurant favorites:', error);
+    return {
+      count: 0,
+      error: error instanceof Error ? error : new Error('Failed to count restaurant favorites'),
     };
   }
 };

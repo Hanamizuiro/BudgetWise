@@ -1,15 +1,18 @@
 import { useCustomAlert } from '@/components/ui/CustomAlert';
-import { ThemedButton, ThemedInput, ThemedText } from '@/components/ui/ThemedComponents';
+import { ThemedAvatar, ThemedButton, ThemedCard, ThemedInput, ThemedText } from '@/components/ui/ThemedComponents';
+import { APP_INFO } from '@/constants/config';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { checkIsAdmin } from '@/services/adminService';
 import { pickAndUploadAvatar, updateProfile } from '@/services/profileService';
+import { getOwnerStatus, getUserSubmissions } from '@/services/spotSubmissionService';
 import { logger } from '@/utils/logger';
+import { safePush } from '@/utils/router';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Image, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
 
 export default function ProfileScreen() {
   const { user, profile, signOut, refreshProfile } = useAuth();
@@ -22,6 +25,8 @@ export default function ProfileScreen() {
   const [fullName, setFullName] = useState(profile?.full_name || '');
   const [isUpdating, setIsUpdating] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [hasApprovedSpot, setHasApprovedSpot] = useState(false);
 
   const checkAdminStatus = useCallback(async () => {
     if (!user) return;
@@ -29,11 +34,41 @@ export default function ProfileScreen() {
     setIsAdmin(adminStatus);
   }, [user]);
 
+  const checkOwnerStatus = useCallback(async () => {
+    if (!user) return;
+    try {
+      const ownerStatus = await getOwnerStatus(user.id);
+      if (ownerStatus && ownerStatus.verification_status === 'approved') {
+        const submissions = await getUserSubmissions(ownerStatus.id);
+        const hasApproved = submissions.some(s => s.submission_status === 'approved');
+        setHasApprovedSpot(hasApproved);
+      }
+    } catch (error) {
+      logger.error('[Profile] Error checking owner status:', error);
+    }
+  }, [user]);
+
+  const handleRefresh = useCallback(async () => {
+    setIsRefreshing(true);
+    try {
+      await Promise.all([
+        refreshProfile(),
+        checkAdminStatus(),
+        checkOwnerStatus(),
+      ]);
+    } catch (error) {
+      logger.error('[Profile] Error refreshing:', error);
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [refreshProfile, checkAdminStatus, checkOwnerStatus]);
+
   useEffect(() => {
     if (user) {
       checkAdminStatus();
+      checkOwnerStatus();
     }
-  }, [user, checkAdminStatus]);
+  }, [user, checkAdminStatus, checkOwnerStatus]);
 
   const handleUpdateName = async () => {
     if (!user || !fullName.trim()) {
@@ -133,21 +168,29 @@ export default function ProfileScreen() {
   };
 
   return (
-    <ScrollView style={[styles.container, { backgroundColor: colors.background }]}>
+    <ScrollView 
+      style={[styles.container, { backgroundColor: colors.background }]}
+      refreshControl={
+        <RefreshControl
+          refreshing={isRefreshing}
+          onRefresh={handleRefresh}
+          colors={[colors.primary]}
+          tintColor={colors.primary}
+        />
+      }
+    >
       {AlertComponent}
       <Animated.View entering={FadeInDown.duration(500)} style={styles.content}>
         {/* Profile Header */}
-        <View style={styles.profileHeader}>
+        <Animated.View entering={FadeInUp.delay(100).springify()} style={styles.profileHeader}>
           <View style={styles.avatarContainer}>
-            <View style={[styles.avatar, theme.shadows.lg]}>
-              {profile?.avatar_url ? (
-                <Image source={{ uri: profile.avatar_url }} style={styles.avatarImage} />
-              ) : (
-                <Ionicons name="person" size={56} color="white" />
-              )}
-            </View>
+            <ThemedAvatar
+              source={profile?.avatar_url}
+              name={profile?.full_name || user?.email}
+              size="xl"
+            />
             <TouchableOpacity
-              style={[styles.cameraButton, theme.shadows.sm]}
+              style={[styles.cameraButton, theme.shadows.sm, { backgroundColor: colors.surface }]}
               onPress={handleAvatarUpload}
             >
               <Ionicons name="camera" size={20} color={colors.primary} />
@@ -203,10 +246,11 @@ export default function ProfileScreen() {
               {user?.email}
             </ThemedText>
           </View>
-        </View>
+        </Animated.View>
 
         {/* Account Information Card */}
-        <View style={[styles.card, { backgroundColor: colors.surfaceVariant }, theme.shadows.sm]}>
+        <Animated.View entering={FadeInDown.delay(200).springify()}>
+          <ThemedCard variant="elevated" style={styles.card}>
           <ThemedText variant="h4" weight="bold" style={styles.sectionTitle}>
             Account Information
           </ThemedText>
@@ -238,10 +282,12 @@ export default function ProfileScreen() {
               </ThemedText>
             </View>
           </View>
-        </View>
+          </ThemedCard>
+        </Animated.View>
 
         {/* Quick Actions */}
-        <View style={[styles.card, { backgroundColor: colors.surfaceVariant }, theme.shadows.sm]}>
+        <Animated.View entering={FadeInDown.delay(300).springify()}>
+          <ThemedCard variant="elevated" style={styles.card}>
           <ThemedText variant="h4" weight="bold" style={styles.sectionTitle}>
             Quick Actions
           </ThemedText>
@@ -250,7 +296,7 @@ export default function ProfileScreen() {
           {isAdmin && (
             <TouchableOpacity 
               style={styles.actionRow}
-              onPress={() => router.push('/admin' as any)}
+              onPress={() => safePush('/admin')}
             >
               <View style={[styles.iconCircle, { backgroundColor: '#FFE0B2' }]}>
                 <Ionicons name="shield-checkmark" size={20} color="#FF6F00" />
@@ -265,21 +311,25 @@ export default function ProfileScreen() {
           
           <TouchableOpacity 
             style={styles.actionRow}
-            onPress={() => router.push('/submit-spot' as any)}
+            onPress={() => router.push(hasApprovedSpot ? '/(owner)/dashboard' : '/submit-spot')}
           >
             <View style={[styles.iconCircle, { backgroundColor: '#FFF3E0' }]}>
-              <Ionicons name="storefront-outline" size={20} color="#FF9800" />
+              <Ionicons name={hasApprovedSpot ? "storefront" : "storefront-outline"} size={20} color="#FF9800" />
             </View>
             <View style={styles.infoContent}>
-              <ThemedText variant="body" weight="medium">Submit Dining Spot</ThemedText>
-              <ThemedText variant="small" color="secondary">Share your favorite spots</ThemedText>
+              <ThemedText variant="body" weight="medium">
+                {hasApprovedSpot ? 'Spot Dashboard' : 'Submit Dining Spot'}
+              </ThemedText>
+              <ThemedText variant="small" color="secondary">
+                {hasApprovedSpot ? 'Manage your dining spot' : 'Share your favorite spots'}
+              </ThemedText>
             </View>
             <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
           </TouchableOpacity>
           
           <TouchableOpacity 
             style={styles.actionRow}
-            onPress={() => router.push('/settings' as any)}
+            onPress={() => router.push('/settings')}
           >
             <View style={[styles.iconCircle, { backgroundColor: '#E3F2FD' }]}>
               <Ionicons name="settings-outline" size={20} color="#2196F3" />
@@ -290,9 +340,11 @@ export default function ProfileScreen() {
             </View>
             <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
           </TouchableOpacity>
-        </View>
+          </ThemedCard>
+        </Animated.View>
 
         {/* Sign Out Button */}
+        <Animated.View entering={FadeInDown.delay(400).springify()}>
         <ThemedButton
           variant="primary"
           size="large"
@@ -303,9 +355,10 @@ export default function ProfileScreen() {
         >
           Sign Out
         </ThemedButton>
+        </Animated.View>
 
         <ThemedText variant="small" color="secondary" style={styles.version}>
-          Budget Wise v1.0.0
+          {APP_INFO.versionDisplay}
         </ThemedText>
       </Animated.View>
     </ScrollView>
@@ -328,24 +381,10 @@ const styles = StyleSheet.create({
     position: 'relative',
     marginBottom: 16,
   },
-  avatar: {
-    width: 112,
-    height: 112,
-    backgroundColor: '#4CAF50',
-    borderRadius: 56,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarImage: {
-    width: 112,
-    height: 112,
-    borderRadius: 56,
-  },
   cameraButton: {
     position: 'absolute',
-    bottom: 0,
-    right: 0,
-    backgroundColor: 'white',
+    bottom: 4,
+    right: 4,
     borderRadius: 20,
     padding: 8,
   },

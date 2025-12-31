@@ -3,6 +3,7 @@ import { ThemedText } from '@/components/ui/ThemedComponents';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { checkIsAdmin, DashboardStats, getDashboardStats } from '@/services/adminService';
+import { safePush } from '@/utils/router';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -11,7 +12,13 @@ import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, Toucha
 const IMPLEMENTED_ADMIN_ROUTES = new Set<string>([
     '/admin/dining-spots',
     '/admin/menu-management',
+    '/admin/pending-submissions',
+    '/admin/audit-logs',
+    '/(owner)/dashboard',
 ]);
+
+// Routes that show "Coming Soon" alert (none remaining)
+const PLANNED_ADMIN_ROUTES = new Set<string>([]);
 
 export default function AdminDashboardScreen() {
     const { theme } = useTheme();
@@ -68,7 +75,7 @@ export default function AdminDashboardScreen() {
     };
 
     const navigateTo = (screen: string) => {
-        if (!IMPLEMENTED_ADMIN_ROUTES.has(screen)) {
+        if (PLANNED_ADMIN_ROUTES.has(screen)) {
             showAlert({
                 title: 'Coming Soon',
                 message: 'This feature is under development and will be available soon.',
@@ -77,6 +84,12 @@ export default function AdminDashboardScreen() {
             return;
         }
 
+        if (IMPLEMENTED_ADMIN_ROUTES.has(screen)) {
+            safePush(screen as any);
+            return;
+        }
+
+        // Fallback for unknown routes
         router.push(screen as any);
     };
 
@@ -167,12 +180,12 @@ export default function AdminDashboardScreen() {
                         </View>
 
                         <View style={[styles.statCard, { backgroundColor: theme.colors.surface, ...theme.shadows.sm }]}>
-                            <Ionicons name="briefcase" size={32} color="#9C27B0" />
+                            <Ionicons name="document-text" size={32} color="#9C27B0" />
                             <Text style={[styles.statValue, { color: theme.colors.text }]}>
-                                {stats?.total_owners || 0}
+                                {stats?.total_submissions || 0}
                             </Text>
                             <Text style={[styles.statLabel, { color: theme.colors.textSecondary }]}>
-                                Owners
+                                Submissions
                             </Text>
                         </View>
                     </View>
@@ -184,33 +197,6 @@ export default function AdminDashboardScreen() {
                         ⚠️ Pending Actions
                     </ThemedText>
                     
-                    <TouchableOpacity
-                        style={[styles.actionCard, { backgroundColor: theme.colors.surface, ...theme.shadows.sm }]}
-                        onPress={() => navigateTo('/admin/pending-owners')}
-                    >
-                        <View style={styles.actionLeft}>
-                            <View style={[styles.actionIcon, { backgroundColor: '#FFF3E0' }]}>
-                                <Ionicons name="person-add" size={24} color="#FF9800" />
-                            </View>
-                            <View>
-                                <Text style={[styles.actionTitle, { color: theme.colors.text }]}>
-                                    Pending Owners
-                                </Text>
-                                <Text style={[styles.actionSubtitle, { color: theme.colors.textSecondary }]}>
-                                    Review restaurant owner applications
-                                </Text>
-                            </View>
-                        </View>
-                        <View style={styles.actionRight}>
-                            {stats && stats.pending_owners > 0 && (
-                                <View style={[styles.badge, { backgroundColor: '#FF5722' }]}>
-                                    <Text style={styles.badgeText}>{stats.pending_owners}</Text>
-                                </View>
-                            )}
-                            <Ionicons name="chevron-forward" size={20} color={theme.colors.textSecondary} />
-                        </View>
-                    </TouchableOpacity>
-
                     <TouchableOpacity
                         style={[styles.actionCard, { backgroundColor: theme.colors.surface, ...theme.shadows.sm }]}
                         onPress={() => navigateTo('/admin/pending-submissions')}
@@ -287,18 +273,18 @@ export default function AdminDashboardScreen() {
 
                     <TouchableOpacity
                         style={[styles.actionCard, { backgroundColor: theme.colors.surface, ...theme.shadows.sm }]}
-                        onPress={() => navigateTo('/admin/all-owners')}
+                        onPress={() => safePush('/(owner)/dashboard?adminMode=true' as any)}
                     >
                         <View style={styles.actionLeft}>
-                            <View style={[styles.actionIcon, { backgroundColor: '#F3E5F5' }]}>
-                                <Ionicons name="briefcase" size={24} color="#9C27B0" />
+                            <View style={[styles.actionIcon, { backgroundColor: '#E8F5E9' }]}>
+                                <Ionicons name="storefront" size={24} color="#4CAF50" />
                             </View>
                             <View>
                                 <Text style={[styles.actionTitle, { color: theme.colors.text }]}>
-                                    All Restaurant Owners
+                                    Owner Dashboard
                                 </Text>
                                 <Text style={[styles.actionSubtitle, { color: theme.colors.textSecondary }]}>
-                                    View and manage all owners
+                                    Manage restaurants & view price history
                                 </Text>
                             </View>
                         </View>
@@ -330,23 +316,15 @@ export default function AdminDashboardScreen() {
                 {stats && (
                     <View style={styles.section}>
                         <ThemedText variant="h3" style={styles.sectionTitle}>
-                            📈 Detailed Statistics
+                            📈 Submission Statistics
                         </ThemedText>
                         <View style={[styles.detailCard, { backgroundColor: theme.colors.surface, ...theme.shadows.sm }]}>
                             <View style={styles.detailRow}>
                                 <Text style={[styles.detailLabel, { color: theme.colors.textSecondary }]}>
-                                    Approved Owners
+                                    Total Submissions
                                 </Text>
-                                <Text style={[styles.detailValue, { color: '#4CAF50' }]}>
-                                    {stats.approved_owners}
-                                </Text>
-                            </View>
-                            <View style={styles.detailRow}>
-                                <Text style={[styles.detailLabel, { color: theme.colors.textSecondary }]}>
-                                    Rejected Owners
-                                </Text>
-                                <Text style={[styles.detailValue, { color: '#F44336' }]}>
-                                    {stats.rejected_owners}
+                                <Text style={[styles.detailValue, { color: theme.colors.text }]}>
+                                    {stats.total_submissions}
                                 </Text>
                             </View>
                             <View style={styles.detailRow}>
@@ -363,6 +341,14 @@ export default function AdminDashboardScreen() {
                                 </Text>
                                 <Text style={[styles.detailValue, { color: '#F44336' }]}>
                                     {stats.rejected_submissions}
+                                </Text>
+                            </View>
+                            <View style={styles.detailRow}>
+                                <Text style={[styles.detailLabel, { color: theme.colors.textSecondary }]}>
+                                    Pending Review
+                                </Text>
+                                <Text style={[styles.detailValue, { color: '#FF9800' }]}>
+                                    {stats.pending_submissions}
                                 </Text>
                             </View>
                         </View>

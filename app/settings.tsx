@@ -1,37 +1,59 @@
 import { useCustomAlert } from '@/components/ui/CustomAlert';
-import { ThemedText } from '@/components/ui/ThemedComponents';
+import { ThemedCard, ThemedInput, ThemedSwitch, ThemedText } from '@/components/ui/ThemedComponents';
+import { APP_INFO } from '@/constants/config';
+import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { deleteUserAccount, getCurrentUser, reauthenticateWithPassword } from '@/services/authService';
+import { getOwnerStatus } from '@/services/spotSubmissionService';
 import { logger } from '@/utils/logger';
+import { safePush } from '@/utils/router';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
     Modal,
     ScrollView,
     StyleSheet,
-    Switch,
     Text,
-    TextInput,
     TouchableOpacity,
     View
 } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function SettingsScreen() {
     const { theme, toggleTheme, isDark } = useTheme();
+    const { user } = useAuth();
     const router = useRouter();
     const colors = theme.colors;
     const { showAlert, AlertComponent } = useCustomAlert();
+
+    // Owner status
+    const [isOwner, setIsOwner] = useState(false);
 
     // Password confirmation modal state
     const [deleteModalVisible, setDeleteModalVisible] = useState(false);
     const [password, setPassword] = useState('');
     const [isDeleting, setIsDeleting] = useState(false);
 
+    // Check owner status on mount
+    const checkOwnerStatus = useCallback(async () => {
+        if (!user) return;
+        try {
+            const status = await getOwnerStatus(user.id);
+            setIsOwner(status.isOwner);
+        } catch (error) {
+            logger.error('[Settings] Error checking owner status:', error);
+        }
+    }, [user]);
+
+    useEffect(() => {
+        checkOwnerStatus();
+    }, [checkOwnerStatus]);
+
     const handleChangePassword = () => {
-        // Navigate to reset password within auth flow with change mode
-        router.push('/(auth)/reset-password?mode=change' as any);
+        // Navigate to change password screen
+        safePush('/change-password');
     };
 
     const handleHelpSupport = () => {
@@ -185,15 +207,15 @@ export default function SettingsScreen() {
                 showsVerticalScrollIndicator={false}
             >
                 {/* Appearance Section */}
-                <View style={styles.section}>
+                <Animated.View entering={FadeInDown.delay(100).springify()} style={styles.section}>
                     <ThemedText variant="small" weight="semiBold" color="secondary" style={styles.sectionTitle}>
                         APPEARANCE
                     </ThemedText>
-                    <View style={[styles.card, { backgroundColor: colors.surface }, theme.shadows.sm]}>
+                    <ThemedCard variant="default" style={styles.card}>
                         <View style={styles.settingRow}>
                             <View style={styles.settingLeft}>
-                                <View style={[styles.iconCircle, { backgroundColor: '#E3F2FD' }]}>
-                                    <Ionicons name={isDark ? 'moon' : 'sunny'} size={20} color="#2196F3" />
+                                <View style={[styles.iconCircle, { backgroundColor: colors.infoBackground }]}>
+                                    <Ionicons name={isDark ? 'moon' : 'sunny'} size={20} color={colors.info} />
                                 </View>
                                 <View style={styles.settingContent}>
                                     <ThemedText variant="body" weight="medium">Dark Mode</ThemedText>
@@ -202,26 +224,21 @@ export default function SettingsScreen() {
                                     </ThemedText>
                                 </View>
                             </View>
-                            <Switch
-                                value={isDark}
-                                onValueChange={toggleTheme}
-                                trackColor={{ false: colors.border, true: colors.primary }}
-                                thumbColor="#fff"
-                            />
+                            <ThemedSwitch value={isDark} onValueChange={toggleTheme} />
                         </View>
-                    </View>
-                </View>
+                    </ThemedCard>
+                </Animated.View>
 
                 {/* Security Section */}
-                <View style={styles.section}>
+                <Animated.View entering={FadeInDown.delay(200).springify()} style={styles.section}>
                     <ThemedText variant="small" weight="semiBold" color="secondary" style={styles.sectionTitle}>
                         SECURITY
                     </ThemedText>
-                    <View style={[styles.card, { backgroundColor: colors.surface }, theme.shadows.sm]}>
+                    <ThemedCard variant="default" style={styles.card}>
                         <TouchableOpacity style={styles.settingRow} onPress={handleChangePassword}>
                             <View style={styles.settingLeft}>
-                                <View style={[styles.iconCircle, { backgroundColor: '#FFF3E0' }]}>
-                                    <Ionicons name="lock-closed-outline" size={20} color="#FF9800" />
+                                <View style={[styles.iconCircle, { backgroundColor: colors.warningBackground }]}>
+                                    <Ionicons name="lock-closed-outline" size={20} color={colors.warning} />
                                 </View>
                                 <View style={styles.settingContent}>
                                     <ThemedText variant="body" weight="medium">Change Password</ThemedText>
@@ -232,19 +249,107 @@ export default function SettingsScreen() {
                             </View>
                             <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
                         </TouchableOpacity>
-                    </View>
-                </View>
+                    </ThemedCard>
+                </Animated.View>
+
+                {/* Owner Section - Only visible for approved restaurant owners */}
+                {isOwner && (
+                    <Animated.View entering={FadeInDown.delay(250).springify()} style={styles.section}>
+                        <ThemedText variant="small" weight="semiBold" color="secondary" style={styles.sectionTitle}>
+                            RESTAURANT OWNER
+                        </ThemedText>
+                        <ThemedCard variant="default" style={styles.card}>
+                            <TouchableOpacity 
+                                style={styles.settingRow} 
+                                onPress={() => safePush('/(owner)/dashboard' as any)}
+                            >
+                                <View style={styles.settingLeft}>
+                                    <View style={[styles.iconCircle, { backgroundColor: colors.successBackground }]}>
+                                        <Ionicons name="speedometer-outline" size={20} color={colors.success} />
+                                    </View>
+                                    <View style={styles.settingContent}>
+                                        <ThemedText variant="body" weight="medium">Spot Dashboard</ThemedText>
+                                        <ThemedText variant="small" color="secondary">
+                                            View stats and manage your spot
+                                        </ThemedText>
+                                    </View>
+                                </View>
+                                <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
+                            </TouchableOpacity>
+
+                            <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+                            <TouchableOpacity 
+                                style={styles.settingRow} 
+                                onPress={() => safePush('/admin/menu-management?ownerOnly=true' as any)}
+                            >
+                                <View style={styles.settingLeft}>
+                                    <View style={[styles.iconCircle, { backgroundColor: colors.infoBackground }]}>
+                                        <Ionicons name="restaurant-outline" size={20} color={colors.info} />
+                                    </View>
+                                    <View style={styles.settingContent}>
+                                        <ThemedText variant="body" weight="medium">Manage Menu</ThemedText>
+                                        <ThemedText variant="small" color="secondary">
+                                            Add and edit menu items
+                                        </ThemedText>
+                                    </View>
+                                </View>
+                                <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
+                            </TouchableOpacity>
+
+                            <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+                            <TouchableOpacity 
+                                style={styles.settingRow} 
+                                onPress={() => safePush('/(owner)/sales-logger' as any)}
+                            >
+                                <View style={styles.settingLeft}>
+                                    <View style={[styles.iconCircle, { backgroundColor: colors.warningBackground }]}>
+                                        <Ionicons name="calculator-outline" size={20} color={colors.warning} />
+                                    </View>
+                                    <View style={styles.settingContent}>
+                                        <ThemedText variant="body" weight="medium">Log Sales</ThemedText>
+                                        <ThemedText variant="small" color="secondary">
+                                            Record daily sales
+                                        </ThemedText>
+                                    </View>
+                                </View>
+                                <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
+                            </TouchableOpacity>
+
+                            <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+                            <TouchableOpacity 
+                                style={styles.settingRow} 
+                                onPress={() => safePush('/(owner)/sales-history' as any)}
+                            >
+                                <View style={styles.settingLeft}>
+                                    <View style={[styles.iconCircle, { backgroundColor: colors.purpleBackground }]}>
+                                        <Ionicons name="bar-chart-outline" size={20} color={colors.purple} />
+                                    </View>
+                                    <View style={styles.settingContent}>
+                                        <ThemedText variant="body" weight="medium">Sales Reports</ThemedText>
+                                        <ThemedText variant="small" color="secondary">
+                                            View history and export PDF
+                                        </ThemedText>
+                                    </View>
+                                </View>
+                                <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
+                            </TouchableOpacity>
+                        </ThemedCard>
+                    </Animated.View>
+                )}
 
                 {/* Support Section */}
-                <View style={styles.section}>
+                <Animated.View entering={FadeInDown.delay(300).springify()} style={styles.section}>
                     <ThemedText variant="small" weight="semiBold" color="secondary" style={styles.sectionTitle}>
                         SUPPORT
                     </ThemedText>
-                    <View style={[styles.card, { backgroundColor: colors.surface }, theme.shadows.sm]}>
+                    <ThemedCard variant="default" style={styles.card}>
                         <TouchableOpacity style={styles.settingRow} onPress={handleHelpSupport}>
                             <View style={styles.settingLeft}>
-                                <View style={[styles.iconCircle, { backgroundColor: '#F3E5F5' }]}>
-                                    <Ionicons name="help-circle-outline" size={20} color="#9C27B0" />
+                                <View style={[styles.iconCircle, { backgroundColor: colors.purpleBackground }]}>
+                                    <Ionicons name="help-circle-outline" size={20} color={colors.purple} />
                                 </View>
                                 <View style={styles.settingContent}>
                                     <ThemedText variant="body" weight="medium">Help & Support</ThemedText>
@@ -260,8 +365,8 @@ export default function SettingsScreen() {
 
                         <TouchableOpacity style={styles.settingRow} onPress={handleAbout}>
                             <View style={styles.settingLeft}>
-                                <View style={[styles.iconCircle, { backgroundColor: '#E8F5E9' }]}>
-                                    <Ionicons name="information-circle-outline" size={20} color="#4CAF50" />
+                                <View style={[styles.iconCircle, { backgroundColor: colors.successBackground }]}>
+                                    <Ionicons name="information-circle-outline" size={20} color={colors.success} />
                                 </View>
                                 <View style={styles.settingContent}>
                                     <ThemedText variant="body" weight="medium">About</ThemedText>
@@ -272,19 +377,19 @@ export default function SettingsScreen() {
                             </View>
                             <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
                         </TouchableOpacity>
-                    </View>
-                </View>
+                    </ThemedCard>
+                </Animated.View>
 
                 {/* Legal Section */}
-                <View style={styles.section}>
+                <Animated.View entering={FadeInDown.delay(400).springify()} style={styles.section}>
                     <ThemedText variant="small" weight="semiBold" color="secondary" style={styles.sectionTitle}>
                         LEGAL
                     </ThemedText>
-                    <View style={[styles.card, { backgroundColor: colors.surface }, theme.shadows.sm]}>
+                    <ThemedCard variant="default" style={styles.card}>
                         <TouchableOpacity style={styles.settingRow} onPress={handlePrivacyPolicy}>
                             <View style={styles.settingLeft}>
-                                <View style={[styles.iconCircle, { backgroundColor: '#E0F2F1' }]}>
-                                    <Ionicons name="shield-checkmark-outline" size={20} color="#009688" />
+                                <View style={[styles.iconCircle, { backgroundColor: colors.tealBackground }]}>
+                                    <Ionicons name="shield-checkmark-outline" size={20} color={colors.teal} />
                                 </View>
                                 <View style={styles.settingContent}>
                                     <ThemedText variant="body" weight="medium">Privacy Policy</ThemedText>
@@ -300,8 +405,8 @@ export default function SettingsScreen() {
 
                         <TouchableOpacity style={styles.settingRow} onPress={handleTermsOfService}>
                             <View style={styles.settingLeft}>
-                                <View style={[styles.iconCircle, { backgroundColor: '#FFF8E1' }]}>
-                                    <Ionicons name="document-text-outline" size={20} color="#FBC02D" />
+                                <View style={[styles.iconCircle, { backgroundColor: colors.accentBackground }]}>
+                                    <Ionicons name="document-text-outline" size={20} color={colors.accentDark} />
                                 </View>
                                 <View style={styles.settingContent}>
                                     <ThemedText variant="body" weight="medium">Terms of Service</ThemedText>
@@ -312,22 +417,22 @@ export default function SettingsScreen() {
                             </View>
                             <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
                         </TouchableOpacity>
-                    </View>
-                </View>
+                    </ThemedCard>
+                </Animated.View>
 
                 {/* Danger Zone Section */}
-                <View style={styles.section}>
+                <Animated.View entering={FadeInDown.delay(500).springify()} style={styles.section}>
                     <ThemedText variant="small" weight="semiBold" color="secondary" style={styles.sectionTitle}>
                         DANGER ZONE
                     </ThemedText>
-                    <View style={[styles.card, { backgroundColor: colors.surface }, theme.shadows.sm]}>
+                    <ThemedCard variant="default" style={styles.card}>
                         <TouchableOpacity style={styles.settingRow} onPress={handleDeleteAccount}>
                             <View style={styles.settingLeft}>
-                                <View style={[styles.iconCircle, { backgroundColor: '#FFEBEE' }]}>
-                                    <Ionicons name="trash-outline" size={20} color="#D32F2F" />
+                                <View style={[styles.iconCircle, { backgroundColor: colors.errorBackground }]}>
+                                    <Ionicons name="trash-outline" size={20} color={colors.error} />
                                 </View>
                                 <View style={styles.settingContent}>
-                                    <ThemedText variant="body" weight="medium" style={{ color: '#D32F2F' }}>
+                                    <ThemedText variant="body" weight="medium" style={{ color: colors.error }}>
                                         Delete Account
                                     </ThemedText>
                                     <ThemedText variant="small" color="secondary">
@@ -337,19 +442,19 @@ export default function SettingsScreen() {
                             </View>
                             <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
                         </TouchableOpacity>
-                    </View>
-                </View>
+                    </ThemedCard>
+                </Animated.View>
 
                 {/* App Info Footer */}
                 <View style={styles.footer}>
                     <ThemedText variant="small" color="secondary" style={styles.footerText}>
-                        BudgetWise v1.0.0
+                        {APP_INFO.versionDisplay}
                     </ThemedText>
                     <ThemedText variant="small" color="secondary" style={styles.footerText}>
-                        Alpha Version
+                        {APP_INFO.VERSION_LABEL} Version
                     </ThemedText>
                     <ThemedText variant="small" color="secondary" style={styles.footerText}>
-                        © 2025 All rights reserved
+                        {APP_INFO.copyright}
                     </ThemedText>
                 </View>
             </ScrollView>
@@ -390,19 +495,10 @@ export default function SettingsScreen() {
                             <ThemedText variant="body" weight="medium" style={styles.inputLabel}>
                                 Enter your password
                             </ThemedText>
-                            <TextInput
-                                style={[
-                                    styles.passwordInput,
-                                    {
-                                        backgroundColor: colors.surface,
-                                        color: colors.text,
-                                        borderColor: colors.border,
-                                    },
-                                ]}
+                            <ThemedInput
                                 value={password}
                                 onChangeText={setPassword}
                                 placeholder="Password"
-                                placeholderTextColor={colors.textSecondary}
                                 secureTextEntry
                                 autoCapitalize="none"
                                 autoCorrect={false}

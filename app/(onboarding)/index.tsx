@@ -3,6 +3,7 @@ import PaginationDots from '@/components/features/onboarding/PaginationDots';
 import { ThemedButton, ThemedText } from '@/components/ui/ThemedComponents';
 import { useTheme } from '@/contexts/ThemeContext';
 import { logger } from '@/utils/logger';
+import { FLATLIST_CONFIG_SMALL } from '@/utils/performance';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
@@ -117,6 +118,7 @@ export default function OnboardingScreen() {
         onViewableItemsChanged={viewableItemsChanged}
         viewabilityConfig={viewConfig}
         ref={slidesRef}
+        {...FLATLIST_CONFIG_SMALL}
       />
 
       {/* Pagination Dots */}

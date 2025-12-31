@@ -3,13 +3,15 @@ import { useFavorites } from '@/contexts/FavoritesContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import type { Favorite } from '@/services/favoritesService';
 import { DiningSpot, formatPriceRange } from '@/services/restaurantService';
+import { FLATLIST_CONFIG } from '@/utils/performance';
+import { navigateToTab } from '@/utils/router';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Modal, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 const FavoritesScreen: React.FC = () => {
-    const { favorites, isLoading, isRefreshing, refreshFavorites, removeFavorite } = useFavorites();
+    const { favorites, isLoading, isRefreshing, isLoadingMore, hasMore, totalCount, refreshFavorites, removeFavorite, loadMoreFavorites } = useFavorites();
     const { theme } = useTheme();
     const router = useRouter();
     const [selectedRestaurant, setSelectedRestaurant] = useState<DiningSpot | null>(null);
@@ -155,11 +157,13 @@ const FavoritesScreen: React.FC = () => {
             <View style={[styles.header, { backgroundColor: theme.colors.surface, borderBottomColor: theme.colors.border }]}>
                 <View>
                     <Text style={[styles.headerTitle, { color: theme.colors.text }]}>My Favorites</Text>
-                    <Text style={[styles.headerSubtitle, { color: theme.colors.textSecondary }]}>Saved dining spots</Text>
+                    <Text style={[styles.headerSubtitle, { color: theme.colors.textSecondary }]}>
+                        {totalCount > 0 ? `${totalCount} saved dining spots` : 'Saved dining spots'}
+                    </Text>
                 </View>
                 <View style={[styles.countBadge, { backgroundColor: theme.colors.primary }]}>
-                    <Ionicons name="heart" size={16} color="#FFFFFF" />
-                    <Text style={styles.countText}>{favorites.length}</Text>
+                    <Ionicons name="heart" size={16} color={theme.colors.textInverse} />
+                    <Text style={styles.countText}>{totalCount}</Text>
                 </View>
             </View>
             <FlatList
@@ -176,7 +180,27 @@ const FavoritesScreen: React.FC = () => {
                         tintColor={theme.colors.primary}
                     />
                 }
+                onEndReached={() => {
+                    if (hasMore && !isLoadingMore) {
+                        loadMoreFavorites();
+                    }
+                }}
+                onEndReachedThreshold={0.5}
+                ListFooterComponent={() => {
+                    if (isLoadingMore) {
+                        return (
+                            <View style={styles.loadingFooter}>
+                                <ActivityIndicator size="small" color={theme.colors.primary} />
+                                <Text style={[styles.loadingText, { color: theme.colors.textSecondary }]}>
+                                    Loading more...
+                                </Text>
+                            </View>
+                        );
+                    }
+                    return null;
+                }}
                 showsVerticalScrollIndicator={false}
+                {...FLATLIST_CONFIG}
             />
 
             {/* Restaurant Detail Modal */}
@@ -191,7 +215,7 @@ const FavoritesScreen: React.FC = () => {
                         spot={selectedRestaurant}
                         onClose={handleCloseDetail}
                         onSpotUpdate={handleSpotUpdate}
-                        onLocateOnMap={() => router.push('/(tabs)/map' as any)}
+                        onLocateOnMap={() => navigateToTab('map')}
                     />
                 )}
             </Modal>
@@ -385,6 +409,15 @@ const styles = StyleSheet.create({
     loadingText: { 
         fontSize: 16,
         marginTop: 16,
+    },
+    
+    // Pagination footer
+    loadingFooter: {
+        paddingVertical: 20,
+        alignItems: 'center',
+        justifyContent: 'center',
+        flexDirection: 'row',
+        gap: 10,
     },
 });
 

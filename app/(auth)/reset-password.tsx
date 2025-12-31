@@ -4,6 +4,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { updatePassword } from '@/services/authService';
 import { supabase } from '@/services/supabase';
 import { logger } from '@/utils/logger';
+import { safeReplace } from '@/utils/router';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
@@ -105,7 +106,7 @@ export default function ResetPasswordScreen() {
                     buttons: [
                         {
                             text: 'OK',
-                            onPress: () => router.replace('/(auth)/login' as any),
+                            onPress: () => safeReplace('/(auth)/login'),
                         },
                     ],
                 });

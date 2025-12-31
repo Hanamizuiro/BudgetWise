@@ -3,11 +3,13 @@ import { ThemedText } from '@/components/ui/ThemedComponents';
 import { useTheme } from '@/contexts/ThemeContext';
 import { createDiningSpot, deleteDiningSpot, updateDiningSpot } from '@/services/adminService';
 import { DiningSpot, getDiningSpots } from '@/services/restaurantService';
+import { toggleDiningSpotVisibility } from '@/services/spotSubmissionService';
 import { logger } from '@/utils/logger';
+import { FLATLIST_CONFIG } from '@/utils/performance';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Modal, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 export default function DiningSpotsManagementScreen() {
     const { theme } = useTheme();
@@ -19,6 +21,8 @@ export default function DiningSpotsManagementScreen() {
     const [modalVisible, setModalVisible] = useState(false);
     const [editingSpot, setEditingSpot] = useState<DiningSpot | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
+    const [visibilityStates, setVisibilityStates] = useState<Record<string, boolean>>({});
+    const [togglingVisibility, setTogglingVisibility] = useState<Record<string, boolean>>({});
 
     // Form state
     const [formData, setFormData] = useState({
@@ -73,9 +77,9 @@ export default function DiningSpotsManagementScreen() {
             name: spot.name,
             description: spot.description || '',
             address: spot.address || '',
-            latitude: spot.latitude.toString(),
-            longitude: spot.longitude.toString(),
-            price_range: spot.price_range.toString(),
+            latitude: spot.latitude?.toString() || '',
+            longitude: spot.longitude?.toString() || '',
+            price_range: spot.price_range?.toString() || '',
             food_category: spot.food_category || '',
             phone: spot.phone || '',
             website: spot.website || '',
@@ -182,7 +186,42 @@ export default function DiningSpotsManagementScreen() {
         }
     };
 
-    const handleDelete = (spot: DiningSpot) => {
+    const handleToggleVisibility = async (spotId: string | null | undefined) => {
+        if (!spotId) {
+            showAlert({
+                title: 'Error',
+                message: 'Invalid restaurant ID',
+                buttons: [{ text: 'OK' }]
+            });
+            return;
+        }
+        
+        const currentVisibility = visibilityStates[spotId] ?? true;
+        const newVisibility = !currentVisibility;
+        
+        setTogglingVisibility(prev => ({ ...prev, [spotId]: true }));
+        
+        const { success, error } = await toggleDiningSpotVisibility(spotId, newVisibility);
+        
+        if (success) {
+            setVisibilityStates(prev => ({ ...prev, [spotId]: newVisibility }));
+            showAlert({
+                title: 'Success',
+                message: `Restaurant ${newVisibility ? 'shown' : 'hidden'} successfully. Changes will sync across all devices.`,
+                buttons: [{ text: 'OK' }]
+            });
+        } else {
+            showAlert({
+                title: 'Error',
+                message: error || 'Failed to update visibility',
+                buttons: [{ text: 'OK' }]
+            });
+        }
+        
+        setTogglingVisibility(prev => ({ ...prev, [spotId]: false }));
+    };
+
+        const handleDelete = (spot: DiningSpot) => {
         showAlert({
             title: 'Delete Restaurant',
             message: `Are you sure you want to delete "${spot.name}"? This action cannot be undone.`,
@@ -217,42 +256,81 @@ export default function DiningSpotsManagementScreen() {
         spot.food_category?.toLowerCase().includes(searchQuery.toLowerCase())
     );
 
-    const renderSpot = ({ item }: { item: DiningSpot }) => (
-        <View style={[styles.spotCard, { backgroundColor: theme.colors.surface, ...theme.shadows.sm }]}>
-            {item.image_url && (
-                <Image source={{ uri: item.image_url }} style={styles.spotImage} />
-            )}
-            <View style={styles.spotContent}>
-                <Text style={[styles.spotName, { color: theme.colors.text }]}>{item.name}</Text>
-                {item.food_category && (
-                    <Text style={[styles.spotCategory, { color: theme.colors.textSecondary }]}>
-                        {item.food_category}
-                    </Text>
+    const renderSpot = ({ item }: { item: DiningSpot }) => {
+        const isVisible = visibilityStates[item.id] ?? true;
+        const isToggling = togglingVisibility[item.id] ?? false;
+        
+        return (
+            <View style={[styles.spotCard, { backgroundColor: theme.colors.surface, ...theme.shadows.sm }]}>
+                {item.image_url && (
+                    <Image source={{ uri: item.image_url }} style={styles.spotImage} />
                 )}
-                {item.address && (
-                    <Text style={[styles.spotAddress, { color: theme.colors.textSecondary }]} numberOfLines={1}>
-                        📍 {item.address}
-                    </Text>
-                )}
-                <View style={styles.spotActions}>
-                    <TouchableOpacity
-                        style={[styles.actionButton, { backgroundColor: theme.colors.primary }]}
-                        onPress={() => handleEdit(item)}
-                    >
-                        <Ionicons name="create-outline" size={18} color="#FFF" />
-                        <Text style={styles.actionButtonText}>Edit</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                        style={[styles.actionButton, { backgroundColor: '#F44336' }]}
-                        onPress={() => handleDelete(item)}
-                    >
-                        <Ionicons name="trash-outline" size={18} color="#FFF" />
-                        <Text style={styles.actionButtonText}>Delete</Text>
-                    </TouchableOpacity>
+                <View style={styles.spotContent}>
+                    <View style={styles.spotHeader}>
+                        <View style={styles.spotHeaderLeft}>
+                            <Text style={[styles.spotName, { color: theme.colors.text }]}>{item.name}</Text>
+                            {!isVisible && (
+                                <View style={[styles.hiddenBadge, { backgroundColor: theme.colors.warning }]}>
+                                    <Ionicons name="eye-off" size={12} color={theme.colors.textInverse} />
+                                    <Text style={styles.hiddenBadgeText}>Hidden</Text>
+                                </View>
+                            )}
+                        </View>
+                    </View>
+                    {item.food_category && (
+                        <Text style={[styles.spotCategory, { color: theme.colors.textSecondary }]}>
+                            {item.food_category}
+                        </Text>
+                    )}
+                    {item.address && (
+                        <Text style={[styles.spotAddress, { color: theme.colors.textSecondary }]} numberOfLines={1}>
+                            �� {item.address}
+                        </Text>
+                    )}
+                    
+                    <View style={[styles.visibilityContainer, { backgroundColor: theme.colors.background, borderColor: theme.colors.border }]}>
+                        <View style={styles.visibilityLeft}>
+                            <Ionicons 
+                                name={isVisible ? "eye" : "eye-off"} 
+                                size={20} 
+                                color={isVisible ? theme.colors.primary : theme.colors.textSecondary} 
+                            />
+                            <Text style={[styles.visibilityLabel, { color: theme.colors.text }]}>
+                                {isVisible ? 'Visible to users' : 'Hidden from users'}
+                            </Text>
+                        </View>
+                        {isToggling ? (
+                            <ActivityIndicator size="small" color={theme.colors.primary} />
+                        ) : (
+                            <Switch
+                                value={isVisible}
+                                onValueChange={() => handleToggleVisibility(item.id)}
+                                trackColor={{ false: theme.colors.border, true: theme.colors.primary + '80' }}
+                                thumbColor={isVisible ? theme.colors.primary : theme.colors.surfaceVariant}
+                            />
+                        )}
+                    </View>
+                    
+                    <View style={styles.spotActions}>
+                        <TouchableOpacity
+                            style={[styles.actionButton, { backgroundColor: theme.colors.primary }]}
+                            onPress={() => handleEdit(item)}
+                        >
+                            <Ionicons name="create-outline" size={18} color={theme.colors.textInverse} />
+                            <Text style={[styles.actionButtonText, { color: theme.colors.textInverse }]}>Edit</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                            style={[styles.actionButton, { backgroundColor: theme.colors.error }]}
+                            onPress={() => handleDelete(item)}
+                        >
+                            <Ionicons name="trash-outline" size={18} color={theme.colors.textInverse} />
+                            <Text style={styles.actionButtonText}>Delete</Text>
+                        </TouchableOpacity>
+                    </View>
                 </View>
             </View>
-        </View>
-    );
+        );
+    };
 
     if (isLoading) {
         return (
@@ -302,6 +380,7 @@ export default function DiningSpotsManagementScreen() {
                         tintColor={theme.colors.primary}
                     />
                 }
+                {...FLATLIST_CONFIG}
             />
 
             {/* Edit/Create Modal */}
@@ -371,17 +450,6 @@ export default function DiningSpotsManagementScreen() {
                             </View>
                         </View>
 
-                        <ThemedText variant="subtitle" style={styles.formLabel}>Price Range (1-4)</ThemedText>
-                        <TextInput
-                            style={[styles.input, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
-                            value={formData.price_range}
-                            onChangeText={(text) => setFormData({ ...formData, price_range: text })}
-                            placeholder="1=Budget, 2=Moderate, 3=Upscale, 4=Fine"
-                            placeholderTextColor={theme.colors.textSecondary}
-                            keyboardType="number-pad"
-                            maxLength={1}
-                        />
-
                         <ThemedText variant="subtitle" style={styles.formLabel}>Food Category</ThemedText>
                         <TextInput
                             style={[styles.input, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
@@ -390,6 +458,9 @@ export default function DiningSpotsManagementScreen() {
                             placeholder="Filipino, Fast Food, etc."
                             placeholderTextColor={theme.colors.textSecondary}
                         />
+                        <Text style={[styles.formHelperText, { color: theme.colors.textSecondary }]}>
+                            Separate multiple categories with commas (e.g., "Coffee, Snacks, Desserts")
+                        </Text>
 
                         <ThemedText variant="subtitle" style={styles.formLabel}>Phone</ThemedText>
                         <TextInput
@@ -468,9 +539,53 @@ const styles = StyleSheet.create({
     },
     spotImage: { width: '100%', height: 150 },
     spotContent: { padding: 16 },
-    spotName: { fontSize: 18, fontWeight: 'bold', marginBottom: 4 },
+    spotHeader: { 
+        flexDirection: 'row', 
+        alignItems: 'flex-start', 
+        justifyContent: 'space-between',
+        marginBottom: 4,
+    },
+    spotHeaderLeft: {
+        flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+    },
+    spotName: { fontSize: 18, fontWeight: 'bold', flexShrink: 1 },
+    hiddenBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 6,
+    },
+    hiddenBadgeText: {
+        color: '#FFF',
+        fontSize: 11,
+        fontWeight: '600',
+    },
     spotCategory: { fontSize: 14, marginBottom: 4 },
     spotAddress: { fontSize: 13, marginBottom: 12 },
+    visibilityContainer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        borderRadius: 8,
+        borderWidth: 1,
+        marginBottom: 12,
+    },
+    visibilityLeft: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+    },
+    visibilityLabel: {
+        fontSize: 14,
+        fontWeight: '500',
+    },
     spotActions: { flexDirection: 'row', gap: 8 },
     actionButton: {
         flexDirection: 'row',
@@ -494,6 +609,12 @@ const styles = StyleSheet.create({
     formScroll: { flex: 1 },
     formContent: { padding: 20 },
     formLabel: { marginBottom: 8, marginTop: 16 },
+    formHelperText: {
+        fontSize: 12,
+        marginTop: 4,
+        marginLeft: 4,
+        fontStyle: 'italic',
+    },
     input: {
         borderWidth: 1,
         borderRadius: 8,
@@ -512,3 +633,5 @@ const styles = StyleSheet.create({
     },
     saveButtonText: { color: '#FFF', fontSize: 16, fontWeight: 'bold' },
 });
+
+

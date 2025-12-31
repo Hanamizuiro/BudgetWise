@@ -1,7 +1,8 @@
 import CustomAlert, { AlertButton } from '@/components/ui/CustomAlert';
-import { ThemedButton, ThemedText } from '@/components/ui/ThemedComponents';
+import { ThemedBadge, ThemedButton, ThemedText } from '@/components/ui/ThemedComponents';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
+import { isOnline } from '@/services/networkDetector';
 import { loadPreferences, savePreferences } from '@/services/preferencesService';
 import { getAvailableFoodCategories } from '@/services/restaurantService';
 import { haptics } from '@/utils/haptics';
@@ -10,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
 type FoodCategoryOption = {
   id: string;
@@ -254,6 +256,13 @@ export default function PreferencesScreen() {
       return;
     }
 
+    // Check network connectivity before saving
+    if (!isOnline()) {
+      haptics.error();
+      showAlert('No Internet Connection', 'Please check your connection and try again.');
+      return;
+    }
+
     // Prevent double-submit
     if (saving) {
       logger.log('[Preferences] Save already in progress, ignoring duplicate call');
@@ -343,6 +352,13 @@ export default function PreferencesScreen() {
   const skipSetup = async () => {
     if (!isFirstTime || !user?.id) return;
 
+    // Check network connectivity before saving
+    if (!isOnline()) {
+      haptics.error();
+      showAlert('No Internet Connection', 'Please check your connection and try again.');
+      return;
+    }
+
     // Prevent double-submit
     if (saving) {
       logger.log('[Preferences] Skip already in progress, ignoring duplicate call');
@@ -428,20 +444,14 @@ export default function PreferencesScreen() {
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         {/* Selection counter */}
         {isFirstTime && selected.length > 0 && (
-          <View style={[styles.counter, { backgroundColor: theme.colors.surface }]}>
-            <Ionicons 
-              name="checkmark-circle"
-              size={20} 
-              color={theme.colors.primary} 
-            />
-            <ThemedText 
-              variant="body" 
-              weight="semiBold"
-              style={{ color: theme.colors.primary }}
-            >
+          <Animated.View 
+            entering={FadeIn.duration(300)}
+            style={[styles.counter, { backgroundColor: theme.colors.surface }]}
+          >
+            <ThemedBadge variant="success" size="large">
               {selected.length} selected ✓
-            </ThemedText>
-          </View>
+            </ThemedBadge>
+          </Animated.View>
         )}
 
         {/* Description */}
@@ -457,36 +467,43 @@ export default function PreferencesScreen() {
 
         {/* Categories grid */}
         <View style={styles.grid}>
-          {categories.map((category) => {
+          {categories.map((category, index) => {
             const isSelected = selected.includes(category.label);
             return (
-              <TouchableOpacity
+              <Animated.View
                 key={category.id}
-                style={[
-                  styles.chip,
-                  {
-                    backgroundColor: isSelected ? theme.colors.primary : theme.colors.surface,
-                    borderColor: isSelected ? theme.colors.primary : theme.colors.border,
-                  },
-                ]}
-                onPress={() => toggleCategory(category.label)}
-                activeOpacity={0.7}
-                disabled={saving}
+                entering={FadeInDown.delay(index * 30).springify().damping(15)}
               >
-                <ThemedText variant="body" style={styles.icon}>
-                  {category.icon}
-                </ThemedText>
-                <ThemedText
-                  variant="body"
-                  weight="medium"
-                  style={{ color: isSelected ? '#FFF' : theme.colors.text }}
+                <TouchableOpacity
+                  style={[
+                    styles.chip,
+                    {
+                      backgroundColor: isSelected ? theme.colors.primary : theme.colors.surface,
+                      borderColor: isSelected ? theme.colors.primary : theme.colors.border,
+                      ...theme.shadows.sm,
+                    },
+                  ]}
+                  onPress={() => toggleCategory(category.label)}
+                  activeOpacity={0.7}
+                  disabled={saving}
                 >
-                  {category.label}
-                </ThemedText>
-                {isSelected && (
-                  <Ionicons name="checkmark-circle" size={18} color="#FFF" />
-                )}
-              </TouchableOpacity>
+                  <ThemedText variant="body" style={styles.icon}>
+                    {category.icon}
+                  </ThemedText>
+                  <ThemedText
+                    variant="body"
+                    weight="medium"
+                    style={{ color: isSelected ? '#FFF' : theme.colors.text }}
+                  >
+                    {category.label}
+                  </ThemedText>
+                  {isSelected && (
+                    <Animated.View entering={FadeIn.duration(200)}>
+                      <Ionicons name="checkmark-circle" size={18} color="#FFF" />
+                    </Animated.View>
+                  )}
+                </TouchableOpacity>
+              </Animated.View>
             );
           })}
         </View>

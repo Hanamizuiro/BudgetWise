@@ -288,6 +288,28 @@ export const getNearbyDiningSpots = async (
 };
 
 /**
+ * Enhanced search result type
+ */
+export interface SearchResult {
+    type: 'restaurant' | 'menu_item';
+    relevanceScore: number;
+    distance?: number;
+    distanceText?: string;
+    restaurant?: DiningSpot & { matchReason: string };
+    menuItem?: {
+        id: string;
+        name: string;
+        description: string | null;
+        price: number;
+        calories: number | null;
+        is_popular: boolean;
+        restaurantName: string;
+        restaurantId: string;
+        matchReason: string;
+    };
+}
+
+/**
  * Search dining spots by name, price range, and minimum rating
  */
 export const searchDiningSpots = async (
@@ -309,6 +331,442 @@ export const searchDiningSpots = async (
     }
 
     return data || [];
+};
+
+/**
+ * Search meals/menu items by budget only
+ * Returns menu items that fit within the specified budget, sorted by value and popularity
+ * 
+ * @param budget - Maximum budget amount
+ * @param userLocation - User's current location for distance calculation (optional)
+ * @param limit - Maximum number of results (default: 30)
+ * @returns Array of SearchResult objects sorted by value score
+ */
+export const searchByBudget = async (
+    budget: number,
+    userLocation?: { latitude: number; longitude: number },
+    limit: number = 30
+): Promise<SearchResult[]> => {
+    const results: SearchResult[] = [];
+
+    try {
+        // Get menu items within budget
+        const { data: menuItems, error: menuError } = await supabase
+            .from('menu_items')
+            .select(`
+                id,
+                name,
+                description,
+                price,
+                calories,
+                is_popular,
+                menu_sections!inner (
+                    dining_spot_id,
+                    dining_spots!inner (
+                        id,
+                        name,
+                        latitude,
+                        longitude,
+                        average_rating,
+                        food_category
+                    )
+                )
+            `)
+            .eq('is_available', true)
+            .lte('price', budget)
+            .order('price', { ascending: true });
+
+        if (menuError) {
+            logger.error('[SearchByBudget] Error fetching menu items:', menuError);
+            return [];
+        }
+
+        if (!menuItems) return [];
+
+        for (const item of menuItems) {
+            const section = (item as any).menu_sections;
+            const restaurant = section?.dining_spots;
+            if (!restaurant) continue;
+
+            let relevanceScore = 0;
+            const matchReasons: string[] = [];
+            let distance: number | undefined;
+            let distanceText: string | undefined;
+
+            // Calculate distance
+            if (userLocation) {
+                distance = calculateDistance(
+                    userLocation.latitude,
+                    userLocation.longitude,
+                    restaurant.latitude,
+                    restaurant.longitude
+                );
+
+                distanceText = distance < 1 
+                    ? `${Math.round(distance * 1000)}m away`
+                    : `${distance.toFixed(1)}km away`;
+
+                // Distance-based scoring
+                if (distance < 1) {
+                    relevanceScore += 25;
+                    matchReasons.push('📍 Nearby');
+                } else if (distance < 3) {
+                    relevanceScore += 15;
+                } else if (distance < 5) {
+                    relevanceScore += 10;
+                }
+            }
+
+            // Value score - meals that use less of the budget get higher scores
+            const priceRatio = item.price / budget;
+            if (priceRatio <= 0.3) {
+                relevanceScore += 30;
+                matchReasons.push('💰 Great value');
+            } else if (priceRatio <= 0.5) {
+                relevanceScore += 20;
+                matchReasons.push('💰 Good value');
+            } else if (priceRatio <= 0.7) {
+                relevanceScore += 10;
+                matchReasons.push('Within budget');
+            } else {
+                relevanceScore += 5;
+                matchReasons.push('Fits budget');
+            }
+
+            // Popular boost
+            if (item.is_popular) {
+                relevanceScore += 15;
+                matchReasons.push('🔥 Popular');
+            }
+
+            // Rating boost from restaurant
+            if (restaurant.average_rating) {
+                relevanceScore += restaurant.average_rating * 3;
+                if (restaurant.average_rating >= 4.5) {
+                    matchReasons.push('⭐ Top rated');
+                }
+            }
+
+            // Calories info bonus
+            if (item.calories) {
+                relevanceScore += 5;
+            }
+
+            results.push({
+                type: 'menu_item',
+                relevanceScore,
+                distance,
+                distanceText,
+                menuItem: {
+                    id: item.id,
+                    name: item.name,
+                    description: item.description,
+                    price: item.price,
+                    calories: item.calories,
+                    is_popular: item.is_popular,
+                    restaurantName: restaurant.name,
+                    restaurantId: restaurant.id,
+                    matchReason: matchReasons.join(' • ')
+                }
+            });
+        }
+
+        // Sort by relevance score (descending), then by price (ascending for budget searches)
+        results.sort((a, b) => {
+            if (b.relevanceScore !== a.relevanceScore) {
+                return b.relevanceScore - a.relevanceScore;
+            }
+            // For same relevance, cheaper items first
+            const priceA = a.menuItem?.price || Infinity;
+            const priceB = b.menuItem?.price || Infinity;
+            return priceA - priceB;
+        });
+
+        logger.log('[SearchByBudget] Found menu items within budget:', {
+            budget,
+            total: results.length
+        });
+
+        return results.slice(0, limit);
+    } catch (error) {
+        logger.error('[SearchByBudget] Error:', error);
+        return [];
+    }
+};
+
+/**
+ * Enhanced smart search including restaurants and menu items with distance and relevance scoring
+ * 
+ * @param query - Search query string
+ * @param maxBudget - Maximum budget filter (optional)
+ * @param userLocation - User's current location for distance calculation (optional)
+ * @param maxDistanceKm - Maximum distance in kilometers (default: 10km)
+ * @param limit - Maximum number of results (default: 20)
+ * @returns Array of SearchResult objects sorted by relevance and distance
+ */
+export const searchWithMenuItems = async (
+    query: string,
+    maxBudget?: number,
+    userLocation?: { latitude: number; longitude: number },
+    maxDistanceKm: number = 10,
+    limit: number = 20
+): Promise<SearchResult[]> => {
+    const results: SearchResult[] = [];
+    const queryLower = query.toLowerCase().trim();
+
+    if (!queryLower) return [];
+
+    try {
+        // Search restaurants
+        let restaurantQuery = supabase.from('dining_spots').select('*');
+        if (maxBudget) {
+            restaurantQuery = restaurantQuery.lte('min_price', maxBudget);
+        }
+
+        const { data: restaurants, error: restError } = await restaurantQuery;
+        
+        if (!restError && restaurants) {
+            for (const spot of restaurants) {
+                let relevanceScore = 0;
+                const matchReasons: string[] = [];
+                let distance: number | undefined;
+                let distanceText: string | undefined;
+                let hasTextMatch = false; // Track if there's an actual text match
+
+                // Calculate distance first (for display, not scoring yet)
+                if (userLocation) {
+                    distance = calculateDistance(
+                        userLocation.latitude,
+                        userLocation.longitude,
+                        spot.latitude,
+                        spot.longitude
+                    );
+
+                    distanceText = distance < 1 
+                        ? `${Math.round(distance * 1000)}m away`
+                        : `${distance.toFixed(1)}km away`;
+                }
+
+                // Name matching (primary relevance)
+                const nameLower = spot.name.toLowerCase();
+                if (nameLower === queryLower) {
+                    relevanceScore += 100;
+                    matchReasons.push('Exact match');
+                    hasTextMatch = true;
+                } else if (nameLower.includes(queryLower)) {
+                    relevanceScore += 50;
+                    matchReasons.push('Name match');
+                    hasTextMatch = true;
+                } else if (nameLower.split(' ').some((word: string) => word.startsWith(queryLower))) {
+                    relevanceScore += 30;
+                    matchReasons.push('Name match');
+                    hasTextMatch = true;
+                }
+
+                // Category matching
+                if (spot.food_category?.toLowerCase().includes(queryLower)) {
+                    relevanceScore += 40;
+                    matchReasons.push(`${spot.food_category} cuisine`);
+                    hasTextMatch = true;
+                }
+
+                // Address matching (only if searching for location-related terms)
+                if (spot.address?.toLowerCase().includes(queryLower)) {
+                    relevanceScore += 15;
+                    matchReasons.push('Location match');
+                    hasTextMatch = true;
+                }
+
+                // Only apply distance and rating boosts if there's a text match
+                if (hasTextMatch) {
+                    // Distance-based scoring (closer = better)
+                    if (userLocation && distance !== undefined) {
+                        if (distance < 1) {
+                            relevanceScore += 15;
+                            matchReasons.push('Nearby');
+                        } else if (distance < 3) {
+                            relevanceScore += 10;
+                        } else if (distance < 5) {
+                            relevanceScore += 5;
+                        }
+                    }
+
+                    // Rating boost (only for matched restaurants)
+                    if (spot.average_rating && spot.average_rating >= 4.0) {
+                        relevanceScore += spot.average_rating * 2;
+                        if (spot.average_rating >= 4.5) {
+                            matchReasons.push('⭐ Highly rated');
+                        }
+                    }
+                }
+
+                // Only include restaurants that actually match the search query
+                if (hasTextMatch && relevanceScore >= 15) {
+                    results.push({
+                        type: 'restaurant',
+                        relevanceScore,
+                        distance,
+                        distanceText,
+                        restaurant: {
+                            ...spot,
+                            matchReason: matchReasons.join(' • ')
+                        }
+                    });
+                }
+            }
+        }
+
+        // Search menu items
+        let menuQuery = supabase
+            .from('menu_items')
+            .select(`
+                id,
+                name,
+                description,
+                price,
+                calories,
+                is_popular,
+                menu_sections!inner (
+                    dining_spot_id,
+                    dining_spots!inner (
+                        id,
+                        name,
+                        latitude,
+                        longitude,
+                        average_rating
+                    )
+                )
+            `)
+            .eq('is_available', true);
+
+        if (maxBudget) {
+            menuQuery = menuQuery.lte('price', maxBudget);
+        }
+
+        const { data: menuItems, error: menuError } = await menuQuery;
+
+        if (!menuError && menuItems) {
+            for (const item of menuItems) {
+                const section = (item as any).menu_sections;
+                const restaurant = section?.dining_spots;
+                if (!restaurant) continue;
+
+                let relevanceScore = 0;
+                const matchReasons: string[] = [];
+                let distance: number | undefined;
+                let distanceText: string | undefined;
+                let hasTextMatch = false; // Track if there's an actual text match
+
+                // Calculate distance first (for display, not scoring yet)
+                if (userLocation) {
+                    distance = calculateDistance(
+                        userLocation.latitude,
+                        userLocation.longitude,
+                        restaurant.latitude,
+                        restaurant.longitude
+                    );
+
+                    distanceText = distance < 1 
+                        ? `${Math.round(distance * 1000)}m away`
+                        : `${distance.toFixed(1)}km away`;
+                }
+
+                // Name matching (primary relevance)
+                const nameLower = item.name.toLowerCase();
+                if (nameLower === queryLower) {
+                    relevanceScore += 80;
+                    matchReasons.push('Exact dish match');
+                    hasTextMatch = true;
+                } else if (nameLower.includes(queryLower)) {
+                    relevanceScore += 40;
+                    matchReasons.push('Dish match');
+                    hasTextMatch = true;
+                } else if (nameLower.split(' ').some((word: string) => word.startsWith(queryLower))) {
+                    relevanceScore += 25;
+                    matchReasons.push('Dish match');
+                    hasTextMatch = true;
+                }
+
+                // Description matching
+                if (item.description?.toLowerCase().includes(queryLower)) {
+                    relevanceScore += 15;
+                    matchReasons.push('In description');
+                    hasTextMatch = true;
+                }
+
+                // Only apply boosts if there's a text match
+                if (hasTextMatch) {
+                    // Distance-based scoring for menu items
+                    if (userLocation && distance !== undefined) {
+                        if (distance < 1) {
+                            relevanceScore += 10;
+                            matchReasons.push('Nearby');
+                        } else if (distance < 3) {
+                            relevanceScore += 5;
+                        }
+                    }
+
+                    // Popular boost (only for matched items)
+                    if (item.is_popular) {
+                        relevanceScore += 8;
+                        matchReasons.push('🔥 Popular');
+                    }
+
+                    // Value boost (only for matched items)
+                    if (maxBudget && item.price) {
+                        const priceRatio = item.price / maxBudget;
+                        if (priceRatio < 0.5) {
+                            relevanceScore += 10;
+                            matchReasons.push('💰 Great value');
+                        }
+                    }
+                }
+
+                // Only include menu items that actually match the search query
+                if (hasTextMatch && relevanceScore >= 15) {
+                    results.push({
+                        type: 'menu_item',
+                        relevanceScore,
+                        distance,
+                        distanceText,
+                        menuItem: {
+                            id: item.id,
+                            name: item.name,
+                            description: item.description,
+                            price: item.price,
+                            calories: item.calories,
+                            is_popular: item.is_popular,
+                            restaurantName: restaurant.name,
+                            restaurantId: restaurant.id,
+                            matchReason: matchReasons.join(' • ')
+                        }
+                    });
+                }
+            }
+        }
+
+        // Sort by relevance score (descending), then by distance (ascending)
+        results.sort((a, b) => {
+            if (b.relevanceScore !== a.relevanceScore) {
+                return b.relevanceScore - a.relevanceScore;
+            }
+            if (userLocation) {
+                return (a.distance || Infinity) - (b.distance || Infinity);
+            }
+            return 0;
+        });
+
+        logger.log('[Search] Found results:', {
+            total: results.length,
+            restaurants: results.filter(r => r.type === 'restaurant').length,
+            menuItems: results.filter(r => r.type === 'menu_item').length
+        });
+
+        return results.slice(0, limit);
+    } catch (error) {
+        logger.error('[Search] Error in searchWithMenuItems:', error);
+        return [];
+    }
 };
 
 // ============================================================================
@@ -565,8 +1023,22 @@ export const getPersonalizedRecommendationsOffline = async (
 };
 
 /**
+ * Parse a food_category string that may contain comma-separated values.
+ * Returns an array of trimmed, non-empty category tags.
+ * @example parseFoodCategories("Coffee, Snacks, Desserts") => ["Coffee", "Snacks", "Desserts"]
+ */
+export const parseFoodCategories = (category: string | null | undefined): string[] => {
+    if (!category || typeof category !== 'string') return [];
+    return category
+        .split(',')
+        .map(tag => tag.trim())
+        .filter(tag => tag.length > 0);
+};
+
+/**
  * Retrieve the list of unique food categories available across dining spots.
  * Prefers cached data for offline support and falls back to Supabase when online.
+ * Supports comma-separated food_category values (e.g., "Coffee, Snacks" becomes ["Coffee", "Snacks"]).
  */
 export const getAvailableFoodCategories = async (): Promise<string[]> => {
     try {
@@ -576,10 +1048,9 @@ export const getAvailableFoodCategories = async (): Promise<string[]> => {
         const cachedSpots = await getCachedDiningSpots();
         if (cachedSpots && cachedSpots.length > 0) {
             cachedSpots.forEach(spot => {
-                const category = typeof spot.food_category === 'string' ? spot.food_category.trim() : '';
-                if (category.length > 0) {
-                    categories.add(category);
-                }
+                // Parse comma-separated food_category values
+                const tags = parseFoodCategories(spot.food_category);
+                tags.forEach(tag => categories.add(tag));
             });
         }
 
@@ -593,17 +1064,15 @@ export const getAvailableFoodCategories = async (): Promise<string[]> => {
             const { data, error } = await supabase
                 .from('dining_spots')
                 .select('food_category')
-                .not('food_category', 'is', null)
-                .neq('food_category', '');
+                .not('food_category', 'is', null);
 
             if (error) {
                 logger.error('[RestaurantService] Error fetching food categories:', error);
             } else if (Array.isArray(data)) {
                 data.forEach(row => {
-                    const category = typeof row.food_category === 'string' ? row.food_category.trim() : '';
-                    if (category.length > 0) {
-                        categories.add(category);
-                    }
+                    // Parse comma-separated food_category values
+                    const tags = parseFoodCategories(row.food_category);
+                    tags.forEach(tag => categories.add(tag));
                 });
             }
         }
@@ -619,8 +1088,9 @@ export const getAvailableFoodCategories = async (): Promise<string[]> => {
  * Get restaurants owned by the current user, or all restaurants if user is an admin
  * Used by restaurant owners to manage their own restaurants
  * Admins can manage all restaurants for moderation and support purposes
+ * @param ownerOnly - If true, only returns restaurants owned by the user (ignores admin status)
  */
-export const getOwnedRestaurants = async (): Promise<DiningSpot[]> => {
+export const getOwnedRestaurants = async (ownerOnly: boolean = false): Promise<DiningSpot[]> => {
     try {
         const { data: { user } } = await supabase.auth.getUser();
         
@@ -629,37 +1099,37 @@ export const getOwnedRestaurants = async (): Promise<DiningSpot[]> => {
             return [];
         }
 
-        // Check if user is an admin
-        const { data: adminData } = await supabase
-            .from('admin_users')
-            .select('role')
-            .eq('user_id', user.id)
-            .single();
+        // Check if user is an admin (only if not in owner-only mode)
+        if (!ownerOnly) {
+            const { data: adminData } = await supabase
+                .from('admin_users')
+                .select('role')
+                .eq('user_id', user.id)
+                .single();
 
-        // If user is an admin, return all restaurants
-        if (adminData) {
-            logger.log('[RestaurantService] Admin user detected, fetching all restaurants');
-            const { data, error } = await supabase
-                .from('dining_spots')
-                .select('*')
-                .order('name', { ascending: true });
+            // If user is an admin, return all restaurants
+            if (adminData) {
+                logger.log('[RestaurantService] Admin user detected, fetching all restaurants');
+                const { data, error } = await supabase
+                    .from('dining_spots')
+                    .select('*')
+                    .order('name', { ascending: true });
 
-            if (error) {
-                logger.error('[RestaurantService] Error fetching all restaurants for admin:', error);
-                return [];
+                if (error) {
+                    logger.error('[RestaurantService] Error fetching all restaurants for admin:', error);
+                    return [];
+                }
+
+                return (data as DiningSpot[]) || [];
             }
-
-            return (data as DiningSpot[]) || [];
         }
 
         // Get restaurants where the current user is the owner
+        // dining_spots.owner_id references users.id directly
         const { data, error } = await supabase
             .from('dining_spots')
-            .select(`
-                *,
-                restaurant_owners!inner(user_id)
-            `)
-            .eq('restaurant_owners.user_id', user.id);
+            .select('*')
+            .eq('owner_id', user.id);
 
         if (error) {
             logger.error('[RestaurantService] Error fetching owned restaurants:', error);
@@ -670,5 +1140,48 @@ export const getOwnedRestaurants = async (): Promise<DiningSpot[]> => {
     } catch (error) {
         logger.error('[RestaurantService] Error in getOwnedRestaurants:', error);
         return [];
+    }
+};
+
+/**
+ * Update a dining spot's information
+ * Only the owner can update their restaurant
+ */
+export const updateDiningSpot = async (
+    restaurantId: string,
+    updates: Partial<Pick<DiningSpot, 'name' | 'description' | 'address' | 'phone' | 'website' | 'foodpanda_url' | 'hours' | 'food_category' | 'image_url' | 'logo_image'>>
+): Promise<{ success: boolean; error?: string }> => {
+    try {
+        const { data: { user } } = await supabase.auth.getUser();
+        
+        if (!user) {
+            return { success: false, error: 'Not authenticated' };
+        }
+
+        // Verify ownership
+        const { data: restaurant } = await supabase
+            .from('dining_spots')
+            .select('owner_id')
+            .eq('id', restaurantId)
+            .single();
+
+        if (!restaurant || restaurant.owner_id !== user.id) {
+            return { success: false, error: 'You do not have permission to edit this restaurant' };
+        }
+
+        const { error } = await supabase
+            .from('dining_spots')
+            .update(updates)
+            .eq('id', restaurantId);
+
+        if (error) {
+            logger.error('[RestaurantService] Error updating dining spot:', error);
+            return { success: false, error: error.message };
+        }
+
+        return { success: true };
+    } catch (error) {
+        logger.error('[RestaurantService] Error in updateDiningSpot:', error);
+        return { success: false, error: 'An unexpected error occurred' };
     }
 };

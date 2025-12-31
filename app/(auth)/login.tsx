@@ -5,17 +5,18 @@ import { signIn, signInWithGoogle } from '@/services/authService';
 import { haptics } from '@/utils/haptics';
 import { logger } from '@/utils/logger';
 import { checkRateLimit, formatCooldown, resetRateLimit } from '@/utils/rateLimit';
+import { safePush } from '@/utils/router';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  TouchableOpacity,
-  View,
+    Image,
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    TouchableOpacity,
+    View,
 } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
@@ -150,12 +151,12 @@ export default function LoginScreen() {
 
   const navigateToRegister = () => {
     haptics.light(); // Light feedback for navigation
-    router.push('/(auth)/register' as any);
+    safePush('/(auth)/register');
   };
 
   const navigateToForgotPassword = () => {
     haptics.light(); // Light feedback for navigation
-    router.push('/(auth)/forgot-password' as any);
+    safePush('/(auth)/forgot-password');
   };
 
   const { theme } = useTheme();

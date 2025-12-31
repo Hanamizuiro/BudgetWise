@@ -1,12 +1,19 @@
 import { useCustomAlert } from '@/components/ui/CustomAlert';
+import { LIMITS } from '@/constants/config';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
+import { isOnline } from '@/services/networkDetector';
 import { createReview, Review, updateReview } from '@/services/reviewsService';
+import { supabase } from '@/services/supabase';
+import { compressReviewImage } from '@/utils/imageCompression';
 import { logger } from '@/utils/logger';
+import { validateFieldsNoProfanity } from '@/utils/profanityFilter';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import React, { useEffect, useState } from 'react';
 import {
     ActivityIndicator,
+    Image,
     KeyboardAvoidingView,
     Modal,
     Platform,
@@ -43,6 +50,10 @@ export default function ReviewForm({
     const [comment, setComment] = useState(existingReview?.comment || '');
     const [visitDate, setVisitDate] = useState(existingReview?.visit_date || '');
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [photos, setPhotos] = useState<string[]>([]);
+    const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+
+    const MAX_PHOTOS = LIMITS.MAX_IMAGES_PER_REVIEW || 4;
 
     // Update form when existingReview changes (switching between new/edit mode)
     useEffect(() => {
@@ -50,7 +61,104 @@ export default function ReviewForm({
         setTitle(existingReview?.title || '');
         setComment(existingReview?.comment || '');
         setVisitDate(existingReview?.visit_date || '');
+        setPhotos([]);
     }, [existingReview]);
+
+    const pickImage = async () => {
+        if (photos.length >= MAX_PHOTOS) {
+            showAlert({
+                title: 'Maximum Photos Reached',
+                message: `You can only add up to ${MAX_PHOTOS} photos per review.`,
+                buttons: [{ text: 'OK' }],
+            });
+            return;
+        }
+
+        try {
+            const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+            
+            if (!permissionResult.granted) {
+                showAlert({
+                    title: 'Permission Required',
+                    message: 'Please allow access to your photo library to add photos.',
+                    buttons: [{ text: 'OK' }],
+                });
+                return;
+            }
+
+            const result = await ImagePicker.launchImageLibraryAsync({
+                mediaTypes: ImagePicker.MediaTypeOptions.Images,
+                allowsEditing: true,
+                aspect: [4, 3],
+                quality: 0.8,
+            });
+
+            if (!result.canceled && result.assets[0]) {
+                setIsUploadingPhoto(true);
+                try {
+                    // Compress the image
+                    const compressedUri = await compressReviewImage(result.assets[0].uri);
+                    setPhotos([...photos, compressedUri]);
+                } catch (error) {
+                    logger.error('[ReviewForm] Error compressing image:', error);
+                    // Use original if compression fails
+                    setPhotos([...photos, result.assets[0].uri]);
+                } finally {
+                    setIsUploadingPhoto(false);
+                }
+            }
+        } catch (error) {
+            logger.error('[ReviewForm] Error picking image:', error);
+            setIsUploadingPhoto(false);
+            showAlert({
+                title: 'Error',
+                message: 'Failed to pick image. Please try again.',
+                buttons: [{ text: 'OK' }],
+            });
+        }
+    };
+
+    const removePhoto = (index: number) => {
+        setPhotos(photos.filter((_, i) => i !== index));
+    };
+
+    const uploadPhotosToStorage = async (reviewId: string): Promise<string[]> => {
+        const uploadedUrls: string[] = [];
+        
+        for (let i = 0; i < photos.length; i++) {
+            const photoUri = photos[i];
+            try {
+                // Fetch the image as blob
+                const response = await fetch(photoUri);
+                const blob = await response.blob();
+                const arrayBuffer = await new Response(blob).arrayBuffer();
+                
+                const fileName = `${reviewId}/${Date.now()}_${i}.jpg`;
+                
+                const { data: uploadData, error: uploadError } = await supabase.storage
+                    .from('review-photos')
+                    .upload(fileName, arrayBuffer, {
+                        contentType: 'image/jpeg',
+                        upsert: false,
+                    });
+
+                if (uploadError) {
+                    logger.error('[ReviewForm] Error uploading photo:', uploadError);
+                    continue;
+                }
+
+                const { data: publicUrlData } = supabase.storage
+                    .from('review-photos')
+                    .getPublicUrl(uploadData.path);
+
+                uploadedUrls.push(publicUrlData.publicUrl);
+            } catch (error) {
+                logger.error('[ReviewForm] Error uploading photo:', error);
+            }
+        }
+        
+        return uploadedUrls;
+    };
 
     const handleSubmit = async () => {
         if (rating === 0) {
@@ -66,6 +174,31 @@ export default function ReviewForm({
             showAlert({
                 title: 'Sign In Required',
                 message: 'Please sign in to submit a review',
+                buttons: [{ text: 'OK' }],
+            });
+            return;
+        }
+
+        // Check network connectivity before submitting
+        if (!isOnline()) {
+            showAlert({
+                title: 'No Internet Connection',
+                message: 'Please check your connection and try again.',
+                buttons: [{ text: 'OK' }],
+            });
+            return;
+        }
+
+        // Check for profanity in title and comment
+        const profanityError = validateFieldsNoProfanity({
+            'Review title': title,
+            'Review comment': comment,
+        });
+
+        if (profanityError) {
+            showAlert({
+                title: 'Inappropriate Content',
+                message: profanityError,
                 buttons: [{ text: 'OK' }],
             });
             return;
@@ -102,6 +235,19 @@ export default function ReviewForm({
                     throw new Error(result.error || 'Failed to create review');
                 }
 
+                // Upload photos if any
+                if (photos.length > 0 && result.reviewId) {
+                    setIsUploadingPhoto(true);
+                    try {
+                        await uploadPhotosToStorage(result.reviewId);
+                    } catch (photoError) {
+                        logger.error('[ReviewForm] Error uploading photos:', photoError);
+                        // Don't fail the whole review for photo upload issues
+                    } finally {
+                        setIsUploadingPhoto(false);
+                    }
+                }
+
                 showAlert({
                     title: 'Success',
                     message: 'Review submitted successfully!',
@@ -128,6 +274,7 @@ export default function ReviewForm({
         setTitle(existingReview?.title || '');
         setComment(existingReview?.comment || '');
         setVisitDate(existingReview?.visit_date || '');
+        setPhotos([]);
         onClose();
     };
 
@@ -219,11 +366,46 @@ export default function ReviewForm({
                     </View>
 
                     <View style={styles.section}>
-                        <View style={[styles.photoSection, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
-                            <Ionicons name="images-outline" size={24} color={theme.colors.textSecondary} />
-                            <Text style={[styles.photoSectionText, { color: theme.colors.textSecondary }]}>
-                                Photo uploads coming soon!
-                            </Text>
+                        <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>
+                            Add Photos (Optional)
+                        </Text>
+                        <Text style={[styles.photoHint, { color: theme.colors.textSecondary }]}>
+                            Add up to {MAX_PHOTOS} photos of your experience
+                        </Text>
+                        
+                        <View style={styles.photosContainer}>
+                            {/* Display selected photos */}
+                            {photos.map((photo, index) => (
+                                <View key={index} style={styles.photoWrapper}>
+                                    <Image source={{ uri: photo }} style={styles.photoPreview} />
+                                    <TouchableOpacity
+                                        style={styles.removePhotoButton}
+                                        onPress={() => removePhoto(index)}
+                                    >
+                                        <Ionicons name="close-circle" size={24} color="#FF5252" />
+                                    </TouchableOpacity>
+                                </View>
+                            ))}
+                            
+                            {/* Add photo button */}
+                            {photos.length < MAX_PHOTOS && (
+                                <TouchableOpacity
+                                    style={[styles.addPhotoButton, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}
+                                    onPress={pickImage}
+                                    disabled={isUploadingPhoto}
+                                >
+                                    {isUploadingPhoto ? (
+                                        <ActivityIndicator size="small" color={theme.colors.primary} />
+                                    ) : (
+                                        <>
+                                            <Ionicons name="camera-outline" size={28} color={theme.colors.primary} />
+                                            <Text style={[styles.addPhotoText, { color: theme.colors.primary }]}>
+                                                Add Photo
+                                            </Text>
+                                        </>
+                                    )}
+                                </TouchableOpacity>
+                            )}
                         </View>
                     </View>
                 </ScrollView>
@@ -232,7 +414,7 @@ export default function ReviewForm({
                     <TouchableOpacity
                         style={[styles.submitButton, { backgroundColor: theme.colors.primary }, isSubmitting && styles.submitButtonDisabled]}
                         onPress={handleSubmit}
-                        disabled={isSubmitting}
+                        disabled={isSubmitting || isUploadingPhoto}
                     >
                         {isSubmitting ? (
                             <ActivityIndicator color="white" />
@@ -321,21 +503,60 @@ const styles = StyleSheet.create({
         textAlign: 'right',
         marginTop: 8,
     },
-    photoSection: {
+    photosContainer: {
         flexDirection: 'row',
         alignItems: 'center',
+    },
+    photosScrollContent: {
+        gap: 12,
+        paddingRight: 12,
+    },
+    photoPreviewContainer: {
+        position: 'relative',
+    },
+    photoPreview: {
+        width: 80,
+        height: 80,
+        borderRadius: 8,
+        backgroundColor: '#F5F5F5',
+    },
+    removePhotoButton: {
+        position: 'absolute',
+        top: -8,
+        right: -8,
+        backgroundColor: '#FF5252',
+        borderRadius: 12,
+        width: 24,
+        height: 24,
+        alignItems: 'center',
         justifyContent: 'center',
-        paddingVertical: 32,
+    },
+    addPhotoButton: {
+        width: 80,
+        height: 80,
+        borderRadius: 8,
         borderWidth: 2,
         borderColor: '#E0E0E0',
-        borderRadius: 12,
         borderStyle: 'dashed',
-        gap: 12,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: '#FAFAFA',
     },
-    photoSectionText: {
-        fontSize: 14,
-        color: '#BDBDBD',
-        fontStyle: 'italic',
+    photoLimitText: {
+        fontSize: 12,
+        color: '#757575',
+        marginTop: 8,
+    },
+    photoHint: {
+        fontSize: 12,
+        marginBottom: 12,
+    },
+    photoWrapper: {
+        position: 'relative',
+    },
+    addPhotoText: {
+        fontSize: 12,
+        marginTop: 4,
     },
     footer: {
         paddingHorizontal: 20,

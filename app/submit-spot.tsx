@@ -1,3 +1,4 @@
+import { LocationPickerButton } from '@/components/features/submission/LocationPickerButton';
 import { useCustomAlert } from '@/components/ui/CustomAlert';
 import { ThemedButton, ThemedInput, ThemedText } from '@/components/ui/ThemedComponents';
 import { useAuth } from '@/contexts/AuthContext';
@@ -52,7 +53,6 @@ export default function SubmitSpotScreen() {
     const [address, setAddress] = useState('');
     const [latitude, setLatitude] = useState('');
     const [longitude, setLongitude] = useState('');
-    const [priceRange, setPriceRange] = useState('2');
     const [foodCategory, setFoodCategory] = useState('');
     const [spotPhone, setSpotPhone] = useState('');
     const [website, setWebsite] = useState('');
@@ -159,7 +159,7 @@ export default function SubmitSpotScreen() {
             address,
             latitude: lat,
             longitude: lng,
-            price_range: parseInt(priceRange),
+            price_range: 2,  // Default price range (auto-set)
             food_category: foodCategory || null,
             phone: spotPhone || null,
             website: website || null,
@@ -174,7 +174,7 @@ export default function SubmitSpotScreen() {
             haptics.success();
             showAlert({
                 title: 'Submission Successful',
-                message: 'Your dining spot has been submitted for admin approval. You can track its status in your submissions list.',
+                message: 'Your dining spot has been submitted for admin approval. You will be notified once it\'s reviewed.',
                 buttons: [
                     {
                         text: 'OK',
@@ -185,7 +185,6 @@ export default function SubmitSpotScreen() {
                             setAddress('');
                             setLatitude('');
                             setLongitude('');
-                            setPriceRange('2');
                             setFoodCategory('');
                             setSpotPhone('');
                             setWebsite('');
@@ -291,67 +290,85 @@ export default function SubmitSpotScreen() {
 
                     {currentStep === 'submissions' && owner && (
                         <>
-                            <TouchableOpacity
-                                style={[styles.newSpotButton, { backgroundColor: colors.primary }]}
-                                onPress={() => setCurrentStep('form')}
-                            >
-                                <Ionicons name="add-circle-outline" size={24} color="white" />
-                                <Text style={styles.newSpotButtonText}>Submit New Dining Spot</Text>
-                            </TouchableOpacity>
-
-                            <ThemedText variant="h4" weight="bold" style={styles.listTitle}>
-                                Your Submissions
-                            </ThemedText>
-
                             {submissions.length === 0 ? (
-                                <View style={[styles.emptyCard, { backgroundColor: colors.surface }]}>
-                                    <Ionicons name="document-text-outline" size={64} color={colors.textSecondary} />
-                                    <ThemedText variant="body" color="secondary" style={styles.emptyText}>
-                                        No submissions yet. Click the button above to submit your first dining spot!
-                                    </ThemedText>
-                                </View>
-                            ) : (
-                                submissions.map((submission) => (
-                                    <View key={submission.id} style={[styles.submissionCard, { backgroundColor: colors.surface }]}>
-                                        <View style={styles.submissionHeader}>
-                                            <View style={styles.submissionInfo}>
-                                                <ThemedText variant="body" weight="bold">{submission.name}</ThemedText>
-                                                <ThemedText variant="small" color="secondary">{submission.address}</ThemedText>
-                                            </View>
-                                            <View style={[styles.statusBadge, { backgroundColor: getStatusColor(submission.submission_status) + '20' }]}>
-                                                <Ionicons
-                                                    name={getStatusIcon(submission.submission_status) as any}
-                                                    size={16}
-                                                    color={getStatusColor(submission.submission_status)}
-                                                />
-                                                <Text style={[styles.statusText, { color: getStatusColor(submission.submission_status) }]}>
-                                                    {submission.submission_status.replace('_', ' ').toUpperCase()}
-                                                </Text>
-                                            </View>
-                                        </View>
-                                        {submission.admin_notes && (
-                                            <View style={[styles.notesContainer, { backgroundColor: colors.backgroundSecondary }]}>
-                                                <ThemedText variant="small" color="secondary">
-                                                    <ThemedText weight="semiBold">Admin Notes: </ThemedText>
-                                                    {submission.admin_notes}
-                                                </ThemedText>
-                                            </View>
-                                        )}
-                                        {submission.rejection_reason && (
-                                            <View style={[styles.notesContainer, { backgroundColor: '#FFEBEE' }]}>
-                                                <ThemedText variant="small" style={{ color: '#D32F2F' }}>
-                                                    <ThemedText weight="semiBold">Rejection Reason: </ThemedText>
-                                                    {submission.rejection_reason}
-                                                </ThemedText>
-                                            </View>
-                                        )}
-                                        <View style={styles.submissionFooter}>
-                                            <ThemedText variant="small" color="secondary">
-                                                Submitted {new Date(submission.created_at).toLocaleDateString()}
-                                            </ThemedText>
-                                        </View>
+                                <>
+                                    <TouchableOpacity
+                                        style={[styles.newSpotButton, { backgroundColor: colors.primary }]}
+                                        onPress={() => setCurrentStep('form')}
+                                    >
+                                        <Ionicons name="add-circle-outline" size={24} color="white" />
+                                        <Text style={styles.newSpotButtonText}>Submit Your Dining Spot</Text>
+                                    </TouchableOpacity>
+
+                                    <View style={[styles.infoCard, { backgroundColor: colors.surface }]}>
+                                        <Ionicons name="information-circle-outline" size={24} color={colors.primary} />
+                                        <ThemedText variant="body" color="secondary" style={styles.infoText}>
+                                            You can submit one dining spot to help fellow students discover great places to eat. Submissions require admin approval.
+                                        </ThemedText>
                                     </View>
-                                ))
+
+                                    <View style={[styles.emptyCard, { backgroundColor: colors.surface }]}>
+                                        <Ionicons name="restaurant-outline" size={64} color={colors.textSecondary} />
+                                        <ThemedText variant="body" color="secondary" style={styles.emptyText}>
+                                            No submission yet. Click the button above to submit your dining spot!
+                                        </ThemedText>
+                                    </View>
+                                </>
+                            ) : (
+                                <>
+                                    <ThemedText variant="h4" weight="bold" style={styles.listTitle}>
+                                        Your Submission
+                                    </ThemedText>
+
+                                    {submissions.map((submission) => (
+                                        <View key={submission.id} style={[styles.submissionCard, { backgroundColor: colors.surface }]}>
+                                            <View style={styles.submissionHeader}>
+                                                <View style={styles.submissionInfo}>
+                                                    <ThemedText variant="body" weight="bold">{submission.name}</ThemedText>
+                                                    <ThemedText variant="small" color="secondary">{submission.address}</ThemedText>
+                                                </View>
+                                                <View style={[styles.statusBadge, { backgroundColor: getStatusColor(submission.submission_status) + '20' }]}>
+                                                    <Ionicons
+                                                        name={getStatusIcon(submission.submission_status) as any}
+                                                        size={16}
+                                                        color={getStatusColor(submission.submission_status)}
+                                                    />
+                                                    <Text style={[styles.statusText, { color: getStatusColor(submission.submission_status) }]}>
+                                                        {submission.submission_status.replace('_', ' ').toUpperCase()}
+                                                    </Text>
+                                                </View>
+                                            </View>
+                                            {submission.admin_notes && (
+                                                <View style={[styles.notesContainer, { backgroundColor: colors.backgroundSecondary }]}>
+                                                    <ThemedText variant="small" color="secondary">
+                                                        <ThemedText weight="semiBold">Admin Notes: </ThemedText>
+                                                        {submission.admin_notes}
+                                                    </ThemedText>
+                                                </View>
+                                            )}
+                                            {submission.rejection_reason && (
+                                                <View style={[styles.notesContainer, { backgroundColor: '#FFEBEE' }]}>
+                                                    <ThemedText variant="small" style={{ color: '#D32F2F' }}>
+                                                        <ThemedText weight="semiBold">Rejection Reason: </ThemedText>
+                                                        {submission.rejection_reason}
+                                                    </ThemedText>
+                                                </View>
+                                            )}
+                                            <View style={styles.submissionFooter}>
+                                                <ThemedText variant="small" color="secondary">
+                                                    Submitted {new Date(submission.created_at).toLocaleDateString()}
+                                                </ThemedText>
+                                            </View>
+                                        </View>
+                                    ))}
+
+                                    <View style={[styles.infoCard, { backgroundColor: colors.surface, marginTop: 4 }]}>
+                                        <Ionicons name="lock-closed-outline" size={24} color={colors.textSecondary} />
+                                        <ThemedText variant="body" color="secondary" style={styles.infoText}>
+                                            You can only submit one dining spot. Thank you for contributing!
+                                        </ThemedText>
+                                    </View>
+                                </>
                             )}
                         </>
                     )}
@@ -417,28 +434,15 @@ export default function SubmitSpotScreen() {
                                 </View>
                             </View>
 
-                            <View style={styles.inputGroup}>
-                                <ThemedText variant="body" weight="medium" style={styles.inputLabel}>
-                                    Price Range *
-                                </ThemedText>
-                                <View style={styles.priceRangeContainer}>
-                                    {['1', '2', '3', '4'].map((range) => (
-                                        <TouchableOpacity
-                                            key={range}
-                                            style={[
-                                                styles.priceRangeButton,
-                                                { borderColor: colors.border, backgroundColor: priceRange === range ? colors.primary : colors.surface },
-                                            ]}
-                                            onPress={() => setPriceRange(range)}
-                                            disabled={isSaving}
-                                        >
-                                            <Text style={[styles.priceRangeText, { color: priceRange === range ? 'white' : colors.text }]}>
-                                                {'₱'.repeat(parseInt(range))}
-                                            </Text>
-                                        </TouchableOpacity>
-                                    ))}
-                                </View>
-                            </View>
+                            <LocationPickerButton
+                                onLocationPicked={(lat, lng) => {
+                                    setLatitude(lat);
+                                    setLongitude(lng);
+                                }}
+                                currentLatitude={latitude}
+                                currentLongitude={longitude}
+                                disabled={isSaving}
+                            />
 
                             <ThemedInput
                                 label="Food Category"
@@ -511,6 +515,8 @@ const styles = StyleSheet.create({
     listTitle: { marginBottom: 16 },
     emptyCard: { borderRadius: 16, padding: 40, alignItems: 'center', marginBottom: 20 },
     emptyText: { textAlign: 'center', marginTop: 16, lineHeight: 22 },
+    infoCard: { flexDirection: 'row', borderRadius: 12, padding: 16, marginBottom: 16, gap: 12, alignItems: 'flex-start' },
+    infoText: { flex: 1, lineHeight: 20 },
     submissionCard: { borderRadius: 12, padding: 16, marginBottom: 12 },
     submissionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 },
     submissionInfo: { flex: 1, marginRight: 12 },
@@ -521,9 +527,4 @@ const styles = StyleSheet.create({
     formHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 },
     row: { flexDirection: 'row', gap: 12 },
     halfWidth: { flex: 1 },
-    inputGroup: { marginBottom: 16 },
-    inputLabel: { marginBottom: 8 },
-    priceRangeContainer: { flexDirection: 'row', gap: 8 },
-    priceRangeButton: { flex: 1, paddingVertical: 12, borderRadius: 8, borderWidth: 1, alignItems: 'center' },
-    priceRangeText: { fontSize: 16, fontWeight: '600' },
 });

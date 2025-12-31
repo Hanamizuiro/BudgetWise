@@ -1,0 +1,128 @@
+import { ThemedText } from '@/components/ui/ThemedComponents';
+import { useTheme } from '@/contexts/ThemeContext';
+import { Ionicons } from '@expo/vector-icons';
+import React from 'react';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
+
+export interface EmptyStateProps {
+  /** Icon name from Ionicons */
+  icon?: keyof typeof Ionicons.glyphMap;
+  /** Main title text */
+  title: string;
+  /** Description/subtitle text */
+  description?: string;
+  /** Optional action button */
+  action?: {
+    label: string;
+    onPress: () => void;
+    icon?: keyof typeof Ionicons.glyphMap;
+  };
+  /** Custom icon size */
+  iconSize?: number;
+  /** Custom icon color (defaults to theme textSecondary) */
+  iconColor?: string;
+}
+
+/**
+ * Reusable EmptyState component for consistent empty state displays
+ * 
+ * Usage:
+ * ```tsx
+ * <EmptyState
+ *   icon="restaurant-outline"
+ *   title="No restaurants found"
+ *   description="Try adjusting your filters"
+ *   action={{
+ *     label: "Reset Filters",
+ *     onPress: () => resetFilters(),
+ *     icon: "refresh"
+ *   }}
+ * />
+ * ```
+ */
+export const EmptyState: React.FC<EmptyStateProps> = ({
+  icon = 'file-tray-outline',
+  title,
+  description,
+  action,
+  iconSize = 80,
+  iconColor,
+}) => {
+  const { theme } = useTheme();
+  const colors = theme.colors;
+
+  return (
+    <View style={styles.container}>
+      <View style={[styles.iconContainer, { backgroundColor: colors.surfaceVariant }]}>
+        <Ionicons
+          name={icon}
+          size={iconSize}
+          color={iconColor || colors.textSecondary}
+        />
+      </View>
+      
+      <ThemedText variant="h4" weight="bold" style={styles.title}>
+        {title}
+      </ThemedText>
+      
+      {description && (
+        <ThemedText variant="body" color="secondary" style={styles.description}>
+          {description}
+        </ThemedText>
+      )}
+      
+      {action && (
+        <TouchableOpacity
+          style={[styles.actionButton, { backgroundColor: colors.primary }]}
+          onPress={action.onPress}
+          accessibilityRole="button"
+          accessibilityLabel={action.label}
+        >
+          {action.icon && (
+            <Ionicons name={action.icon} size={20} color={colors.textInverse} />
+          )}
+          <ThemedText variant="body" weight="semiBold" style={{ color: colors.textInverse }}>
+            {action.label}
+          </ThemedText>
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 32,
+    minHeight: 300,
+  },
+  iconContainer: {
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 24,
+  },
+  title: {
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  description: {
+    textAlign: 'center',
+    maxWidth: 280,
+    marginBottom: 24,
+  },
+  actionButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 24,
+    paddingVertical: 14,
+    borderRadius: 12,
+  },
+});
+
+export default EmptyState;

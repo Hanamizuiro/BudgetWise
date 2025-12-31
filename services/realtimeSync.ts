@@ -31,15 +31,21 @@ export interface RealtimePayload<T = any> {
 export type RealtimeCallback<T = any> = (payload: RealtimePayload<T>) => void;
 
 /**
- * Debounce helper to prevent excessive callback invocations
+ * Debounce helper with cleanup to prevent memory leaks
+ * Returns a debounced function with a cancel method
  */
+interface DebouncedFunction<T extends (...args: any[]) => any> {
+    (...args: Parameters<T>): void;
+    cancel: () => void;
+}
+
 function debounce<T extends (...args: any[]) => any>(
     func: T,
     delay: number
-): (...args: Parameters<T>) => void {
+): DebouncedFunction<T> {
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
 
-    return (...args: Parameters<T>) => {
+    const debouncedFn = (...args: Parameters<T>) => {
         if (timeoutId) {
             clearTimeout(timeoutId);
         }
@@ -49,6 +55,16 @@ function debounce<T extends (...args: any[]) => any>(
             timeoutId = null;
         }, delay);
     };
+
+    // Add cancel method for cleanup
+    debouncedFn.cancel = () => {
+        if (timeoutId) {
+            clearTimeout(timeoutId);
+            timeoutId = null;
+        }
+    };
+
+    return debouncedFn as DebouncedFunction<T>;
 }
 
 /**

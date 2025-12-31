@@ -5,6 +5,7 @@ import { signInWithGoogle, signUp } from '@/services/authService';
 import { haptics } from '@/utils/haptics';
 import { logger } from '@/utils/logger';
 import { checkRateLimit, formatCooldown, resetRateLimit } from '@/utils/rateLimit';
+import { safePush } from '@/utils/router';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
@@ -226,7 +227,7 @@ export default function RegisterScreen() {
 
   const navigateToLogin = () => {
     haptics.light(); // Light feedback for navigation
-    router.push('/(auth)/login' as any);
+    safePush('/(auth)/login');
   };
 
   const { theme } = useTheme();

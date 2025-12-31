@@ -1,5 +1,16 @@
+import { LIMITS } from '@/constants/config';
 import { logger } from '@/utils/logger';
+import { validateNoProfanity } from '@/utils/profanityFilter';
+import { isOnline } from './networkDetector';
 import { supabase } from './supabase';
+
+// Network check helper - returns error result if offline
+const checkOnline = (operation: string): { success: false; error: string } | null => {
+    if (!isOnline()) {
+        return { success: false, error: `Cannot ${operation} while offline. Please check your connection.` };
+    }
+    return null;
+};
 
 export type Review = {
   id: string;
@@ -73,7 +84,11 @@ export const createReview = async (
   title?: string,
   comment?: string,
   visitDate?: string
-): Promise<{ success: boolean; error?: string }> => {
+): Promise<{ success: boolean; error?: string; reviewId?: string }> => {
+  // Check network connectivity first
+  const offlineError = checkOnline('submit review');
+  if (offlineError) return offlineError;
+
   const { data: { user } } = await supabase.auth.getUser();
   
   if (!user) {
@@ -85,7 +100,29 @@ export const createReview = async (
     return { success: false, error: 'Rating must be between 1 and 5' };
   }
 
-  const { error } = await supabase
+  // Validate title length
+  if (title && title.length > 100) {
+    return { success: false, error: 'Title must be 100 characters or less' };
+  }
+
+  // Validate comment length
+  if (comment && comment.length > LIMITS.MAX_REVIEW_LENGTH) {
+    return { success: false, error: `Comment must be ${LIMITS.MAX_REVIEW_LENGTH} characters or less` };
+  }
+
+  // Check for profanity in title
+  const titleProfanityError = validateNoProfanity(title || '', 'Title');
+  if (titleProfanityError) {
+    return { success: false, error: titleProfanityError };
+  }
+
+  // Check for profanity in comment
+  const commentProfanityError = validateNoProfanity(comment || '', 'Review');
+  if (commentProfanityError) {
+    return { success: false, error: commentProfanityError };
+  }
+
+  const { data, error } = await supabase
     .from('reviews')
     .insert({
       user_id: user.id,
@@ -94,7 +131,9 @@ export const createReview = async (
       title: title || null,
       comment: comment || null,
       visit_date: visitDate || null,
-    });
+    })
+    .select('id')
+    .single();
 
   if (error) {
     // Check if user already reviewed this restaurant
@@ -105,7 +144,7 @@ export const createReview = async (
     return { success: false, error: error.message };
   }
 
-  return { success: true };
+  return { success: true, reviewId: data?.id };
 };
 
 /**
@@ -123,6 +162,10 @@ export const updateReview = async (
 ): Promise<{ success: boolean; error?: string }> => {
   logger.log('[Reviews] updateReview called with:', { reviewId, updates });
   
+  // Check network connectivity first
+  const offlineError = checkOnline('update review');
+  if (offlineError) return offlineError;
+  
   const { data: { user } } = await supabase.auth.getUser();
   
   if (!user) {
@@ -136,6 +179,22 @@ export const updateReview = async (
   if (updates.rating && (updates.rating < 1 || updates.rating > 5)) {
     logger.error('[Reviews] Invalid rating:', updates.rating);
     return { success: false, error: 'Rating must be between 1 and 5' };
+  }
+
+  // Check for profanity in title
+  if (updates.title) {
+    const titleProfanityError = validateNoProfanity(updates.title, 'Title');
+    if (titleProfanityError) {
+      return { success: false, error: titleProfanityError };
+    }
+  }
+
+  // Check for profanity in comment
+  if (updates.comment) {
+    const commentProfanityError = validateNoProfanity(updates.comment, 'Review');
+    if (commentProfanityError) {
+      return { success: false, error: commentProfanityError };
+    }
   }
 
   logger.log('[Reviews] Executing update query...');
@@ -160,6 +219,10 @@ export const updateReview = async (
  * Note: Rating stats are automatically updated by database trigger
  */
 export const deleteReview = async (reviewId: string): Promise<{ success: boolean; error?: string }> => {
+  // Check network connectivity first
+  const offlineError = checkOnline('delete review');
+  if (offlineError) return offlineError;
+  
   const { data: { user } } = await supabase.auth.getUser();
   
   if (!user) {

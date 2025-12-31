@@ -456,15 +456,16 @@ export async function getCurrentUser(): Promise<User | null> {
  */
 export async function getUserProfile(userId: string): Promise<UserProfile | null> {
   try {
-    const { data, error } = await withTimeout(
+    const result = await withTimeout(
       supabase
         .from('users_profiles')
         .select('*')
         .eq('id', userId)
-        .maybeSingle(),
+        .maybeSingle() as unknown as Promise<any>,
       TIMING.API_TIMEOUT,
       'Profile fetch timed out'
     );
+    const { data, error } = result as any;
 
     if (error) {
       logger.error('[Auth] Error getting user profile:', error);

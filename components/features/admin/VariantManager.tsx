@@ -8,6 +8,7 @@ import {
     updateMenuItemVariant,
 } from '@/services/menuService';
 import { logger } from '@/utils/logger';
+import { FLATLIST_CONFIG_SMALL } from '@/utils/performance';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import {
@@ -282,6 +283,7 @@ export default function VariantManager({
                     renderItem={renderVariantItem}
                     keyExtractor={(item) => item.id}
                     contentContainerStyle={styles.listContainer}
+                    {...FLATLIST_CONFIG_SMALL}
                 />
             )}
 
