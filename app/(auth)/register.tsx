@@ -145,7 +145,7 @@ export default function RegisterScreen() {
         await haptics.success();
         resetRateLimit(rateLimitKey); // Reset on success
         showAlert({
-          title: 'Welcome to Budget Wise! 🎉',
+          title: 'Welcome to Budget Wise!',
           message: 'Your account has been created successfully. Check your email to verify your account',
           buttons: [
             {
@@ -194,7 +194,7 @@ export default function RegisterScreen() {
         await haptics.success();
         logger.log('[Register] Google Sign-In successful, navigating to app...');
         showAlert({
-          title: 'Welcome! 🎉',
+          title: 'Welcome!',
           message: 'Successfully signed in with Google. Set up your preferences to get personalized recommendations!',
           buttons: [
             {

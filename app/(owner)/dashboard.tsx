@@ -3,12 +3,12 @@ import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { getRestaurantFavoritesCount } from "@/services/favoritesService";
-import { getMenuNutritionStats, NutritionStats } from "@/services/menuService";
 import {
   getPriceHistory,
   PriceHistoryRecord,
 } from "@/services/priceHistoryService";
 import { DiningSpot, getOwnedRestaurants } from "@/services/restaurantService";
+import { deleteDiningSpot } from "@/services/adminService";
 import { getReviewStats } from "@/services/reviewsService";
 import {
   getDiningSpotVisibility,
@@ -46,6 +46,8 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import * as Print from "expo-print";
+import * as Sharing from "expo-sharing";
 
 type RestaurantStats = {
   averageRating: number;
@@ -74,9 +76,6 @@ export default function OwnerDashboardScreen() {
   const [loadingPriceHistory, setLoadingPriceHistory] = useState(false);
   const [isVisible, setIsVisible] = useState(true);
   const [togglingVisibility, setTogglingVisibility] = useState(false);
-  const [nutritionStats, setNutritionStats] = useState<NutritionStats | null>(
-    null
-  );
   const [restaurantStats, setRestaurantStats] =
     useState<RestaurantStats | null>(null);
 
@@ -112,8 +111,38 @@ export default function OwnerDashboardScreen() {
         return;
       }
 
-      // Owner mode: load only their approved restaurants
-      // First get the owner record for this user
+      // Owner mode: load restaurants owned by this user (using owner_id on dining_spots)
+      const ownedRestaurants = await getOwnedRestaurants(true);
+      
+      if (ownedRestaurants.length > 0) {
+        setRestaurants(ownedRestaurants);
+        
+        if (!selectedRestaurant) {
+          setSelectedRestaurant(ownedRestaurants[0]);
+        }
+        
+        // Load visibility status for selected restaurant
+        const restaurantId = ownedRestaurants[0].id;
+        if (restaurantId) {
+          const { isVisible: visible } = await getDiningSpotVisibility(restaurantId);
+          setIsVisible(visible ?? true);
+
+          // Load restaurant stats (rating, reviews, favorites)
+          const reviewStats = await getReviewStats(restaurantId);
+          const { count: favCount } = await getRestaurantFavoritesCount(restaurantId);
+          setRestaurantStats({
+            averageRating: reviewStats.average_rating,
+            totalReviews: reviewStats.total_reviews,
+            favoritesCount: favCount,
+          });
+        }
+        
+        setIsLoading(false);
+        setIsRefreshing(false);
+        return;
+      }
+      
+      // Fallback: check spot submissions for backwards compatibility
       const ownerStatus = await getOwnerStatus(user.id);
       if (!ownerStatus || ownerStatus.verification_status !== "approved") {
         setRestaurants([]);
@@ -142,10 +171,6 @@ export default function OwnerDashboardScreen() {
             restaurantId
           );
           setIsVisible(visible ?? true);
-
-          // Load nutrition stats
-          const stats = await getMenuNutritionStats(restaurantId);
-          setNutritionStats(stats);
 
           // Load restaurant stats (rating, reviews, favorites)
           const reviewStats = await getReviewStats(restaurantId);
@@ -179,9 +204,6 @@ export default function OwnerDashboardScreen() {
             restaurantId
           );
           setIsVisible(visible ?? true);
-
-          const stats = await getMenuNutritionStats(restaurantId);
-          setNutritionStats(stats);
 
           const reviewStats = await getReviewStats(restaurantId);
           const { count: favCount } = await getRestaurantFavoritesCount(
@@ -249,6 +271,42 @@ export default function OwnerDashboardScreen() {
     setTogglingVisibility(false);
   };
 
+  const handleDeleteStore = () => {
+    const restaurantId = getRestaurantId(selectedRestaurant);
+    if (!restaurantId) return;
+
+    showAlert({
+      title: "Delete Store",
+      message: `Are you sure you want to delete "${selectedRestaurant?.name}"? This action cannot be undone and all associated data (menu, reviews, sales) will be permanently removed.`,
+      buttons: [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            haptics.warning();
+            const success = await deleteDiningSpot(restaurantId);
+            if (success) {
+              haptics.success();
+              showAlert({
+                title: "Store Deleted",
+                message: "Your store has been permanently deleted.",
+                buttons: [{ text: "OK", onPress: () => router.back() }],
+              });
+            } else {
+              haptics.error();
+              showAlert({
+                title: "Error",
+                message: "Failed to delete store. Please try again.",
+                buttons: [{ text: "OK" }],
+              });
+            }
+          },
+        },
+      ],
+    });
+  };
+
   const handleRefresh = () => {
     setIsRefreshing(true);
     loadRestaurants();
@@ -286,29 +344,31 @@ export default function OwnerDashboardScreen() {
   const handleExportPriceHistory = async () => {
     if (priceHistory.length === 0) return;
 
-    const csvContent = generateCSV();
-
     try {
+      const html = generatePriceHistoryPdfHtml();
+      const { uri } = await Print.printToFileAsync({
+        html,
+        base64: false,
+      });
+
       if (Platform.OS === "web") {
-        // Web: Download as file
-        const blob = new Blob([csvContent], { type: "text/csv" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `price-history-${
-          selectedRestaurant?.name || "restaurant"
-        }-${new Date().toISOString().split("T")[0]}.csv`;
-        a.click();
-        URL.revokeObjectURL(url);
-        haptics.success();
+        window.open(uri, "_blank");
       } else {
-        // Mobile: Share
-        await Share.share({
-          message: csvContent,
-          title: `Price History - ${selectedRestaurant?.name}`,
-        });
-        haptics.success();
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(uri, {
+            mimeType: "application/pdf",
+            dialogTitle: `Price History - ${selectedRestaurant?.name}`,
+            UTI: "com.adobe.pdf",
+          });
+        } else {
+          showAlert({
+            title: "PDF Saved",
+            message: `Report saved to: ${uri}`,
+            buttons: [{ text: "OK" }],
+          });
+        }
       }
+      haptics.success();
     } catch (error) {
       logger.error("[OwnerDashboard] Error exporting:", error);
       haptics.error();
@@ -320,21 +380,356 @@ export default function OwnerDashboardScreen() {
     }
   };
 
-  const generateCSV = (): string => {
-    const header =
-      "Menu Item,Old Price,New Price,Change,Change %,Date,Changed By\n";
-    const rows = priceHistory
+  const generatePriceHistoryPdfHtml = (): string => {
+    const eateryName = selectedRestaurant?.name || "Eatery";
+    const currentDate = new Date().toLocaleDateString("en-PH", {
+      weekday: "long",
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    });
+
+    const totalIncreases = priceHistory.filter(r => r.price_change > 0).length;
+    const totalDecreases = priceHistory.filter(r => r.price_change < 0).length;
+    const avgChange = priceHistory.length > 0 
+      ? priceHistory.reduce((sum, r) => sum + r.price_change_percent, 0) / priceHistory.length 
+      : 0;
+    
+    // Group by item for the chart - calculate net change from oldest to newest price
+    const itemChanges = priceHistory.reduce((acc, record) => {
+      if (!acc[record.menu_item_name]) {
+        acc[record.menu_item_name] = {
+          name: record.menu_item_name,
+          changes: [],
+          oldestPrice: record.old_price,
+          newestPrice: record.new_price,
+          oldestDate: record.changed_at,
+          newestDate: record.changed_at,
+        };
+      }
+      acc[record.menu_item_name].changes.push(record);
+      
+      // Track oldest and newest prices based on date
+      const recordDate = new Date(record.changed_at).getTime();
+      const currentOldest = new Date(acc[record.menu_item_name].oldestDate).getTime();
+      const currentNewest = new Date(acc[record.menu_item_name].newestDate).getTime();
+      
+      if (recordDate < currentOldest) {
+        acc[record.menu_item_name].oldestPrice = record.old_price;
+        acc[record.menu_item_name].oldestDate = record.changed_at;
+      }
+      if (recordDate >= currentNewest) {
+        acc[record.menu_item_name].newestPrice = record.new_price;
+        acc[record.menu_item_name].newestDate = record.changed_at;
+      }
+      
+      return acc;
+    }, {} as Record<string, { name: string; changes: any[]; oldestPrice: number; newestPrice: number; oldestDate: string; newestDate: string }>);
+
+    // Calculate net change as newest price - oldest price
+    const itemSummary = Object.values(itemChanges).map(item => ({
+      ...item,
+      totalChange: item.newestPrice - item.oldestPrice,
+    }));
+    const maxChange = Math.max(...itemSummary.map(i => Math.abs(i.totalChange)), 1);
+
+    // Generate bar chart for items
+    const chartBars = itemSummary.slice(0, 8).map(item => {
+      const barWidth = Math.abs(item.totalChange) / maxChange * 100;
+      const isIncrease = item.totalChange > 0;
+      const barColor = isIncrease ? '#EF4444' : '#22C55E';
+      const shortName = item.name.length > 15 ? item.name.substring(0, 15) + '...' : item.name;
+      return `
+        <div class="chart-row">
+          <div class="chart-label">${shortName}</div>
+          <div class="chart-bar-container">
+            <div class="chart-bar" style="width: ${barWidth}%; background: ${barColor};"></div>
+          </div>
+          <div class="chart-value" style="color: ${barColor};">
+            ${isIncrease ? '+' : ''}₱${item.totalChange.toFixed(2)}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    // Generate table rows
+    let rowNum = 0;
+    const historyRows = priceHistory
       .map((record) => {
-        const date = new Date(record.changed_at).toLocaleString();
-        const changedBy = record.changed_by_email || "System";
-        return `"${record.menu_item_name}",₱${record.old_price.toFixed(
-          2
-        )},₱${record.new_price.toFixed(2)},₱${record.price_change.toFixed(
-          2
-        )},${record.price_change_percent.toFixed(1)}%,${date},${changedBy}`;
+        rowNum++;
+        const date = new Date(record.changed_at).toLocaleDateString("en-PH", {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        });
+        const changeColor = record.price_change >= 0 ? "#DC2626" : "#16A34A";
+        const changeIcon = record.price_change >= 0 ? "+" : "";
+        return `
+          <tr>
+            <td class="text-center">${rowNum}</td>
+            <td>${record.menu_item_name}</td>
+            <td class="text-right">₱${record.old_price.toFixed(2)}</td>
+            <td class="text-right">₱${record.new_price.toFixed(2)}</td>
+            <td class="text-right" style="color: ${changeColor}; font-weight: 600;">
+              ${changeIcon}₱${Math.abs(record.price_change).toFixed(2)}
+            </td>
+            <td class="text-right" style="color: ${changeColor}; font-weight: 600;">
+              ${changeIcon}${record.price_change_percent.toFixed(1)}%
+            </td>
+            <td>${date}</td>
+          </tr>
+        `;
       })
-      .join("\n");
-    return header + rows;
+      .join("");
+
+    return `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <title>Price History Report - ${eateryName}</title>
+        <style>
+          * { margin: 0; padding: 0; box-sizing: border-box; }
+          body { 
+            font-family: Arial, sans-serif; 
+            padding: 30px; 
+            color: #333; 
+            background: #fff;
+            font-size: 12px;
+          }
+          
+          h1 {
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 6px;
+            color: #1a1a1a;
+            text-transform: uppercase;
+          }
+          
+          .subtitle {
+            font-size: 10px;
+            color: #666;
+            font-style: italic;
+            margin-bottom: 20px;
+          }
+          
+          .header-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 20px;
+          }
+          
+          .info-section {
+            display: flex;
+            gap: 30px;
+          }
+          
+          .info-item {
+            margin-bottom: 10px;
+          }
+          
+          .info-item label {
+            font-size: 9px;
+            color: #666;
+            text-transform: uppercase;
+            display: block;
+            margin-bottom: 2px;
+          }
+          
+          .info-item .value {
+            font-size: 12px;
+            border: 1px solid #ccc;
+            padding: 5px 10px;
+            display: inline-block;
+            min-width: 100px;
+            background: #fff;
+          }
+          
+          .totals-section {
+            text-align: right;
+          }
+          
+          .total-row {
+            display: flex;
+            justify-content: flex-end;
+            gap: 15px;
+            margin-bottom: 3px;
+          }
+          
+          .total-label {
+            font-size: 10px;
+            color: #666;
+            text-transform: uppercase;
+          }
+          
+          .total-value {
+            font-size: 12px;
+            font-weight: bold;
+            min-width: 50px;
+            text-align: right;
+          }
+          
+          .total-value.increase { color: #DC2626; }
+          .total-value.decrease { color: #22C55E; }
+          
+          .chart-section {
+            margin: 20px 0;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            border: 1px solid #e5e7eb;
+          }
+          
+          .chart-title {
+            font-size: 11px;
+            font-weight: 600;
+            color: #374151;
+            margin-bottom: 12px;
+            text-transform: uppercase;
+          }
+          
+          .chart-row {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+            gap: 10px;
+          }
+          
+          .chart-label {
+            width: 100px;
+            font-size: 10px;
+            color: #4b5563;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          }
+          
+          .chart-bar-container {
+            flex: 1;
+            height: 16px;
+            background: #e5e7eb;
+            border-radius: 4px;
+            overflow: hidden;
+          }
+          
+          .chart-bar {
+            height: 100%;
+            border-radius: 4px;
+            transition: width 0.3s;
+          }
+          
+          .chart-value {
+            width: 70px;
+            font-size: 10px;
+            font-weight: 600;
+            text-align: right;
+          }
+          
+          table { 
+            width: 100%; 
+            border-collapse: collapse; 
+            margin-top: 15px;
+            font-size: 10px;
+          }
+          
+          th { 
+            background: #c9daf8;
+            color: #333; 
+            padding: 8px 6px; 
+            text-align: left; 
+            font-weight: 600;
+            border: 1px solid #a4c2f4;
+            font-size: 9px;
+            text-transform: uppercase;
+          }
+          
+          td { 
+            padding: 6px; 
+            border: 1px solid #ddd; 
+            vertical-align: middle;
+          }
+          
+          tr:nth-child(even) { background: #f8f9fa; }
+          
+          .text-right { text-align: right; }
+          .text-center { text-align: center; }
+          
+          .footer {
+            margin-top: 25px;
+            padding-top: 10px;
+            border-top: 1px solid #ddd;
+            font-size: 9px;
+            color: #999;
+            text-align: center;
+          }
+        </style>
+      </head>
+      <body>
+        <h1>PRICE HISTORY REPORT</h1>
+        <p class="subtitle">Track all menu price changes and adjustments over time.</p>
+        
+        <div class="header-row">
+          <div class="info-section">
+            <div class="info-item">
+              <label>Store Name</label>
+              <div class="value">${eateryName}</div>
+            </div>
+            <div class="info-item">
+              <label>Report Date</label>
+              <div class="value">${currentDate}</div>
+            </div>
+          </div>
+          
+          <div class="totals-section">
+            <div class="total-row">
+              <span class="total-label">Total Changes</span>
+              <span class="total-value">${priceHistory.length}</span>
+            </div>
+            <div class="total-row">
+              <span class="total-label">Price Increases</span>
+              <span class="total-value increase">${totalIncreases}</span>
+            </div>
+            <div class="total-row">
+              <span class="total-label">Price Decreases</span>
+              <span class="total-value decrease">${totalDecreases}</span>
+            </div>
+            <div class="total-row">
+              <span class="total-label">Avg. Change</span>
+              <span class="total-value ${avgChange >= 0 ? 'increase' : 'decrease'}">${avgChange >= 0 ? '+' : ''}${avgChange.toFixed(1)}%</span>
+            </div>
+          </div>
+        </div>
+        
+        ${itemSummary.length > 0 ? `
+        <div class="chart-section">
+          <div class="chart-title">Price Change by Item (Net Change)</div>
+          ${chartBars}
+        </div>
+        ` : ''}
+        
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 35px;" class="text-center">No.</th>
+              <th>Item Name</th>
+              <th style="width: 70px;" class="text-right">Old Price</th>
+              <th style="width: 70px;" class="text-right">New Price</th>
+              <th style="width: 70px;" class="text-right">Change</th>
+              <th style="width: 55px;" class="text-right">%</th>
+              <th style="width: 80px;">Date</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${historyRows || '<tr><td colspan="7" style="text-align: center; padding: 20px; color: #999;">No price changes recorded</td></tr>'}
+          </tbody>
+        </table>
+        
+        <div class="footer">
+          Generated by BudgetWise on ${new Date().toLocaleString("en-PH")}
+        </div>
+      </body>
+      </html>
+    `;
   };
 
   const renderBackdrop = useCallback(
@@ -367,6 +762,7 @@ export default function OwnerDashboardScreen() {
     return (
       <SafeAreaView
         style={[styles.container, { backgroundColor: colors.background }]}
+        edges={isAdminMode ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']}
       >
         {AlertComponent}
         <View style={[styles.header, { borderBottomColor: colors.border }]}>
@@ -425,19 +821,13 @@ export default function OwnerDashboardScreen() {
     return (
       <SafeAreaView
         style={[styles.container, { backgroundColor: colors.background }]}
+        edges={isAdminMode ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']}
       >
         {AlertComponent}
         <View style={[styles.header, { borderBottomColor: colors.border }]}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={colors.text} />
-          </TouchableOpacity>
           <ThemedText variant="h3" weight="bold">
-            Owner Dashboard
+            Dashboard
           </ThemedText>
-          <View style={styles.backButton} />
         </View>
         <View style={styles.emptyContainer}>
           <Ionicons
@@ -446,10 +836,10 @@ export default function OwnerDashboardScreen() {
             color={colors.textSecondary}
           />
           <ThemedText variant="h4" weight="bold" style={styles.emptyTitle}>
-            No Approved Restaurants
+            No Approved Eateries
           </ThemedText>
           <ThemedText variant="body" color="secondary" style={styles.emptyText}>
-            You don't have any approved restaurants yet. Submit a restaurant to
+            You don't have any approved eateries yet. Submit an eatery to
             get started!
           </ThemedText>
           <TouchableOpacity
@@ -457,7 +847,7 @@ export default function OwnerDashboardScreen() {
             onPress={() => safePush("/submit-spot")}
           >
             <Ionicons name="add-circle-outline" size={24} color="white" />
-            <Text style={styles.submitButtonText}>Submit Restaurant</Text>
+            <Text style={styles.submitButtonText}>Submit Eatery</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -467,20 +857,14 @@ export default function OwnerDashboardScreen() {
   return (
     <SafeAreaView
       style={[styles.container, { backgroundColor: colors.background }]}
+      edges={isAdminMode ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']}
     >
       {AlertComponent}
 
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
-        <TouchableOpacity
-          onPress={() => router.back()}
-          style={styles.backButton}
-        >
-          <Ionicons name="arrow-back" size={24} color={colors.text} />
-        </TouchableOpacity>
         <ThemedText variant="h3" weight="bold">
-          {isAdminMode ? "Restaurant Dashboard" : "Owner Dashboard"}
+          {isAdminMode ? "Restaurant Dashboard" : "Dashboard"}
         </ThemedText>
-        <View style={styles.backButton} />
       </View>
 
       <ScrollView
@@ -493,7 +877,8 @@ export default function OwnerDashboardScreen() {
           />
         }
       >
-        {/* Restaurant Selector */}
+        {/* Restaurant Selector - Only show for admin or when owner has multiple restaurants */}
+        {(isAdminMode || restaurants.length > 1) && (
         <View style={[styles.card, { backgroundColor: colors.surface }]}>
           <ThemedText
             variant="body"
@@ -542,6 +927,7 @@ export default function OwnerDashboardScreen() {
             ) : null}
           </View>
         </View>
+        )}
 
         {/* Visibility Toggle */}
         <View style={[styles.card, { backgroundColor: colors.surface }]}>
@@ -550,7 +936,7 @@ export default function OwnerDashboardScreen() {
             weight="semiBold"
             style={styles.sectionLabel}
           >
-            Restaurant Visibility
+            Store Visibility
           </ThemedText>
           <View
             style={[
@@ -573,8 +959,8 @@ export default function OwnerDashboardScreen() {
                 </ThemedText>
                 <ThemedText variant="small" color="secondary">
                   {isVisible
-                    ? "Your restaurant is visible on the map"
-                    : "Your restaurant is hidden from the map"}
+                    ? "Your store is visible on the map"
+                    : "Your store is hidden from the map"}
                 </ThemedText>
               </View>
             </View>
@@ -609,7 +995,14 @@ export default function OwnerDashboardScreen() {
         <View style={styles.actionsGrid}>
           <TouchableOpacity
             style={[styles.actionCard, { backgroundColor: colors.surface }]}
-            onPress={() => safePush("/(owner)/sales-logger" as any)}
+            onPress={() => {
+              const restaurantId = getRestaurantId(selectedRestaurant);
+              if (isAdminMode && restaurantId) {
+                safePush(`/(owner)/sales-logger?adminMode=true&restaurantId=${restaurantId}` as any);
+              } else {
+                safePush("/(owner)/sales-logger" as any);
+              }
+            }}
           >
             <View
               style={[
@@ -637,7 +1030,14 @@ export default function OwnerDashboardScreen() {
 
           <TouchableOpacity
             style={[styles.actionCard, { backgroundColor: colors.surface }]}
-            onPress={() => safePush("/(owner)/sales-history" as any)}
+            onPress={() => {
+              const restaurantId = getRestaurantId(selectedRestaurant);
+              if (isAdminMode && restaurantId) {
+                safePush(`/(owner)/sales-history?adminMode=true&restaurantId=${restaurantId}` as any);
+              } else {
+                safePush("/(owner)/sales-history" as any);
+              }
+            }}
           >
             <View
               style={[
@@ -745,9 +1145,40 @@ export default function OwnerDashboardScreen() {
               color="secondary"
               style={styles.actionSubtitle}
             >
-              Restaurant details
+              Store details
             </ThemedText>
           </TouchableOpacity>
+
+          {/* Delete Store Button - Only for owners (not admin mode) */}
+          {!isAdminMode && (
+            <TouchableOpacity
+              style={[styles.actionCard, { backgroundColor: colors.surface }]}
+              onPress={handleDeleteStore}
+            >
+              <View
+                style={[
+                  styles.actionIconContainer,
+                  { backgroundColor: "#FFEBEE" },
+                ]}
+              >
+                <Ionicons name="trash" size={28} color="#F44336" />
+              </View>
+              <ThemedText
+                variant="body"
+                weight="semiBold"
+                style={styles.actionTitle}
+              >
+                Delete Store
+              </ThemedText>
+              <ThemedText
+                variant="small"
+                color="secondary"
+                style={styles.actionSubtitle}
+              >
+                Remove permanently
+              </ThemedText>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* Restaurant Stats */}
@@ -793,103 +1224,6 @@ export default function OwnerDashboardScreen() {
             </View>
           </View>
         </View>
-
-        {/* Nutrition Coverage Card */}
-        {nutritionStats && nutritionStats.total_items > 0 && (
-          <View style={[styles.card, { backgroundColor: colors.surface }]}>
-            <View style={styles.nutritionHeader}>
-              <ThemedText variant="body" weight="semiBold">
-                Nutrition Coverage
-              </ThemedText>
-              <TouchableOpacity
-                style={styles.nutritionFetchAllButton}
-                onPress={() =>
-                  safePush("/admin/menu-management?ownerOnly=true" as any)
-                }
-              >
-                <Ionicons name="nutrition" size={16} color={colors.primary} />
-                <Text
-                  style={[styles.nutritionFetchText, { color: colors.primary }]}
-                >
-                  Manage
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* Progress Bar */}
-            <View style={styles.nutritionProgressContainer}>
-              <View
-                style={[
-                  styles.nutritionProgressBar,
-                  { backgroundColor: colors.border },
-                ]}
-              >
-                <View
-                  style={[
-                    styles.nutritionProgressFill,
-                    {
-                      width: `${nutritionStats.nutrition_coverage_percent}%`,
-                      backgroundColor:
-                        nutritionStats.nutrition_coverage_percent >= 80
-                          ? "#4CAF50"
-                          : nutritionStats.nutrition_coverage_percent >= 50
-                          ? "#FF9800"
-                          : "#F44336",
-                    },
-                  ]}
-                />
-              </View>
-              <ThemedText
-                variant="small"
-                weight="semiBold"
-                style={styles.nutritionPercentText}
-              >
-                {nutritionStats.nutrition_coverage_percent}%
-              </ThemedText>
-            </View>
-
-            {/* Stats Row */}
-            <View style={styles.nutritionStatsRow}>
-              <View style={styles.nutritionStatItem}>
-                <View
-                  style={[
-                    styles.nutritionStatDot,
-                    { backgroundColor: "#4CAF50" },
-                  ]}
-                />
-                <ThemedText variant="small" color="secondary">
-                  With nutrition: {nutritionStats.items_with_nutrition}
-                </ThemedText>
-              </View>
-              <View style={styles.nutritionStatItem}>
-                <View
-                  style={[
-                    styles.nutritionStatDot,
-                    { backgroundColor: "#F44336" },
-                  ]}
-                />
-                <ThemedText variant="small" color="secondary">
-                  Missing: {nutritionStats.items_without_nutrition}
-                </ThemedText>
-              </View>
-            </View>
-
-            {/* Low coverage warning */}
-            {nutritionStats.nutrition_coverage_percent < 50 && (
-              <View
-                style={[
-                  styles.nutritionWarning,
-                  { backgroundColor: "#FFF3E0", borderColor: "#FF9800" },
-                ]}
-              >
-                <Ionicons name="alert-circle" size={16} color="#FF9800" />
-                <Text style={styles.nutritionWarningText}>
-                  Add nutrition data to help students make informed choices!
-                </Text>
-              </View>
-            )}
-          </View>
-        )}
       </ScrollView>
 
       {/* Price History Bottom Sheet */}
@@ -1166,73 +1500,6 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1,
     marginTop: 12,
-  },
-  nutritionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 12,
-  },
-  nutritionFetchAllButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: "rgba(76, 175, 80, 0.1)",
-  },
-  nutritionFetchText: {
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  nutritionProgressContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    marginBottom: 12,
-  },
-  nutritionProgressBar: {
-    flex: 1,
-    height: 8,
-    borderRadius: 4,
-    overflow: "hidden",
-  },
-  nutritionProgressFill: {
-    height: "100%",
-    borderRadius: 4,
-  },
-  nutritionPercentText: {
-    minWidth: 36,
-    textAlign: "right",
-  },
-  nutritionStatsRow: {
-    flexDirection: "row",
-    gap: 16,
-  },
-  nutritionStatItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  nutritionStatDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  nutritionWarning: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    padding: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    marginTop: 12,
-  },
-  nutritionWarningText: {
-    fontSize: 12,
-    color: "#F57C00",
-    flex: 1,
   },
   restaurantCard: {
     flexDirection: "row",

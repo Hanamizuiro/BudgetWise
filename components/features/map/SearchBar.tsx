@@ -104,9 +104,6 @@ export default function SearchBar({
           spot.average_rating >= 4.0
         ) {
           relevanceScore += spot.average_rating * 2;
-          if (spot.average_rating >= 4.5) {
-            matchReasons.push("⭐ Highly rated");
-          }
         }
 
         // Only include results with meaningful relevance (at least name/category match)
@@ -354,7 +351,7 @@ export default function SearchBar({
         <TextInput
           ref={inputRef}
           style={[styles.budgetInput, { color: theme.colors.text }]}
-          placeholder="Search dishes or restaurants..."
+          placeholder="Enter your budget or search food"
           placeholderTextColor={theme.colors.textSecondary}
           value={budget}
           onChangeText={handleBudgetChange}
@@ -612,16 +609,6 @@ export default function SearchBar({
                       >
                         {item.name}
                       </Text>
-                      {!isRestaurant && (
-                        <View
-                          style={[
-                            styles.typeBadge,
-                            { backgroundColor: theme.colors.accent },
-                          ]}
-                        >
-                          <Text style={styles.typeBadgeText}>DISH</Text>
-                        </View>
-                      )}
                     </View>
                     {!isRestaurant && result.menuItem && (
                       <Text

@@ -83,11 +83,6 @@ export const NutritionalInfoModal: React.FC<NutritionalInfoModalProps> = ({
             <ThemedText variant="h3" weight="bold" style={styles.headerTitle}>
               {item.name}
             </ThemedText>
-            {item.serving_size && (
-              <ThemedText variant="body" color="secondary">
-                Serving size: {item.serving_size}
-              </ThemedText>
-            )}
           </View>
           <Pressable
             onPress={onClose}
@@ -131,13 +126,7 @@ export const NutritionalInfoModal: React.FC<NutritionalInfoModalProps> = ({
                   <Text style={styles.calorieNumber}>
                     {Math.round(item.calories)}
                   </Text>
-                  <Text style={styles.calorieLabel}>calories per serving</Text>
-                  {item.serving_size_g !== null &&
-                    item.serving_size_g !== undefined && (
-                      <Text style={styles.servingSizeLabel}>
-                        ({item.serving_size_g}g serving)
-                      </Text>
-                    )}
+                  <Text style={styles.calorieLabel}>calories</Text>
                 </View>
               </View>
             )}

@@ -195,6 +195,92 @@ export const getDashboardStats = async (): Promise<DashboardStats | null> => {
 // Restaurant Owners Management
 // ============================================================================
 
+// Type for dining spots with owner info (for admin management)
+export type DiningSpotWithOwner = {
+  id: string;
+  name: string;
+  description: string | null;
+  address: string | null;
+  latitude: number;
+  longitude: number;
+  price_range: number | null;
+  food_category: string | null;
+  image_url: string | null;
+  phone: string | null;
+  website: string | null;
+  owner_id: string | null;
+  is_visible: boolean;
+  created_at: string;
+  owner_info?: {
+    id: string;
+    business_name: string;
+    owner_name: string;
+    email: string;
+  } | null;
+};
+
+// Get all dining spots with owner info for admin management
+export const getDiningSpotsWithOwners = async (): Promise<DiningSpotWithOwner[]> => {
+  // Fetch dining spots first
+  const { data: spotsData, error: spotsError } = await supabase
+    .from("dining_spots")
+    .select(`
+      id,
+      name,
+      description,
+      address,
+      latitude,
+      longitude,
+      price_range,
+      food_category,
+      image_url,
+      phone,
+      website,
+      owner_id,
+      is_visible,
+      created_at
+    `)
+    .order("name", { ascending: true });
+
+  if (spotsError) {
+    logger.error("[Admin] Error fetching dining spots:", spotsError);
+    return [];
+  }
+
+  const spots = spotsData || [];
+  
+  // Get unique owner IDs (filtering out nulls)
+  // Note: owner_id is actually user_id (auth.users.id), not restaurant_owners.id
+  const ownerUserIds = [...new Set(spots.map(s => s.owner_id).filter(Boolean))] as string[];
+  
+  // Fetch owner info by user_id if there are any owner IDs
+  let ownersMap: Record<string, { id: string; business_name: string; owner_name: string; email: string }> = {};
+  
+  if (ownerUserIds.length > 0) {
+    // Look up by user_id since owner_id contains user_id
+    const { data: ownersData, error: ownersError } = await supabase
+      .from("restaurant_owners")
+      .select("id, user_id, business_name, owner_name, email")
+      .in("user_id", ownerUserIds);
+    
+    if (ownersError) {
+      logger.warn("[Admin] Error fetching owners (continuing without owner info):", ownersError);
+    } else {
+      // Create a map keyed by user_id for quick lookup
+      ownersMap = (ownersData || []).reduce((acc, owner) => {
+        acc[owner.user_id] = owner;
+        return acc;
+      }, {} as typeof ownersMap);
+    }
+  }
+
+  // Combine spots with owner info (lookup by owner_id which is the user_id)
+  return spots.map((spot) => ({
+    ...spot,
+    owner_info: spot.owner_id ? ownersMap[spot.owner_id] || null : null,
+  }));
+};
+
 export const getPendingOwners = async (): Promise<RestaurantOwner[]> => {
   const { data, error } = await supabase
     .from("restaurant_owners")
@@ -222,6 +308,174 @@ export const getAllOwners = async (): Promise<RestaurantOwner[]> => {
   }
 
   return data || [];
+};
+
+// Get approved owners for assignment dropdown
+export const getApprovedOwnersForAssignment = async (): Promise<
+  Array<{
+    id: string;
+    user_id: string;
+    business_name: string | null;
+    owner_name: string | null;
+    email: string | null;
+  }>
+> => {
+  const { data, error } = await supabase
+    .from("restaurant_owners")
+    .select("id, user_id, business_name, owner_name, email")
+    .eq("verification_status", "approved")
+    .order("business_name", { ascending: true });
+
+  if (error) {
+    logger.error("[Admin] Error fetching approved owners:", error);
+    return [];
+  }
+
+  return data || [];
+};
+
+// Get all users from users_profiles for owner assignment (Option A)
+export const getAllUsersForOwnerAssignment = async (): Promise<
+  Array<{
+    id: string; // This is the user_id from users_profiles
+    full_name: string | null;
+    email: string | null;
+    restaurant_owner_id: string | null; // If they already have a restaurant_owner record
+  }>
+> => {
+  // First get all users_profiles
+  const { data: profiles, error: profilesError } = await supabase
+    .from("users_profiles")
+    .select("id, full_name, email")
+    .order("full_name", { ascending: true });
+
+  if (profilesError) {
+    logger.error("[Admin] Error fetching profiles:", profilesError);
+    return [];
+  }
+
+  if (!profiles || profiles.length === 0) {
+    return [];
+  }
+
+  // Get all restaurant_owners to map user_id to owner_id
+  const { data: owners, error: ownersError } = await supabase
+    .from("restaurant_owners")
+    .select("id, user_id");
+
+  if (ownersError) {
+    logger.warn("[Admin] Error fetching restaurant_owners:", ownersError);
+  }
+
+  // Create a map of user_id to restaurant_owner_id
+  const ownerMap = new Map<string, string>();
+  (owners || []).forEach((owner) => {
+    ownerMap.set(owner.user_id, owner.id);
+  });
+
+  // Combine the data
+  return profiles.map((profile) => ({
+    id: profile.id,
+    full_name: profile.full_name,
+    email: profile.email,
+    restaurant_owner_id: ownerMap.get(profile.id) || null,
+  }));
+};
+
+// Assign a user as owner of a dining spot
+// Note: dining_spots.owner_id references auth.users(id), so we use userId directly
+export const assignUserAsOwner = async (
+  diningSpotId: string,
+  userId: string
+): Promise<{ success: boolean; error?: string }> => {
+  try {
+    requireOnline("assign user as owner");
+
+    // Get the dining spot name to use as business_name
+    const { data: diningSpot } = await supabase
+      .from("dining_spots")
+      .select("name")
+      .eq("id", diningSpotId)
+      .single();
+
+    // Ensure user has a restaurant_owner record (for owner dashboard access)
+    const { data: existingOwner, error: checkError } = await supabase
+      .from("restaurant_owners")
+      .select("id, owner_name")
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    if (checkError) {
+      logger.error("[Admin] Error checking existing owner:", checkError);
+      // Continue anyway - we'll still assign the user
+    }
+
+    // Get user profile info
+    const { data: profile } = await supabase
+      .from("users_profiles")
+      .select("full_name, email")
+      .eq("id", userId)
+      .single();
+
+    // If no restaurant_owner record exists, create one
+    if (!existingOwner) {
+      // Create new restaurant_owner record with auto-approved status
+      const { error: createError } = await supabase
+        .from("restaurant_owners")
+        .insert({
+          user_id: userId,
+          business_name: diningSpot?.name || "Assigned Store",
+          owner_name: profile?.full_name || "Unknown",
+          email: profile?.email || "",
+          phone: "",
+          verification_status: "approved",
+          verified_at: new Date().toISOString(),
+        });
+
+      if (createError) {
+        logger.warn("[Admin] Error creating restaurant_owner (non-fatal):", createError);
+        // Continue - we can still assign the user as owner
+      }
+    } else {
+      // Update existing owner record with new business name and ensure owner_name is set
+      await supabase
+        .from("restaurant_owners")
+        .update({
+          business_name: diningSpot?.name || "Assigned Store",
+          owner_name: profile?.full_name || existingOwner.owner_name || "Unknown",
+          verification_status: "approved",
+          verified_at: new Date().toISOString(),
+        })
+        .eq("id", existingOwner.id);
+    }
+
+    // Update the dining spot with the user's ID directly (not restaurant_owner.id)
+    logger.log("[Admin] Updating dining_spot", diningSpotId, "with owner_id:", userId);
+    const { error: updateError, data: updateData } = await supabase
+      .from("dining_spots")
+      .update({
+        owner_id: userId, // Use userId directly since FK references auth.users
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", diningSpotId)
+      .select("id, name, owner_id");
+
+    logger.log("[Admin] Update result:", { updateData, updateError: updateError?.message });
+
+    if (updateError) {
+      logger.error("[Admin] Error updating dining spot owner:", updateError);
+      return { success: false, error: "Failed to update dining spot" };
+    }
+
+    // Clear caches
+    clearDiningSpotsCache();
+    clearRecommendationsCache();
+
+    return { success: true };
+  } catch (error) {
+    logger.error("[Admin] Error in assignUserAsOwner:", error);
+    return { success: false, error: "An unexpected error occurred" };
+  }
 };
 
 export const approveRestaurantOwner = async (
@@ -333,8 +587,13 @@ export const approveRestaurantSubmission = async (
       return null;
     }
 
+    // Type the submission with owner details
+    type SubmissionWithOwner = typeof submission & {
+      restaurant_owners: { id: string; user_id: string };
+    };
+    
     // Get the actual user_id from restaurant_owners (not the owner record id)
-    const userId = (submission as any).restaurant_owners?.user_id;
+    const userId = (submission as SubmissionWithOwner).restaurant_owners?.user_id;
 
     // Step 2: Create the dining spot with the correct owner_id (user_id)
     const { data: diningSpot, error: createError } = await supabase
@@ -483,6 +742,7 @@ export const updateDiningSpot = async (
     website: string | null;
     foodpanda_url: string | null;
     hours: string | null;
+    owner_id: string | null;
   }>
 ): Promise<boolean> => {
   requireOnline("update dining spot");

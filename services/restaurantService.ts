@@ -1,5 +1,6 @@
 import {
   DiningSpot as DiningSpotType,
+  MenuItemWithSection,
   SortOption as SortOptionType,
 } from "@/types";
 import { logger } from "@/utils/logger";
@@ -214,6 +215,9 @@ export const getDiningSpots = async (
 ): Promise<DiningSpot[]> => {
   let query = supabase.from("dining_spots").select("*");
 
+  // Only show visible restaurants to users (respects "Hidden From Users" toggle)
+  query = query.eq("is_visible", true);
+
   // Filter by actual budget amount - show restaurants with menu items <= budget
   if (maxBudget && maxBudget > 0) {
     // Show restaurants where the minimum price is <= user's budget
@@ -417,8 +421,8 @@ export const searchByBudget = async (
 
     if (!menuItems) return [];
 
-    for (const item of menuItems) {
-      const section = (item as any).menu_sections;
+    for (const item of menuItems as MenuItemWithSection[]) {
+      const section = item.menu_sections;
       const restaurant = section?.dining_spots;
       if (!restaurant) continue;
 
@@ -444,7 +448,6 @@ export const searchByBudget = async (
         // Distance-based scoring
         if (distance < 1) {
           relevanceScore += 25;
-          matchReasons.push("📍 Nearby");
         } else if (distance < 3) {
           relevanceScore += 15;
         } else if (distance < 5) {
@@ -456,30 +459,22 @@ export const searchByBudget = async (
       const priceRatio = item.price / budget;
       if (priceRatio <= 0.3) {
         relevanceScore += 30;
-        matchReasons.push("💰 Great value");
       } else if (priceRatio <= 0.5) {
         relevanceScore += 20;
-        matchReasons.push("💰 Good value");
       } else if (priceRatio <= 0.7) {
         relevanceScore += 10;
-        matchReasons.push("Within budget");
       } else {
         relevanceScore += 5;
-        matchReasons.push("Fits budget");
       }
 
       // Popular boost
       if (item.is_popular) {
         relevanceScore += 15;
-        matchReasons.push("🔥 Popular");
       }
 
       // Rating boost from restaurant
       if (restaurant.average_rating) {
         relevanceScore += restaurant.average_rating * 3;
-        if (restaurant.average_rating >= 4.5) {
-          matchReasons.push("⭐ Top rated");
-        }
       }
 
       // Calories info bonus
@@ -634,9 +629,6 @@ export const searchWithMenuItems = async (
           // Rating boost (only for matched restaurants)
           if (spot.average_rating && spot.average_rating >= 4.0) {
             relevanceScore += spot.average_rating * 2;
-            if (spot.average_rating >= 4.5) {
-              matchReasons.push("⭐ Highly rated");
-            }
           }
         }
 
@@ -688,8 +680,8 @@ export const searchWithMenuItems = async (
     const { data: menuItems, error: menuError } = await menuQuery;
 
     if (!menuError && menuItems) {
-      for (const item of menuItems) {
-        const section = (item as any).menu_sections;
+      for (const item of menuItems as MenuItemWithSection[]) {
+        const section = item.menu_sections;
         const restaurant = section?.dining_spots;
         if (!restaurant) continue;
 
@@ -756,7 +748,6 @@ export const searchWithMenuItems = async (
           // Popular boost (only for matched items)
           if (item.is_popular) {
             relevanceScore += 8;
-            matchReasons.push("🔥 Popular");
           }
 
           // Value boost (only for matched items)
@@ -764,7 +755,6 @@ export const searchWithMenuItems = async (
             const priceRatio = item.price / maxBudget;
             if (priceRatio < 0.5) {
               relevanceScore += 10;
-              matchReasons.push("💰 Great value");
             }
           }
         }
@@ -983,6 +973,11 @@ function applyFiltersToSpots(
 
   let filtered = [...spots];
 
+  // Filter out hidden restaurants (respects "Hidden From Users" toggle)
+  // Only show spots where is_visible is explicitly true
+  filtered = filtered.filter((spot) => spot.is_visible === true);
+  logger.log("[applyFiltersToSpots] After visibility filter:", filtered.length);
+
   // Budget filter - show restaurants where user can afford at least one item
   if (maxBudget && maxBudget > 0) {
     logger.log(
@@ -1180,6 +1175,8 @@ export const getOwnedRestaurants = async (
       data: { user },
     } = await supabase.auth.getUser();
 
+    logger.log("[RestaurantService] getOwnedRestaurants called, ownerOnly:", ownerOnly, "user:", user?.id);
+
     if (!user) {
       logger.warn("[RestaurantService] No authenticated user");
       return [];
@@ -1217,10 +1214,13 @@ export const getOwnedRestaurants = async (
 
     // Get restaurants where the current user is the owner
     // dining_spots.owner_id references users.id directly
+    logger.log("[RestaurantService] Querying dining_spots for owner_id:", user.id);
     const { data, error } = await supabase
       .from("dining_spots")
       .select("*")
       .eq("owner_id", user.id);
+
+    logger.log("[RestaurantService] Query result:", { count: data?.length, error: error?.message, data: data?.map(d => ({ id: d.id, name: d.name, owner_id: d.owner_id })) });
 
     if (error) {
       logger.error(

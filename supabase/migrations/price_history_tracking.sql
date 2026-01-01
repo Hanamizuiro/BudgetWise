@@ -5,6 +5,14 @@
 -- Drop existing table if it exists (for clean migration)
 DROP TABLE IF EXISTS menu_item_price_history CASCADE;
 
+-- Drop any existing triggers that might conflict
+DROP TRIGGER IF EXISTS trigger_log_price_change ON menu_items;
+DROP TRIGGER IF EXISTS track_menu_item_price_changes ON menu_items;
+
+-- Drop any existing conflicting functions
+DROP FUNCTION IF EXISTS log_price_change() CASCADE;
+DROP FUNCTION IF EXISTS log_menu_item_price_change() CASCADE;
+
 -- Create price history table
 CREATE TABLE menu_item_price_history (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

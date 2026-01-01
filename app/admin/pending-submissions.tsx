@@ -73,7 +73,7 @@ export default function PendingSubmissionsScreen() {
 
     showAlert({
       title: "Approve Submission",
-      message: `Are you sure you want to approve "${submission.name}"? This will create a new dining spot.`,
+      message: `Are you sure you want to approve "${submission.name}"? This will create a new eatery.`,
       buttons: [
         { text: "Cancel", style: "cancel" },
         {
@@ -89,7 +89,7 @@ export default function PendingSubmissionsScreen() {
               if (diningSpotId) {
                 showAlert({
                   title: "Success",
-                  message: "Restaurant submission approved successfully!",
+                  message: "Eatery submission approved successfully!",
                   buttons: [{ text: "OK" }],
                 });
                 loadSubmissions(); // Reload list
@@ -247,19 +247,6 @@ export default function PendingSubmissionsScreen() {
             </Text>
           </View>
         )}
-
-        <View style={styles.detailsRow}>
-          <Ionicons
-            name="cash-outline"
-            size={16}
-            color={theme.colors.textSecondary}
-          />
-          <Text
-            style={[styles.detailText, { color: theme.colors.textSecondary }]}
-          >
-            Price Range: {"₱".repeat(item.price_range)}
-          </Text>
-        </View>
 
         <View style={styles.detailsRow}>
           <Ionicons

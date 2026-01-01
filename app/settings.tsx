@@ -77,7 +77,7 @@ export default function SettingsScreen() {
     showAlert({
       title: "About BudgetWise",
       message:
-        "Version 1.0.0\n\nBudgetWise helps you discover and explore the best dining spots within your budget.\n\n© 2025\nAll rights reserved.",
+        "Version 1.0.0\n\nBudget Wise helps you discover and explore the best eateries within your budget.\n\n© 2025\nAll rights reserved.",
       buttons: [{ text: "OK" }],
     });
   };
@@ -86,7 +86,7 @@ export default function SettingsScreen() {
     showAlert({
       title: "Privacy Policy",
       message:
-        "Your privacy is important to us. We collect and use your data to provide a better experience.\n\nData we collect:\n• Email address\n• Profile information\n• Location data (when using map)\n• Reviews and ratings\n\nWe never share your personal data with third parties.",
+        "Your privacy is important to us. We collect and use your data to provide a better experience.\n\nData we collect:\n• Email address\n• Profile information\n• Reviews and ratings\n",
       buttons: [{ text: "OK" }],
     });
   };
@@ -334,7 +334,7 @@ export default function SettingsScreen() {
             <ThemedCard variant="default" style={styles.card}>
               <TouchableOpacity
                 style={styles.settingRow}
-                onPress={() => safePush("/(owner)/dashboard" as any)}
+                onPress={() => safePush("/(owner)/dashboard")}
               >
                 <View style={styles.settingLeft}>
                   <View
@@ -372,7 +372,10 @@ export default function SettingsScreen() {
               <TouchableOpacity
                 style={styles.settingRow}
                 onPress={() =>
-                  safePush("/admin/menu-management?ownerOnly=true" as any)
+                  safePush({
+                    pathname: "/admin/menu-management",
+                    params: { ownerOnly: "true" },
+                  })
                 }
               >
                 <View style={styles.settingLeft}>
@@ -410,7 +413,7 @@ export default function SettingsScreen() {
 
               <TouchableOpacity
                 style={styles.settingRow}
-                onPress={() => safePush("/(owner)/sales-logger" as any)}
+                onPress={() => safePush("/(owner)/sales-logger")}
               >
                 <View style={styles.settingLeft}>
                   <View
@@ -447,7 +450,7 @@ export default function SettingsScreen() {
 
               <TouchableOpacity
                 style={styles.settingRow}
-                onPress={() => safePush("/(owner)/sales-history" as any)}
+                onPress={() => safePush("/(owner)/sales-history")}
               >
                 <View style={styles.settingLeft}>
                   <View

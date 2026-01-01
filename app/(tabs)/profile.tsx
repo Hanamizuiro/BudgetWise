@@ -11,14 +11,11 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { checkIsAdmin } from "@/services/adminService";
 import { pickAndUploadAvatar, updateProfile } from "@/services/profileService";
-import {
-  getOwnerStatus,
-  getUserSubmissions,
-} from "@/services/spotSubmissionService";
+import { getOwnedRestaurants } from "@/services/restaurantService";
 import { logger } from "@/utils/logger";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -53,16 +50,13 @@ export default function ProfileScreen() {
   const checkOwnerStatus = useCallback(async () => {
     if (!user) return;
     try {
-      const ownerStatus = await getOwnerStatus(user.id);
-      if (ownerStatus && ownerStatus.verification_status === "approved") {
-        const submissions = await getUserSubmissions(ownerStatus.id);
-        const hasApproved = submissions.some(
-          (s) => s.submission_status === "approved"
-        );
-        setHasApprovedSpot(hasApproved);
-      }
+      // Check if user owns any restaurants directly via dining_spots.owner_id
+      const ownedRestaurants = await getOwnedRestaurants(true);
+      const hasSpot = ownedRestaurants && ownedRestaurants.length > 0;
+      setHasApprovedSpot(hasSpot);
     } catch (error) {
       logger.error("[Profile] Error checking owner status:", error);
+      setHasApprovedSpot(false);
     }
   }, [user]);
 
@@ -87,6 +81,16 @@ export default function ProfileScreen() {
       checkOwnerStatus();
     }
   }, [user, checkAdminStatus, checkOwnerStatus]);
+
+  // Auto-refresh owner status when screen gains focus
+  // This ensures Submit Eatery button appears if user is removed as owner
+  useFocusEffect(
+    useCallback(() => {
+      if (user) {
+        checkOwnerStatus();
+      }
+    }, [user, checkOwnerStatus])
+  );
 
   const handleUpdateName = async () => {
     if (!user || !fullName.trim()) {
@@ -376,7 +380,7 @@ export default function ProfileScreen() {
                     Admin Dashboard
                   </ThemedText>
                   <ThemedText variant="small" color="secondary">
-                    Manage restaurants & users
+                    Manage eateries & users
                   </ThemedText>
                 </View>
                 <Ionicons
@@ -387,37 +391,33 @@ export default function ProfileScreen() {
               </TouchableOpacity>
             )}
 
-            <TouchableOpacity
-              style={styles.actionRow}
-              onPress={() =>
-                router.push(
-                  hasApprovedSpot ? "/(owner)/dashboard" : "/submit-spot"
-                )
-              }
-            >
-              <View style={[styles.iconCircle, { backgroundColor: "#FFF3E0" }]}>
+            {!hasApprovedSpot && (
+              <TouchableOpacity
+                style={styles.actionRow}
+                onPress={() => router.push("/submit-spot")}
+              >
+                <View style={[styles.iconCircle, { backgroundColor: "#FFF3E0" }]}>
+                  <Ionicons
+                    name="storefront-outline"
+                    size={20}
+                    color="#FF9800"
+                  />
+                </View>
+                <View style={styles.infoContent}>
+                  <ThemedText variant="body" weight="medium">
+                    Submit Eatery
+                  </ThemedText>
+                  <ThemedText variant="small" color="secondary">
+                    Share your favorite spots
+                  </ThemedText>
+                </View>
                 <Ionicons
-                  name={hasApprovedSpot ? "storefront" : "storefront-outline"}
+                  name="chevron-forward"
                   size={20}
-                  color="#FF9800"
+                  color={colors.textSecondary}
                 />
-              </View>
-              <View style={styles.infoContent}>
-                <ThemedText variant="body" weight="medium">
-                  {hasApprovedSpot ? "Spot Dashboard" : "Submit Dining Spot"}
-                </ThemedText>
-                <ThemedText variant="small" color="secondary">
-                  {hasApprovedSpot
-                    ? "Manage your dining spot"
-                    : "Share your favorite spots"}
-                </ThemedText>
-              </View>
-              <Ionicons
-                name="chevron-forward"
-                size={20}
-                color={colors.textSecondary}
-              />
-            </TouchableOpacity>
+              </TouchableOpacity>
+            )}
 
             <TouchableOpacity
               style={styles.actionRow}

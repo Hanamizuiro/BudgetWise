@@ -462,23 +462,6 @@ export default function MenuTab({
 
             {/* Additional details */}
             <View style={styles.itemDetails}>
-              {item.serving_size && (
-                <View style={styles.detailBadge}>
-                  <Ionicons
-                    name="people-outline"
-                    size={14}
-                    color={theme.colors.textSecondary}
-                  />
-                  <Text
-                    style={[
-                      styles.detailText,
-                      { color: theme.colors.textSecondary },
-                    ]}
-                  >
-                    {item.serving_size}
-                  </Text>
-                </View>
-              )}
               {item.spice_level !== null && item.spice_level > 0 && (
                 <View style={styles.detailBadge}>
                   <Ionicons name="flame-outline" size={14} color="#EF5350" />

@@ -75,12 +75,18 @@ export const addFavorite = async (
       return { data: null, error: new Error(error.message) };
     }
 
-    const favoriteWithDetails = {
-      ...(data as any),
-      dining_spots: Array.isArray((data as any)?.dining_spots)
-        ? (data as any)?.dining_spots?.[0] || null
-        : (data as any)?.dining_spots ?? null,
-    } as Favorite;
+    // Type the response properly to avoid `as any` casts
+    type FavoriteResponse = Omit<Favorite, 'dining_spots'> & {
+      dining_spots: DiningSpot | DiningSpot[] | null;
+    };
+    
+    const responseData = data as FavoriteResponse;
+    const favoriteWithDetails: Favorite = {
+      ...responseData,
+      dining_spots: Array.isArray(responseData?.dining_spots)
+        ? responseData?.dining_spots?.[0] || null
+        : responseData?.dining_spots ?? null,
+    };
 
     return { data: favoriteWithDetails, error: null };
   } catch (error) {

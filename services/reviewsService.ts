@@ -1,8 +1,12 @@
 import { LIMITS } from '@/constants/config';
+import { Review, ReviewWithProfile } from '@/types';
 import { logger } from '@/utils/logger';
 import { validateNoProfanity } from '@/utils/profanityFilter';
 import { isOnline } from './networkDetector';
 import { supabase } from './supabase';
+
+// Re-export types for backward compatibility
+export type { Review, ReviewWithProfile } from '@/types';
 
 // Network check helper - returns error result if offline
 const checkOnline = (operation: string): { success: false; error: string } | null => {
@@ -10,23 +14,6 @@ const checkOnline = (operation: string): { success: false; error: string } | nul
         return { success: false, error: `Cannot ${operation} while offline. Please check your connection.` };
     }
     return null;
-};
-
-export type Review = {
-  id: string;
-  user_id: string;
-  restaurant_id: string;
-  rating: number;          // 1-5 stars
-  title: string | null;
-  comment: string | null;
-  visit_date: string | null;
-  created_at: string;
-  updated_at: string;
-};
-
-export type ReviewWithProfile = Review & {
-  user_name: string | null;
-  user_avatar: string | null;
 };
 
 /**

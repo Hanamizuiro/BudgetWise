@@ -30,12 +30,14 @@ import {
   getUserSubmissions,
   SpotSubmission,
 } from "@/services/spotSubmissionService";
+import { checkIsAdmin } from "@/services/adminService";
+import { DiningSpot, getDiningSpotById, getOwnedRestaurants } from "@/services/restaurantService";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { FLATLIST_CONFIG } from "@/utils/performance";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -51,23 +53,30 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
-const GRID_ITEM_SIZE = (SCREEN_WIDTH - 48 - 16) / 3; // 3 columns with gaps
+const GRID_PADDING = 16;
+const GRID_GAP = 10;
+const GRID_ITEM_SIZE = (SCREEN_WIDTH - GRID_PADDING * 2 - GRID_GAP * 2) / 3; // 3 columns with gaps
 
 interface CartItem extends SaleItem {
   id: string;
 }
+
+// Extended type that can hold either SpotSubmission or DiningSpot
+type RestaurantData = SpotSubmission | DiningSpot;
 
 export default function SalesLoggerScreen() {
   const { user } = useAuth();
   const { theme } = useTheme();
   const colors = theme.colors;
   const router = useRouter();
+  const params = useLocalSearchParams<{ adminMode?: string; restaurantId?: string }>();
+  const isAdminMode = params.adminMode === "true";
   const { showAlert, AlertComponent } = useCustomAlert();
 
   // State
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [restaurant, setRestaurant] = useState<SpotSubmission | null>(null);
+  const [restaurant, setRestaurant] = useState<RestaurantData | null>(null);
   const [menuCategories, setMenuCategories] = useState<MenuCategoryWithItems[]>(
     []
   );
@@ -98,57 +107,133 @@ export default function SalesLoggerScreen() {
     return category?.items || [];
   }, [menuCategories, selectedCategory]);
 
+  // Helper to get restaurant ID from either type
+  const getRestaurantId = (rest: RestaurantData | null): string | null => {
+    if (!rest) return null;
+    // DiningSpot has 'id', SpotSubmission has 'dining_spot_id' or 'restaurant_id'
+    if ("dining_spot_id" in rest && rest.dining_spot_id) return rest.dining_spot_id;
+    if ("restaurant_id" in rest && rest.restaurant_id) return rest.restaurant_id;
+    if ("id" in rest) return rest.id;
+    return null;
+  };
+
   // Load restaurant and menu
   const loadData = useCallback(async () => {
     if (!user) return;
 
     try {
-      // Get owner status
-      const ownerStatus = await getOwnerStatus(user.id);
-      if (!ownerStatus || ownerStatus.verification_status !== "approved") {
-        showAlert({
-          title: "Access Denied",
-          message:
-            "You need to be an approved restaurant owner to access sales logging.",
-          buttons: [{ text: "OK", onPress: () => router.back() }],
-        });
-        return;
-      }
+      // Admin mode: verify admin and load restaurant by ID
+      if (isAdminMode && params.restaurantId) {
+        const isAdmin = await checkIsAdmin(user.id);
+        if (!isAdmin) {
+          showAlert({
+            title: "Access Denied",
+            message: "You do not have admin privileges.",
+            buttons: [{ text: "OK", onPress: () => router.back() }],
+          });
+          return;
+        }
 
-      // Get approved submissions
-      const submissions = await getUserSubmissions(ownerStatus.id);
-      const approved = submissions.filter(
-        (s) => s.submission_status === "approved"
-      );
+        // Load restaurant directly by ID
+        const diningSpot = await getDiningSpotById(params.restaurantId);
+        if (!diningSpot) {
+          showAlert({
+            title: "Error",
+            message: "Restaurant not found.",
+            buttons: [{ text: "OK", onPress: () => router.back() }],
+          });
+          return;
+        }
 
-      if (approved.length === 0) {
-        showAlert({
-          title: "No Restaurant",
-          message: "You need an approved restaurant to log sales.",
-          buttons: [{ text: "OK", onPress: () => router.back() }],
-        });
-        return;
-      }
+        setRestaurant(diningSpot);
 
-      const selectedRestaurant = approved[0];
-      setRestaurant(selectedRestaurant);
-
-      const restaurantId =
-        selectedRestaurant.dining_spot_id || selectedRestaurant.restaurant_id;
-
-      if (restaurantId) {
         // Load menu
-        const menu = await getRestaurantMenuOffline(restaurantId);
+        const menu = await getRestaurantMenuOffline(params.restaurantId);
         setMenuCategories(menu);
 
         // Load today's summary
-        const summary = await getTodaySummary(restaurantId);
+        const summary = await getTodaySummary(params.restaurantId);
         setTodaySummary(summary);
 
         // Check pending offline sales
-        const offlineSales = await getOfflineSales(restaurantId);
+        const offlineSales = await getOfflineSales(params.restaurantId);
         const pendingCount = offlineSales.filter((s) => !s.synced).length;
         setPendingSalesCount(pendingCount);
+      } else {
+        // Owner mode: first try to load owned restaurants directly
+        const ownedRestaurants = await getOwnedRestaurants(true);
+        
+        if (ownedRestaurants.length > 0) {
+          const selectedRestaurant = ownedRestaurants[0];
+          setRestaurant(selectedRestaurant);
+          
+          const restaurantId = selectedRestaurant.id;
+          
+          // Load menu
+          const menu = await getRestaurantMenuOffline(restaurantId);
+          setMenuCategories(menu);
+
+          // Load today's summary
+          const summary = await getTodaySummary(restaurantId);
+          setTodaySummary(summary);
+
+          // Check pending offline sales
+          const offlineSales = await getOfflineSales(restaurantId);
+          const pendingCount = offlineSales.filter((s) => !s.synced).length;
+          setPendingSalesCount(pendingCount);
+          
+          setIsLoading(false);
+          setIsRefreshing(false);
+          return;
+        }
+        
+        // Fallback: check owner status via spot submissions
+        const ownerStatus = await getOwnerStatus(user.id);
+        if (!ownerStatus || ownerStatus.verification_status !== "approved") {
+          showAlert({
+            title: "Access Denied",
+            message:
+              "You need to be an approved restaurant owner to access sales logging.",
+            buttons: [{ text: "OK", onPress: () => router.back() }],
+          });
+          return;
+        }
+
+        // Get approved submissions
+        const submissions = await getUserSubmissions(ownerStatus.id);
+        const approved = submissions.filter(
+          (s) => s.submission_status === "approved"
+        );
+
+        if (approved.length === 0) {
+          showAlert({
+            title: "No Restaurant",
+            message: "You need an approved restaurant to log sales.",
+            buttons: [{ text: "OK", onPress: () => router.back() }],
+          });
+          return;
+        }
+
+        const selectedRestaurant = approved[0];
+        setRestaurant(selectedRestaurant);
+
+        const restaurantId =
+          selectedRestaurant.dining_spot_id || selectedRestaurant.restaurant_id;
+
+        if (restaurantId) {
+          // Load menu
+          const menu = await getRestaurantMenuOffline(restaurantId);
+          setMenuCategories(menu);
+
+          // Load today's summary
+          const summary = await getTodaySummary(restaurantId);
+          setTodaySummary(summary);
+
+          // Check pending offline sales
+          const offlineSales = await getOfflineSales(restaurantId);
+          const pendingCount = offlineSales.filter((s) => !s.synced).length;
+          setPendingSalesCount(pendingCount);
+        }
       }
     } catch (error) {
       logger.error("[SalesLogger] Error loading data:", error);
@@ -161,12 +246,11 @@ export default function SalesLoggerScreen() {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [user, router, showAlert]);
+  }, [user, router, showAlert, isAdminMode, params.restaurantId]);
 
   // Sync offline sales
   const handleSyncOfflineSales = useCallback(async () => {
-    const restaurantId =
-      restaurant?.dining_spot_id || restaurant?.restaurant_id;
+    const restaurantId = getRestaurantId(restaurant);
     if (!restaurantId || isSyncing) return;
 
     setIsSyncing(true);
@@ -305,8 +389,7 @@ export default function SalesLoggerScreen() {
       return;
     }
 
-    const restaurantId =
-      restaurant?.dining_spot_id || restaurant?.restaurant_id;
+    const restaurantId = getRestaurantId(restaurant);
     if (!restaurantId) return;
 
     setIsCompletingSale(true);
@@ -344,7 +427,7 @@ export default function SalesLoggerScreen() {
         }
 
         showAlert({
-          title: "Sale Logged! 🎉",
+          title: "Sale Logged!",
           message: `₱${cartTotal.toFixed(2)} - ${
             result.sale?.synced ? "Synced" : "Saved offline"
           }`,
@@ -370,17 +453,15 @@ export default function SalesLoggerScreen() {
     const quantity = cartItem?.quantity || 0;
 
     return (
-      <TouchableOpacity
+      <View
         style={[
           styles.menuItem,
           {
             backgroundColor: colors.surface,
             borderColor: quantity > 0 ? colors.primary : colors.border,
-            borderWidth: quantity > 0 ? 2 : 1,
+            borderWidth: quantity > 0 ? 2.5 : 1,
           },
         ]}
-        onPress={() => handleAddItem(item)}
-        activeOpacity={0.7}
       >
         {quantity > 0 && (
           <View
@@ -389,21 +470,44 @@ export default function SalesLoggerScreen() {
             <Text style={styles.quantityBadgeText}>{quantity}</Text>
           </View>
         )}
-        <ThemedText
-          variant="small"
-          weight="semiBold"
-          numberOfLines={2}
-          style={styles.menuItemName}
-        >
-          {item.name}
-        </ThemedText>
-        <ThemedText
-          variant="small"
-          style={{ color: colors.primary, fontWeight: "bold" }}
-        >
-          ₱{item.price.toFixed(0)}
-        </ThemedText>
-      </TouchableOpacity>
+        <View style={styles.menuItemContent}>
+          <ThemedText
+            variant="small"
+            weight="semiBold"
+            numberOfLines={2}
+            style={styles.menuItemName}
+          >
+            {item.name}
+          </ThemedText>
+          <ThemedText
+            variant="small"
+            weight="bold"
+            style={{ color: colors.primary }}
+          >
+            ₱{item.price.toFixed(0)}
+          </ThemedText>
+        </View>
+        
+        {/* Plus/Minus Buttons */}
+        <View style={styles.menuItemControls}>
+          {quantity > 0 && (
+            <TouchableOpacity
+              style={[styles.controlButton, styles.minusButton, { backgroundColor: colors.error + '15', borderColor: colors.error }]}
+              onPress={() => cartItem && handleRemoveItem(cartItem.id)}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="remove" size={18} color={colors.error} />
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            style={[styles.controlButton, styles.plusButton, { backgroundColor: colors.primary + '15', borderColor: colors.primary }]}
+            onPress={() => handleAddItem(item)}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="add" size={18} color={colors.primary} />
+          </TouchableOpacity>
+        </View>
+      </View>
     );
   };
 
@@ -441,9 +545,11 @@ export default function SalesLoggerScreen() {
           <ThemedText variant="h4" weight="bold">
             Sales Logger
           </ThemedText>
-          <ThemedText variant="small" color="secondary">
-            {restaurant?.name}
-          </ThemedText>
+          {isAdminMode && (
+            <ThemedText variant="small" color="secondary">
+              {restaurant?.name}
+            </ThemedText>
+          )}
         </View>
         <View style={styles.headerRight}>
           {/* Network indicator */}
@@ -483,7 +589,14 @@ export default function SalesLoggerScreen() {
       {todaySummary && (
         <TouchableOpacity
           style={[styles.summaryStrip, { backgroundColor: colors.surface }]}
-          onPress={() => safePush("/(owner)/sales-history" as any)}
+          onPress={() => {
+            const restaurantId = getRestaurantId(restaurant);
+            if (isAdminMode && restaurantId) {
+              safePush(`/(owner)/sales-history?adminMode=true&restaurantId=${restaurantId}` as any);
+            } else {
+              safePush("/(owner)/sales-history" as any);
+            }
+          }}
         >
           <View style={styles.summaryItem}>
             <ThemedText variant="small" color="secondary">
@@ -646,29 +759,41 @@ export default function SalesLoggerScreen() {
             style={styles.cartItems}
           >
             {cart.map((item) => (
-              <TouchableOpacity
+              <View
                 key={item.id}
                 style={[
                   styles.cartItem,
-                  { backgroundColor: colors.background },
+                  { backgroundColor: colors.background, borderColor: colors.border },
                 ]}
-                onPress={() => handleRemoveItem(item.id)}
               >
-                <Text style={[styles.cartItemQty, { color: colors.primary }]}>
-                  {item.quantity}x
-                </Text>
-                <Text
-                  style={[styles.cartItemName, { color: colors.text }]}
-                  numberOfLines={1}
+                <TouchableOpacity
+                  style={[styles.cartControlBtn, { backgroundColor: colors.error + '15' }]}
+                  onPress={() => handleRemoveItem(item.id)}
                 >
-                  {item.menuItemName}
-                </Text>
-                <Ionicons
-                  name="close-circle"
-                  size={16}
-                  color={colors.textSecondary}
-                />
-              </TouchableOpacity>
+                  <Ionicons name="remove" size={14} color={colors.error} />
+                </TouchableOpacity>
+                <View style={styles.cartItemInfo}>
+                  <Text
+                    style={[styles.cartItemName, { color: colors.text }]}
+                    numberOfLines={1}
+                  >
+                    {item.menuItemName}
+                  </Text>
+                  <Text style={[styles.cartItemQty, { color: colors.primary }]}>
+                    ×{item.quantity}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={[styles.cartControlBtn, { backgroundColor: colors.primary + '15' }]}
+                  onPress={() => {
+                    const menuItem = currentCategoryItems.find(m => m.id === item.menuItemId) 
+                      || menuCategories.flatMap(c => c.items).find(m => m.id === item.menuItemId);
+                    if (menuItem) handleAddItem(menuItem);
+                  }}
+                >
+                  <Ionicons name="add" size={14} color={colors.primary} />
+                </TouchableOpacity>
+              </View>
             ))}
           </ScrollView>
         )}
@@ -728,61 +853,117 @@ const styles = StyleSheet.create({
   headerCenter: { flex: 1, marginLeft: 12 },
   headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
   networkIndicator: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
   },
   pendingBadge: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
   },
   pendingBadgeText: { color: "white", fontSize: 12, fontWeight: "bold" },
   summaryStrip: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingVertical: 14,
     marginHorizontal: 16,
     marginTop: 12,
     borderRadius: 12,
+    elevation: 2,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
   },
   summaryItem: { flex: 1, alignItems: "center" },
-  summaryDivider: { width: 1, height: 30, backgroundColor: "#E0E0E0" },
-  categoryTabs: { maxHeight: 50, marginTop: 12 },
-  categoryTabsContent: { paddingHorizontal: 16, gap: 8 },
-  categoryTab: {
-    paddingHorizontal: 16,
+  summaryDivider: { width: 1, height: 32, backgroundColor: "#E0E0E0" },
+  categoryTabs: { 
+    flexGrow: 0,
+    flexShrink: 0,
+    marginTop: 12,
+    marginBottom: 8,
+  },
+  categoryTabsContent: { 
+    paddingHorizontal: 16, 
     paddingVertical: 8,
-    borderRadius: 20,
+    gap: 10, 
+  },
+  categoryTab: {
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 22,
     borderWidth: 1,
   },
-  menuGrid: { padding: 16, paddingBottom: 200 },
-  menuRow: { gap: 8, marginBottom: 8 },
+  menuGrid: { 
+    padding: GRID_PADDING, 
+    paddingTop: 8,
+    paddingBottom: 220,
+  },
+  menuRow: { gap: GRID_GAP, marginBottom: GRID_GAP },
   menuItem: {
     width: GRID_ITEM_SIZE,
-    height: GRID_ITEM_SIZE,
-    borderRadius: 12,
-    padding: 8,
+    aspectRatio: 1,
+    borderRadius: 14,
+    padding: 10,
+    paddingBottom: 8,
+    position: "relative",
+    elevation: 2,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+  },
+  menuItemContent: {
+    flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    position: "relative",
+    width: "100%",
   },
-  menuItemName: { textAlign: "center", marginBottom: 4 },
+  menuItemName: { 
+    textAlign: "center", 
+    marginBottom: 4,
+    lineHeight: 16,
+    fontSize: 12,
+  },
+  menuItemControls: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 4,
+  },
+  controlButton: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    justifyContent: "center",
+    alignItems: "center",
+    borderWidth: 1.5,
+  },
+  plusButton: {},
+  minusButton: {},
   quantityBadge: {
     position: "absolute",
-    top: -6,
-    right: -6,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    top: -8,
+    right: -8,
+    minWidth: 26,
+    height: 26,
+    borderRadius: 13,
     justifyContent: "center",
     alignItems: "center",
+    paddingHorizontal: 6,
+    elevation: 3,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
   },
-  quantityBadgeText: { color: "white", fontSize: 12, fontWeight: "bold" },
+  quantityBadgeText: { color: "white", fontSize: 13, fontWeight: "bold" },
   emptyMenu: {
     flex: 1,
     alignItems: "center",
@@ -794,35 +975,62 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    padding: 16,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 24,
     borderTopWidth: 1,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    elevation: 10,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
   },
   cartHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 8,
+    marginBottom: 10,
   },
   cartInfo: { flexDirection: "row", alignItems: "center", gap: 8 },
-  cartItems: { maxHeight: 44, marginBottom: 8 },
+  cartItems: { maxHeight: 48, marginBottom: 10 },
   cartItem: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 10,
+    gap: 8,
+    paddingHorizontal: 6,
     paddingVertical: 6,
-    borderRadius: 16,
-    marginRight: 8,
+    borderRadius: 24,
+    marginRight: 10,
+    borderWidth: 1,
   },
-  cartItemQty: { fontSize: 12, fontWeight: "bold" },
-  cartItemName: { fontSize: 12, maxWidth: 80 },
+  cartControlBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  cartItemInfo: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  cartItemQty: { fontSize: 13, fontWeight: "bold" },
+  cartItemName: { fontSize: 13, maxWidth: 80 },
   completeSaleButton: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderRadius: 12,
-    marginTop: 8,
+    paddingHorizontal: 24,
+    paddingVertical: 18,
+    borderRadius: 14,
+    marginTop: 4,
+    elevation: 2,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 3,
   },
 });

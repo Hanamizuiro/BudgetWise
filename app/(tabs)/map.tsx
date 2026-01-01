@@ -13,6 +13,7 @@ import {
     DiningSpot,
     getDiningSpotsOffline
 } from '@/services/restaurantService';
+import { LineStringGeometry, RouteFeature, RouteStep } from '@/types';
 import { haptics } from '@/utils/haptics';
 import { logger } from '@/utils/logger';
 import { Ionicons } from '@expo/vector-icons';
@@ -108,11 +109,11 @@ const MapScreen: React.FC = () => {
         latitude: BSU_COORDINATES[1],
         longitude: BSU_COORDINATES[0]
     });
-    const [routeGeoJSON, setRouteGeoJSON] = useState<any>(null);
-    const [fullRouteGeometry, setFullRouteGeometry] = useState<any>(null);
+    const [routeGeoJSON, setRouteGeoJSON] = useState<RouteFeature | null>(null);
+    const [fullRouteGeometry, setFullRouteGeometry] = useState<LineStringGeometry | null>(null);
     const [isLoadingRoute, setIsLoadingRoute] = useState(false);
     const [isNavigating, setIsNavigating] = useState(false);
-    const [routeSteps, setRouteSteps] = useState<any[]>([]);
+    const [routeSteps, setRouteSteps] = useState<RouteStep[]>([]);
     const [currentStepIndex, setCurrentStepIndex] = useState(0);
     const [distanceToDestination, setDistanceToDestination] = useState<number | null>(null);
     const [distanceToNextManeuver, setDistanceToNextManeuver] = useState<number>(0);
@@ -169,10 +170,10 @@ const MapScreen: React.FC = () => {
 
     // Trim route to show only remaining path ahead of user
     const getTrimmedRoute = useCallback((
-        fullGeometry: any,
+        fullGeometry: LineStringGeometry | null,
         userLat: number,
         userLng: number
-    ): any => {
+    ): LineStringGeometry | null => {
         if (!fullGeometry || !fullGeometry.coordinates || fullGeometry.coordinates.length === 0) {
             return fullGeometry;
         }
@@ -568,8 +569,8 @@ const MapScreen: React.FC = () => {
                     steps: route.legs[0]?.steps?.length || 0
                 });
                 
-                const routeFeature = {
-                    type: 'Feature',
+                const routeFeature: RouteFeature = {
+                    type: 'Feature' as const,
                     properties: {},
                     geometry: route.geometry
                 };
@@ -808,6 +809,9 @@ const MapScreen: React.FC = () => {
                                     styles.markerContainer,
                                     selectedSpot?.id === spot.id && styles.markerContainerSelected,
                                 ]}
+                                accessibilityRole="button"
+                                accessibilityLabel={`${spot.name}${spot.average_rating ? `, rated ${spot.average_rating.toFixed(1)} stars` : ''}`}
+                                accessibilityHint="Double tap to view restaurant details"
                             >
                                 <Ionicons
                                     name="restaurant"

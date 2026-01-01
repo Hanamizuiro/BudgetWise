@@ -7,9 +7,9 @@ import {
   DashboardStats,
   getDashboardStats,
 } from "@/services/adminService";
-import { safePush } from "@/utils/router";
+import { AppRoute, safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { Href, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -21,7 +21,7 @@ import {
   View,
 } from "react-native";
 
-const IMPLEMENTED_ADMIN_ROUTES = new Set<string>([
+const IMPLEMENTED_ADMIN_ROUTES = new Set<AppRoute>([
   "/admin/dining-spots",
   "/admin/menu-management",
   "/admin/pending-submissions",
@@ -97,13 +97,13 @@ export default function AdminDashboardScreen() {
       return;
     }
 
-    if (IMPLEMENTED_ADMIN_ROUTES.has(screen)) {
-      safePush(screen as any);
+    if (IMPLEMENTED_ADMIN_ROUTES.has(screen as AppRoute)) {
+      safePush(screen as AppRoute);
       return;
     }
 
     // Fallback for unknown routes
-    router.push(screen as any);
+    router.push(screen as Href);
   };
 
   if (isLoading) {
@@ -176,7 +176,7 @@ export default function AdminDashboardScreen() {
         {/* Stats Overview */}
         <View style={styles.section}>
           <ThemedText variant="h3" style={styles.sectionTitle}>
-            📊 Overview Statistics
+            Overview Statistics
           </ThemedText>
           <View style={styles.statsGrid}>
             <View
@@ -195,7 +195,7 @@ export default function AdminDashboardScreen() {
                   { color: theme.colors.textSecondary },
                 ]}
               >
-                Dining Spots
+                Eateries
               </Text>
             </View>
 
@@ -264,7 +264,7 @@ export default function AdminDashboardScreen() {
         {/* Pending Actions */}
         <View style={styles.section}>
           <ThemedText variant="h3" style={styles.sectionTitle}>
-            ⚠️ Pending Actions
+            Pending Actions
           </ThemedText>
 
           <TouchableOpacity
@@ -290,7 +290,7 @@ export default function AdminDashboardScreen() {
                     { color: theme.colors.textSecondary },
                   ]}
                 >
-                  Review new restaurant submissions
+                  Review new eatery submissions
                 </Text>
               </View>
             </View>
@@ -314,7 +314,7 @@ export default function AdminDashboardScreen() {
         {/* Management Tools */}
         <View style={styles.section}>
           <ThemedText variant="h3" style={styles.sectionTitle}>
-            🛠️ Management Tools
+            Management Tools
           </ThemedText>
 
           <TouchableOpacity
@@ -332,7 +332,7 @@ export default function AdminDashboardScreen() {
                 <Text
                   style={[styles.actionTitle, { color: theme.colors.text }]}
                 >
-                  Manage Dining Spots
+                  Manage Eateries
                 </Text>
                 <Text
                   style={[
@@ -340,7 +340,7 @@ export default function AdminDashboardScreen() {
                     { color: theme.colors.textSecondary },
                   ]}
                 >
-                  Create, edit, or delete restaurants
+                  Create, edit, or delete stores
                 </Text>
               </View>
             </View>
@@ -374,7 +374,7 @@ export default function AdminDashboardScreen() {
                     { color: theme.colors.textSecondary },
                   ]}
                 >
-                  Add sections and items to restaurant menus
+                  Add sections and items to store menus
                 </Text>
               </View>
             </View>
@@ -408,7 +408,7 @@ export default function AdminDashboardScreen() {
                     { color: theme.colors.textSecondary },
                   ]}
                 >
-                  Manage restaurants & view price history
+                  Manage stores & view price history
                 </Text>
               </View>
             </View>
@@ -458,7 +458,7 @@ export default function AdminDashboardScreen() {
         {stats && (
           <View style={styles.section}>
             <ThemedText variant="h3" style={styles.sectionTitle}>
-              📈 Submission Statistics
+              Submission Statistics
             </ThemedText>
             <View
               style={[

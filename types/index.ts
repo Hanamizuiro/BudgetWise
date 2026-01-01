@@ -221,3 +221,136 @@ export type RestaurantSubmission = {
     created_at: string;
     updated_at: string;
 };
+
+// =====================================================
+// SUPABASE RESPONSE TYPES
+// These types represent the shape of data returned from Supabase queries
+// =====================================================
+
+/**
+ * Menu item with nested section and restaurant data
+ * Used when querying menu_items with joins
+ */
+export type MenuItemWithSection = MenuItem & {
+    menu_sections: {
+        dining_spot_id: string;
+        dining_spots: Pick<DiningSpot, 'id' | 'name' | 'latitude' | 'longitude' | 'average_rating' | 'food_category'>;
+    };
+};
+
+/**
+ * Menu section with nested items
+ */
+export type MenuSectionWithItems = MenuCategory & {
+    menu_items: MenuItem[];
+};
+
+/**
+ * Dining spot with nested menu sections
+ */
+export type DiningSpotWithMenu = DiningSpot & {
+    menu_sections: MenuSectionWithItems[];
+};
+
+/**
+ * Review with user profile information (from view)
+ */
+export type ReviewWithProfile = Review & {
+    user_name: string | null;
+    user_avatar: string | null;
+};
+
+/**
+ * Restaurant submission with owner details (admin)
+ */
+export type RestaurantSubmissionWithOwner = RestaurantSubmission & {
+    restaurant_owners?: RestaurantOwner & {
+        profiles?: UserProfile;
+    };
+};
+
+/**
+ * Audit log entry for admin tracking
+ */
+export type AuditLogEntry = {
+    id: string;
+    table_name: string;
+    record_id: string;
+    action: 'INSERT' | 'UPDATE' | 'DELETE';
+    old_values: Record<string, unknown> | null;
+    new_values: Record<string, unknown> | null;
+    performed_by: string | null;
+    performed_at: string;
+};
+
+/**
+ * Generic Supabase error type
+ */
+export type SupabaseError = {
+    message: string;
+    details?: string;
+    hint?: string;
+    code?: string;
+};
+
+/**
+ * API response wrapper for service functions
+ */
+export type ServiceResult<T> = {
+    success: true;
+    data: T;
+} | {
+    success: false;
+    error: string;
+};
+
+// =====================================================
+// LOGGER TYPES
+// =====================================================
+
+/**
+ * Loggable value types for type-safe logging
+ */
+export type LogValue = string | number | boolean | null | undefined | Error | object | unknown;
+
+/**
+ * Logger arguments type
+ */
+export type LogArgs = LogValue[];
+
+// =====================================================
+// GEOJSON TYPES
+// For map routing and geometry
+// =====================================================
+
+/**
+ * GeoJSON LineString geometry for routes
+ */
+export type LineStringGeometry = {
+    type: 'LineString';
+    coordinates: [number, number][]; // [longitude, latitude]
+};
+
+/**
+ * GeoJSON Feature for route display
+ */
+export type RouteFeature = {
+    type: 'Feature';
+    geometry: LineStringGeometry;
+    properties: Record<string, unknown>;
+};
+
+/**
+ * Route step from directions API
+ */
+export type RouteStep = {
+    distance: number;
+    duration: number;
+    maneuver: {
+        type: string;
+        instruction: string;
+        modifier?: string;
+        location?: [number, number]; // [longitude, latitude]
+    };
+};
+

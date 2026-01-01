@@ -1,10 +1,34 @@
+import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
+import { getOwnedRestaurants } from '@/services/restaurantService';
 import { Ionicons } from '@expo/vector-icons';
-import { Tabs } from 'expo-router';
-import React, { useMemo } from 'react';
+import { Tabs, useFocusEffect } from 'expo-router';
+import React, { useCallback, useMemo, useState } from 'react';
 
 export default function TabLayout() {
     const { theme } = useTheme();
+    const { user } = useAuth();
+    const [hasOwnedStores, setHasOwnedStores] = useState(false);
+
+    const checkOwnership = useCallback(async () => {
+        if (!user) {
+            setHasOwnedStores(false);
+            return;
+        }
+        try {
+            const ownedRestaurants = await getOwnedRestaurants(true);
+            setHasOwnedStores(ownedRestaurants && ownedRestaurants.length > 0);
+        } catch {
+            setHasOwnedStores(false);
+        }
+    }, [user]);
+
+    // Re-check ownership every time the tab layout gains focus
+    useFocusEffect(
+        useCallback(() => {
+            checkOwnership();
+        }, [checkOwnership])
+    );
     
     const screenOptions = useMemo(() => ({
         headerShown: false,
@@ -67,6 +91,18 @@ export default function TabLayout() {
                     title: 'Favorites',
                     tabBarIcon: ({ color, size }) => (
                         <Ionicons name="star-outline" size={size} color={color} />
+                    ),
+                }}
+            />
+            {/* Dashboard tab - only visible if user has owned stores */}
+            <Tabs.Screen 
+                name="dashboard" 
+                options={{ 
+                    title: 'Dashboard',
+                    // Only show tab for users who have stores assigned
+                    href: hasOwnedStores ? '/(tabs)/dashboard' : null,
+                    tabBarIcon: ({ color, size }) => (
+                        <Ionicons name="storefront-outline" size={size} color={color} />
                     ),
                 }}
             />

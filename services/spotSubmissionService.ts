@@ -1,5 +1,6 @@
 import { logger } from "@/utils/logger";
 import { isOnline } from "./networkDetector";
+import { clearDiningSpotsCache } from "./offlineCache";
 import { supabase } from "./supabase";
 
 // Network check helper - returns error result if offline
@@ -387,13 +388,15 @@ export const toggleDiningSpotVisibility = async (
   if (offlineError) return offlineError;
 
   try {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("dining_spots")
       .update({
         is_visible: isVisible,
         updated_at: new Date().toISOString(),
       })
-      .eq("id", diningSpotId);
+      .eq("id", diningSpotId)
+      .select("is_visible")
+      .single();
 
     if (error) {
       logger.error("[SpotSubmission] Error toggling visibility:", error);
@@ -403,6 +406,19 @@ export const toggleDiningSpotVisibility = async (
       };
     }
 
+    // Verify the update actually took effect
+    if (data?.is_visible !== isVisible) {
+      logger.error("[SpotSubmission] Visibility update didn't take effect - possible RLS issue");
+      return {
+        success: false,
+        error: "Failed to update visibility. You may not have permission to modify this restaurant.",
+      };
+    }
+
+    // Clear the dining spots cache so the map refreshes with updated visibility
+    await clearDiningSpotsCache();
+
+    logger.log(`[SpotSubmission] Visibility updated to ${isVisible} for ${diningSpotId}`);
     return { success: true };
   } catch (error) {
     logger.error(

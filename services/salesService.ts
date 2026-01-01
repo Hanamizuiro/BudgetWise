@@ -386,6 +386,7 @@ const calculateOfflineHourlySales = async (diningSpotId: string, date: string): 
 
 /**
  * Get top selling items for a specific date
+ * Only returns items with quantity > 1 (multiple orders)
  */
 export const getTopSellers = async (diningSpotId: string, date: string, limit: number = 10): Promise<TopSellerItem[]> => {
     try {
@@ -395,6 +396,7 @@ export const getTopSellers = async (diningSpotId: string, date: string, limit: n
                 .select('*')
                 .eq('dining_spot_id', diningSpotId)
                 .eq('sale_date', date)
+                .gt('total_quantity', 1) // Only items with more than 1 order
                 .order('total_quantity', { ascending: false })
                 .limit(limit);
 
@@ -418,6 +420,7 @@ export const getTopSellers = async (diningSpotId: string, date: string, limit: n
 
 /**
  * Calculate top sellers from offline data
+ * Only returns items with quantity > 1 (multiple orders)
  */
 const calculateOfflineTopSellers = async (diningSpotId: string, date: string, limit: number): Promise<TopSellerItem[]> => {
     const offlineSales = await getOfflineSales(diningSpotId);
@@ -441,6 +444,7 @@ const calculateOfflineTopSellers = async (diningSpotId: string, date: string, li
     }
 
     return Array.from(itemMap.values())
+        .filter(item => item.totalQuantity > 1) // Only items with more than 1 order
         .sort((a, b) => b.totalQuantity - a.totalQuantity)
         .slice(0, limit);
 };

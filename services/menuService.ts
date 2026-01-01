@@ -2,6 +2,7 @@ import { logger } from '@/utils/logger';
 import { isOnline } from './networkDetector';
 import { getNutritionWithFallback, parseServingSizeToGrams } from './nutritionService';
 import { cacheMenu, clearMenuCache, getCachedMenu } from './offlineCache';
+import { recordPriceChange } from './priceHistoryService';
 import { supabase } from './supabase';
 
 export interface MenuCategory {
@@ -367,6 +368,17 @@ export async function updateMenuItem(
     updates: Partial<Omit<MenuItem, 'id' | 'created_at' | 'updated_at'>>
 ): Promise<MenuItem> {
     try {
+        // If price is being updated, get the current price first for history
+        let oldPrice: number | null = null;
+        if (updates.price !== undefined) {
+            const { data: currentItem } = await supabase
+                .from('menu_items')
+                .select('price')
+                .eq('id', itemId)
+                .single();
+            oldPrice = currentItem?.price ?? null;
+        }
+
         const { data, error } = await supabase
             .from('menu_items')
             .update(updates)
@@ -375,6 +387,13 @@ export async function updateMenuItem(
             .single();
 
         if (error) throw error;
+
+        // Manually record price change as fallback (in case DB trigger doesn't fire)
+        if (oldPrice !== null && updates.price !== undefined && oldPrice !== updates.price) {
+            // Get current user for changed_by field
+            const { data: { user } } = await supabase.auth.getUser();
+            await recordPriceChange(itemId, oldPrice, updates.price, user?.id);
+        }
 
         // Clear menu cache for this restaurant
         if (data?.dining_spot_id) {

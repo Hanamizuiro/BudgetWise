@@ -18,13 +18,15 @@ import {
   getUserSubmissions,
   SpotSubmission,
 } from "@/services/spotSubmissionService";
+import { checkIsAdmin } from "@/services/adminService";
+import { DiningSpot, getDiningSpotById, getOwnedRestaurants } from "@/services/restaurantService";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { FLATLIST_CONFIG } from "@/utils/performance";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
 import * as Print from "expo-print";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import * as Sharing from "expo-sharing";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -60,17 +62,22 @@ const formatFullDate = (date: string): string => {
   });
 };
 
+// Extended type that can hold either SpotSubmission or DiningSpot
+type RestaurantData = SpotSubmission | DiningSpot;
+
 export default function SalesHistoryScreen() {
   const { user } = useAuth();
   const { theme } = useTheme();
   const colors = theme.colors;
   const router = useRouter();
+  const params = useLocalSearchParams<{ adminMode?: string; restaurantId?: string }>();
+  const isAdminMode = params.adminMode === "true";
   const { showAlert, AlertComponent } = useCustomAlert();
 
   // State
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [restaurant, setRestaurant] = useState<SpotSubmission | null>(null);
+  const [restaurant, setRestaurant] = useState<RestaurantData | null>(null);
   const [salesHistory, setSalesHistory] = useState<DailySummary[]>([]);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [selectedReport, setSelectedReport] = useState<SalesReport | null>(
@@ -93,38 +100,93 @@ export default function SalesHistoryScreen() {
     return total;
   }, [salesHistory]);
 
+  // Helper to get restaurant ID from either type
+  const getRestaurantId = (rest: RestaurantData | null): string | null => {
+    if (!rest) return null;
+    // DiningSpot has 'id', SpotSubmission has 'dining_spot_id' or 'restaurant_id'
+    if ("dining_spot_id" in rest && rest.dining_spot_id) return rest.dining_spot_id;
+    if ("restaurant_id" in rest && rest.restaurant_id) return rest.restaurant_id;
+    if ("id" in rest) return rest.id;
+    return null;
+  };
+
   // Load restaurant and history
   const loadData = useCallback(async () => {
     if (!user) return;
 
     try {
-      // Get owner status
-      const ownerStatus = await getOwnerStatus(user.id);
-      if (!ownerStatus || ownerStatus.verification_status !== "approved") {
-        router.back();
-        return;
-      }
+      // Admin mode: verify admin and load restaurant by ID
+      if (isAdminMode && params.restaurantId) {
+        const isAdmin = await checkIsAdmin(user.id);
+        if (!isAdmin) {
+          showAlert({
+            title: "Access Denied",
+            message: "You do not have admin privileges.",
+            buttons: [{ text: "OK", onPress: () => router.back() }],
+          });
+          return;
+        }
 
-      // Get approved submissions
-      const submissions = await getUserSubmissions(ownerStatus.id);
-      const approved = submissions.filter(
-        (s) => s.submission_status === "approved"
-      );
+        // Load restaurant directly by ID
+        const diningSpot = await getDiningSpotById(params.restaurantId);
+        if (!diningSpot) {
+          showAlert({
+            title: "Error",
+            message: "Store not found.",
+            buttons: [{ text: "OK", onPress: () => router.back() }],
+          });
+          return;
+        }
 
-      if (approved.length === 0) {
-        router.back();
-        return;
-      }
+        setRestaurant(diningSpot);
 
-      const selectedRestaurant = approved[0];
-      setRestaurant(selectedRestaurant);
-
-      const restaurantId =
-        selectedRestaurant.dining_spot_id || selectedRestaurant.restaurant_id;
-
-      if (restaurantId) {
-        const history = await getSalesHistory(restaurantId, dateRange);
+        const history = await getSalesHistory(params.restaurantId, dateRange);
         setSalesHistory(history);
+      } else {
+        // Owner mode: first try to load owned restaurants directly
+        const ownedRestaurants = await getOwnedRestaurants(true);
+        
+        if (ownedRestaurants.length > 0) {
+          const selectedRestaurant = ownedRestaurants[0];
+          setRestaurant(selectedRestaurant);
+          
+          const restaurantId = selectedRestaurant.id;
+          const history = await getSalesHistory(restaurantId, dateRange);
+          setSalesHistory(history);
+          
+          setIsLoading(false);
+          setIsRefreshing(false);
+          return;
+        }
+        
+        // Fallback: check owner status via spot submissions
+        const ownerStatus = await getOwnerStatus(user.id);
+        if (!ownerStatus || ownerStatus.verification_status !== "approved") {
+          router.back();
+          return;
+        }
+
+        // Get approved submissions
+        const submissions = await getUserSubmissions(ownerStatus.id);
+        const approved = submissions.filter(
+          (s) => s.submission_status === "approved"
+        );
+
+        if (approved.length === 0) {
+          router.back();
+          return;
+        }
+
+        const selectedRestaurant = approved[0];
+        setRestaurant(selectedRestaurant);
+
+        const restaurantId =
+          selectedRestaurant.dining_spot_id || selectedRestaurant.restaurant_id;
+
+        if (restaurantId) {
+          const history = await getSalesHistory(restaurantId, dateRange);
+          setSalesHistory(history);
+        }
       }
     } catch (error) {
       logger.error("[SalesHistory] Error loading data:", error);
@@ -137,7 +199,7 @@ export default function SalesHistoryScreen() {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [user, router, dateRange, showAlert]);
+  }, [user, router, dateRange, showAlert, isAdminMode, params.restaurantId]);
 
   // Initial load
   useEffect(() => {
@@ -146,8 +208,7 @@ export default function SalesHistoryScreen() {
 
   // Load detailed report for a date
   const loadDayReport = async (date: string) => {
-    const restaurantId =
-      restaurant?.dining_spot_id || restaurant?.restaurant_id;
+    const restaurantId = getRestaurantId(restaurant);
     if (!restaurantId) return;
 
     setSelectedDate(date);
@@ -156,7 +217,7 @@ export default function SalesHistoryScreen() {
     try {
       const report = await getSalesReport(
         restaurantId,
-        restaurant?.name || "Restaurant",
+        restaurant?.name || "Store",
         date
       );
       setSelectedReport(report);
@@ -172,55 +233,30 @@ export default function SalesHistoryScreen() {
     }
   };
 
-  // Generate PDF HTML
+  // Generate PDF HTML - Clean table-based design
   const generatePdfHtml = (report: SalesReport): string => {
     const {
       summary,
-      hourlyBreakdown,
-      topSellers,
       transactions,
       date,
       diningSpotName,
     } = report;
 
-    // Group transactions by hour for chart-like display
-    const hourlyRows = hourlyBreakdown
-      .map(
-        (h) =>
-          `<tr>
-            <td>${h.hour.toString().padStart(2, "0")}:00</td>
-            <td>${h.transactionCount}</td>
-            <td>₱${h.revenue.toFixed(2)}</td>
-          </tr>`
-      )
-      .join("");
-
-    const topSellersRows = topSellers
-      .slice(0, 10)
-      .map(
-        (item, index) =>
-          `<tr>
-            <td>${index + 1}</td>
-            <td>${item.menuItemName}</td>
-            <td>${item.totalQuantity}</td>
-            <td>₱${item.totalRevenue.toFixed(2)}</td>
-          </tr>`
-      )
-      .join("");
-
+    // Generate transaction rows - one row per item in each transaction
+    let rowNumber = 0;
     const transactionRows = transactions
-      .map(
-        (tx) =>
-          `<tr>
-            <td>${new Date(tx.soldAt).toLocaleTimeString("en-PH", {
-              hour: "2-digit",
-              minute: "2-digit",
-            })}</td>
-            <td>${tx.items
-              .map((i) => `${i.quantity}x ${i.menuItemName}`)
-              .join(", ")}</td>
-            <td>₱${tx.totalAmount.toFixed(2)}</td>
-          </tr>`
+      .flatMap((tx) =>
+        tx.items.map((item) => {
+          rowNumber++;
+          const itemTotal = (item.price || 0) * item.quantity;
+          return `<tr>
+            <td class="text-center">${rowNumber}</td>
+            <td>${item.menuItemName}</td>
+            <td class="text-right">₱${(item.price || 0).toFixed(2)}</td>
+            <td class="text-center">${item.quantity}</td>
+            <td class="text-right">₱${itemTotal.toFixed(2)}</td>
+          </tr>`;
+        })
       )
       .join("");
 
@@ -229,119 +265,176 @@ export default function SalesHistoryScreen() {
       <html>
       <head>
         <meta charset="utf-8">
-        <title>Sales Report - ${formatFullDate(date)}</title>
+        <title>Daily Sales Report - ${formatFullDate(date)}</title>
         <style>
-          body { font-family: Arial, sans-serif; padding: 20px; color: #333; }
-          h1 { color: #2196F3; margin-bottom: 5px; }
-          h2 { color: #666; margin-top: 30px; border-bottom: 2px solid #2196F3; padding-bottom: 5px; }
-          .subtitle { color: #666; margin-bottom: 30px; }
-          .summary-grid { display: flex; gap: 20px; margin-bottom: 30px; flex-wrap: wrap; }
-          .summary-card { 
-            background: #f5f5f5; 
-            padding: 15px 20px; 
-            border-radius: 8px; 
-            min-width: 120px;
+          * { margin: 0; padding: 0; box-sizing: border-box; }
+          body { 
+            font-family: Arial, sans-serif; 
+            padding: 30px; 
+            color: #333; 
+            background: #fff;
+            font-size: 12px;
+          }
+          
+          h1 {
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 6px;
+            color: #1a1a1a;
+            text-transform: uppercase;
+          }
+          
+          .subtitle {
+            font-size: 10px;
+            color: #666;
+            font-style: italic;
+            margin-bottom: 20px;
+          }
+          
+          .header-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 20px;
+          }
+          
+          .info-section {
+            display: flex;
+            gap: 30px;
+          }
+          
+          .info-item {
+            margin-bottom: 10px;
+          }
+          
+          .info-item label {
+            font-size: 9px;
+            color: #666;
+            text-transform: uppercase;
+            display: block;
+            margin-bottom: 2px;
+          }
+          
+          .info-item .value {
+            font-size: 12px;
+            border: 1px solid #ccc;
+            padding: 5px 10px;
+            display: inline-block;
+            min-width: 100px;
+            background: #fff;
+          }
+          
+          .totals-section {
+            text-align: right;
+          }
+          
+          .total-row {
+            display: flex;
+            justify-content: flex-end;
+            gap: 15px;
+            margin-bottom: 3px;
+          }
+          
+          .total-label {
+            font-size: 10px;
+            color: #666;
+            text-transform: uppercase;
+          }
+          
+          .total-value {
+            font-size: 12px;
+            font-weight: bold;
+            min-width: 70px;
+            text-align: right;
+          }
+          
+          table { 
+            width: 100%; 
+            border-collapse: collapse; 
+            margin-top: 15px;
+            font-size: 10px;
+          }
+          
+          th { 
+            background: #c9daf8;
+            color: #333; 
+            padding: 8px 6px; 
+            text-align: left; 
+            font-weight: 600;
+            border: 1px solid #a4c2f4;
+            font-size: 9px;
+            text-transform: uppercase;
+          }
+          
+          td { 
+            padding: 6px; 
+            border: 1px solid #ddd; 
+            vertical-align: middle;
+          }
+          
+          tr:nth-child(even) { background: #f8f9fa; }
+          
+          .text-right { text-align: right; }
+          .text-center { text-align: center; }
+          
+          .footer {
+            margin-top: 25px;
+            padding-top: 10px;
+            border-top: 1px solid #ddd;
+            font-size: 9px;
+            color: #999;
             text-align: center;
           }
-          .summary-value { font-size: 24px; font-weight: bold; color: #2196F3; }
-          .summary-label { font-size: 12px; color: #666; margin-top: 5px; }
-          table { width: 100%; border-collapse: collapse; margin-bottom: 30px; }
-          th { background: #2196F3; color: white; padding: 10px; text-align: left; }
-          td { padding: 10px; border-bottom: 1px solid #ddd; }
-          tr:hover { background: #f9f9f9; }
-          .footer { margin-top: 40px; text-align: center; color: #999; font-size: 12px; }
         </style>
       </head>
       <body>
-        <h1>📊 Daily Sales Report</h1>
-        <p class="subtitle">${diningSpotName} • ${formatFullDate(date)}</p>
+        <h1>DAILY SALES REPORT</h1>
+        <p class="subtitle">Sales transactions and summary for the selected date.</p>
         
-        <div class="summary-grid">
-          <div class="summary-card">
-            <div class="summary-value">₱${summary.totalRevenue.toFixed(2)}</div>
-            <div class="summary-label">Total Revenue</div>
+        <div class="header-row">
+          <div class="info-section">
+            <div class="info-item">
+              <label>Store Name</label>
+              <div class="value">${diningSpotName}</div>
+            </div>
+            <div class="info-item">
+              <label>Date</label>
+              <div class="value">${formatFullDate(date)}</div>
+            </div>
           </div>
-          <div class="summary-card">
-            <div class="summary-value">${summary.totalTransactions}</div>
-            <div class="summary-label">Transactions</div>
-          </div>
-          <div class="summary-card">
-            <div class="summary-value">${summary.totalItemsSold}</div>
-            <div class="summary-label">Items Sold</div>
-          </div>
-          <div class="summary-card">
-            <div class="summary-value">₱${summary.averageOrderValue.toFixed(
-              2
-            )}</div>
-            <div class="summary-label">Avg Order</div>
+          
+          <div class="totals-section">
+            <div class="total-row">
+              <span class="total-label">Sales Amount</span>
+              <span class="total-value">₱${summary.totalRevenue.toLocaleString('en-PH', { minimumFractionDigits: 2 })}</span>
+            </div>
+            <div class="total-row">
+              <span class="total-label">Total Items</span>
+              <span class="total-value">${summary.totalItemsSold}</span>
+            </div>
+            <div class="total-row">
+              <span class="total-label">Transactions</span>
+              <span class="total-value">${summary.totalTransactions}</span>
+            </div>
           </div>
         </div>
         
-        ${
-          topSellers.length > 0
-            ? `
-        <h2>🏆 Top Sellers</h2>
         <table>
           <thead>
             <tr>
-              <th>#</th>
-              <th>Item</th>
-              <th>Qty Sold</th>
-              <th>Revenue</th>
+              <th style="width: 40px;" class="text-center">No.</th>
+              <th>Item Name</th>
+              <th style="width: 70px;" class="text-right">Price</th>
+              <th style="width: 50px;" class="text-center">Qty</th>
+              <th style="width: 80px;" class="text-right">Total</th>
             </tr>
           </thead>
           <tbody>
-            ${topSellersRows}
+            ${transactionRows || '<tr><td colspan="5" style="text-align: center; padding: 20px; color: #999;">No transactions for this date</td></tr>'}
           </tbody>
         </table>
-        `
-            : ""
-        }
-        
-        ${
-          hourlyBreakdown.length > 0
-            ? `
-        <h2>⏰ Hourly Breakdown</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Hour</th>
-              <th>Transactions</th>
-              <th>Revenue</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${hourlyRows}
-          </tbody>
-        </table>
-        `
-            : ""
-        }
-        
-        ${
-          transactions.length > 0
-            ? `
-        <h2>📝 All Transactions</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Time</th>
-              <th>Items</th>
-              <th>Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${transactionRows}
-          </tbody>
-        </table>
-        `
-            : ""
-        }
         
         <div class="footer">
-          Generated on ${new Date().toLocaleString(
-            "en-PH"
-          )} • BudgetWise Sales Report
+          Generated by BudgetWise on ${new Date().toLocaleString("en-PH")}
         </div>
       </body>
       </html>
