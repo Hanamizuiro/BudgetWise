@@ -97,11 +97,7 @@ const FavoritesScreen: React.FC = () => {
             }}
             style={styles.cardImage}
           />
-          <View style={[styles.favoriteBadge, theme.shadows.sm]}>
-            <Ionicons name="heart" size={14} color="#fff" />
-            <Text style={styles.favoriteBadgeText}>Saved</Text>
-          </View>
-          {/* Favorite button overlay */}
+          {/* Favorite button overlay - tap to remove */}
           <TouchableOpacity
             style={[
               styles.favoriteOverlay,
@@ -388,23 +384,6 @@ const styles = StyleSheet.create({
     position: "relative",
     width: "100%",
     height: 200,
-  },
-  favoriteBadge: {
-    position: "absolute",
-    top: 12,
-    left: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 12,
-    backgroundColor: "rgba(255, 68, 68, 0.9)",
-    gap: 4,
-  },
-  favoriteBadgeText: {
-    fontSize: 12,
-    fontWeight: "bold",
-    color: "#FFFFFF",
   },
   cardImage: {
     width: "100%",
