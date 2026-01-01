@@ -396,7 +396,9 @@ export default function ProfileScreen() {
                 style={styles.actionRow}
                 onPress={() => router.push("/submit-spot")}
               >
-                <View style={[styles.iconCircle, { backgroundColor: "#FFF3E0" }]}>
+                <View
+                  style={[styles.iconCircle, { backgroundColor: "#FFF3E0" }]}
+                >
                   <Ionicons
                     name="storefront-outline"
                     size={20}

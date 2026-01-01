@@ -85,7 +85,7 @@ const FavoritesScreen: React.FC = () => {
         onPress={() => handleCardPress(restaurant)}
         activeOpacity={0.8}
         accessibilityRole="button"
-        accessibilityLabel={`${restaurant.name}${restaurant.average_rating ? `, rated ${restaurant.average_rating.toFixed(1)} stars` : ''}, saved to favorites`}
+        accessibilityLabel={`${restaurant.name}${restaurant.average_rating ? `, rated ${restaurant.average_rating.toFixed(1)} stars` : ""}, saved to favorites`}
         accessibilityHint="Double tap to view restaurant details"
       >
         {/* Image with gradient overlay */}

@@ -1,33 +1,40 @@
-import { LIMITS } from '@/constants/config';
-import { Review, ReviewWithProfile } from '@/types';
-import { logger } from '@/utils/logger';
-import { validateNoProfanity } from '@/utils/profanityFilter';
-import { isOnline } from './networkDetector';
-import { supabase } from './supabase';
+import { LIMITS } from "@/constants/config";
+import { Review, ReviewWithProfile } from "@/types";
+import { logger } from "@/utils/logger";
+import { validateNoProfanity } from "@/utils/profanityFilter";
+import { isOnline } from "./networkDetector";
+import { supabase } from "./supabase";
 
 // Re-export types for backward compatibility
-export type { Review, ReviewWithProfile } from '@/types';
+export type { Review, ReviewWithProfile } from "@/types";
 
 // Network check helper - returns error result if offline
-const checkOnline = (operation: string): { success: false; error: string } | null => {
-    if (!isOnline()) {
-        return { success: false, error: `Cannot ${operation} while offline. Please check your connection.` };
-    }
-    return null;
+const checkOnline = (
+  operation: string
+): { success: false; error: string } | null => {
+  if (!isOnline()) {
+    return {
+      success: false,
+      error: `Cannot ${operation} while offline. Please check your connection.`,
+    };
+  }
+  return null;
 };
 
 /**
  * Get all reviews for a restaurant using the view with user info
  */
-export const getRestaurantReviews = async (restaurantId: string): Promise<ReviewWithProfile[]> => {
+export const getRestaurantReviews = async (
+  restaurantId: string
+): Promise<ReviewWithProfile[]> => {
   const { data, error } = await supabase
-    .from('reviews_with_profiles')
-    .select('*')
-    .eq('restaurant_id', restaurantId)
-    .order('created_at', { ascending: false });
+    .from("reviews_with_profiles")
+    .select("*")
+    .eq("restaurant_id", restaurantId)
+    .order("created_at", { ascending: false });
 
   if (error) {
-    logger.error('[Reviews] Error fetching reviews:', error);
+    logger.error("[Reviews] Error fetching reviews:", error);
     return [];
   }
 
@@ -37,24 +44,28 @@ export const getRestaurantReviews = async (restaurantId: string): Promise<Review
 /**
  * Get current user's review for a restaurant
  */
-export const getUserReviewForRestaurant = async (restaurantId: string): Promise<Review | null> => {
-  const { data: { user } } = await supabase.auth.getUser();
-  
+export const getUserReviewForRestaurant = async (
+  restaurantId: string
+): Promise<Review | null> => {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
   if (!user) return null;
 
   const { data, error } = await supabase
-    .from('reviews')
-    .select('*')
-    .eq('user_id', user.id)
-    .eq('restaurant_id', restaurantId)
+    .from("reviews")
+    .select("*")
+    .eq("user_id", user.id)
+    .eq("restaurant_id", restaurantId)
     .single();
 
   if (error) {
-    if (error.code === 'PGRST116') {
+    if (error.code === "PGRST116") {
       // No review found - this is not an error
       return null;
     }
-    logger.error('[Reviews] Error fetching user review:', error);
+    logger.error("[Reviews] Error fetching user review:", error);
     return null;
   }
 
@@ -73,44 +84,49 @@ export const createReview = async (
   visitDate?: string
 ): Promise<{ success: boolean; error?: string; reviewId?: string }> => {
   // Check network connectivity first
-  const offlineError = checkOnline('submit review');
+  const offlineError = checkOnline("submit review");
   if (offlineError) return offlineError;
 
-  const { data: { user } } = await supabase.auth.getUser();
-  
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
   if (!user) {
-    return { success: false, error: 'User not authenticated' };
+    return { success: false, error: "User not authenticated" };
   }
 
   // Validate rating
   if (rating < 1 || rating > 5) {
-    return { success: false, error: 'Rating must be between 1 and 5' };
+    return { success: false, error: "Rating must be between 1 and 5" };
   }
 
   // Validate title length
   if (title && title.length > 100) {
-    return { success: false, error: 'Title must be 100 characters or less' };
+    return { success: false, error: "Title must be 100 characters or less" };
   }
 
   // Validate comment length
   if (comment && comment.length > LIMITS.MAX_REVIEW_LENGTH) {
-    return { success: false, error: `Comment must be ${LIMITS.MAX_REVIEW_LENGTH} characters or less` };
+    return {
+      success: false,
+      error: `Comment must be ${LIMITS.MAX_REVIEW_LENGTH} characters or less`,
+    };
   }
 
   // Check for profanity in title
-  const titleProfanityError = validateNoProfanity(title || '', 'Title');
+  const titleProfanityError = validateNoProfanity(title || "", "Title");
   if (titleProfanityError) {
     return { success: false, error: titleProfanityError };
   }
 
   // Check for profanity in comment
-  const commentProfanityError = validateNoProfanity(comment || '', 'Review');
+  const commentProfanityError = validateNoProfanity(comment || "", "Review");
   if (commentProfanityError) {
     return { success: false, error: commentProfanityError };
   }
 
   const { data, error } = await supabase
-    .from('reviews')
+    .from("reviews")
     .insert({
       user_id: user.id,
       restaurant_id: restaurantId,
@@ -119,15 +135,18 @@ export const createReview = async (
       comment: comment || null,
       visit_date: visitDate || null,
     })
-    .select('id')
+    .select("id")
     .single();
 
   if (error) {
     // Check if user already reviewed this restaurant
-    if (error.code === '23505') {
-      return { success: false, error: 'You have already reviewed this restaurant' };
+    if (error.code === "23505") {
+      return {
+        success: false,
+        error: "You have already reviewed this restaurant",
+      };
     }
-    logger.error('[Reviews] Error creating review:', error);
+    logger.error("[Reviews] Error creating review:", error);
     return { success: false, error: error.message };
   }
 
@@ -147,30 +166,32 @@ export const updateReview = async (
     visit_date?: string;
   }
 ): Promise<{ success: boolean; error?: string }> => {
-  logger.log('[Reviews] updateReview called with:', { reviewId, updates });
-  
+  logger.log("[Reviews] updateReview called with:", { reviewId, updates });
+
   // Check network connectivity first
-  const offlineError = checkOnline('update review');
+  const offlineError = checkOnline("update review");
   if (offlineError) return offlineError;
-  
-  const { data: { user } } = await supabase.auth.getUser();
-  
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
   if (!user) {
-    logger.error('[Reviews] updateReview - User not authenticated');
-    return { success: false, error: 'User not authenticated' };
+    logger.error("[Reviews] updateReview - User not authenticated");
+    return { success: false, error: "User not authenticated" };
   }
 
-  logger.log('[Reviews] User authenticated:', user.id);
+  logger.log("[Reviews] User authenticated:", user.id);
 
   // Validate rating if provided
   if (updates.rating && (updates.rating < 1 || updates.rating > 5)) {
-    logger.error('[Reviews] Invalid rating:', updates.rating);
-    return { success: false, error: 'Rating must be between 1 and 5' };
+    logger.error("[Reviews] Invalid rating:", updates.rating);
+    return { success: false, error: "Rating must be between 1 and 5" };
   }
 
   // Check for profanity in title
   if (updates.title) {
-    const titleProfanityError = validateNoProfanity(updates.title, 'Title');
+    const titleProfanityError = validateNoProfanity(updates.title, "Title");
     if (titleProfanityError) {
       return { success: false, error: titleProfanityError };
     }
@@ -178,26 +199,29 @@ export const updateReview = async (
 
   // Check for profanity in comment
   if (updates.comment) {
-    const commentProfanityError = validateNoProfanity(updates.comment, 'Review');
+    const commentProfanityError = validateNoProfanity(
+      updates.comment,
+      "Review"
+    );
     if (commentProfanityError) {
       return { success: false, error: commentProfanityError };
     }
   }
 
-  logger.log('[Reviews] Executing update query...');
+  logger.log("[Reviews] Executing update query...");
   const { data, error } = await supabase
-    .from('reviews')
+    .from("reviews")
     .update(updates)
-    .eq('id', reviewId)
-    .eq('user_id', user.id) // Ensure user owns this review
+    .eq("id", reviewId)
+    .eq("user_id", user.id) // Ensure user owns this review
     .select();
 
   if (error) {
-    logger.error('[Reviews] Error updating review:', error);
+    logger.error("[Reviews] Error updating review:", error);
     return { success: false, error: error.message };
   }
 
-  logger.log('[Reviews] Successfully updated review:', data);
+  logger.log("[Reviews] Successfully updated review:", data);
   return { success: true };
 };
 
@@ -205,25 +229,29 @@ export const updateReview = async (
  * Delete review
  * Note: Rating stats are automatically updated by database trigger
  */
-export const deleteReview = async (reviewId: string): Promise<{ success: boolean; error?: string }> => {
+export const deleteReview = async (
+  reviewId: string
+): Promise<{ success: boolean; error?: string }> => {
   // Check network connectivity first
-  const offlineError = checkOnline('delete review');
+  const offlineError = checkOnline("delete review");
   if (offlineError) return offlineError;
-  
-  const { data: { user } } = await supabase.auth.getUser();
-  
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
   if (!user) {
-    return { success: false, error: 'User not authenticated' };
+    return { success: false, error: "User not authenticated" };
   }
 
   const { error } = await supabase
-    .from('reviews')
+    .from("reviews")
     .delete()
-    .eq('id', reviewId)
-    .eq('user_id', user.id); // Ensure user owns this review
+    .eq("id", reviewId)
+    .eq("user_id", user.id); // Ensure user owns this review
 
   if (error) {
-    logger.error('[Reviews] Error deleting review:', error);
+    logger.error("[Reviews] Error deleting review:", error);
     return { success: false, error: error.message };
   }
 
@@ -234,18 +262,20 @@ export const deleteReview = async (reviewId: string): Promise<{ success: boolean
  * Get all reviews by current user
  */
 export const getUserReviews = async (): Promise<ReviewWithProfile[]> => {
-  const { data: { user } } = await supabase.auth.getUser();
-  
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
   if (!user) return [];
 
   const { data, error } = await supabase
-    .from('reviews_with_profiles')
-    .select('*')
-    .eq('user_id', user.id)
-    .order('created_at', { ascending: false });
+    .from("reviews_with_profiles")
+    .select("*")
+    .eq("user_id", user.id)
+    .order("created_at", { ascending: false });
 
   if (error) {
-    logger.error('[Reviews] Error fetching user reviews:', error);
+    logger.error("[Reviews] Error fetching user reviews:", error);
     return [];
   }
 
@@ -257,13 +287,13 @@ export const getUserReviews = async (): Promise<ReviewWithProfile[]> => {
  */
 export const getReviewStats = async (restaurantId: string) => {
   const { data, error } = await supabase
-    .from('dining_spots')
-    .select('average_rating, total_reviews')
-    .eq('id', restaurantId)
+    .from("dining_spots")
+    .select("average_rating, total_reviews")
+    .eq("id", restaurantId)
     .single();
 
   if (error) {
-    logger.error('[Reviews] Error fetching review stats:', error);
+    logger.error("[Reviews] Error fetching review stats:", error);
     return { average_rating: 0, total_reviews: 0 };
   }
 

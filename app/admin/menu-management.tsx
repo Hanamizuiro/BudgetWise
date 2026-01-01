@@ -419,7 +419,9 @@ export default function MenuManagementScreen() {
       fat_g: item.fat_g ? item.fat_g.toString() : "",
       fiber_g: item.fiber_g ? item.fiber_g.toString() : "",
       sugar_g: item.sugar_g ? item.sugar_g.toString() : "",
-      saturated_fat_g: item.saturated_fat_g ? item.saturated_fat_g.toString() : "",
+      saturated_fat_g: item.saturated_fat_g
+        ? item.saturated_fat_g.toString()
+        : "",
       cholesterol_mg: item.cholesterol_mg ? item.cholesterol_mg.toString() : "",
       sodium_mg: item.sodium_mg ? item.sodium_mg.toString() : "",
       allergens: item.allergens || [],
@@ -483,9 +485,15 @@ export default function MenuManagementScreen() {
           fat_g: nutrition.fat_g ? nutrition.fat_g.toFixed(1) : "",
           fiber_g: nutrition.fiber_g ? nutrition.fiber_g.toFixed(1) : "",
           sugar_g: nutrition.sugar_g ? nutrition.sugar_g.toFixed(1) : "",
-          saturated_fat_g: nutrition.saturated_fat_g ? nutrition.saturated_fat_g.toFixed(1) : "",
-          cholesterol_mg: nutrition.cholesterol_mg ? Math.round(nutrition.cholesterol_mg).toString() : "",
-          sodium_mg: nutrition.sodium_mg ? Math.round(nutrition.sodium_mg).toString() : "",
+          saturated_fat_g: nutrition.saturated_fat_g
+            ? nutrition.saturated_fat_g.toFixed(1)
+            : "",
+          cholesterol_mg: nutrition.cholesterol_mg
+            ? Math.round(nutrition.cholesterol_mg).toString()
+            : "",
+          sodium_mg: nutrition.sodium_mg
+            ? Math.round(nutrition.sodium_mg).toString()
+            : "",
         }));
 
         showAlert({
@@ -666,15 +674,26 @@ export default function MenuManagementScreen() {
           serving_size: sanitizedServingSize,
           spice_level: parseInt(itemForm.spice_level) || undefined,
           calories: itemForm.calories ? parseInt(itemForm.calories) : undefined,
-          protein_g: itemForm.protein_g ? parseFloat(itemForm.protein_g) : undefined,
+          protein_g: itemForm.protein_g
+            ? parseFloat(itemForm.protein_g)
+            : undefined,
           carbs_g: itemForm.carbs_g ? parseFloat(itemForm.carbs_g) : undefined,
           fat_g: itemForm.fat_g ? parseFloat(itemForm.fat_g) : undefined,
           fiber_g: itemForm.fiber_g ? parseFloat(itemForm.fiber_g) : undefined,
           sugar_g: itemForm.sugar_g ? parseFloat(itemForm.sugar_g) : undefined,
-          saturated_fat_g: itemForm.saturated_fat_g ? parseFloat(itemForm.saturated_fat_g) : undefined,
-          cholesterol_mg: itemForm.cholesterol_mg ? parseFloat(itemForm.cholesterol_mg) : undefined,
-          sodium_mg: itemForm.sodium_mg ? parseFloat(itemForm.sodium_mg) : undefined,
-          nutrition_source: (itemForm.protein_g || itemForm.carbs_g || itemForm.fat_g) ? 'manual' : undefined,
+          saturated_fat_g: itemForm.saturated_fat_g
+            ? parseFloat(itemForm.saturated_fat_g)
+            : undefined,
+          cholesterol_mg: itemForm.cholesterol_mg
+            ? parseFloat(itemForm.cholesterol_mg)
+            : undefined,
+          sodium_mg: itemForm.sodium_mg
+            ? parseFloat(itemForm.sodium_mg)
+            : undefined,
+          nutrition_source:
+            itemForm.protein_g || itemForm.carbs_g || itemForm.fat_g
+              ? "manual"
+              : undefined,
           allergens:
             itemForm.allergens.length > 0 ? itemForm.allergens : undefined,
           is_popular: itemForm.is_popular,
@@ -695,15 +714,26 @@ export default function MenuManagementScreen() {
           serving_size: sanitizedServingSize,
           spice_level: parseInt(itemForm.spice_level) || undefined,
           calories: itemForm.calories ? parseInt(itemForm.calories) : undefined,
-          protein_g: itemForm.protein_g ? parseFloat(itemForm.protein_g) : undefined,
+          protein_g: itemForm.protein_g
+            ? parseFloat(itemForm.protein_g)
+            : undefined,
           carbs_g: itemForm.carbs_g ? parseFloat(itemForm.carbs_g) : undefined,
           fat_g: itemForm.fat_g ? parseFloat(itemForm.fat_g) : undefined,
           fiber_g: itemForm.fiber_g ? parseFloat(itemForm.fiber_g) : undefined,
           sugar_g: itemForm.sugar_g ? parseFloat(itemForm.sugar_g) : undefined,
-          saturated_fat_g: itemForm.saturated_fat_g ? parseFloat(itemForm.saturated_fat_g) : undefined,
-          cholesterol_mg: itemForm.cholesterol_mg ? parseFloat(itemForm.cholesterol_mg) : undefined,
-          sodium_mg: itemForm.sodium_mg ? parseFloat(itemForm.sodium_mg) : undefined,
-          nutrition_source: (itemForm.protein_g || itemForm.carbs_g || itemForm.fat_g) ? 'manual' : undefined,
+          saturated_fat_g: itemForm.saturated_fat_g
+            ? parseFloat(itemForm.saturated_fat_g)
+            : undefined,
+          cholesterol_mg: itemForm.cholesterol_mg
+            ? parseFloat(itemForm.cholesterol_mg)
+            : undefined,
+          sodium_mg: itemForm.sodium_mg
+            ? parseFloat(itemForm.sodium_mg)
+            : undefined,
+          nutrition_source:
+            itemForm.protein_g || itemForm.carbs_g || itemForm.fat_g
+              ? "manual"
+              : undefined,
           allergens:
             itemForm.allergens.length > 0 ? itemForm.allergens : undefined,
           is_popular: itemForm.is_popular,
@@ -1449,7 +1479,10 @@ export default function MenuManagementScreen() {
             </View>
             {!isOwnerOnly && (
               <Text
-                style={[styles.helperText, { color: theme.colors.textSecondary }]}
+                style={[
+                  styles.helperText,
+                  { color: theme.colors.textSecondary },
+                ]}
               >
                 Tap "Auto-Fetch" to estimate nutrition from the item name
               </Text>
@@ -1459,7 +1492,7 @@ export default function MenuManagementScreen() {
             <TouchableOpacity
               style={[
                 styles.nutrientToggleButton,
-                { 
+                {
                   backgroundColor: theme.colors.surface,
                   borderColor: theme.colors.border,
                 },
@@ -1471,46 +1504,104 @@ export default function MenuManagementScreen() {
                 size={20}
                 color={theme.colors.primary}
               />
-              <Text style={[styles.nutrientToggleText, { color: theme.colors.primary }]}>
-                {showNutrients ? "Hide Detailed Nutrients" : "Show Detailed Nutrients"}
+              <Text
+                style={[
+                  styles.nutrientToggleText,
+                  { color: theme.colors.primary },
+                ]}
+              >
+                {showNutrients
+                  ? "Hide Detailed Nutrients"
+                  : "Show Detailed Nutrients"}
               </Text>
             </TouchableOpacity>
 
             {/* Macronutrients Section */}
             {showNutrients && (
               <>
-                <ThemedText variant="subtitle" style={[styles.label, { marginTop: 16 }]}>
+                <ThemedText
+                  variant="subtitle"
+                  style={[styles.label, { marginTop: 16 }]}
+                >
                   Macronutrients
                 </ThemedText>
                 <View style={styles.nutritionGrid}>
                   <View style={styles.nutritionInputWrapper}>
-                    <Text style={[styles.nutritionLabel, { color: theme.colors.textSecondary }]}>Protein (g)</Text>
+                    <Text
+                      style={[
+                        styles.nutritionLabel,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Protein (g)
+                    </Text>
                     <TextInput
-                      style={[styles.nutritionInput, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
+                      style={[
+                        styles.nutritionInput,
+                        {
+                          backgroundColor: theme.colors.surface,
+                          color: theme.colors.text,
+                          borderColor: theme.colors.border,
+                        },
+                      ]}
                       value={itemForm.protein_g}
-                      onChangeText={(text) => setItemForm({ ...itemForm, protein_g: text })}
+                      onChangeText={(text) =>
+                        setItemForm({ ...itemForm, protein_g: text })
+                      }
                       placeholder="0"
                       placeholderTextColor={theme.colors.textSecondary}
                       keyboardType="decimal-pad"
                     />
                   </View>
                   <View style={styles.nutritionInputWrapper}>
-                    <Text style={[styles.nutritionLabel, { color: theme.colors.textSecondary }]}>Carbs (g)</Text>
+                    <Text
+                      style={[
+                        styles.nutritionLabel,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Carbs (g)
+                    </Text>
                     <TextInput
-                      style={[styles.nutritionInput, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
+                      style={[
+                        styles.nutritionInput,
+                        {
+                          backgroundColor: theme.colors.surface,
+                          color: theme.colors.text,
+                          borderColor: theme.colors.border,
+                        },
+                      ]}
                       value={itemForm.carbs_g}
-                      onChangeText={(text) => setItemForm({ ...itemForm, carbs_g: text })}
+                      onChangeText={(text) =>
+                        setItemForm({ ...itemForm, carbs_g: text })
+                      }
                       placeholder="0"
                       placeholderTextColor={theme.colors.textSecondary}
                       keyboardType="decimal-pad"
                     />
                   </View>
                   <View style={styles.nutritionInputWrapper}>
-                    <Text style={[styles.nutritionLabel, { color: theme.colors.textSecondary }]}>Fat (g)</Text>
+                    <Text
+                      style={[
+                        styles.nutritionLabel,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Fat (g)
+                    </Text>
                     <TextInput
-                      style={[styles.nutritionInput, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
+                      style={[
+                        styles.nutritionInput,
+                        {
+                          backgroundColor: theme.colors.surface,
+                          color: theme.colors.text,
+                          borderColor: theme.colors.border,
+                        },
+                      ]}
                       value={itemForm.fat_g}
-                      onChangeText={(text) => setItemForm({ ...itemForm, fat_g: text })}
+                      onChangeText={(text) =>
+                        setItemForm({ ...itemForm, fat_g: text })
+                      }
                       placeholder="0"
                       placeholderTextColor={theme.colors.textSecondary}
                       keyboardType="decimal-pad"
@@ -1519,38 +1610,89 @@ export default function MenuManagementScreen() {
                 </View>
 
                 {/* Additional Nutrients Section */}
-                <ThemedText variant="subtitle" style={[styles.label, { marginTop: 16 }]}>
+                <ThemedText
+                  variant="subtitle"
+                  style={[styles.label, { marginTop: 16 }]}
+                >
                   Additional Nutrients
                 </ThemedText>
                 <View style={styles.nutritionGrid}>
                   <View style={styles.nutritionInputWrapper}>
-                    <Text style={[styles.nutritionLabel, { color: theme.colors.textSecondary }]}>Fiber (g)</Text>
+                    <Text
+                      style={[
+                        styles.nutritionLabel,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Fiber (g)
+                    </Text>
                     <TextInput
-                      style={[styles.nutritionInput, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
+                      style={[
+                        styles.nutritionInput,
+                        {
+                          backgroundColor: theme.colors.surface,
+                          color: theme.colors.text,
+                          borderColor: theme.colors.border,
+                        },
+                      ]}
                       value={itemForm.fiber_g}
-                      onChangeText={(text) => setItemForm({ ...itemForm, fiber_g: text })}
+                      onChangeText={(text) =>
+                        setItemForm({ ...itemForm, fiber_g: text })
+                      }
                       placeholder="0"
                       placeholderTextColor={theme.colors.textSecondary}
                       keyboardType="decimal-pad"
                     />
                   </View>
                   <View style={styles.nutritionInputWrapper}>
-                    <Text style={[styles.nutritionLabel, { color: theme.colors.textSecondary }]}>Sugar (g)</Text>
+                    <Text
+                      style={[
+                        styles.nutritionLabel,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Sugar (g)
+                    </Text>
                     <TextInput
-                      style={[styles.nutritionInput, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
+                      style={[
+                        styles.nutritionInput,
+                        {
+                          backgroundColor: theme.colors.surface,
+                          color: theme.colors.text,
+                          borderColor: theme.colors.border,
+                        },
+                      ]}
                       value={itemForm.sugar_g}
-                      onChangeText={(text) => setItemForm({ ...itemForm, sugar_g: text })}
+                      onChangeText={(text) =>
+                        setItemForm({ ...itemForm, sugar_g: text })
+                      }
                       placeholder="0"
                       placeholderTextColor={theme.colors.textSecondary}
                       keyboardType="decimal-pad"
                     />
                   </View>
                   <View style={styles.nutritionInputWrapper}>
-                    <Text style={[styles.nutritionLabel, { color: theme.colors.textSecondary }]}>Sat. Fat (g)</Text>
+                    <Text
+                      style={[
+                        styles.nutritionLabel,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Sat. Fat (g)
+                    </Text>
                     <TextInput
-                      style={[styles.nutritionInput, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
+                      style={[
+                        styles.nutritionInput,
+                        {
+                          backgroundColor: theme.colors.surface,
+                          color: theme.colors.text,
+                          borderColor: theme.colors.border,
+                        },
+                      ]}
                       value={itemForm.saturated_fat_g}
-                      onChangeText={(text) => setItemForm({ ...itemForm, saturated_fat_g: text })}
+                      onChangeText={(text) =>
+                        setItemForm({ ...itemForm, saturated_fat_g: text })
+                      }
                       placeholder="0"
                       placeholderTextColor={theme.colors.textSecondary}
                       keyboardType="decimal-pad"
@@ -1559,22 +1701,54 @@ export default function MenuManagementScreen() {
                 </View>
                 <View style={[styles.nutritionGrid, { marginTop: 8 }]}>
                   <View style={styles.nutritionInputWrapper}>
-                    <Text style={[styles.nutritionLabel, { color: theme.colors.textSecondary }]}>Cholesterol (mg)</Text>
+                    <Text
+                      style={[
+                        styles.nutritionLabel,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Cholesterol (mg)
+                    </Text>
                     <TextInput
-                      style={[styles.nutritionInput, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
+                      style={[
+                        styles.nutritionInput,
+                        {
+                          backgroundColor: theme.colors.surface,
+                          color: theme.colors.text,
+                          borderColor: theme.colors.border,
+                        },
+                      ]}
                       value={itemForm.cholesterol_mg}
-                      onChangeText={(text) => setItemForm({ ...itemForm, cholesterol_mg: text })}
+                      onChangeText={(text) =>
+                        setItemForm({ ...itemForm, cholesterol_mg: text })
+                      }
                       placeholder="0"
                       placeholderTextColor={theme.colors.textSecondary}
                       keyboardType="decimal-pad"
                     />
                   </View>
                   <View style={styles.nutritionInputWrapper}>
-                    <Text style={[styles.nutritionLabel, { color: theme.colors.textSecondary }]}>Sodium (mg)</Text>
+                    <Text
+                      style={[
+                        styles.nutritionLabel,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Sodium (mg)
+                    </Text>
                     <TextInput
-                      style={[styles.nutritionInput, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
+                      style={[
+                        styles.nutritionInput,
+                        {
+                          backgroundColor: theme.colors.surface,
+                          color: theme.colors.text,
+                          borderColor: theme.colors.border,
+                        },
+                      ]}
                       value={itemForm.sodium_mg}
-                      onChangeText={(text) => setItemForm({ ...itemForm, sodium_mg: text })}
+                      onChangeText={(text) =>
+                        setItemForm({ ...itemForm, sodium_mg: text })
+                      }
                       placeholder="0"
                       placeholderTextColor={theme.colors.textSecondary}
                       keyboardType="decimal-pad"

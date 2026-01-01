@@ -39,7 +39,9 @@ export default function DiningSpotsManagementScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
-  const [editingSpot, setEditingSpot] = useState<DiningSpotWithOwner | null>(null);
+  const [editingSpot, setEditingSpot] = useState<DiningSpotWithOwner | null>(
+    null
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [visibilityStates, setVisibilityStates] = useState<
     Record<string, boolean>
@@ -83,14 +85,14 @@ export default function DiningSpotsManagementScreen() {
   const loadSpots = async () => {
     const allSpots = await getDiningSpotsWithOwners();
     setSpots(allSpots);
-    
+
     // Initialize visibility states from loaded spots
     const initialVisibility: Record<string, boolean> = {};
     allSpots.forEach((spot) => {
       initialVisibility[spot.id] = spot.is_visible !== false;
     });
     setVisibilityStates(initialVisibility);
-    
+
     setIsLoading(false);
     setIsRefreshing(false);
   };
@@ -194,7 +196,10 @@ export default function DiningSpotsManagementScreen() {
 
         // Handle owner assignment separately
         if (selectedUserId) {
-          const assignResult = await assignUserAsOwner(editingSpot.id, selectedUserId);
+          const assignResult = await assignUserAsOwner(
+            editingSpot.id,
+            selectedUserId
+          );
           if (!assignResult.success) {
             showAlert({
               title: "Warning",
@@ -213,7 +218,8 @@ export default function DiningSpotsManagementScreen() {
 
         showAlert({
           title: "Success",
-          message: "Store updated successfully. Changes will sync across all devices.",
+          message:
+            "Store updated successfully. Changes will sync across all devices.",
           buttons: [
             {
               text: "OK",
@@ -351,12 +357,16 @@ export default function DiningSpotsManagementScreen() {
     (spot) =>
       spot.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       spot.food_category?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      spot.owner_info?.business_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      spot.owner_info?.owner_name?.toLowerCase().includes(searchQuery.toLowerCase())
+      spot.owner_info?.business_name
+        ?.toLowerCase()
+        .includes(searchQuery.toLowerCase()) ||
+      spot.owner_info?.owner_name
+        ?.toLowerCase()
+        .includes(searchQuery.toLowerCase())
   );
 
   const renderSpot = ({ item }: { item: DiningSpotWithOwner }) => {
-    const isVisible = visibilityStates[item.id] ?? (item.is_visible !== false);
+    const isVisible = visibilityStates[item.id] ?? item.is_visible !== false;
     const isToggling = togglingVisibility[item.id] ?? false;
 
     return (
@@ -432,9 +442,7 @@ export default function DiningSpotsManagementScreen() {
               name={item.owner_info ? "person-circle" : "person-circle-outline"}
               size={18}
               color={
-                item.owner_info
-                  ? theme.colors.success
-                  : theme.colors.warning
+                item.owner_info ? theme.colors.success : theme.colors.warning
               }
             />
             <Text

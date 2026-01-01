@@ -408,17 +408,22 @@ export const toggleDiningSpotVisibility = async (
 
     // Verify the update actually took effect
     if (data?.is_visible !== isVisible) {
-      logger.error("[SpotSubmission] Visibility update didn't take effect - possible RLS issue");
+      logger.error(
+        "[SpotSubmission] Visibility update didn't take effect - possible RLS issue"
+      );
       return {
         success: false,
-        error: "Failed to update visibility. You may not have permission to modify this restaurant.",
+        error:
+          "Failed to update visibility. You may not have permission to modify this restaurant.",
       };
     }
 
     // Clear the dining spots cache so the map refreshes with updated visibility
     await clearDiningSpotsCache();
 
-    logger.log(`[SpotSubmission] Visibility updated to ${isVisible} for ${diningSpotId}`);
+    logger.log(
+      `[SpotSubmission] Visibility updated to ${isVisible} for ${diningSpotId}`
+    );
     return { success: true };
   } catch (error) {
     logger.error(

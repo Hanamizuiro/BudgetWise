@@ -76,16 +76,16 @@ export const addFavorite = async (
     }
 
     // Type the response properly to avoid `as any` casts
-    type FavoriteResponse = Omit<Favorite, 'dining_spots'> & {
+    type FavoriteResponse = Omit<Favorite, "dining_spots"> & {
       dining_spots: DiningSpot | DiningSpot[] | null;
     };
-    
+
     const responseData = data as FavoriteResponse;
     const favoriteWithDetails: Favorite = {
       ...responseData,
       dining_spots: Array.isArray(responseData?.dining_spots)
         ? responseData?.dining_spots?.[0] || null
-        : responseData?.dining_spots ?? null,
+        : (responseData?.dining_spots ?? null),
     };
 
     return { data: favoriteWithDetails, error: null };

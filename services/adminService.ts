@@ -220,11 +220,14 @@ export type DiningSpotWithOwner = {
 };
 
 // Get all dining spots with owner info for admin management
-export const getDiningSpotsWithOwners = async (): Promise<DiningSpotWithOwner[]> => {
+export const getDiningSpotsWithOwners = async (): Promise<
+  DiningSpotWithOwner[]
+> => {
   // Fetch dining spots first
   const { data: spotsData, error: spotsError } = await supabase
     .from("dining_spots")
-    .select(`
+    .select(
+      `
       id,
       name,
       description,
@@ -239,7 +242,8 @@ export const getDiningSpotsWithOwners = async (): Promise<DiningSpotWithOwner[]>
       owner_id,
       is_visible,
       created_at
-    `)
+    `
+    )
     .order("name", { ascending: true });
 
   if (spotsError) {
@@ -248,29 +252,40 @@ export const getDiningSpotsWithOwners = async (): Promise<DiningSpotWithOwner[]>
   }
 
   const spots = spotsData || [];
-  
+
   // Get unique owner IDs (filtering out nulls)
   // Note: owner_id is actually user_id (auth.users.id), not restaurant_owners.id
-  const ownerUserIds = [...new Set(spots.map(s => s.owner_id).filter(Boolean))] as string[];
-  
+  const ownerUserIds = [
+    ...new Set(spots.map((s) => s.owner_id).filter(Boolean)),
+  ] as string[];
+
   // Fetch owner info by user_id if there are any owner IDs
-  let ownersMap: Record<string, { id: string; business_name: string; owner_name: string; email: string }> = {};
-  
+  let ownersMap: Record<
+    string,
+    { id: string; business_name: string; owner_name: string; email: string }
+  > = {};
+
   if (ownerUserIds.length > 0) {
     // Look up by user_id since owner_id contains user_id
     const { data: ownersData, error: ownersError } = await supabase
       .from("restaurant_owners")
       .select("id, user_id, business_name, owner_name, email")
       .in("user_id", ownerUserIds);
-    
+
     if (ownersError) {
-      logger.warn("[Admin] Error fetching owners (continuing without owner info):", ownersError);
+      logger.warn(
+        "[Admin] Error fetching owners (continuing without owner info):",
+        ownersError
+      );
     } else {
       // Create a map keyed by user_id for quick lookup
-      ownersMap = (ownersData || []).reduce((acc, owner) => {
-        acc[owner.user_id] = owner;
-        return acc;
-      }, {} as typeof ownersMap);
+      ownersMap = (ownersData || []).reduce(
+        (acc, owner) => {
+          acc[owner.user_id] = owner;
+          return acc;
+        },
+        {} as typeof ownersMap
+      );
     }
   }
 
@@ -433,7 +448,10 @@ export const assignUserAsOwner = async (
         });
 
       if (createError) {
-        logger.warn("[Admin] Error creating restaurant_owner (non-fatal):", createError);
+        logger.warn(
+          "[Admin] Error creating restaurant_owner (non-fatal):",
+          createError
+        );
         // Continue - we can still assign the user as owner
       }
     } else {
@@ -442,7 +460,8 @@ export const assignUserAsOwner = async (
         .from("restaurant_owners")
         .update({
           business_name: diningSpot?.name || "Assigned Store",
-          owner_name: profile?.full_name || existingOwner.owner_name || "Unknown",
+          owner_name:
+            profile?.full_name || existingOwner.owner_name || "Unknown",
           verification_status: "approved",
           verified_at: new Date().toISOString(),
         })
@@ -450,7 +469,12 @@ export const assignUserAsOwner = async (
     }
 
     // Update the dining spot with the user's ID directly (not restaurant_owner.id)
-    logger.log("[Admin] Updating dining_spot", diningSpotId, "with owner_id:", userId);
+    logger.log(
+      "[Admin] Updating dining_spot",
+      diningSpotId,
+      "with owner_id:",
+      userId
+    );
     const { error: updateError, data: updateData } = await supabase
       .from("dining_spots")
       .update({
@@ -460,7 +484,10 @@ export const assignUserAsOwner = async (
       .eq("id", diningSpotId)
       .select("id, name, owner_id");
 
-    logger.log("[Admin] Update result:", { updateData, updateError: updateError?.message });
+    logger.log("[Admin] Update result:", {
+      updateData,
+      updateError: updateError?.message,
+    });
 
     if (updateError) {
       logger.error("[Admin] Error updating dining spot owner:", updateError);
@@ -591,9 +618,10 @@ export const approveRestaurantSubmission = async (
     type SubmissionWithOwner = typeof submission & {
       restaurant_owners: { id: string; user_id: string };
     };
-    
+
     // Get the actual user_id from restaurant_owners (not the owner record id)
-    const userId = (submission as SubmissionWithOwner).restaurant_owners?.user_id;
+    const userId = (submission as SubmissionWithOwner).restaurant_owners
+      ?.user_id;
 
     // Step 2: Create the dining spot with the correct owner_id (user_id)
     const { data: diningSpot, error: createError } = await supabase

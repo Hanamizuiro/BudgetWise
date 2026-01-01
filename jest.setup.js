@@ -4,51 +4,51 @@
  */
 
 // Mock expo-constants
-jest.mock('expo-constants', () => ({
+jest.mock("expo-constants", () => ({
   expoConfig: {
     extra: {
-      EXPO_PUBLIC_SUPABASE_URL: 'https://test.supabase.co',
-      EXPO_PUBLIC_SUPABASE_ANON_KEY: 'test-anon-key',
-      EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: 'pk.test',
+      EXPO_PUBLIC_SUPABASE_URL: "https://test.supabase.co",
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: "test-anon-key",
+      EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: "pk.test",
     },
   },
 }));
 
 // Mock AsyncStorage
-jest.mock('@react-native-async-storage/async-storage', () =>
-  require('@react-native-async-storage/async-storage/jest/async-storage-mock')
+jest.mock("@react-native-async-storage/async-storage", () =>
+  require("@react-native-async-storage/async-storage/jest/async-storage-mock")
 );
 
 // Mock react-native-reanimated
-jest.mock('react-native-reanimated', () => {
-  const Reanimated = require('react-native-reanimated/mock');
+jest.mock("react-native-reanimated", () => {
+  const Reanimated = require("react-native-reanimated/mock");
   Reanimated.default.call = () => {};
   return Reanimated;
 });
 
 // Mock expo-haptics
-jest.mock('expo-haptics', () => ({
+jest.mock("expo-haptics", () => ({
   impactAsync: jest.fn(),
   notificationAsync: jest.fn(),
   selectionAsync: jest.fn(),
   ImpactFeedbackStyle: {
-    Light: 'light',
-    Medium: 'medium',
-    Heavy: 'heavy',
+    Light: "light",
+    Medium: "medium",
+    Heavy: "heavy",
   },
   NotificationFeedbackType: {
-    Success: 'success',
-    Warning: 'warning',
-    Error: 'error',
+    Success: "success",
+    Warning: "warning",
+    Error: "error",
   },
 }));
 
 // Mock @react-native-community/netinfo
-jest.mock('@react-native-community/netinfo', () => ({
+jest.mock("@react-native-community/netinfo", () => ({
   fetch: jest.fn().mockResolvedValue({
     isConnected: true,
     isInternetReachable: true,
-    type: 'wifi',
+    type: "wifi",
   }),
   addEventListener: jest.fn(() => jest.fn()),
 }));

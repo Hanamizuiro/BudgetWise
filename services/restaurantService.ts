@@ -84,8 +84,8 @@ export const getPersonalizedRecommendations = async (
 
     const hasCuisineSelections = Boolean(
       preferences?.food_categories &&
-        Array.isArray(preferences.food_categories) &&
-        preferences.food_categories.length > 0
+      Array.isArray(preferences.food_categories) &&
+      preferences.food_categories.length > 0
     );
 
     if (!hasCuisineSelections) {
@@ -1175,7 +1175,12 @@ export const getOwnedRestaurants = async (
       data: { user },
     } = await supabase.auth.getUser();
 
-    logger.log("[RestaurantService] getOwnedRestaurants called, ownerOnly:", ownerOnly, "user:", user?.id);
+    logger.log(
+      "[RestaurantService] getOwnedRestaurants called, ownerOnly:",
+      ownerOnly,
+      "user:",
+      user?.id
+    );
 
     if (!user) {
       logger.warn("[RestaurantService] No authenticated user");
@@ -1214,13 +1219,24 @@ export const getOwnedRestaurants = async (
 
     // Get restaurants where the current user is the owner
     // dining_spots.owner_id references users.id directly
-    logger.log("[RestaurantService] Querying dining_spots for owner_id:", user.id);
+    logger.log(
+      "[RestaurantService] Querying dining_spots for owner_id:",
+      user.id
+    );
     const { data, error } = await supabase
       .from("dining_spots")
       .select("*")
       .eq("owner_id", user.id);
 
-    logger.log("[RestaurantService] Query result:", { count: data?.length, error: error?.message, data: data?.map(d => ({ id: d.id, name: d.name, owner_id: d.owner_id })) });
+    logger.log("[RestaurantService] Query result:", {
+      count: data?.length,
+      error: error?.message,
+      data: data?.map((d) => ({
+        id: d.id,
+        name: d.name,
+        owner_id: d.owner_id,
+      })),
+    });
 
     if (error) {
       logger.error(

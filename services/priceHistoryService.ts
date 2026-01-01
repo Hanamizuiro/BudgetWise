@@ -20,8 +20,10 @@ export interface PriceHistoryRecord {
 export async function getPriceHistory(
   restaurantId: string
 ): Promise<PriceHistoryRecord[]> {
-  logger.log(`[PriceHistory] Fetching price history for restaurant: ${restaurantId}`);
-  
+  logger.log(
+    `[PriceHistory] Fetching price history for restaurant: ${restaurantId}`
+  );
+
   try {
     // First get all menu item IDs for this restaurant
     const { data: menuItems, error: menuError } = await supabase
@@ -30,7 +32,10 @@ export async function getPriceHistory(
       .eq("dining_spot_id", restaurantId);
 
     if (menuError) {
-      logger.error("[PriceHistory] Error fetching menu items:", menuError.message);
+      logger.error(
+        "[PriceHistory] Error fetching menu items:",
+        menuError.message
+      );
       return [];
     }
 
@@ -39,10 +44,14 @@ export async function getPriceHistory(
       return [];
     }
 
-    const menuItemIds = menuItems.map(m => m.id);
-    const menuItemNames = Object.fromEntries(menuItems.map(m => [m.id, m.name]));
-    
-    logger.log(`[PriceHistory] Found ${menuItemIds.length} menu items, fetching price history...`);
+    const menuItemIds = menuItems.map((m) => m.id);
+    const menuItemNames = Object.fromEntries(
+      menuItems.map((m) => [m.id, m.name])
+    );
+
+    logger.log(
+      `[PriceHistory] Found ${menuItemIds.length} menu items, fetching price history...`
+    );
 
     // Now fetch price history for these menu items
     const { data, error } = await supabase
@@ -53,11 +62,18 @@ export async function getPriceHistory(
       .limit(100);
 
     if (error) {
-      logger.error("[PriceHistory] Error fetching price history:", error.message, error.code, error.details);
+      logger.error(
+        "[PriceHistory] Error fetching price history:",
+        error.message,
+        error.code,
+        error.details
+      );
       return [];
     }
 
-    logger.log(`[PriceHistory] Found ${data?.length || 0} price history records`);
+    logger.log(
+      `[PriceHistory] Found ${data?.length || 0} price history records`
+    );
 
     return (data || []).map((record: any) => ({
       id: record.id,
@@ -147,7 +163,9 @@ export async function recordPriceChange(
     return true;
   }
 
-  logger.log(`[PriceHistory] Recording price change: ${oldPrice} → ${newPrice} for item ${menuItemId}`);
+  logger.log(
+    `[PriceHistory] Recording price change: ${oldPrice} → ${newPrice} for item ${menuItemId}`
+  );
 
   try {
     const insertData = {
@@ -157,7 +175,7 @@ export async function recordPriceChange(
       changed_by: changedBy || null,
       changed_at: new Date().toISOString(),
     };
-    
+
     logger.log("[PriceHistory] Inserting:", JSON.stringify(insertData));
 
     const { data, error } = await supabase
@@ -167,18 +185,28 @@ export async function recordPriceChange(
 
     if (error) {
       // Ignore duplicate entry errors (trigger may have also fired)
-      if (error.code === '23505') {
-        logger.log("[PriceHistory] Price history already recorded (trigger fired)");
+      if (error.code === "23505") {
+        logger.log(
+          "[PriceHistory] Price history already recorded (trigger fired)"
+        );
         return true;
       }
-      logger.error("[PriceHistory] Error recording price change:", error.message, error.code, error.details);
+      logger.error(
+        "[PriceHistory] Error recording price change:",
+        error.message,
+        error.code,
+        error.details
+      );
       return false;
     }
 
     logger.log(`[PriceHistory] Successfully recorded price change:`, data);
     return true;
   } catch (error) {
-    logger.error("[PriceHistory] Unexpected error recording price change:", error);
+    logger.error(
+      "[PriceHistory] Unexpected error recording price change:",
+      error
+    );
     return false;
   }
 }

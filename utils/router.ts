@@ -3,71 +3,71 @@
  * Eliminates the need for 'as any' casts and provides compile-time route safety
  */
 
-import { Href, router } from 'expo-router';
+import { Href, router } from "expo-router";
 
 // Define all valid routes in your app
-export type AppRoute = 
+export type AppRoute =
   // Root
-  | '/'
-  
+  | "/"
+
   // Onboarding
-  | '/(onboarding)'
-  | '/(onboarding)/index'
-  
+  | "/(onboarding)"
+  | "/(onboarding)/index"
+
   // Auth
-  | '/(auth)'
-  | '/(auth)/login'
-  | '/(auth)/register'
-  | '/(auth)/forgot-password'
-  | '/(auth)/reset-password'
-  | '/(auth)/callback'
-  
+  | "/(auth)"
+  | "/(auth)/login"
+  | "/(auth)/register"
+  | "/(auth)/forgot-password"
+  | "/(auth)/reset-password"
+  | "/(auth)/callback"
+
   // Tabs
-  | '/(tabs)'
-  | '/(tabs)/index'
-  | '/(tabs)/map'
-  | '/(tabs)/for-you'
-  | '/(tabs)/favorites'
-  | '/(tabs)/profile'
-  | '/(tabs)/preferences'
-  | '/(tabs)/DiscussionScreen'
-  
+  | "/(tabs)"
+  | "/(tabs)/index"
+  | "/(tabs)/map"
+  | "/(tabs)/for-you"
+  | "/(tabs)/favorites"
+  | "/(tabs)/profile"
+  | "/(tabs)/preferences"
+  | "/(tabs)/DiscussionScreen"
+
   // Owner
-  | '/(owner)/dashboard'
-  | '/(owner)/edit-restaurant'
-  | '/(owner)/sales-logger'
-  | '/(owner)/sales-history'
-  
+  | "/(owner)/dashboard"
+  | "/(owner)/edit-restaurant"
+  | "/(owner)/sales-logger"
+  | "/(owner)/sales-history"
+
   // Settings & User Actions
-  | '/settings'
-  | '/change-password'
-  | '/submit-spot'
-  
+  | "/settings"
+  | "/change-password"
+  | "/submit-spot"
+
   // Admin
-  | '/admin'
-  | '/admin/index'
-  | '/admin/dining-spots'
-  | '/admin/menu-management'
-  | '/admin/pending-submissions'
-  | '/admin/pending-owners'
-  | '/admin/all-owners'
-  | '/admin/audit-logs';
+  | "/admin"
+  | "/admin/index"
+  | "/admin/dining-spots"
+  | "/admin/menu-management"
+  | "/admin/pending-submissions"
+  | "/admin/pending-owners"
+  | "/admin/all-owners"
+  | "/admin/audit-logs";
 
 // Define valid tab routes (for direct tab navigation)
-export type TabRoute = 
-  | '/(tabs)/index'
-  | '/(tabs)/map'
-  | '/(tabs)/for-you'
-  | '/(tabs)/favorites'
-  | '/(tabs)/profile'
-  | '/(tabs)/preferences';
+export type TabRoute =
+  | "/(tabs)/index"
+  | "/(tabs)/map"
+  | "/(tabs)/for-you"
+  | "/(tabs)/favorites"
+  | "/(tabs)/profile"
+  | "/(tabs)/preferences";
 
 /**
  * Define routes with query parameters
  */
-export type RouteWithParams = 
-  | { pathname: '/(tabs)/preferences'; params: { firstTime: 'true' | 'false' } }
-  | { pathname: '/admin/menu-management'; params: { ownerOnly?: 'true' } }
+export type RouteWithParams =
+  | { pathname: "/(tabs)/preferences"; params: { firstTime: "true" | "false" } }
+  | { pathname: "/admin/menu-management"; params: { ownerOnly?: "true" } }
   | { pathname: AppRoute; params?: Record<string, string | number | boolean> };
 
 /**
@@ -130,11 +130,11 @@ export const navigateToTab = (route: TabRoute) => {
 export const navigateToPreferences = (isFirstTime: boolean = false) => {
   if (isFirstTime) {
     router.push({
-      pathname: '/(tabs)/preferences',
-      params: { firstTime: 'true' }
+      pathname: "/(tabs)/preferences",
+      params: { firstTime: "true" },
     } as Href);
   } else {
-    router.push('/(tabs)/preferences' as Href);
+    router.push("/(tabs)/preferences" as Href);
   }
 };
 
@@ -142,7 +142,7 @@ export const navigateToPreferences = (isFirstTime: boolean = false) => {
  * Navigate to For You screen (recommendations)
  */
 export const navigateToForYou = () => {
-  router.replace('/(tabs)/for-you' as Href);
+  router.replace("/(tabs)/for-you" as Href);
 };
 
 export default {
@@ -155,4 +155,3 @@ export default {
   navigateToPreferences,
   navigateToForYou,
 };
-

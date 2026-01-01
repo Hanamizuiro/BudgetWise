@@ -7,6 +7,12 @@ import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
+import { checkIsAdmin } from "@/services/adminService";
+import {
+  DiningSpot,
+  getDiningSpotById,
+  getOwnedRestaurants,
+} from "@/services/restaurantService";
 import {
   DailySummary,
   getSalesHistory,
@@ -18,15 +24,13 @@ import {
   getUserSubmissions,
   SpotSubmission,
 } from "@/services/spotSubmissionService";
-import { checkIsAdmin } from "@/services/adminService";
-import { DiningSpot, getDiningSpotById, getOwnedRestaurants } from "@/services/restaurantService";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { FLATLIST_CONFIG } from "@/utils/performance";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
 import * as Print from "expo-print";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Sharing from "expo-sharing";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -70,7 +74,10 @@ export default function SalesHistoryScreen() {
   const { theme } = useTheme();
   const colors = theme.colors;
   const router = useRouter();
-  const params = useLocalSearchParams<{ adminMode?: string; restaurantId?: string }>();
+  const params = useLocalSearchParams<{
+    adminMode?: string;
+    restaurantId?: string;
+  }>();
   const isAdminMode = params.adminMode === "true";
   const { showAlert, AlertComponent } = useCustomAlert();
 
@@ -104,8 +111,10 @@ export default function SalesHistoryScreen() {
   const getRestaurantId = (rest: RestaurantData | null): string | null => {
     if (!rest) return null;
     // DiningSpot has 'id', SpotSubmission has 'dining_spot_id' or 'restaurant_id'
-    if ("dining_spot_id" in rest && rest.dining_spot_id) return rest.dining_spot_id;
-    if ("restaurant_id" in rest && rest.restaurant_id) return rest.restaurant_id;
+    if ("dining_spot_id" in rest && rest.dining_spot_id)
+      return rest.dining_spot_id;
+    if ("restaurant_id" in rest && rest.restaurant_id)
+      return rest.restaurant_id;
     if ("id" in rest) return rest.id;
     return null;
   };
@@ -145,20 +154,20 @@ export default function SalesHistoryScreen() {
       } else {
         // Owner mode: first try to load owned restaurants directly
         const ownedRestaurants = await getOwnedRestaurants(true);
-        
+
         if (ownedRestaurants.length > 0) {
           const selectedRestaurant = ownedRestaurants[0];
           setRestaurant(selectedRestaurant);
-          
+
           const restaurantId = selectedRestaurant.id;
           const history = await getSalesHistory(restaurantId, dateRange);
           setSalesHistory(history);
-          
+
           setIsLoading(false);
           setIsRefreshing(false);
           return;
         }
-        
+
         // Fallback: check owner status via spot submissions
         const ownerStatus = await getOwnerStatus(user.id);
         if (!ownerStatus || ownerStatus.verification_status !== "approved") {
@@ -235,12 +244,7 @@ export default function SalesHistoryScreen() {
 
   // Generate PDF HTML - Clean table-based design
   const generatePdfHtml = (report: SalesReport): string => {
-    const {
-      summary,
-      transactions,
-      date,
-      diningSpotName,
-    } = report;
+    const { summary, transactions, date, diningSpotName } = report;
 
     // Generate transaction rows - one row per item in each transaction
     let rowNumber = 0;
@@ -405,7 +409,7 @@ export default function SalesHistoryScreen() {
           <div class="totals-section">
             <div class="total-row">
               <span class="total-label">Sales Amount</span>
-              <span class="total-value">₱${summary.totalRevenue.toLocaleString('en-PH', { minimumFractionDigits: 2 })}</span>
+              <span class="total-value">₱${summary.totalRevenue.toLocaleString("en-PH", { minimumFractionDigits: 2 })}</span>
             </div>
             <div class="total-row">
               <span class="total-label">Total Items</span>

@@ -2,13 +2,13 @@ import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
+import { deleteDiningSpot } from "@/services/adminService";
 import { getRestaurantFavoritesCount } from "@/services/favoritesService";
 import {
   getPriceHistory,
   PriceHistoryRecord,
 } from "@/services/priceHistoryService";
 import { DiningSpot, getOwnedRestaurants } from "@/services/restaurantService";
-import { deleteDiningSpot } from "@/services/adminService";
 import { getReviewStats } from "@/services/reviewsService";
 import {
   getDiningSpotVisibility,
@@ -25,7 +25,9 @@ import BottomSheet, {
   BottomSheetBackdrop,
   BottomSheetScrollView,
 } from "@gorhom/bottom-sheet";
+import * as Print from "expo-print";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import * as Sharing from "expo-sharing";
 import React, {
   useCallback,
   useEffect,
@@ -38,7 +40,6 @@ import {
   Platform,
   RefreshControl,
   ScrollView,
-  Share,
   StyleSheet,
   Switch,
   Text,
@@ -46,8 +47,6 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import * as Print from "expo-print";
-import * as Sharing from "expo-sharing";
 
 type RestaurantStats = {
   averageRating: number;
@@ -113,35 +112,37 @@ export default function OwnerDashboardScreen() {
 
       // Owner mode: load restaurants owned by this user (using owner_id on dining_spots)
       const ownedRestaurants = await getOwnedRestaurants(true);
-      
+
       if (ownedRestaurants.length > 0) {
         setRestaurants(ownedRestaurants);
-        
+
         if (!selectedRestaurant) {
           setSelectedRestaurant(ownedRestaurants[0]);
         }
-        
+
         // Load visibility status for selected restaurant
         const restaurantId = ownedRestaurants[0].id;
         if (restaurantId) {
-          const { isVisible: visible } = await getDiningSpotVisibility(restaurantId);
+          const { isVisible: visible } =
+            await getDiningSpotVisibility(restaurantId);
           setIsVisible(visible ?? true);
 
           // Load restaurant stats (rating, reviews, favorites)
           const reviewStats = await getReviewStats(restaurantId);
-          const { count: favCount } = await getRestaurantFavoritesCount(restaurantId);
+          const { count: favCount } =
+            await getRestaurantFavoritesCount(restaurantId);
           setRestaurantStats({
             averageRating: reviewStats.average_rating,
             totalReviews: reviewStats.total_reviews,
             favoritesCount: favCount,
           });
         }
-        
+
         setIsLoading(false);
         setIsRefreshing(false);
         return;
       }
-      
+
       // Fallback: check spot submissions for backwards compatibility
       const ownerStatus = await getOwnerStatus(user.id);
       if (!ownerStatus || ownerStatus.verification_status !== "approved") {
@@ -167,16 +168,14 @@ export default function OwnerDashboardScreen() {
         const restaurantId =
           approved[0].dining_spot_id || approved[0].restaurant_id;
         if (restaurantId) {
-          const { isVisible: visible } = await getDiningSpotVisibility(
-            restaurantId
-          );
+          const { isVisible: visible } =
+            await getDiningSpotVisibility(restaurantId);
           setIsVisible(visible ?? true);
 
           // Load restaurant stats (rating, reviews, favorites)
           const reviewStats = await getReviewStats(restaurantId);
-          const { count: favCount } = await getRestaurantFavoritesCount(
-            restaurantId
-          );
+          const { count: favCount } =
+            await getRestaurantFavoritesCount(restaurantId);
           setRestaurantStats({
             averageRating: reviewStats.average_rating,
             totalReviews: reviewStats.total_reviews,
@@ -200,15 +199,13 @@ export default function OwnerDashboardScreen() {
       const restaurantId = getRestaurantId(restaurant);
       if (restaurantId) {
         try {
-          const { isVisible: visible } = await getDiningSpotVisibility(
-            restaurantId
-          );
+          const { isVisible: visible } =
+            await getDiningSpotVisibility(restaurantId);
           setIsVisible(visible ?? true);
 
           const reviewStats = await getReviewStats(restaurantId);
-          const { count: favCount } = await getRestaurantFavoritesCount(
-            restaurantId
-          );
+          const { count: favCount } =
+            await getRestaurantFavoritesCount(restaurantId);
           setRestaurantStats({
             averageRating: reviewStats.average_rating,
             totalReviews: reviewStats.total_reviews,
@@ -389,68 +386,100 @@ export default function OwnerDashboardScreen() {
       day: "numeric",
     });
 
-    const totalIncreases = priceHistory.filter(r => r.price_change > 0).length;
-    const totalDecreases = priceHistory.filter(r => r.price_change < 0).length;
-    const avgChange = priceHistory.length > 0 
-      ? priceHistory.reduce((sum, r) => sum + r.price_change_percent, 0) / priceHistory.length 
-      : 0;
-    
+    const totalIncreases = priceHistory.filter(
+      (r) => r.price_change > 0
+    ).length;
+    const totalDecreases = priceHistory.filter(
+      (r) => r.price_change < 0
+    ).length;
+    const avgChange =
+      priceHistory.length > 0
+        ? priceHistory.reduce((sum, r) => sum + r.price_change_percent, 0) /
+          priceHistory.length
+        : 0;
+
     // Group by item for the chart - calculate net change from oldest to newest price
-    const itemChanges = priceHistory.reduce((acc, record) => {
-      if (!acc[record.menu_item_name]) {
-        acc[record.menu_item_name] = {
-          name: record.menu_item_name,
-          changes: [],
-          oldestPrice: record.old_price,
-          newestPrice: record.new_price,
-          oldestDate: record.changed_at,
-          newestDate: record.changed_at,
-        };
-      }
-      acc[record.menu_item_name].changes.push(record);
-      
-      // Track oldest and newest prices based on date
-      const recordDate = new Date(record.changed_at).getTime();
-      const currentOldest = new Date(acc[record.menu_item_name].oldestDate).getTime();
-      const currentNewest = new Date(acc[record.menu_item_name].newestDate).getTime();
-      
-      if (recordDate < currentOldest) {
-        acc[record.menu_item_name].oldestPrice = record.old_price;
-        acc[record.menu_item_name].oldestDate = record.changed_at;
-      }
-      if (recordDate >= currentNewest) {
-        acc[record.menu_item_name].newestPrice = record.new_price;
-        acc[record.menu_item_name].newestDate = record.changed_at;
-      }
-      
-      return acc;
-    }, {} as Record<string, { name: string; changes: any[]; oldestPrice: number; newestPrice: number; oldestDate: string; newestDate: string }>);
+    const itemChanges = priceHistory.reduce(
+      (acc, record) => {
+        if (!acc[record.menu_item_name]) {
+          acc[record.menu_item_name] = {
+            name: record.menu_item_name,
+            changes: [],
+            oldestPrice: record.old_price,
+            newestPrice: record.new_price,
+            oldestDate: record.changed_at,
+            newestDate: record.changed_at,
+          };
+        }
+        acc[record.menu_item_name].changes.push(record);
+
+        // Track oldest and newest prices based on date
+        const recordDate = new Date(record.changed_at).getTime();
+        const currentOldest = new Date(
+          acc[record.menu_item_name].oldestDate
+        ).getTime();
+        const currentNewest = new Date(
+          acc[record.menu_item_name].newestDate
+        ).getTime();
+
+        if (recordDate < currentOldest) {
+          acc[record.menu_item_name].oldestPrice = record.old_price;
+          acc[record.menu_item_name].oldestDate = record.changed_at;
+        }
+        if (recordDate >= currentNewest) {
+          acc[record.menu_item_name].newestPrice = record.new_price;
+          acc[record.menu_item_name].newestDate = record.changed_at;
+        }
+
+        return acc;
+      },
+      {} as Record<
+        string,
+        {
+          name: string;
+          changes: any[];
+          oldestPrice: number;
+          newestPrice: number;
+          oldestDate: string;
+          newestDate: string;
+        }
+      >
+    );
 
     // Calculate net change as newest price - oldest price
-    const itemSummary = Object.values(itemChanges).map(item => ({
+    const itemSummary = Object.values(itemChanges).map((item) => ({
       ...item,
       totalChange: item.newestPrice - item.oldestPrice,
     }));
-    const maxChange = Math.max(...itemSummary.map(i => Math.abs(i.totalChange)), 1);
+    const maxChange = Math.max(
+      ...itemSummary.map((i) => Math.abs(i.totalChange)),
+      1
+    );
 
     // Generate bar chart for items
-    const chartBars = itemSummary.slice(0, 8).map(item => {
-      const barWidth = Math.abs(item.totalChange) / maxChange * 100;
-      const isIncrease = item.totalChange > 0;
-      const barColor = isIncrease ? '#EF4444' : '#22C55E';
-      const shortName = item.name.length > 15 ? item.name.substring(0, 15) + '...' : item.name;
-      return `
+    const chartBars = itemSummary
+      .slice(0, 8)
+      .map((item) => {
+        const barWidth = (Math.abs(item.totalChange) / maxChange) * 100;
+        const isIncrease = item.totalChange > 0;
+        const barColor = isIncrease ? "#EF4444" : "#22C55E";
+        const shortName =
+          item.name.length > 15
+            ? item.name.substring(0, 15) + "..."
+            : item.name;
+        return `
         <div class="chart-row">
           <div class="chart-label">${shortName}</div>
           <div class="chart-bar-container">
             <div class="chart-bar" style="width: ${barWidth}%; background: ${barColor};"></div>
           </div>
           <div class="chart-value" style="color: ${barColor};">
-            ${isIncrease ? '+' : ''}₱${item.totalChange.toFixed(2)}
+            ${isIncrease ? "+" : ""}₱${item.totalChange.toFixed(2)}
           </div>
         </div>
       `;
-    }).join('');
+      })
+      .join("");
 
     // Generate table rows
     let rowNum = 0;
@@ -695,17 +724,21 @@ export default function OwnerDashboardScreen() {
             </div>
             <div class="total-row">
               <span class="total-label">Avg. Change</span>
-              <span class="total-value ${avgChange >= 0 ? 'increase' : 'decrease'}">${avgChange >= 0 ? '+' : ''}${avgChange.toFixed(1)}%</span>
+              <span class="total-value ${avgChange >= 0 ? "increase" : "decrease"}">${avgChange >= 0 ? "+" : ""}${avgChange.toFixed(1)}%</span>
             </div>
           </div>
         </div>
         
-        ${itemSummary.length > 0 ? `
+        ${
+          itemSummary.length > 0
+            ? `
         <div class="chart-section">
           <div class="chart-title">Price Change by Item (Net Change)</div>
           ${chartBars}
         </div>
-        ` : ''}
+        `
+            : ""
+        }
         
         <table>
           <thead>
@@ -762,7 +795,11 @@ export default function OwnerDashboardScreen() {
     return (
       <SafeAreaView
         style={[styles.container, { backgroundColor: colors.background }]}
-        edges={isAdminMode ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']}
+        edges={
+          isAdminMode
+            ? ["top", "left", "right", "bottom"]
+            : ["top", "left", "right"]
+        }
       >
         {AlertComponent}
         <View style={[styles.header, { borderBottomColor: colors.border }]}>
@@ -821,7 +858,11 @@ export default function OwnerDashboardScreen() {
     return (
       <SafeAreaView
         style={[styles.container, { backgroundColor: colors.background }]}
-        edges={isAdminMode ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']}
+        edges={
+          isAdminMode
+            ? ["top", "left", "right", "bottom"]
+            : ["top", "left", "right"]
+        }
       >
         {AlertComponent}
         <View style={[styles.header, { borderBottomColor: colors.border }]}>
@@ -839,8 +880,8 @@ export default function OwnerDashboardScreen() {
             No Approved Eateries
           </ThemedText>
           <ThemedText variant="body" color="secondary" style={styles.emptyText}>
-            You don't have any approved eateries yet. Submit an eatery to
-            get started!
+            You don't have any approved eateries yet. Submit an eatery to get
+            started!
           </ThemedText>
           <TouchableOpacity
             style={[styles.submitButton, { backgroundColor: colors.primary }]}
@@ -857,7 +898,11 @@ export default function OwnerDashboardScreen() {
   return (
     <SafeAreaView
       style={[styles.container, { backgroundColor: colors.background }]}
-      edges={isAdminMode ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']}
+      edges={
+        isAdminMode
+          ? ["top", "left", "right", "bottom"]
+          : ["top", "left", "right"]
+      }
     >
       {AlertComponent}
 
@@ -879,54 +924,54 @@ export default function OwnerDashboardScreen() {
       >
         {/* Restaurant Selector - Only show for admin or when owner has multiple restaurants */}
         {(isAdminMode || restaurants.length > 1) && (
-        <View style={[styles.card, { backgroundColor: colors.surface }]}>
-          <ThemedText
-            variant="body"
-            weight="semiBold"
-            style={styles.sectionLabel}
-          >
-            Selected Restaurant
-          </ThemedText>
-          <View style={styles.restaurantSelector}>
-            <View style={styles.restaurantInfo}>
-              <Ionicons name="storefront" size={24} color={colors.primary} />
-              <View style={styles.restaurantDetails}>
-                <ThemedText variant="body" weight="bold">
-                  {selectedRestaurant?.name}
-                </ThemedText>
-                <ThemedText variant="small" color="secondary">
-                  {selectedRestaurant?.address}
-                </ThemedText>
+          <View style={[styles.card, { backgroundColor: colors.surface }]}>
+            <ThemedText
+              variant="body"
+              weight="semiBold"
+              style={styles.sectionLabel}
+            >
+              Selected Restaurant
+            </ThemedText>
+            <View style={styles.restaurantSelector}>
+              <View style={styles.restaurantInfo}>
+                <Ionicons name="storefront" size={24} color={colors.primary} />
+                <View style={styles.restaurantDetails}>
+                  <ThemedText variant="body" weight="bold">
+                    {selectedRestaurant?.name}
+                  </ThemedText>
+                  <ThemedText variant="small" color="secondary">
+                    {selectedRestaurant?.address}
+                  </ThemedText>
+                </View>
               </View>
+              {/* Admin mode: show change button, Owner mode: show swap if multiple */}
+              {isAdminMode ? (
+                <TouchableOpacity onPress={() => setSelectedRestaurant(null)}>
+                  <Ionicons
+                    name="swap-horizontal"
+                    size={24}
+                    color={colors.primary}
+                  />
+                </TouchableOpacity>
+              ) : restaurants.length > 1 ? (
+                <TouchableOpacity
+                  onPress={() => {
+                    const currentIndex = restaurants.findIndex(
+                      (r) => r.id === selectedRestaurant?.id
+                    );
+                    const nextIndex = (currentIndex + 1) % restaurants.length;
+                    setSelectedRestaurant(restaurants[nextIndex]);
+                  }}
+                >
+                  <Ionicons
+                    name="swap-horizontal"
+                    size={24}
+                    color={colors.primary}
+                  />
+                </TouchableOpacity>
+              ) : null}
             </View>
-            {/* Admin mode: show change button, Owner mode: show swap if multiple */}
-            {isAdminMode ? (
-              <TouchableOpacity onPress={() => setSelectedRestaurant(null)}>
-                <Ionicons
-                  name="swap-horizontal"
-                  size={24}
-                  color={colors.primary}
-                />
-              </TouchableOpacity>
-            ) : restaurants.length > 1 ? (
-              <TouchableOpacity
-                onPress={() => {
-                  const currentIndex = restaurants.findIndex(
-                    (r) => r.id === selectedRestaurant?.id
-                  );
-                  const nextIndex = (currentIndex + 1) % restaurants.length;
-                  setSelectedRestaurant(restaurants[nextIndex]);
-                }}
-              >
-                <Ionicons
-                  name="swap-horizontal"
-                  size={24}
-                  color={colors.primary}
-                />
-              </TouchableOpacity>
-            ) : null}
           </View>
-        </View>
         )}
 
         {/* Visibility Toggle */}
@@ -998,7 +1043,9 @@ export default function OwnerDashboardScreen() {
             onPress={() => {
               const restaurantId = getRestaurantId(selectedRestaurant);
               if (isAdminMode && restaurantId) {
-                safePush(`/(owner)/sales-logger?adminMode=true&restaurantId=${restaurantId}` as any);
+                safePush(
+                  `/(owner)/sales-logger?adminMode=true&restaurantId=${restaurantId}` as any
+                );
               } else {
                 safePush("/(owner)/sales-logger" as any);
               }
@@ -1033,7 +1080,9 @@ export default function OwnerDashboardScreen() {
             onPress={() => {
               const restaurantId = getRestaurantId(selectedRestaurant);
               if (isAdminMode && restaurantId) {
-                safePush(`/(owner)/sales-history?adminMode=true&restaurantId=${restaurantId}` as any);
+                safePush(
+                  `/(owner)/sales-history?adminMode=true&restaurantId=${restaurantId}` as any
+                );
               } else {
                 safePush("/(owner)/sales-history" as any);
               }

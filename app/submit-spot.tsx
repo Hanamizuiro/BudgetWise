@@ -284,13 +284,19 @@ export default function SubmitSpotScreen() {
         >
           {currentStep === "register" && (
             <View style={[styles.card, { backgroundColor: colors.surface }]}>
-              <View style={[styles.heroSection, { backgroundColor: colors.primary + '10' }]}>
-                <View style={[styles.iconCircle, { backgroundColor: colors.primary }]}>
-                  <Ionicons
-                    name="storefront"
-                    size={40}
-                    color="white"
-                  />
+              <View
+                style={[
+                  styles.heroSection,
+                  { backgroundColor: colors.primary + "10" },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.iconCircle,
+                    { backgroundColor: colors.primary },
+                  ]}
+                >
+                  <Ionicons name="storefront" size={40} color="white" />
                 </View>
               </View>
               <ThemedText variant="h4" weight="bold" style={styles.statusTitle}>
@@ -301,27 +307,44 @@ export default function SubmitSpotScreen() {
                 color="secondary"
                 style={styles.statusMessage}
               >
-                Help fellow students discover amazing food spots around campus! Register to start sharing your eatery.
+                Help fellow students discover amazing food spots around campus!
+                Register to start sharing your eatery.
               </ThemedText>
 
               <View style={styles.featureList}>
                 <View style={styles.featureItem}>
-                  <View style={[styles.featureIcon, { backgroundColor: '#E8F5E9' }]}>
-                    <Ionicons name="checkmark-circle" size={20} color="#4CAF50" />
+                  <View
+                    style={[styles.featureIcon, { backgroundColor: "#E8F5E9" }]}
+                  >
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={20}
+                      color="#4CAF50"
+                    />
                   </View>
-                  <ThemedText variant="small" color="secondary">Quick & easy submission process</ThemedText>
+                  <ThemedText variant="small" color="secondary">
+                    Quick & easy submission process
+                  </ThemedText>
                 </View>
                 <View style={styles.featureItem}>
-                  <View style={[styles.featureIcon, { backgroundColor: '#E3F2FD' }]}>
+                  <View
+                    style={[styles.featureIcon, { backgroundColor: "#E3F2FD" }]}
+                  >
                     <Ionicons name="people" size={20} color="#2196F3" />
                   </View>
-                  <ThemedText variant="small" color="secondary">Reach thousands of students</ThemedText>
+                  <ThemedText variant="small" color="secondary">
+                    Reach thousands of students
+                  </ThemedText>
                 </View>
                 <View style={styles.featureItem}>
-                  <View style={[styles.featureIcon, { backgroundColor: '#FFF3E0' }]}>
+                  <View
+                    style={[styles.featureIcon, { backgroundColor: "#FFF3E0" }]}
+                  >
                     <Ionicons name="star" size={20} color="#FF9800" />
                   </View>
-                  <ThemedText variant="small" color="secondary">Get reviews & build reputation</ThemedText>
+                  <ThemedText variant="small" color="secondary">
+                    Get reviews & build reputation
+                  </ThemedText>
                 </View>
               </View>
 
@@ -350,11 +373,7 @@ export default function SubmitSpotScreen() {
                     activeOpacity={0.8}
                   >
                     <View style={styles.newSpotButtonIcon}>
-                      <Ionicons
-                        name="add"
-                        size={28}
-                        color="white"
-                      />
+                      <Ionicons name="add" size={28} color="white" />
                     </View>
                     <View style={styles.newSpotButtonContent}>
                       <Text style={styles.newSpotButtonText}>
@@ -367,40 +386,80 @@ export default function SubmitSpotScreen() {
                     <Ionicons name="chevron-forward" size={24} color="white" />
                   </TouchableOpacity>
 
-                  <View style={[styles.stepsCard, { backgroundColor: colors.surface }]}>
-                    <ThemedText variant="body" weight="bold" style={styles.stepsTitle}>
+                  <View
+                    style={[
+                      styles.stepsCard,
+                      { backgroundColor: colors.surface },
+                    ]}
+                  >
+                    <ThemedText
+                      variant="body"
+                      weight="bold"
+                      style={styles.stepsTitle}
+                    >
                       How it works
                     </ThemedText>
                     <View style={styles.stepItem}>
-                      <View style={[styles.stepNumber, { backgroundColor: colors.primary }]}>
+                      <View
+                        style={[
+                          styles.stepNumber,
+                          { backgroundColor: colors.primary },
+                        ]}
+                      >
                         <Text style={styles.stepNumberText}>1</Text>
                       </View>
                       <View style={styles.stepContent}>
-                        <ThemedText variant="body" weight="semiBold">Fill out the form</ThemedText>
+                        <ThemedText variant="body" weight="semiBold">
+                          Fill out the form
+                        </ThemedText>
                         <ThemedText variant="small" color="secondary">
                           Provide your eatery details and location
                         </ThemedText>
                       </View>
                     </View>
-                    <View style={[styles.stepDivider, { backgroundColor: colors.border }]} />
+                    <View
+                      style={[
+                        styles.stepDivider,
+                        { backgroundColor: colors.border },
+                      ]}
+                    />
                     <View style={styles.stepItem}>
-                      <View style={[styles.stepNumber, { backgroundColor: colors.primary }]}>
+                      <View
+                        style={[
+                          styles.stepNumber,
+                          { backgroundColor: colors.primary },
+                        ]}
+                      >
                         <Text style={styles.stepNumberText}>2</Text>
                       </View>
                       <View style={styles.stepContent}>
-                        <ThemedText variant="body" weight="semiBold">Admin review</ThemedText>
+                        <ThemedText variant="body" weight="semiBold">
+                          Admin review
+                        </ThemedText>
                         <ThemedText variant="small" color="secondary">
                           Our team verifies your submission
                         </ThemedText>
                       </View>
                     </View>
-                    <View style={[styles.stepDivider, { backgroundColor: colors.border }]} />
+                    <View
+                      style={[
+                        styles.stepDivider,
+                        { backgroundColor: colors.border },
+                      ]}
+                    />
                     <View style={styles.stepItem}>
-                      <View style={[styles.stepNumber, { backgroundColor: colors.primary }]}>
+                      <View
+                        style={[
+                          styles.stepNumber,
+                          { backgroundColor: colors.primary },
+                        ]}
+                      >
                         <Text style={styles.stepNumberText}>3</Text>
                       </View>
                       <View style={styles.stepContent}>
-                        <ThemedText variant="body" weight="semiBold">Go live!</ThemedText>
+                        <ThemedText variant="body" weight="semiBold">
+                          Go live!
+                        </ThemedText>
                         <ThemedText variant="small" color="secondary">
                           Your eatery appears on the map
                         </ThemedText>
@@ -414,14 +473,23 @@ export default function SubmitSpotScreen() {
                       { backgroundColor: colors.surface },
                     ]}
                   >
-                    <View style={[styles.emptyIconCircle, { backgroundColor: colors.primary + '15' }]}>
+                    <View
+                      style={[
+                        styles.emptyIconCircle,
+                        { backgroundColor: colors.primary + "15" },
+                      ]}
+                    >
                       <Ionicons
                         name="restaurant-outline"
                         size={48}
                         color={colors.primary}
                       />
                     </View>
-                    <ThemedText variant="body" weight="semiBold" style={styles.emptyTitle}>
+                    <ThemedText
+                      variant="body"
+                      weight="semiBold"
+                      style={styles.emptyTitle}
+                    >
                       No submission yet
                     </ThemedText>
                     <ThemedText
@@ -429,7 +497,8 @@ export default function SubmitSpotScreen() {
                       color="secondary"
                       style={styles.emptyText}
                     >
-                      Click the button above to submit your eatery and start reaching students!
+                      Click the button above to submit your eatery and start
+                      reaching students!
                     </ThemedText>
                   </View>
                 </>
@@ -563,7 +632,7 @@ export default function SubmitSpotScreen() {
           {currentStep === "form" && (
             <View style={[styles.card, { backgroundColor: colors.surface }]}>
               <View style={styles.formHeader}>
-                <TouchableOpacity 
+                <TouchableOpacity
                   onPress={() => setCurrentStep("submissions")}
                   style={styles.formBackButton}
                 >
@@ -578,12 +647,16 @@ export default function SubmitSpotScreen() {
               {/* Basic Information Section */}
               <View style={styles.formSection}>
                 <View style={styles.sectionHeader}>
-                  <View style={[styles.sectionIcon, { backgroundColor: '#E8F5E9' }]}>
+                  <View
+                    style={[styles.sectionIcon, { backgroundColor: "#E8F5E9" }]}
+                  >
                     <Ionicons name="storefront" size={18} color="#4CAF50" />
                   </View>
-                  <ThemedText variant="body" weight="bold">Basic Information</ThemedText>
+                  <ThemedText variant="body" weight="bold">
+                    Basic Information
+                  </ThemedText>
                 </View>
-                
+
                 <ThemedInput
                   label="Store/Eatery Name *"
                   placeholder="Enter your store name"
@@ -614,10 +687,14 @@ export default function SubmitSpotScreen() {
               {/* Location Section */}
               <View style={[styles.formSection, { marginTop: 24 }]}>
                 <View style={styles.sectionHeader}>
-                  <View style={[styles.sectionIcon, { backgroundColor: '#E3F2FD' }]}>
+                  <View
+                    style={[styles.sectionIcon, { backgroundColor: "#E3F2FD" }]}
+                  >
                     <Ionicons name="location" size={18} color="#2196F3" />
                   </View>
-                  <ThemedText variant="body" weight="bold">Location</ThemedText>
+                  <ThemedText variant="body" weight="bold">
+                    Location
+                  </ThemedText>
                 </View>
 
                 <ThemedInput
@@ -667,10 +744,14 @@ export default function SubmitSpotScreen() {
               {/* Contact Section */}
               <View style={[styles.formSection, { marginTop: 24 }]}>
                 <View style={styles.sectionHeader}>
-                  <View style={[styles.sectionIcon, { backgroundColor: '#FFF3E0' }]}>
+                  <View
+                    style={[styles.sectionIcon, { backgroundColor: "#FFF3E0" }]}
+                  >
                     <Ionicons name="call" size={18} color="#FF9800" />
                   </View>
-                  <ThemedText variant="body" weight="bold">Contact & Hours</ThemedText>
+                  <ThemedText variant="body" weight="bold">
+                    Contact & Hours
+                  </ThemedText>
                 </View>
 
                 <ThemedInput
@@ -701,10 +782,24 @@ export default function SubmitSpotScreen() {
                 />
               </View>
 
-              <View style={[styles.submitInfo, { backgroundColor: colors.primary + '10' }]}>
-                <Ionicons name="shield-checkmark" size={20} color={colors.primary} />
-                <ThemedText variant="small" color="secondary" style={styles.submitInfoText}>
-                  Your submission will be reviewed by our admin team within 24-48 hours.
+              <View
+                style={[
+                  styles.submitInfo,
+                  { backgroundColor: colors.primary + "10" },
+                ]}
+              >
+                <Ionicons
+                  name="shield-checkmark"
+                  size={20}
+                  color={colors.primary}
+                />
+                <ThemedText
+                  variant="small"
+                  color="secondary"
+                  style={styles.submitInfoText}
+                >
+                  Your submission will be reviewed by our admin team within
+                  24-48 hours.
                 </ThemedText>
               </View>
 
@@ -740,7 +835,7 @@ const styles = StyleSheet.create({
   backButton: { padding: 4, width: 32 },
   content: { flex: 1, padding: 20 },
   card: { borderRadius: 20, padding: 24, marginBottom: 20 },
-  
+
   // Hero Section (Register)
   heroSection: {
     alignItems: "center",
@@ -759,8 +854,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   statusTitle: { textAlign: "center", marginBottom: 8 },
-  statusMessage: { textAlign: "center", lineHeight: 22, marginBottom: 20, paddingHorizontal: 8 },
-  
+  statusMessage: {
+    textAlign: "center",
+    lineHeight: 22,
+    marginBottom: 20,
+    paddingHorizontal: 8,
+  },
+
   // Feature List
   featureList: { marginBottom: 8 },
   featureItem: {
@@ -776,9 +876,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
-  
+
   submitButton: { marginTop: 16 },
-  
+
   // New Spot Button
   newSpotButton: {
     flexDirection: "row",
@@ -798,8 +898,12 @@ const styles = StyleSheet.create({
   },
   newSpotButtonContent: { flex: 1 },
   newSpotButtonText: { color: "white", fontSize: 17, fontWeight: "700" },
-  newSpotButtonSubtext: { color: "rgba(255,255,255,0.8)", fontSize: 13, marginTop: 2 },
-  
+  newSpotButtonSubtext: {
+    color: "rgba(255,255,255,0.8)",
+    fontSize: 13,
+    marginTop: 2,
+  },
+
   // Steps Card
   stepsCard: {
     borderRadius: 16,
@@ -827,7 +931,7 @@ const styles = StyleSheet.create({
     marginLeft: 13,
     marginVertical: 4,
   },
-  
+
   // Empty State
   emptyCard: {
     borderRadius: 16,
@@ -845,7 +949,7 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { marginBottom: 8 },
   emptyText: { textAlign: "center", lineHeight: 20 },
-  
+
   // Info Card
   infoCard: {
     flexDirection: "row",
@@ -856,7 +960,7 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
   },
   infoText: { flex: 1, lineHeight: 20 },
-  
+
   // Submission Card
   listTitle: { marginBottom: 16 },
   submissionCard: { borderRadius: 16, padding: 16, marginBottom: 12 },
@@ -883,7 +987,7 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     marginTop: 8,
   },
-  
+
   // Form
   formHeader: {
     flexDirection: "row",
@@ -917,7 +1021,7 @@ const styles = StyleSheet.create({
   },
   row: { flexDirection: "row", gap: 12 },
   halfWidth: { flex: 1 },
-  
+
   // Submit Info
   submitInfo: {
     flexDirection: "row",
@@ -928,7 +1032,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   submitInfoText: { flex: 1, lineHeight: 18 },
-  
+
   // Section title (legacy)
   sectionTitle: { marginBottom: 8 },
   sectionDescription: { marginBottom: 20, lineHeight: 22 },

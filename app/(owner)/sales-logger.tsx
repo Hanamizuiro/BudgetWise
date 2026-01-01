@@ -8,6 +8,7 @@ import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
+import { checkIsAdmin } from "@/services/adminService";
 import {
   getRestaurantMenuOffline,
   MenuCategoryWithItems,
@@ -17,6 +18,11 @@ import {
   isOnline,
   subscribeToNetworkChanges,
 } from "@/services/networkDetector";
+import {
+  DiningSpot,
+  getDiningSpotById,
+  getOwnedRestaurants,
+} from "@/services/restaurantService";
 import {
   DailySummary,
   getOfflineSales,
@@ -30,14 +36,12 @@ import {
   getUserSubmissions,
   SpotSubmission,
 } from "@/services/spotSubmissionService";
-import { checkIsAdmin } from "@/services/adminService";
-import { DiningSpot, getDiningSpotById, getOwnedRestaurants } from "@/services/restaurantService";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { FLATLIST_CONFIG } from "@/utils/performance";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -69,7 +73,10 @@ export default function SalesLoggerScreen() {
   const { theme } = useTheme();
   const colors = theme.colors;
   const router = useRouter();
-  const params = useLocalSearchParams<{ adminMode?: string; restaurantId?: string }>();
+  const params = useLocalSearchParams<{
+    adminMode?: string;
+    restaurantId?: string;
+  }>();
   const isAdminMode = params.adminMode === "true";
   const { showAlert, AlertComponent } = useCustomAlert();
 
@@ -111,8 +118,10 @@ export default function SalesLoggerScreen() {
   const getRestaurantId = (rest: RestaurantData | null): string | null => {
     if (!rest) return null;
     // DiningSpot has 'id', SpotSubmission has 'dining_spot_id' or 'restaurant_id'
-    if ("dining_spot_id" in rest && rest.dining_spot_id) return rest.dining_spot_id;
-    if ("restaurant_id" in rest && rest.restaurant_id) return rest.restaurant_id;
+    if ("dining_spot_id" in rest && rest.dining_spot_id)
+      return rest.dining_spot_id;
+    if ("restaurant_id" in rest && rest.restaurant_id)
+      return rest.restaurant_id;
     if ("id" in rest) return rest.id;
     return null;
   };
@@ -162,13 +171,13 @@ export default function SalesLoggerScreen() {
       } else {
         // Owner mode: first try to load owned restaurants directly
         const ownedRestaurants = await getOwnedRestaurants(true);
-        
+
         if (ownedRestaurants.length > 0) {
           const selectedRestaurant = ownedRestaurants[0];
           setRestaurant(selectedRestaurant);
-          
+
           const restaurantId = selectedRestaurant.id;
-          
+
           // Load menu
           const menu = await getRestaurantMenuOffline(restaurantId);
           setMenuCategories(menu);
@@ -181,12 +190,12 @@ export default function SalesLoggerScreen() {
           const offlineSales = await getOfflineSales(restaurantId);
           const pendingCount = offlineSales.filter((s) => !s.synced).length;
           setPendingSalesCount(pendingCount);
-          
+
           setIsLoading(false);
           setIsRefreshing(false);
           return;
         }
-        
+
         // Fallback: check owner status via spot submissions
         const ownerStatus = await getOwnerStatus(user.id);
         if (!ownerStatus || ownerStatus.verification_status !== "approved") {
@@ -487,12 +496,19 @@ export default function SalesLoggerScreen() {
             ₱{item.price.toFixed(0)}
           </ThemedText>
         </View>
-        
+
         {/* Plus/Minus Buttons */}
         <View style={styles.menuItemControls}>
           {quantity > 0 && (
             <TouchableOpacity
-              style={[styles.controlButton, styles.minusButton, { backgroundColor: colors.error + '15', borderColor: colors.error }]}
+              style={[
+                styles.controlButton,
+                styles.minusButton,
+                {
+                  backgroundColor: colors.error + "15",
+                  borderColor: colors.error,
+                },
+              ]}
               onPress={() => cartItem && handleRemoveItem(cartItem.id)}
               activeOpacity={0.7}
             >
@@ -500,7 +516,14 @@ export default function SalesLoggerScreen() {
             </TouchableOpacity>
           )}
           <TouchableOpacity
-            style={[styles.controlButton, styles.plusButton, { backgroundColor: colors.primary + '15', borderColor: colors.primary }]}
+            style={[
+              styles.controlButton,
+              styles.plusButton,
+              {
+                backgroundColor: colors.primary + "15",
+                borderColor: colors.primary,
+              },
+            ]}
             onPress={() => handleAddItem(item)}
             activeOpacity={0.7}
           >
@@ -592,7 +615,9 @@ export default function SalesLoggerScreen() {
           onPress={() => {
             const restaurantId = getRestaurantId(restaurant);
             if (isAdminMode && restaurantId) {
-              safePush(`/(owner)/sales-history?adminMode=true&restaurantId=${restaurantId}` as any);
+              safePush(
+                `/(owner)/sales-history?adminMode=true&restaurantId=${restaurantId}` as any
+              );
             } else {
               safePush("/(owner)/sales-history" as any);
             }
@@ -763,11 +788,17 @@ export default function SalesLoggerScreen() {
                 key={item.id}
                 style={[
                   styles.cartItem,
-                  { backgroundColor: colors.background, borderColor: colors.border },
+                  {
+                    backgroundColor: colors.background,
+                    borderColor: colors.border,
+                  },
                 ]}
               >
                 <TouchableOpacity
-                  style={[styles.cartControlBtn, { backgroundColor: colors.error + '15' }]}
+                  style={[
+                    styles.cartControlBtn,
+                    { backgroundColor: colors.error + "15" },
+                  ]}
                   onPress={() => handleRemoveItem(item.id)}
                 >
                   <Ionicons name="remove" size={14} color={colors.error} />
@@ -784,10 +815,18 @@ export default function SalesLoggerScreen() {
                   </Text>
                 </View>
                 <TouchableOpacity
-                  style={[styles.cartControlBtn, { backgroundColor: colors.primary + '15' }]}
+                  style={[
+                    styles.cartControlBtn,
+                    { backgroundColor: colors.primary + "15" },
+                  ]}
                   onPress={() => {
-                    const menuItem = currentCategoryItems.find(m => m.id === item.menuItemId) 
-                      || menuCategories.flatMap(c => c.items).find(m => m.id === item.menuItemId);
+                    const menuItem =
+                      currentCategoryItems.find(
+                        (m) => m.id === item.menuItemId
+                      ) ||
+                      menuCategories
+                        .flatMap((c) => c.items)
+                        .find((m) => m.id === item.menuItemId);
                     if (menuItem) handleAddItem(menuItem);
                   }}
                 >
@@ -882,16 +921,16 @@ const styles = StyleSheet.create({
   },
   summaryItem: { flex: 1, alignItems: "center" },
   summaryDivider: { width: 1, height: 32, backgroundColor: "#E0E0E0" },
-  categoryTabs: { 
+  categoryTabs: {
     flexGrow: 0,
     flexShrink: 0,
     marginTop: 12,
     marginBottom: 8,
   },
-  categoryTabsContent: { 
-    paddingHorizontal: 16, 
+  categoryTabsContent: {
+    paddingHorizontal: 16,
     paddingVertical: 8,
-    gap: 10, 
+    gap: 10,
   },
   categoryTab: {
     paddingHorizontal: 18,
@@ -899,8 +938,8 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     borderWidth: 1,
   },
-  menuGrid: { 
-    padding: GRID_PADDING, 
+  menuGrid: {
+    padding: GRID_PADDING,
     paddingTop: 8,
     paddingBottom: 220,
   },
@@ -924,8 +963,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     width: "100%",
   },
-  menuItemName: { 
-    textAlign: "center", 
+  menuItemName: {
+    textAlign: "center",
     marginBottom: 4,
     lineHeight: 16,
     fontSize: 12,
