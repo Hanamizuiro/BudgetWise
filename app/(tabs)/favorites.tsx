@@ -103,7 +103,11 @@ const FavoritesScreen: React.FC = () => {
           </View>
           {/* Favorite button overlay */}
           <TouchableOpacity
-            style={[styles.favoriteOverlay, theme.shadows.sm]}
+            style={[
+              styles.favoriteOverlay,
+              theme.shadows.sm,
+              { backgroundColor: theme.colors.surface },
+            ]}
             onPress={(e) => {
               e.stopPropagation();
               handleRemoveFavorite(restaurant.id);
@@ -414,7 +418,6 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "rgba(255, 255, 255, 0.95)",
     alignItems: "center",
     justifyContent: "center",
   },

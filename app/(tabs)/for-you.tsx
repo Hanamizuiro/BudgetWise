@@ -241,12 +241,7 @@ const RecommendedScreen: React.FC = () => {
                     { backgroundColor: "rgba(0, 0, 0, 0.7)" },
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.categoryText,
-                      { color: theme.colors.textInverse },
-                    ]}
-                  >
+                  <Text style={[styles.categoryText, { color: "#FFFFFF" }]}>
                     {firstCategory}
                     {extraCount > 0 ? ` +${extraCount}` : ""}
                   </Text>
