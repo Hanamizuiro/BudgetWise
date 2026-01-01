@@ -1,15 +1,31 @@
-import { useCustomAlert } from '@/components/ui/CustomAlert';
-import { ThemedButton, ThemedInput, ThemedText } from '@/components/ui/ThemedComponents';
-import { useAuth } from '@/contexts/AuthContext';
-import { useTheme } from '@/contexts/ThemeContext';
-import { checkIsAdmin } from '@/services/adminService';
-import { pickAndUploadAvatar, updateProfile } from '@/services/profileService';
-import { logger } from '@/utils/logger';
-import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Image, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import { useCustomAlert } from "@/components/ui/CustomAlert";
+import {
+  ThemedAvatar,
+  ThemedButton,
+  ThemedCard,
+  ThemedInput,
+  ThemedText,
+} from "@/components/ui/ThemedComponents";
+import { APP_INFO } from "@/constants/config";
+import { useAuth } from "@/contexts/AuthContext";
+import { useTheme } from "@/contexts/ThemeContext";
+import { checkIsAdmin } from "@/services/adminService";
+import { pickAndUploadAvatar, updateProfile } from "@/services/profileService";
+import { getOwnedRestaurants } from "@/services/restaurantService";
+import { logger } from "@/utils/logger";
+import { safePush } from "@/utils/router";
+import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect, useRouter } from "expo-router";
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
 
 export default function ProfileScreen() {
   const { user, profile, signOut, refreshProfile } = useAuth();
@@ -17,11 +33,13 @@ export default function ProfileScreen() {
   const colors = theme.colors;
   const router = useRouter();
   const { showAlert, AlertComponent } = useCustomAlert();
-  
+
   const [isEditingName, setIsEditingName] = useState(false);
-  const [fullName, setFullName] = useState(profile?.full_name || '');
+  const [fullName, setFullName] = useState(profile?.full_name || "");
   const [isUpdating, setIsUpdating] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [hasApprovedSpot, setHasApprovedSpot] = useState(false);
 
   const checkAdminStatus = useCallback(async () => {
     if (!user) return;
@@ -29,11 +47,50 @@ export default function ProfileScreen() {
     setIsAdmin(adminStatus);
   }, [user]);
 
+  const checkOwnerStatus = useCallback(async () => {
+    if (!user) return;
+    try {
+      // Check if user owns any restaurants directly via dining_spots.owner_id
+      const ownedRestaurants = await getOwnedRestaurants(true);
+      const hasSpot = ownedRestaurants && ownedRestaurants.length > 0;
+      setHasApprovedSpot(hasSpot);
+    } catch (error) {
+      logger.error("[Profile] Error checking owner status:", error);
+      setHasApprovedSpot(false);
+    }
+  }, [user]);
+
+  const handleRefresh = useCallback(async () => {
+    setIsRefreshing(true);
+    try {
+      await Promise.all([
+        refreshProfile(),
+        checkAdminStatus(),
+        checkOwnerStatus(),
+      ]);
+    } catch (error) {
+      logger.error("[Profile] Error refreshing:", error);
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [refreshProfile, checkAdminStatus, checkOwnerStatus]);
+
   useEffect(() => {
     if (user) {
       checkAdminStatus();
+      checkOwnerStatus();
     }
-  }, [user, checkAdminStatus]);
+  }, [user, checkAdminStatus, checkOwnerStatus]);
+
+  // Auto-refresh owner status when screen gains focus
+  // This ensures Submit Eatery button appears if user is removed as owner
+  useFocusEffect(
+    useCallback(() => {
+      if (user) {
+        checkOwnerStatus();
+      }
+    }, [user, checkOwnerStatus])
+  );
 
   const handleUpdateName = async () => {
     if (!user || !fullName.trim()) {
@@ -42,17 +99,19 @@ export default function ProfileScreen() {
 
     setIsUpdating(true);
     try {
-      const { error } = await updateProfile(user.id, { full_name: fullName.trim() });
+      const { error } = await updateProfile(user.id, {
+        full_name: fullName.trim(),
+      });
 
       if (error) {
-        logger.error('[Profile] Update failed:', error.message);
+        logger.error("[Profile] Update failed:", error.message);
       } else {
         await refreshProfile();
         setIsEditingName(false);
         // Silent success - no alert
       }
     } catch (err) {
-      logger.error('[Profile] Error updating name:', err);
+      logger.error("[Profile] Error updating name:", err);
     } finally {
       setIsUpdating(false);
     }
@@ -60,51 +119,51 @@ export default function ProfileScreen() {
 
   const handleAvatarUpload = async () => {
     if (!user) return;
-    
+
     try {
       setIsUpdating(true);
-      
+
       // Use the pickAndUploadAvatar function from profileService
       const { url, error } = await pickAndUploadAvatar(user.id);
-      
+
       if (error) {
         showAlert({
-          title: 'Upload Failed',
+          title: "Upload Failed",
           message: error.message,
-          buttons: [{ text: 'OK' }],
+          buttons: [{ text: "OK" }],
         });
         return;
       }
-      
+
       if (url) {
         // Update the user profile with the new avatar URL
-        const { error: updateError } = await updateProfile(user.id, { 
-          avatar_url: url 
+        const { error: updateError } = await updateProfile(user.id, {
+          avatar_url: url,
         });
-        
+
         if (updateError) {
           showAlert({
-            title: 'Update Failed',
+            title: "Update Failed",
             message: updateError.message,
-            buttons: [{ text: 'OK' }],
+            buttons: [{ text: "OK" }],
           });
           return;
         }
-        
+
         // Refresh the profile to show the new avatar
         await refreshProfile();
         showAlert({
-          title: 'Success',
-          message: 'Profile picture updated successfully!',
-          buttons: [{ text: 'OK' }],
+          title: "Success",
+          message: "Profile picture updated successfully!",
+          buttons: [{ text: "OK" }],
         });
       }
     } catch (error) {
-      logger.error('[Profile] Error uploading avatar:', error);
+      logger.error("[Profile] Error uploading avatar:", error);
       showAlert({
-        title: 'Error',
-        message: 'Failed to upload profile picture. Please try again.',
-        buttons: [{ text: 'OK' }],
+        title: "Error",
+        message: "Failed to upload profile picture. Please try again.",
+        buttons: [{ text: "OK" }],
       });
     } finally {
       setIsUpdating(false);
@@ -113,18 +172,18 @@ export default function ProfileScreen() {
 
   const handleSignOut = async () => {
     showAlert({
-      title: 'Sign Out',
-      message: 'Are you sure you want to sign out?',
+      title: "Sign Out",
+      message: "Are you sure you want to sign out?",
       buttons: [
-        { text: 'Cancel', style: 'cancel' },
+        { text: "Cancel", style: "cancel" },
         {
-          text: 'Sign Out',
-          style: 'destructive',
+          text: "Sign Out",
+          style: "destructive",
           onPress: async () => {
             try {
               await signOut();
             } catch (error) {
-              logger.error('[Profile] Error signing out:', error);
+              logger.error("[Profile] Error signing out:", error);
             }
           },
         },
@@ -133,21 +192,36 @@ export default function ProfileScreen() {
   };
 
   return (
-    <ScrollView style={[styles.container, { backgroundColor: colors.background }]}>
+    <ScrollView
+      style={[styles.container, { backgroundColor: colors.background }]}
+      refreshControl={
+        <RefreshControl
+          refreshing={isRefreshing}
+          onRefresh={handleRefresh}
+          colors={[colors.primary]}
+          tintColor={colors.primary}
+        />
+      }
+    >
       {AlertComponent}
       <Animated.View entering={FadeInDown.duration(500)} style={styles.content}>
         {/* Profile Header */}
-        <View style={styles.profileHeader}>
+        <Animated.View
+          entering={FadeInUp.delay(100).springify()}
+          style={styles.profileHeader}
+        >
           <View style={styles.avatarContainer}>
-            <View style={[styles.avatar, theme.shadows.lg]}>
-              {profile?.avatar_url ? (
-                <Image source={{ uri: profile.avatar_url }} style={styles.avatarImage} />
-              ) : (
-                <Ionicons name="person" size={56} color="white" />
-              )}
-            </View>
+            <ThemedAvatar
+              source={profile?.avatar_url}
+              name={profile?.full_name || user?.email}
+              size="xl"
+            />
             <TouchableOpacity
-              style={[styles.cameraButton, theme.shadows.sm]}
+              style={[
+                styles.cameraButton,
+                theme.shadows.sm,
+                { backgroundColor: colors.surface },
+              ]}
               onPress={handleAvatarUpload}
             >
               <Ionicons name="camera" size={20} color={colors.primary} />
@@ -169,7 +243,10 @@ export default function ProfileScreen() {
                 <TouchableOpacity
                   onPress={handleUpdateName}
                   disabled={isUpdating}
-                  style={[styles.iconButton, { backgroundColor: colors.primary }]}
+                  style={[
+                    styles.iconButton,
+                    { backgroundColor: colors.primary },
+                  ]}
                 >
                   {isUpdating ? (
                     <ActivityIndicator size="small" color="white" />
@@ -180,12 +257,19 @@ export default function ProfileScreen() {
                 <TouchableOpacity
                   onPress={() => {
                     setIsEditingName(false);
-                    setFullName(profile?.full_name || '');
+                    setFullName(profile?.full_name || "");
                   }}
                   disabled={isUpdating}
-                  style={[styles.iconButton, { backgroundColor: colors.backgroundSecondary }]}
+                  style={[
+                    styles.iconButton,
+                    { backgroundColor: colors.backgroundSecondary },
+                  ]}
                 >
-                  <Ionicons name="close" size={20} color={colors.textSecondary} />
+                  <Ionicons
+                    name="close"
+                    size={20}
+                    color={colors.textSecondary}
+                  />
                 </TouchableOpacity>
               </View>
             ) : (
@@ -194,104 +278,191 @@ export default function ProfileScreen() {
                 style={styles.nameButton}
               >
                 <ThemedText variant="h3" weight="bold">
-                  {profile?.full_name || 'User'}
+                  {profile?.full_name || "User"}
                 </ThemedText>
-                <Ionicons name="pencil" size={20} color={colors.primary} style={styles.pencilIcon} />
+                <Ionicons
+                  name="pencil"
+                  size={20}
+                  color={colors.primary}
+                  style={styles.pencilIcon}
+                />
               </TouchableOpacity>
             )}
             <ThemedText variant="body" color="secondary" style={styles.email}>
               {user?.email}
             </ThemedText>
           </View>
-        </View>
+        </Animated.View>
 
         {/* Account Information Card */}
-        <View style={[styles.card, { backgroundColor: colors.surfaceVariant }, theme.shadows.sm]}>
-          <ThemedText variant="h4" weight="bold" style={styles.sectionTitle}>
-            Account Information
-          </ThemedText>
+        <Animated.View entering={FadeInDown.delay(200).springify()}>
+          <ThemedCard variant="elevated" style={styles.card}>
+            <ThemedText variant="h4" weight="bold" style={styles.sectionTitle}>
+              Account Information
+            </ThemedText>
 
-          <View style={[styles.infoRow, { borderBottomColor: colors.border }]}>
-            <View style={[styles.iconCircle, { backgroundColor: colors.successBackground }]}>
-              <Ionicons name="mail-outline" size={20} color={colors.primary} />
-            </View>
-            <View style={styles.infoContent}>
-              <ThemedText variant="small" color="secondary">Email Address</ThemedText>
-              <ThemedText variant="body" weight="medium">{user?.email}</ThemedText>
-            </View>
-          </View>
-
-          <View style={styles.infoRow}>
-            <View style={[styles.iconCircle, { backgroundColor: colors.successBackground }]}>
-              <Ionicons name="calendar-outline" size={20} color={colors.primary} />
-            </View>
-            <View style={styles.infoContent}>
-              <ThemedText variant="small" color="secondary">Member Since</ThemedText>
-              <ThemedText variant="body" weight="medium">
-                {profile?.created_at
-                  ? new Date(profile.created_at).toLocaleDateString('en-US', {
-                      year: 'numeric',
-                      month: 'long',
-                      day: 'numeric',
-                    })
-                  : 'N/A'}
-              </ThemedText>
-            </View>
-          </View>
-        </View>
-
-        {/* Quick Actions */}
-        <View style={[styles.card, { backgroundColor: colors.surfaceVariant }, theme.shadows.sm]}>
-          <ThemedText variant="h4" weight="bold" style={styles.sectionTitle}>
-            Quick Actions
-          </ThemedText>
-          
-          {/* Admin Dashboard Button - Only for admins */}
-          {isAdmin && (
-            <TouchableOpacity 
-              style={styles.actionRow}
-              onPress={() => router.push('/admin' as any)}
+            <View
+              style={[styles.infoRow, { borderBottomColor: colors.border }]}
             >
-              <View style={[styles.iconCircle, { backgroundColor: '#FFE0B2' }]}>
-                <Ionicons name="shield-checkmark" size={20} color="#FF6F00" />
+              <View
+                style={[
+                  styles.iconCircle,
+                  { backgroundColor: colors.successBackground },
+                ]}
+              >
+                <Ionicons
+                  name="mail-outline"
+                  size={20}
+                  color={colors.primary}
+                />
               </View>
               <View style={styles.infoContent}>
-                <ThemedText variant="body" weight="medium">Admin Dashboard</ThemedText>
-                <ThemedText variant="small" color="secondary">Manage restaurants & users</ThemedText>
+                <ThemedText variant="small" color="secondary">
+                  Email Address
+                </ThemedText>
+                <ThemedText variant="body" weight="medium">
+                  {user?.email}
+                </ThemedText>
               </View>
-              <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
+            </View>
+
+            <View style={styles.infoRow}>
+              <View
+                style={[
+                  styles.iconCircle,
+                  { backgroundColor: colors.successBackground },
+                ]}
+              >
+                <Ionicons
+                  name="calendar-outline"
+                  size={20}
+                  color={colors.primary}
+                />
+              </View>
+              <View style={styles.infoContent}>
+                <ThemedText variant="small" color="secondary">
+                  Member Since
+                </ThemedText>
+                <ThemedText variant="body" weight="medium">
+                  {profile?.created_at
+                    ? new Date(profile.created_at).toLocaleDateString("en-US", {
+                        year: "numeric",
+                        month: "long",
+                        day: "numeric",
+                      })
+                    : "N/A"}
+                </ThemedText>
+              </View>
+            </View>
+          </ThemedCard>
+        </Animated.View>
+
+        {/* Quick Actions */}
+        <Animated.View entering={FadeInDown.delay(300).springify()}>
+          <ThemedCard variant="elevated" style={styles.card}>
+            <ThemedText variant="h4" weight="bold" style={styles.sectionTitle}>
+              Quick Actions
+            </ThemedText>
+
+            {/* Admin Dashboard Button - Only for admins */}
+            {isAdmin && (
+              <TouchableOpacity
+                style={styles.actionRow}
+                onPress={() => safePush("/admin")}
+              >
+                <View
+                  style={[styles.iconCircle, { backgroundColor: "#FFE0B2" }]}
+                >
+                  <Ionicons name="shield-checkmark" size={20} color="#FF6F00" />
+                </View>
+                <View style={styles.infoContent}>
+                  <ThemedText variant="body" weight="medium">
+                    Admin Dashboard
+                  </ThemedText>
+                  <ThemedText variant="small" color="secondary">
+                    Manage eateries & users
+                  </ThemedText>
+                </View>
+                <Ionicons
+                  name="chevron-forward"
+                  size={20}
+                  color={colors.textSecondary}
+                />
+              </TouchableOpacity>
+            )}
+
+            {!hasApprovedSpot && (
+              <TouchableOpacity
+                style={styles.actionRow}
+                onPress={() => router.push("/submit-spot")}
+              >
+                <View
+                  style={[styles.iconCircle, { backgroundColor: "#FFF3E0" }]}
+                >
+                  <Ionicons
+                    name="storefront-outline"
+                    size={20}
+                    color="#FF9800"
+                  />
+                </View>
+                <View style={styles.infoContent}>
+                  <ThemedText variant="body" weight="medium">
+                    Submit Eatery
+                  </ThemedText>
+                  <ThemedText variant="small" color="secondary">
+                    Share your favorite spots
+                  </ThemedText>
+                </View>
+                <Ionicons
+                  name="chevron-forward"
+                  size={20}
+                  color={colors.textSecondary}
+                />
+              </TouchableOpacity>
+            )}
+
+            <TouchableOpacity
+              style={styles.actionRow}
+              onPress={() => router.push("/settings")}
+            >
+              <View style={[styles.iconCircle, { backgroundColor: "#E3F2FD" }]}>
+                <Ionicons name="settings-outline" size={20} color="#2196F3" />
+              </View>
+              <View style={styles.infoContent}>
+                <ThemedText variant="body" weight="medium">
+                  Settings
+                </ThemedText>
+                <ThemedText variant="small" color="secondary">
+                  Manage your preferences
+                </ThemedText>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={20}
+                color={colors.textSecondary}
+              />
             </TouchableOpacity>
-          )}
-          
-          <TouchableOpacity 
-            style={styles.actionRow}
-            onPress={() => router.push('/settings' as any)}
-          >
-            <View style={[styles.iconCircle, { backgroundColor: '#E3F2FD' }]}>
-              <Ionicons name="settings-outline" size={20} color="#2196F3" />
-            </View>
-            <View style={styles.infoContent}>
-              <ThemedText variant="body" weight="medium">Settings</ThemedText>
-              <ThemedText variant="small" color="secondary">Manage your preferences</ThemedText>
-            </View>
-            <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
-          </TouchableOpacity>
-        </View>
+          </ThemedCard>
+        </Animated.View>
 
         {/* Sign Out Button */}
-        <ThemedButton
-          variant="primary"
-          size="large"
-          onPress={handleSignOut}
-          leftIcon={<Ionicons name="log-out-outline" size={22} color="white" />}
-          fullWidth
-          style={[styles.signOutButton, { backgroundColor: colors.error }]}
-        >
-          Sign Out
-        </ThemedButton>
+        <Animated.View entering={FadeInDown.delay(400).springify()}>
+          <ThemedButton
+            variant="primary"
+            size="large"
+            onPress={handleSignOut}
+            leftIcon={
+              <Ionicons name="log-out-outline" size={22} color="white" />
+            }
+            fullWidth
+            style={[styles.signOutButton, { backgroundColor: colors.error }]}
+          >
+            Sign Out
+          </ThemedButton>
+        </Animated.View>
 
         <ThemedText variant="small" color="secondary" style={styles.version}>
-          Budget Wise v1.0.0
+          {APP_INFO.versionDisplay}
         </ThemedText>
       </Animated.View>
     </ScrollView>
@@ -307,43 +478,29 @@ const styles = StyleSheet.create({
     paddingVertical: 32,
   },
   profileHeader: {
-    alignItems: 'center',
+    alignItems: "center",
     marginBottom: 32,
   },
   avatarContainer: {
-    position: 'relative',
+    position: "relative",
     marginBottom: 16,
   },
-  avatar: {
-    width: 112,
-    height: 112,
-    backgroundColor: '#4CAF50',
-    borderRadius: 56,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarImage: {
-    width: 112,
-    height: 112,
-    borderRadius: 56,
-  },
   cameraButton: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    backgroundColor: 'white',
+    position: "absolute",
+    bottom: 4,
+    right: 4,
     borderRadius: 20,
     padding: 8,
   },
   nameSection: {
-    alignItems: 'center',
-    width: '100%',
+    alignItems: "center",
+    width: "100%",
   },
   editRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 8,
-    width: '100%',
+    width: "100%",
     paddingHorizontal: 4,
   },
   nameInputContainer: {
@@ -357,12 +514,12 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   nameButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 8,
   },
   pencilIcon: {
@@ -380,8 +537,8 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   infoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     paddingBottom: 16,
     marginBottom: 16,
     borderBottomWidth: 1,
@@ -391,24 +548,23 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   actionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     paddingVertical: 4,
   },
   iconCircle: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   signOutButton: {
     marginBottom: 16,
     marginTop: 24,
   },
   version: {
-    textAlign: 'center',
+    textAlign: "center",
     marginBottom: 16,
   },
 });
-

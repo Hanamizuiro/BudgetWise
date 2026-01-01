@@ -1,34 +1,45 @@
-import OnboardingSlide from '@/components/features/onboarding/OnboardingSlide';
-import PaginationDots from '@/components/features/onboarding/PaginationDots';
-import { ThemedButton, ThemedText } from '@/components/ui/ThemedComponents';
-import { useTheme } from '@/contexts/ThemeContext';
-import { logger } from '@/utils/logger';
-import { Ionicons } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useRouter } from 'expo-router';
-import React, { useRef, useState } from 'react';
-import { Animated, Dimensions, FlatList, StyleSheet, TouchableOpacity, View } from 'react-native';
+import OnboardingSlide from "@/components/features/onboarding/OnboardingSlide";
+import PaginationDots from "@/components/features/onboarding/PaginationDots";
+import { ThemedButton, ThemedText } from "@/components/ui/ThemedComponents";
+import { useTheme } from "@/contexts/ThemeContext";
+import { logger } from "@/utils/logger";
+import { FLATLIST_CONFIG_SMALL } from "@/utils/performance";
+import { Ionicons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useRouter } from "expo-router";
+import React, { useRef, useState } from "react";
+import {
+  Animated,
+  Dimensions,
+  FlatList,
+  StyleSheet,
+  TouchableOpacity,
+  View,
+} from "react-native";
 
-const { width } = Dimensions.get('window');
+const { width } = Dimensions.get("window");
 
 const ONBOARDING_DATA = [
   {
-    id: '1',
-    icon: 'map-outline' as const,
-    title: 'Discover Nearby Restaurants',
-    description: 'Find amazing dining spots around you with our interactive map. Explore restaurants that fit your budget and preferences.',
+    id: "1",
+    icon: "map-outline" as const,
+    title: "Discover Nearby Restaurants",
+    description:
+      "Find amazing dining spots around you with our interactive map. Explore restaurants that fit your budget and preferences.",
   },
   {
-    id: '2',
-    icon: 'wallet-outline' as const,
-    title: 'Stay Within Budget',
-    description: 'Set your budget and get personalized recommendations. Never worry about overspending on meals again.',
+    id: "2",
+    icon: "wallet-outline" as const,
+    title: "Stay Within Budget",
+    description:
+      "Set your budget and get personalized recommendations. Never worry about overspending on meals again.",
   },
   {
-    id: '3',
-    icon: 'star-outline' as const,
-    title: 'Save Your Favorites',
-    description: 'Review restaurants, save your favorites, and share your experiences with the community. Your perfect dining guide awaits!',
+    id: "3",
+    icon: "star-outline" as const,
+    title: "Save Your Favorites",
+    description:
+      "Review restaurants, save your favorites, and share your experiences with the community. Your perfect dining guide awaits!",
   },
 ];
 
@@ -49,46 +60,48 @@ export default function OnboardingScreen() {
 
   const handleGetStarted = async () => {
     try {
-      logger.log('[Onboarding] handleGetStarted - START');
+      logger.log("[Onboarding] handleGetStarted - START");
       // Mark onboarding as completed
-      await AsyncStorage.setItem('hasCompletedOnboarding', 'true');
-      logger.log('[Onboarding] AsyncStorage set to true');
-      logger.log('[Onboarding] Onboarding completed, navigating to login');
+      await AsyncStorage.setItem("hasCompletedOnboarding", "true");
+      logger.log("[Onboarding] AsyncStorage set to true");
+      logger.log("[Onboarding] Onboarding completed, navigating to login");
       // Use replace to prevent going back to onboarding
-      logger.log('[Onboarding] Calling router.replace');
-      router.replace('/(auth)/login');
-      logger.log('[Onboarding] router.replace called');
+      logger.log("[Onboarding] Calling router.replace");
+      router.replace("/(auth)/login");
+      logger.log("[Onboarding] router.replace called");
     } catch (error) {
-      logger.error('[Onboarding] Error saving onboarding status:', error);
+      logger.error("[Onboarding] Error saving onboarding status:", error);
     }
   };
 
   const handleSkip = async () => {
     try {
-      logger.log('[Onboarding] handleSkip - START');
-      await AsyncStorage.setItem('hasCompletedOnboarding', 'true');
-      logger.log('[Onboarding] AsyncStorage set to true');
-      logger.log('[Onboarding] Onboarding skipped, navigating to login');
+      logger.log("[Onboarding] handleSkip - START");
+      await AsyncStorage.setItem("hasCompletedOnboarding", "true");
+      logger.log("[Onboarding] AsyncStorage set to true");
+      logger.log("[Onboarding] Onboarding skipped, navigating to login");
       // Use replace to prevent going back to onboarding
-      logger.log('[Onboarding] Calling router.replace');
-      router.replace('/(auth)/login');
-      logger.log('[Onboarding] router.replace called');
+      logger.log("[Onboarding] Calling router.replace");
+      router.replace("/(auth)/login");
+      logger.log("[Onboarding] router.replace called");
     } catch (error) {
-      logger.error('[Onboarding] Error saving onboarding status:', error);
+      logger.error("[Onboarding] Error saving onboarding status:", error);
     }
   };
 
   const isLastSlide = currentIndex === ONBOARDING_DATA.length - 1;
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+    <View
+      style={[styles.container, { backgroundColor: theme.colors.background }]}
+    >
       {/* Skip button */}
       {!isLastSlide && (
-        <TouchableOpacity
-          style={styles.skipButton}
-          onPress={handleSkip}
-        >
-          <ThemedText variant="body" style={{ color: theme.colors.textSecondary }}>
+        <TouchableOpacity style={styles.skipButton} onPress={handleSkip}>
+          <ThemedText
+            variant="body"
+            style={{ color: theme.colors.textSecondary }}
+          >
             Skip
           </ThemedText>
         </TouchableOpacity>
@@ -117,6 +130,7 @@ export default function OnboardingScreen() {
         onViewableItemsChanged={viewableItemsChanged}
         viewabilityConfig={viewConfig}
         ref={slidesRef}
+        {...FLATLIST_CONFIG_SMALL}
       />
 
       {/* Pagination Dots */}
@@ -131,7 +145,10 @@ export default function OnboardingScreen() {
             style={styles.button}
           >
             <View style={styles.buttonContent}>
-              <ThemedText variant="body" style={{ color: '#FFFFFF', fontWeight: '600', fontSize: 16 }}>
+              <ThemedText
+                variant="body"
+                style={{ color: "#FFFFFF", fontWeight: "600", fontSize: 16 }}
+              >
                 Get Started
               </ThemedText>
               <Ionicons name="arrow-forward" size={20} color="#FFFFFF" />
@@ -150,7 +167,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   skipButton: {
-    position: 'absolute',
+    position: "absolute",
     top: 50,
     right: 20,
     zIndex: 10,
@@ -167,9 +184,9 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   buttonContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     gap: 8,
   },
   buttonPlaceholder: {

@@ -1,5 +1,6 @@
 import { getCurrentSession, getCurrentUser, getUserProfile, UserProfile } from '@/services/authService';
 import { supabase } from '@/services/supabase';
+import { withTimeout } from '@/utils/async';
 import { logger } from '@/utils/logger';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Session, User } from '@supabase/supabase-js';
@@ -76,20 +77,31 @@ export function AuthProvider({ children }: AuthProviderProps) {
     // Get initial session
     const initializeAuth = async () => {
       try {
-        const currentSession = await getCurrentSession();
-        setSession(currentSession);
+        // Wrap entire initialization with timeout to prevent indefinite hang
+        await withTimeout(
+          (async () => {
+            const currentSession = await getCurrentSession();
+            setSession(currentSession);
 
-        if (currentSession?.user) {
-          const currentUser = await getCurrentUser();
-          setUser(currentUser);
+            if (currentSession?.user) {
+              const currentUser = await getCurrentUser();
+              setUser(currentUser);
 
-          if (currentUser) {
-            const userProfile = await getUserProfile(currentUser.id);
-            setProfile(userProfile);
-          }
-        }
+              if (currentUser) {
+                const userProfile = await getUserProfile(currentUser.id);
+                setProfile(userProfile);
+              }
+            }
+          })(),
+          15000, // 15 second timeout for entire initialization
+          'Auth initialization timed out'
+        );
       } catch (error) {
         logger.error('[Auth] Error initializing auth:', error);
+        // On timeout or error, clear state and allow user to login
+        setSession(null);
+        setUser(null);
+        setProfile(null);
       } finally {
         setIsLoading(false);
       }

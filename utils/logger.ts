@@ -5,32 +5,34 @@
 
 const isDevelopment = __DEV__;
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type LoggerArgs = any[];
+
 export const logger = {
-  log: (...args: any[]) => {
+  log: (...args: LoggerArgs) => {
     if (isDevelopment) {
       console.log(...args);
     }
   },
 
-  info: (...args: any[]) => {
+  info: (...args: LoggerArgs) => {
     if (isDevelopment) {
       console.info(...args);
     }
   },
 
-  warn: (...args: any[]) => {
+  warn: (...args: LoggerArgs) => {
     if (isDevelopment) {
       console.warn(...args);
     }
   },
 
-  error: (...args: any[]) => {
-    if (isDevelopment) {
-      console.error(...args);
-    }
+  error: (...args: LoggerArgs) => {
+    // Always log errors, even in production, for debugging critical issues
+    console.error(...args);
   },
 
-  debug: (...args: any[]) => {
+  debug: (...args: LoggerArgs) => {
     if (isDevelopment) {
       console.debug(...args);
     }

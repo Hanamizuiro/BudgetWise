@@ -1,0 +1,977 @@
+/**
+ * Sales History Screen
+ * View historical sales data with date picker and PDF export
+ */
+
+import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { ThemedText } from "@/components/ui/ThemedComponents";
+import { useAuth } from "@/contexts/AuthContext";
+import { useTheme } from "@/contexts/ThemeContext";
+import { checkIsAdmin } from "@/services/adminService";
+import {
+  DiningSpot,
+  getDiningSpotById,
+  getOwnedRestaurants,
+} from "@/services/restaurantService";
+import {
+  DailySummary,
+  getSalesHistory,
+  getSalesReport,
+  SalesReport,
+} from "@/services/salesService";
+import {
+  getOwnerStatus,
+  getUserSubmissions,
+  SpotSubmission,
+} from "@/services/spotSubmissionService";
+import { haptics } from "@/utils/haptics";
+import { logger } from "@/utils/logger";
+import { FLATLIST_CONFIG } from "@/utils/performance";
+import { safePush } from "@/utils/router";
+import { Ionicons } from "@expo/vector-icons";
+import * as Print from "expo-print";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import * as Sharing from "expo-sharing";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  FlatList,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+// Date helpers
+const formatDate = (date: string): string => {
+  const d = new Date(date);
+  return d.toLocaleDateString("en-PH", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+};
+
+const formatFullDate = (date: string): string => {
+  const d = new Date(date);
+  return d.toLocaleDateString("en-PH", {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+};
+
+// Extended type that can hold either SpotSubmission or DiningSpot
+type RestaurantData = SpotSubmission | DiningSpot;
+
+export default function SalesHistoryScreen() {
+  const { user } = useAuth();
+  const { theme } = useTheme();
+  const colors = theme.colors;
+  const router = useRouter();
+  const params = useLocalSearchParams<{
+    adminMode?: string;
+    restaurantId?: string;
+  }>();
+  const isAdminMode = params.adminMode === "true";
+  const { showAlert, AlertComponent } = useCustomAlert();
+
+  // State
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [restaurant, setRestaurant] = useState<RestaurantData | null>(null);
+  const [salesHistory, setSalesHistory] = useState<DailySummary[]>([]);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [selectedReport, setSelectedReport] = useState<SalesReport | null>(
+    null
+  );
+  const [isLoadingReport, setIsLoadingReport] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [dateRange, setDateRange] = useState<7 | 14 | 30>(7);
+
+  // Calculate totals for the period
+  const periodTotals = useMemo(() => {
+    const total = salesHistory.reduce(
+      (acc, day) => ({
+        revenue: acc.revenue + day.totalRevenue,
+        transactions: acc.transactions + day.totalTransactions,
+        items: acc.items + day.totalItemsSold,
+      }),
+      { revenue: 0, transactions: 0, items: 0 }
+    );
+    return total;
+  }, [salesHistory]);
+
+  // Helper to get restaurant ID from either type
+  const getRestaurantId = (rest: RestaurantData | null): string | null => {
+    if (!rest) return null;
+    // DiningSpot has 'id', SpotSubmission has 'dining_spot_id' or 'restaurant_id'
+    if ("dining_spot_id" in rest && rest.dining_spot_id)
+      return rest.dining_spot_id;
+    if ("restaurant_id" in rest && rest.restaurant_id)
+      return rest.restaurant_id;
+    if ("id" in rest) return rest.id;
+    return null;
+  };
+
+  // Load restaurant and history
+  const loadData = useCallback(async () => {
+    if (!user) return;
+
+    try {
+      // Admin mode: verify admin and load restaurant by ID
+      if (isAdminMode && params.restaurantId) {
+        const isAdmin = await checkIsAdmin(user.id);
+        if (!isAdmin) {
+          showAlert({
+            title: "Access Denied",
+            message: "You do not have admin privileges.",
+            buttons: [{ text: "OK", onPress: () => router.back() }],
+          });
+          return;
+        }
+
+        // Load restaurant directly by ID
+        const diningSpot = await getDiningSpotById(params.restaurantId);
+        if (!diningSpot) {
+          showAlert({
+            title: "Error",
+            message: "Store not found.",
+            buttons: [{ text: "OK", onPress: () => router.back() }],
+          });
+          return;
+        }
+
+        setRestaurant(diningSpot);
+
+        const history = await getSalesHistory(params.restaurantId, dateRange);
+        setSalesHistory(history);
+      } else {
+        // Owner mode: first try to load owned restaurants directly
+        const ownedRestaurants = await getOwnedRestaurants(true);
+
+        if (ownedRestaurants.length > 0) {
+          const selectedRestaurant = ownedRestaurants[0];
+          setRestaurant(selectedRestaurant);
+
+          const restaurantId = selectedRestaurant.id;
+          const history = await getSalesHistory(restaurantId, dateRange);
+          setSalesHistory(history);
+
+          setIsLoading(false);
+          setIsRefreshing(false);
+          return;
+        }
+
+        // Fallback: check owner status via spot submissions
+        const ownerStatus = await getOwnerStatus(user.id);
+        if (!ownerStatus || ownerStatus.verification_status !== "approved") {
+          router.back();
+          return;
+        }
+
+        // Get approved submissions
+        const submissions = await getUserSubmissions(ownerStatus.id);
+        const approved = submissions.filter(
+          (s) => s.submission_status === "approved"
+        );
+
+        if (approved.length === 0) {
+          router.back();
+          return;
+        }
+
+        const selectedRestaurant = approved[0];
+        setRestaurant(selectedRestaurant);
+
+        const restaurantId =
+          selectedRestaurant.dining_spot_id || selectedRestaurant.restaurant_id;
+
+        if (restaurantId) {
+          const history = await getSalesHistory(restaurantId, dateRange);
+          setSalesHistory(history);
+        }
+      }
+    } catch (error) {
+      logger.error("[SalesHistory] Error loading data:", error);
+      showAlert({
+        title: "Error",
+        message: "Failed to load sales history.",
+        buttons: [{ text: "OK" }],
+      });
+    } finally {
+      setIsLoading(false);
+      setIsRefreshing(false);
+    }
+  }, [user, router, dateRange, showAlert, isAdminMode, params.restaurantId]);
+
+  // Initial load
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  // Load detailed report for a date
+  const loadDayReport = async (date: string) => {
+    const restaurantId = getRestaurantId(restaurant);
+    if (!restaurantId) return;
+
+    setSelectedDate(date);
+    setIsLoadingReport(true);
+
+    try {
+      const report = await getSalesReport(
+        restaurantId,
+        restaurant?.name || "Store",
+        date
+      );
+      setSelectedReport(report);
+    } catch (error) {
+      logger.error("[SalesHistory] Error loading report:", error);
+      showAlert({
+        title: "Error",
+        message: "Failed to load daily report.",
+        buttons: [{ text: "OK" }],
+      });
+    } finally {
+      setIsLoadingReport(false);
+    }
+  };
+
+  // Generate PDF HTML - Clean table-based design
+  const generatePdfHtml = (report: SalesReport): string => {
+    const { summary, transactions, date, diningSpotName } = report;
+
+    // Generate transaction rows - one row per item in each transaction
+    let rowNumber = 0;
+    const transactionRows = transactions
+      .flatMap((tx) =>
+        tx.items.map((item) => {
+          rowNumber++;
+          const itemTotal = (item.price || 0) * item.quantity;
+          return `<tr>
+            <td class="text-center">${rowNumber}</td>
+            <td>${item.menuItemName}</td>
+            <td class="text-right">₱${(item.price || 0).toFixed(2)}</td>
+            <td class="text-center">${item.quantity}</td>
+            <td class="text-right">₱${itemTotal.toFixed(2)}</td>
+          </tr>`;
+        })
+      )
+      .join("");
+
+    return `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <title>Daily Sales Report - ${formatFullDate(date)}</title>
+        <style>
+          * { margin: 0; padding: 0; box-sizing: border-box; }
+          body { 
+            font-family: Arial, sans-serif; 
+            padding: 30px; 
+            color: #333; 
+            background: #fff;
+            font-size: 12px;
+          }
+          
+          h1 {
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 6px;
+            color: #1a1a1a;
+            text-transform: uppercase;
+          }
+          
+          .subtitle {
+            font-size: 10px;
+            color: #666;
+            font-style: italic;
+            margin-bottom: 20px;
+          }
+          
+          .header-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 20px;
+          }
+          
+          .info-section {
+            display: flex;
+            gap: 30px;
+          }
+          
+          .info-item {
+            margin-bottom: 10px;
+          }
+          
+          .info-item label {
+            font-size: 9px;
+            color: #666;
+            text-transform: uppercase;
+            display: block;
+            margin-bottom: 2px;
+          }
+          
+          .info-item .value {
+            font-size: 12px;
+            border: 1px solid #ccc;
+            padding: 5px 10px;
+            display: inline-block;
+            min-width: 100px;
+            background: #fff;
+          }
+          
+          .totals-section {
+            text-align: right;
+          }
+          
+          .total-row {
+            display: flex;
+            justify-content: flex-end;
+            gap: 15px;
+            margin-bottom: 3px;
+          }
+          
+          .total-label {
+            font-size: 10px;
+            color: #666;
+            text-transform: uppercase;
+          }
+          
+          .total-value {
+            font-size: 12px;
+            font-weight: bold;
+            min-width: 70px;
+            text-align: right;
+          }
+          
+          table { 
+            width: 100%; 
+            border-collapse: collapse; 
+            margin-top: 15px;
+            font-size: 10px;
+          }
+          
+          th { 
+            background: #c9daf8;
+            color: #333; 
+            padding: 8px 6px; 
+            text-align: left; 
+            font-weight: 600;
+            border: 1px solid #a4c2f4;
+            font-size: 9px;
+            text-transform: uppercase;
+          }
+          
+          td { 
+            padding: 6px; 
+            border: 1px solid #ddd; 
+            vertical-align: middle;
+          }
+          
+          tr:nth-child(even) { background: #f8f9fa; }
+          
+          .text-right { text-align: right; }
+          .text-center { text-align: center; }
+          
+          .footer {
+            margin-top: 25px;
+            padding-top: 10px;
+            border-top: 1px solid #ddd;
+            font-size: 9px;
+            color: #999;
+            text-align: center;
+          }
+        </style>
+      </head>
+      <body>
+        <h1>DAILY SALES REPORT</h1>
+        <p class="subtitle">Sales transactions and summary for the selected date.</p>
+        
+        <div class="header-row">
+          <div class="info-section">
+            <div class="info-item">
+              <label>Store Name</label>
+              <div class="value">${diningSpotName}</div>
+            </div>
+            <div class="info-item">
+              <label>Date</label>
+              <div class="value">${formatFullDate(date)}</div>
+            </div>
+          </div>
+          
+          <div class="totals-section">
+            <div class="total-row">
+              <span class="total-label">Sales Amount</span>
+              <span class="total-value">₱${summary.totalRevenue.toLocaleString("en-PH", { minimumFractionDigits: 2 })}</span>
+            </div>
+            <div class="total-row">
+              <span class="total-label">Total Items</span>
+              <span class="total-value">${summary.totalItemsSold}</span>
+            </div>
+            <div class="total-row">
+              <span class="total-label">Transactions</span>
+              <span class="total-value">${summary.totalTransactions}</span>
+            </div>
+          </div>
+        </div>
+        
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 40px;" class="text-center">No.</th>
+              <th>Item Name</th>
+              <th style="width: 70px;" class="text-right">Price</th>
+              <th style="width: 50px;" class="text-center">Qty</th>
+              <th style="width: 80px;" class="text-right">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${transactionRows || '<tr><td colspan="5" style="text-align: center; padding: 20px; color: #999;">No transactions for this date</td></tr>'}
+          </tbody>
+        </table>
+        
+        <div class="footer">
+          Generated by BudgetWise on ${new Date().toLocaleString("en-PH")}
+        </div>
+      </body>
+      </html>
+    `;
+  };
+
+  // Export PDF
+  const handleExportPdf = async () => {
+    if (!selectedReport) return;
+
+    setIsExporting(true);
+
+    try {
+      const html = generatePdfHtml(selectedReport);
+      const { uri } = await Print.printToFileAsync({
+        html,
+        base64: false,
+      });
+
+      if (Platform.OS === "web") {
+        // Web: Open in new tab
+        window.open(uri, "_blank");
+      } else {
+        // Mobile: Share
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(uri, {
+            mimeType: "application/pdf",
+            dialogTitle: `Sales Report - ${selectedReport.date}`,
+            UTI: "com.adobe.pdf",
+          });
+        } else {
+          showAlert({
+            title: "PDF Saved",
+            message: `Report saved to: ${uri}`,
+            buttons: [{ text: "OK" }],
+          });
+        }
+      }
+
+      haptics.success();
+    } catch (error) {
+      logger.error("[SalesHistory] Error exporting PDF:", error);
+      haptics.error();
+      showAlert({
+        title: "Export Failed",
+        message: "Failed to generate PDF. Please try again.",
+        buttons: [{ text: "OK" }],
+      });
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  // Render day item
+  const renderDayItem = ({ item }: { item: DailySummary }) => {
+    const isSelected = selectedDate === item.date;
+    const isToday = item.date === new Date().toISOString().split("T")[0];
+
+    return (
+      <TouchableOpacity
+        style={[
+          styles.dayCard,
+          {
+            backgroundColor: isSelected ? colors.primary : colors.surface,
+            borderColor: isToday ? colors.primary : colors.border,
+            borderWidth: isToday ? 2 : 1,
+          },
+        ]}
+        onPress={() => loadDayReport(item.date)}
+      >
+        <View style={styles.dayHeader}>
+          <ThemedText
+            variant="body"
+            weight="semiBold"
+            style={{ color: isSelected ? "white" : colors.text }}
+          >
+            {formatDate(item.date)}
+          </ThemedText>
+          {isToday && (
+            <View
+              style={[
+                styles.todayBadge,
+                { backgroundColor: isSelected ? "white" : colors.primary },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.todayBadgeText,
+                  { color: isSelected ? colors.primary : "white" },
+                ]}
+              >
+                TODAY
+              </Text>
+            </View>
+          )}
+        </View>
+        <View style={styles.dayStats}>
+          <View style={styles.dayStat}>
+            <ThemedText
+              variant="h4"
+              weight="bold"
+              style={{ color: isSelected ? "white" : colors.primary }}
+            >
+              ₱{item.totalRevenue.toFixed(0)}
+            </ThemedText>
+            <ThemedText
+              variant="small"
+              style={{
+                color: isSelected
+                  ? "rgba(255,255,255,0.8)"
+                  : colors.textSecondary,
+              }}
+            >
+              Revenue
+            </ThemedText>
+          </View>
+          <View style={styles.dayStatDivider} />
+          <View style={styles.dayStat}>
+            <ThemedText
+              variant="body"
+              weight="bold"
+              style={{ color: isSelected ? "white" : colors.text }}
+            >
+              {item.totalTransactions}
+            </ThemedText>
+            <ThemedText
+              variant="small"
+              style={{
+                color: isSelected
+                  ? "rgba(255,255,255,0.8)"
+                  : colors.textSecondary,
+              }}
+            >
+              Sales
+            </ThemedText>
+          </View>
+          <View style={styles.dayStatDivider} />
+          <View style={styles.dayStat}>
+            <ThemedText
+              variant="body"
+              weight="bold"
+              style={{ color: isSelected ? "white" : colors.text }}
+            >
+              {item.totalItemsSold}
+            </ThemedText>
+            <ThemedText
+              variant="small"
+              style={{
+                color: isSelected
+                  ? "rgba(255,255,255,0.8)"
+                  : colors.textSecondary,
+              }}
+            >
+              Items
+            </ThemedText>
+          </View>
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
+  if (isLoading) {
+    return (
+      <View
+        style={[
+          styles.loadingContainer,
+          { backgroundColor: colors.background },
+        ]}
+      >
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
+
+  return (
+    <SafeAreaView
+      style={[styles.container, { backgroundColor: colors.background }]}
+    >
+      {AlertComponent}
+
+      {/* Header */}
+      <View style={[styles.header, { borderBottomColor: colors.border }]}>
+        <TouchableOpacity
+          onPress={() => router.back()}
+          style={styles.backButton}
+        >
+          <Ionicons name="arrow-back" size={24} color={colors.text} />
+        </TouchableOpacity>
+        <View style={styles.headerCenter}>
+          <ThemedText variant="h4" weight="bold">
+            Sales History
+          </ThemedText>
+          <ThemedText variant="small" color="secondary">
+            {restaurant?.name}
+          </ThemedText>
+        </View>
+        <TouchableOpacity
+          onPress={() => safePush("/(owner)/sales-logger" as any)}
+          style={[styles.logButton, { backgroundColor: colors.primary }]}
+        >
+          <Ionicons name="add" size={20} color="white" />
+        </TouchableOpacity>
+      </View>
+
+      {/* Date range selector */}
+      <View style={styles.dateRangeRow}>
+        {([7, 14, 30] as const).map((days) => (
+          <TouchableOpacity
+            key={days}
+            style={[
+              styles.dateRangeOption,
+              {
+                backgroundColor:
+                  dateRange === days ? colors.primary : colors.surface,
+                borderColor: colors.border,
+              },
+            ]}
+            onPress={() => setDateRange(days)}
+          >
+            <Text
+              style={[
+                styles.dateRangeText,
+                { color: dateRange === days ? "white" : colors.text },
+              ]}
+            >
+              {days} days
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      {/* Period totals */}
+      <View style={[styles.periodSummary, { backgroundColor: colors.surface }]}>
+        <View style={styles.periodStat}>
+          <ThemedText
+            variant="h3"
+            weight="bold"
+            style={{ color: colors.primary }}
+          >
+            ₱{periodTotals.revenue.toFixed(0)}
+          </ThemedText>
+          <ThemedText variant="small" color="secondary">
+            Total Revenue
+          </ThemedText>
+        </View>
+        <View style={styles.periodDivider} />
+        <View style={styles.periodStat}>
+          <ThemedText variant="h4" weight="bold">
+            {periodTotals.transactions}
+          </ThemedText>
+          <ThemedText variant="small" color="secondary">
+            Total Sales
+          </ThemedText>
+        </View>
+        <View style={styles.periodDivider} />
+        <View style={styles.periodStat}>
+          <ThemedText variant="h4" weight="bold">
+            {periodTotals.items}
+          </ThemedText>
+          <ThemedText variant="small" color="secondary">
+            Items Sold
+          </ThemedText>
+        </View>
+      </View>
+
+      {/* Days list */}
+      <FlatList
+        data={salesHistory}
+        renderItem={renderDayItem}
+        keyExtractor={(item) => item.date}
+        contentContainerStyle={styles.daysList}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={() => {
+              setIsRefreshing(true);
+              loadData();
+            }}
+            tintColor={colors.primary}
+          />
+        }
+        ListEmptyComponent={
+          <View style={styles.emptyState}>
+            <Ionicons
+              name="receipt-outline"
+              size={64}
+              color={colors.textSecondary}
+            />
+            <ThemedText
+              variant="body"
+              color="secondary"
+              style={{ marginTop: 16, textAlign: "center" }}
+            >
+              No sales recorded yet.{"\n"}Start logging sales to see your
+              history!
+            </ThemedText>
+            <TouchableOpacity
+              style={[styles.startButton, { backgroundColor: colors.primary }]}
+              onPress={() => safePush("/(owner)/sales-logger" as any)}
+            >
+              <Text style={styles.startButtonText}>Log First Sale</Text>
+            </TouchableOpacity>
+          </View>
+        }
+        {...FLATLIST_CONFIG}
+      />
+
+      {/* Day detail panel */}
+      {selectedDate && (
+        <View style={[styles.detailPanel, { backgroundColor: colors.surface }]}>
+          <View style={styles.detailHeader}>
+            <View>
+              <ThemedText variant="body" weight="bold">
+                {formatFullDate(selectedDate)}
+              </ThemedText>
+              {selectedReport && (
+                <ThemedText variant="small" color="secondary">
+                  ₱{selectedReport.summary.totalRevenue.toFixed(2)} •{" "}
+                  {selectedReport.summary.totalTransactions} sales
+                </ThemedText>
+              )}
+            </View>
+            <View style={styles.detailActions}>
+              <TouchableOpacity
+                style={[
+                  styles.exportButton,
+                  { backgroundColor: colors.primary },
+                ]}
+                onPress={handleExportPdf}
+                disabled={isExporting || !selectedReport}
+              >
+                {isExporting ? (
+                  <ActivityIndicator size="small" color="white" />
+                ) : (
+                  <>
+                    <Ionicons name="download" size={18} color="white" />
+                    <Text style={styles.exportButtonText}>PDF</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.closeButton}
+                onPress={() => {
+                  setSelectedDate(null);
+                  setSelectedReport(null);
+                }}
+              >
+                <Ionicons name="close" size={24} color={colors.text} />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {isLoadingReport ? (
+            <View style={styles.loadingReport}>
+              <ActivityIndicator size="small" color={colors.primary} />
+              <ThemedText
+                variant="small"
+                color="secondary"
+                style={{ marginTop: 8 }}
+              >
+                Loading report...
+              </ThemedText>
+            </View>
+          ) : selectedReport ? (
+            <ScrollView
+              style={styles.detailContent}
+              showsVerticalScrollIndicator={false}
+            >
+              {/* Top sellers */}
+              {selectedReport.topSellers.length > 0 && (
+                <View style={styles.detailSection}>
+                  <ThemedText
+                    variant="body"
+                    weight="semiBold"
+                    style={{ marginBottom: 8 }}
+                  >
+                    🏆 Top Sellers
+                  </ThemedText>
+                  {selectedReport.topSellers.slice(0, 5).map((item, index) => (
+                    <View
+                      key={item.menuItemName}
+                      style={[
+                        styles.topSellerItem,
+                        { backgroundColor: colors.background },
+                      ]}
+                    >
+                      <View style={styles.topSellerRank}>
+                        <Text style={styles.rankText}>{index + 1}</Text>
+                      </View>
+                      <View style={styles.topSellerInfo}>
+                        <ThemedText variant="small" weight="semiBold">
+                          {item.menuItemName}
+                        </ThemedText>
+                        <ThemedText variant="small" color="secondary">
+                          {item.totalQuantity} sold • ₱
+                          {item.totalRevenue.toFixed(0)}
+                        </ThemedText>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              )}
+            </ScrollView>
+          ) : null}
+        </View>
+      )}
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+  },
+  backButton: { padding: 4 },
+  headerCenter: { flex: 1, marginLeft: 12 },
+  logButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  dateRangeRow: {
+    flexDirection: "row",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    gap: 8,
+  },
+  dateRangeOption: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: "center",
+  },
+  dateRangeText: { fontSize: 13, fontWeight: "600" },
+  periodSummary: {
+    flexDirection: "row",
+    marginHorizontal: 16,
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+  },
+  periodStat: { flex: 1, alignItems: "center" },
+  periodDivider: { width: 1, backgroundColor: "#E0E0E0" },
+  daysList: { padding: 16, paddingBottom: 300 },
+  dayCard: {
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+    borderWidth: 1,
+  },
+  dayHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
+  },
+  todayBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  todayBadgeText: { fontSize: 10, fontWeight: "bold" },
+  dayStats: { flexDirection: "row", alignItems: "center" },
+  dayStat: { flex: 1, alignItems: "center" },
+  dayStatDivider: { width: 1, height: 30, backgroundColor: "rgba(0,0,0,0.1)" },
+  emptyState: { alignItems: "center", paddingVertical: 60 },
+  startButton: {
+    marginTop: 20,
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: 8,
+  },
+  startButtonText: { color: "white", fontWeight: "600" },
+  detailPanel: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    maxHeight: "50%",
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 16,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    elevation: 10,
+  },
+  detailHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    marginBottom: 16,
+  },
+  detailActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  exportButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  exportButtonText: { color: "white", fontWeight: "600", fontSize: 13 },
+  closeButton: { padding: 4 },
+  loadingReport: { alignItems: "center", paddingVertical: 40 },
+  detailContent: { flex: 1 },
+  detailSection: { marginBottom: 16 },
+  topSellerItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 10,
+    borderRadius: 8,
+    marginBottom: 6,
+  },
+  topSellerRank: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: "#FFB300",
+    justifyContent: "center",
+    alignItems: "center",
+    marginRight: 10,
+  },
+  rankText: { color: "white", fontSize: 12, fontWeight: "bold" },
+  topSellerInfo: { flex: 1 },
+});

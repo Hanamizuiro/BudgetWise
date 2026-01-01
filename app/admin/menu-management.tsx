@@ -1,952 +1,2252 @@
-import VariantManager from '@/components/features/admin/VariantManager';
-import { useCustomAlert } from '@/components/ui/CustomAlert';
-import { ThemedText } from '@/components/ui/ThemedComponents';
-import { useTheme } from '@/contexts/ThemeContext';
-import { createMenuCategory, createMenuItem, deleteMenuCategory, deleteMenuItem, getMenuItemVariants, getRestaurantMenu, MenuCategoryWithItems, MenuItemVariant, updateMenuCategory, updateMenuItem } from '@/services/menuService';
-import { subscribeToMenuCategoriesChanges, subscribeToMenuItemsChanges, subscribeToMenuItemVariantsChanges, unsubscribeChannel } from '@/services/realtimeSync';
-import { DiningSpot, getOwnedRestaurants } from '@/services/restaurantService';
-import { logger } from '@/utils/logger';
-import { Ionicons } from '@expo/vector-icons';
-import { RealtimeChannel } from '@supabase/supabase-js';
-import { useRouter } from 'expo-router';
-import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import VariantManager from "@/components/features/admin/VariantManager";
+import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { ThemedText } from "@/components/ui/ThemedComponents";
+import { useTheme } from "@/contexts/ThemeContext";
+import {
+  createMenuCategory,
+  createMenuItem,
+  deleteMenuCategory,
+  deleteMenuItem,
+  fetchNutritionForMenuItem,
+  getMenuItemVariants,
+  getRestaurantMenu,
+  MenuCategoryWithItems,
+  MenuItemVariant,
+  updateMenuCategory,
+  updateMenuItem,
+} from "@/services/menuService";
+import {
+  getNutritionWithFallback,
+  parseServingSizeToGrams,
+} from "@/services/nutritionService";
+import {
+  subscribeToMenuCategoriesChanges,
+  subscribeToMenuItemsChanges,
+  subscribeToMenuItemVariantsChanges,
+  unsubscribeChannel,
+} from "@/services/realtimeSync";
+import { DiningSpot, getOwnedRestaurants } from "@/services/restaurantService";
+import { logger } from "@/utils/logger";
+import {
+  combineValidators,
+  sanitizeInput,
+  validateMaxLength,
+  validateMinLength,
+  validateNumber,
+  validateRequired,
+} from "@/utils/validation";
+import { Ionicons } from "@expo/vector-icons";
+import { RealtimeChannel } from "@supabase/supabase-js";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
 
 export default function MenuManagementScreen() {
-    const { theme } = useTheme();
-    const router = useRouter();
-    const { showAlert, AlertComponent } = useCustomAlert();
-    const [restaurants, setRestaurants] = useState<DiningSpot[]>([]);
-    const [selectedRestaurant, setSelectedRestaurant] = useState<DiningSpot | null>(null);
-    const [menu, setMenu] = useState<MenuCategoryWithItems[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
-    const [isLoadingMenu, setIsLoadingMenu] = useState(false);
-    
-    // Real-time sync refs
-    const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
+  const { theme } = useTheme();
+  const router = useRouter();
+  const params = useLocalSearchParams<{ ownerOnly?: string }>();
+  const isOwnerOnly = params.ownerOnly === "true";
 
-    // Modals
-    const [sectionModalVisible, setSectionModalVisible] = useState(false);
-    const [itemModalVisible, setItemModalVisible] = useState(false);
-    const [editingSection, setEditingSection] = useState<MenuCategoryWithItems | null>(null);
-    const [editingItem, setEditingItem] = useState<any>(null);
-    const [selectedSectionForItem, setSelectedSectionForItem] = useState<MenuCategoryWithItems | null>(null);
+  const { showAlert, AlertComponent } = useCustomAlert();
+  const [restaurants, setRestaurants] = useState<DiningSpot[]>([]);
+  const [selectedRestaurant, setSelectedRestaurant] =
+    useState<DiningSpot | null>(null);
+  const [menu, setMenu] = useState<MenuCategoryWithItems[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingMenu, setIsLoadingMenu] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
-    // Form state for section
-    const [sectionForm, setSectionForm] = useState({
-        name: '',
-        description: '',
-    });
+  // Real-time sync refs
+  const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
 
-    // Form state for item
-    const [itemForm, setItemForm] = useState({
-        name: '',
-        description: '',
-        price: '',
-        serving_size: '',
-        spice_level: '0',
-        is_popular: false,
-        has_variants: false,
-        is_available: true,
-    });
+  // Modals
+  const [sectionModalVisible, setSectionModalVisible] = useState(false);
+  const [itemModalVisible, setItemModalVisible] = useState(false);
+  const [editingSection, setEditingSection] =
+    useState<MenuCategoryWithItems | null>(null);
+  const [editingItem, setEditingItem] = useState<any>(null);
+  const [selectedSectionForItem, setSelectedSectionForItem] =
+    useState<MenuCategoryWithItems | null>(null);
 
-    // State for managing variants
-    const [itemVariants, setItemVariants] = useState<MenuItemVariant[]>([]);
-    const [isLoadingVariants, setIsLoadingVariants] = useState(false);
+  // Form state for section
+  const [sectionForm, setSectionForm] = useState({
+    name: "",
+    description: "",
+  });
 
-    useEffect(() => {
-        loadRestaurants();
-    }, []);
+  // Form state for item
+  const [itemForm, setItemForm] = useState({
+    name: "",
+    description: "",
+    price: "",
+    serving_size: "",
+    spice_level: "0",
+    calories: "",
+    protein_g: "",
+    carbs_g: "",
+    fat_g: "",
+    fiber_g: "",
+    sugar_g: "",
+    saturated_fat_g: "",
+    cholesterol_mg: "",
+    sodium_mg: "",
+    allergens: [] as string[],
+    is_popular: false,
+    has_variants: false,
+    is_available: true,
+  });
 
-    const loadRestaurants = async () => {
-        const spots = await getOwnedRestaurants();
-        setRestaurants(spots);
-        setIsLoading(false);
-    };
+  // State for managing variants
+  const [itemVariants, setItemVariants] = useState<MenuItemVariant[]>([]);
+  const [isLoadingVariants, setIsLoadingVariants] = useState(false);
+  const [isFetchingNutrition, setIsFetchingNutrition] = useState(false);
+  const [showNutrients, setShowNutrients] = useState(false);
 
-    const loadMenu = async (restaurant: DiningSpot) => {
-        setIsLoadingMenu(true);
-        const menuData = await getRestaurantMenu(restaurant.id);
-        setMenu(menuData);
-        setIsLoadingMenu(false);
-    };
+  useEffect(() => {
+    loadRestaurants();
+  }, [isOwnerOnly]);
 
-    const handleSelectRestaurant = (restaurant: DiningSpot) => {
-        setSelectedRestaurant(restaurant);
-        loadMenu(restaurant);
-    };
+  const loadRestaurants = async () => {
+    // Pass ownerOnly flag to only show owner's restaurants (not all for admins)
+    const spots = await getOwnedRestaurants(isOwnerOnly);
+    setRestaurants(spots);
+    setIsLoading(false);
 
-    // Real-time synchronization: Refresh menu when changes detected
-    useEffect(() => {
-        if (!selectedRestaurant) return;
+    // Auto-select if only one restaurant (skip selection screen)
+    if (spots.length === 1) {
+      setSelectedRestaurant(spots[0]);
+      loadMenu(spots[0]);
+    }
+  };
 
-        logger.log('[MenuManagement] Setting up real-time subscriptions');
+  const handleRefresh = useCallback(async () => {
+    if (!selectedRestaurant) {
+      setIsRefreshing(true);
+      await loadRestaurants();
+      setIsRefreshing(false);
+    } else {
+      setIsRefreshing(true);
+      await loadMenu(selectedRestaurant);
+      setIsRefreshing(false);
+    }
+  }, [selectedRestaurant]);
 
-        // Subscribe to menu items changes
-        const menuItemsChannel = subscribeToMenuItemsChanges((payload) => {
-            logger.log('[MenuManagement] Menu item changed, refreshing menu:', payload.eventType);
-            loadMenu(selectedRestaurant);
-        });
+  const loadMenu = async (restaurant: DiningSpot) => {
+    setIsLoadingMenu(true);
+    try {
+      const menuData = await getRestaurantMenu(restaurant.id);
+      setMenu(menuData);
+    } catch (error) {
+      logger.error(
+        "[MenuManagement] Error loading menu for restaurant:",
+        restaurant.id,
+        error
+      );
+      setMenu([]);
+      showAlert({
+        title: "Error Loading Menu",
+        message: `Failed to load menu for "${restaurant.name}". The restaurant may have incomplete details or there may be a database issue. You can still add menu sections and items.`,
+        buttons: [{ text: "OK" }],
+      });
+    } finally {
+      setIsLoadingMenu(false);
+    }
+  };
 
-        // Subscribe to menu categories changes
-        const categoriesChannel = subscribeToMenuCategoriesChanges((payload) => {
-            logger.log('[MenuManagement] Menu category changed, refreshing menu:', payload.eventType);
-            loadMenu(selectedRestaurant);
-        });
+  const handleSelectRestaurant = (restaurant: DiningSpot) => {
+    setSelectedRestaurant(restaurant);
+    loadMenu(restaurant);
+  };
 
-        // Subscribe to menu item variants changes
-        const variantsChannel = subscribeToMenuItemVariantsChanges((payload) => {
-            logger.log('[MenuManagement] Menu item variant changed, refreshing menu:', payload.eventType);
-            // Refresh menu when variants change
-            loadMenu(selectedRestaurant);
-        });
+  // Real-time synchronization: Refresh menu when changes detected
+  useEffect(() => {
+    if (!selectedRestaurant) return;
 
-        realtimeChannelsRef.current = [menuItemsChannel, categoriesChannel, variantsChannel];
+    logger.log("[MenuManagement] Setting up real-time subscriptions");
 
-        // Cleanup subscriptions
-        return () => {
-            logger.log('[MenuManagement] Cleaning up real-time subscriptions');
-            realtimeChannelsRef.current.forEach(channel => {
-                unsubscribeChannel(channel);
-            });
-            realtimeChannelsRef.current = [];
-        };
-    }, [selectedRestaurant]);
-
-    // ========================================================================
-    // Section Management
-    // ========================================================================
-
-    const handleAddSection = () => {
-        setEditingSection(null);
-        setSectionForm({ name: '', description: '' });
-        setSectionModalVisible(true);
-    };
-
-    const handleEditSection = (section: MenuCategoryWithItems) => {
-        setEditingSection(section);
-        setSectionForm({
-            name: section.name,
-            description: section.description || '',
-        });
-        setSectionModalVisible(true);
-    };
-
-    const handleSaveSection = async () => {
-        if (!sectionForm.name.trim()) {
-            showAlert({
-                title: 'Error',
-                message: 'Section name is required',
-                buttons: [{ text: 'OK' }],
-            });
-            return;
-        }
-
-        if (!selectedRestaurant) return;
-
-        try {
-            if (editingSection) {
-                // Update existing section
-                await updateMenuCategory(editingSection.id, {
-                    name: sectionForm.name,
-                    description: sectionForm.description || undefined,
-                });
-                showAlert({
-                    title: 'Success',
-                    message: 'Section updated successfully',
-                    buttons: [{ text: 'OK' }],
-                });
-            } else {
-                // Create new section
-                await createMenuCategory(
-                    selectedRestaurant.id,
-                    sectionForm.name,
-                    sectionForm.description || undefined,
-                    menu.length
-                );
-                showAlert({
-                    title: 'Success',
-                    message: 'Section created successfully',
-                    buttons: [{ text: 'OK' }],
-                });
-            }
-
-            setSectionModalVisible(false);
-            loadMenu(selectedRestaurant);
-        } catch (error) {
-            logger.error('[MenuManagement] Error saving section:', error);
-            showAlert({
-                title: 'Error',
-                message: 'An error occurred while saving section',
-                buttons: [{ text: 'OK' }],
-            });
-        }
-    };
-
-    const handleDeleteSection = (section: MenuCategoryWithItems) => {
-        showAlert({
-            title: 'Delete Section',
-            message: `Are you sure you want to delete "${section.name}"? All items in this section will also be deleted.`,
-            buttons: [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                    text: 'Delete',
-                    style: 'destructive',
-                    onPress: async () => {
-                        try {
-                            await deleteMenuCategory(section.id);
-                            showAlert({
-                                title: 'Success',
-                                message: 'Section deleted successfully',
-                                buttons: [{ text: 'OK' }],
-                            });
-                            if (selectedRestaurant) loadMenu(selectedRestaurant);
-                        } catch (error) {
-                            logger.error('[MenuManagement] Error deleting section:', error);
-                            showAlert({
-                                title: 'Error',
-                                message: 'Failed to delete section',
-                                buttons: [{ text: 'OK' }],
-                            });
-                        }
-                    },
-                },
-            ],
-        });
-    };
-
-    // ========================================================================
-    // Item Management
-    // ========================================================================
-
-    const handleAddItem = (section: MenuCategoryWithItems) => {
-        setEditingItem(null);
-        setSelectedSectionForItem(section);
-        setItemForm({
-            name: '',
-            description: '',
-            price: '',
-            serving_size: '',
-            spice_level: '0',
-            is_popular: false,
-            has_variants: false,
-            is_available: true,
-        });
-        setItemModalVisible(true);
-    };
-
-    const handleEditItem = async (item: any, section: MenuCategoryWithItems) => {
-        setEditingItem(item);
-        setSelectedSectionForItem(section);
-        setItemForm({
-            name: item.name,
-            description: item.description || '',
-            price: item.price.toString(),
-            serving_size: item.serving_size || '',
-            spice_level: (item.spice_level || 0).toString(),
-            is_popular: item.is_popular,
-            has_variants: item.has_variants || false,
-            is_available: item.is_available !== undefined ? item.is_available : true,
-        });
-        
-        // Load variants if the item has them
-        if (item.has_variants) {
-            await loadItemVariants(item.id);
-        } else {
-            setItemVariants([]);
-        }
-        
-        setItemModalVisible(true);
-    };
-
-    const loadItemVariants = async (menuItemId: string) => {
-        setIsLoadingVariants(true);
-        try {
-            const variants = await getMenuItemVariants(menuItemId);
-            setItemVariants(variants);
-        } catch (error) {
-            logger.error('[MenuManagement] Error loading variants:', error);
-            setItemVariants([]);
-        } finally {
-            setIsLoadingVariants(false);
-        }
-    };
-
-    const handleSaveItem = async () => {
-        if (!itemForm.name.trim() || (!itemForm.has_variants && !itemForm.price.trim())) {
-            showAlert({
-                title: 'Error',
-                message: itemForm.has_variants ? 'Name is required' : 'Name and price are required',
-                buttons: [{ text: 'OK' }],
-            });
-            return;
-        }
-
-        const price = itemForm.has_variants ? 0 : parseFloat(itemForm.price);
-        if (!itemForm.has_variants && (isNaN(price) || price < 0)) {
-            showAlert({
-                title: 'Error',
-                message: 'Invalid price',
-                buttons: [{ text: 'OK' }],
-            });
-            return;
-        }
-
-        if (!selectedRestaurant || !selectedSectionForItem) return;
-
-        try {
-            if (editingItem) {
-                // Update existing item
-                await updateMenuItem(editingItem.id, {
-                    name: itemForm.name,
-                    description: itemForm.description || undefined,
-                    price: price,
-                    serving_size: itemForm.serving_size || undefined,
-                    spice_level: parseInt(itemForm.spice_level) || undefined,
-                    is_popular: itemForm.is_popular,
-                    has_variants: itemForm.has_variants,
-                    is_available: itemForm.is_available,
-                });
-                showAlert({
-                    title: 'Success',
-                    message: 'Item updated successfully',
-                    buttons: [{ text: 'OK' }],
-                });
-            } else {
-                // Create new item
-                await createMenuItem(
-                    selectedSectionForItem.id,
-                    selectedRestaurant.id,
-                    {
-                        name: itemForm.name,
-                        description: itemForm.description || undefined,
-                        price: price,
-                        serving_size: itemForm.serving_size || undefined,
-                        spice_level: parseInt(itemForm.spice_level) || undefined,
-                        is_popular: itemForm.is_popular,
-                        is_available: itemForm.is_available,
-                        display_order: selectedSectionForItem.items.length,
-                    }
-                );
-                showAlert({
-                    title: 'Success',
-                    message: 'Item created successfully',
-                    buttons: [{ text: 'OK' }],
-                });
-            }
-
-            setItemModalVisible(false);
-            loadMenu(selectedRestaurant);
-        } catch (error) {
-            logger.error('[MenuManagement] Error saving item:', error);
-            showAlert({
-                title: 'Error',
-                message: 'An error occurred while saving item',
-                buttons: [{ text: 'OK' }],
-            });
-        }
-    };
-
-    const handleDeleteItem = (item: any) => {
-        showAlert({
-            title: 'Delete Item',
-            message: `Are you sure you want to delete "${item.name}"?`,
-            buttons: [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                    text: 'Delete',
-                    style: 'destructive',
-                    onPress: async () => {
-                        try {
-                            await deleteMenuItem(item.id);
-                            showAlert({
-                                title: 'Success',
-                                message: 'Item deleted successfully',
-                                buttons: [{ text: 'OK' }],
-                            });
-                            if (selectedRestaurant) loadMenu(selectedRestaurant);
-                        } catch (error) {
-                            logger.error('[MenuManagement] Error deleting item:', error);
-                            showAlert({
-                                title: 'Error',
-                                message: 'Failed to delete item',
-                                buttons: [{ text: 'OK' }],
-                            });
-                        }
-                    },
-                },
-            ],
-        });
-    };
-
-    if (isLoading) {
-        return (
-            <View style={[styles.loadingContainer, { backgroundColor: theme.colors.background }]}>
-                <ActivityIndicator size="large" color={theme.colors.primary} />
-            </View>
+    // Subscribe to menu items changes
+    const menuItemsChannel = subscribeToMenuItemsChanges(async (payload) => {
+      logger.log(
+        "[MenuManagement] Menu item changed, refreshing menu:",
+        payload.eventType
+      );
+      try {
+        await loadMenu(selectedRestaurant);
+      } catch (error) {
+        logger.error(
+          "[MenuManagement] Error refreshing menu after item change:",
+          error
         );
+      }
+    });
+
+    // Subscribe to menu categories changes
+    const categoriesChannel = subscribeToMenuCategoriesChanges(
+      async (payload) => {
+        logger.log(
+          "[MenuManagement] Menu category changed, refreshing menu:",
+          payload.eventType
+        );
+        try {
+          await loadMenu(selectedRestaurant);
+        } catch (error) {
+          logger.error(
+            "[MenuManagement] Error refreshing menu after category change:",
+            error
+          );
+        }
+      }
+    );
+
+    // Subscribe to menu item variants changes
+    const variantsChannel = subscribeToMenuItemVariantsChanges(
+      async (payload) => {
+        logger.log(
+          "[MenuManagement] Menu item variant changed, refreshing menu:",
+          payload.eventType
+        );
+        // Refresh menu when variants change
+        try {
+          await loadMenu(selectedRestaurant);
+        } catch (error) {
+          logger.error(
+            "[MenuManagement] Error refreshing menu after variant change:",
+            error
+          );
+        }
+      }
+    );
+
+    realtimeChannelsRef.current = [
+      menuItemsChannel,
+      categoriesChannel,
+      variantsChannel,
+    ];
+
+    // Cleanup subscriptions
+    return () => {
+      logger.log("[MenuManagement] Cleaning up real-time subscriptions");
+      realtimeChannelsRef.current.forEach((channel) => {
+        unsubscribeChannel(channel);
+      });
+      realtimeChannelsRef.current = [];
+    };
+  }, [selectedRestaurant]);
+
+  // ========================================================================
+  // Section Management
+  // ========================================================================
+
+  const handleAddSection = () => {
+    setEditingSection(null);
+    setSectionForm({ name: "", description: "" });
+    setSectionModalVisible(true);
+  };
+
+  const handleEditSection = (section: MenuCategoryWithItems) => {
+    setEditingSection(section);
+    setSectionForm({
+      name: section.name,
+      description: section.description || "",
+    });
+    setSectionModalVisible(true);
+  };
+
+  const handleSaveSection = async () => {
+    // Validate section name
+    const nameError = combineValidators(
+      () => validateRequired(sectionForm.name, "Section name"),
+      () => validateMinLength(sectionForm.name, 2, "Section name"),
+      () => validateMaxLength(sectionForm.name, 50, "Section name")
+    );
+
+    if (nameError) {
+      showAlert({
+        title: "Validation Error",
+        message: nameError,
+        buttons: [{ text: "OK" }],
+      });
+      return;
     }
 
+    // Validate description if provided
+    if (sectionForm.description) {
+      const descError = validateMaxLength(
+        sectionForm.description,
+        200,
+        "Description"
+      );
+      if (descError) {
+        showAlert({
+          title: "Validation Error",
+          message: descError,
+          buttons: [{ text: "OK" }],
+        });
+        return;
+      }
+    }
+
+    if (!selectedRestaurant) return;
+
+    try {
+      const sanitizedName = sanitizeInput(sectionForm.name);
+      const sanitizedDesc = sectionForm.description
+        ? sanitizeInput(sectionForm.description)
+        : undefined;
+
+      if (editingSection) {
+        // Update existing section
+        await updateMenuCategory(editingSection.id, {
+          name: sanitizedName,
+          description: sanitizedDesc,
+        });
+        showAlert({
+          title: "Success",
+          message: "Section updated successfully",
+          buttons: [{ text: "OK" }],
+        });
+      } else {
+        // Create new section
+        await createMenuCategory(
+          selectedRestaurant.id,
+          sanitizedName,
+          sanitizedDesc,
+          menu.length
+        );
+        showAlert({
+          title: "Success",
+          message: "Section created successfully",
+          buttons: [{ text: "OK" }],
+        });
+      }
+
+      setSectionModalVisible(false);
+      loadMenu(selectedRestaurant);
+    } catch (error) {
+      logger.error("[MenuManagement] Error saving section:", error);
+      showAlert({
+        title: "Error",
+        message: "An error occurred while saving section",
+        buttons: [{ text: "OK" }],
+      });
+    }
+  };
+
+  const handleDeleteSection = (section: MenuCategoryWithItems) => {
+    showAlert({
+      title: "Delete Section",
+      message: `Are you sure you want to delete "${section.name}"? All items in this section will also be deleted.`,
+      buttons: [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await deleteMenuCategory(section.id);
+              showAlert({
+                title: "Success",
+                message: "Section deleted successfully",
+                buttons: [{ text: "OK" }],
+              });
+              if (selectedRestaurant) loadMenu(selectedRestaurant);
+            } catch (error) {
+              logger.error("[MenuManagement] Error deleting section:", error);
+              showAlert({
+                title: "Error",
+                message: "Failed to delete section",
+                buttons: [{ text: "OK" }],
+              });
+            }
+          },
+        },
+      ],
+    });
+  };
+
+  // ========================================================================
+  // Item Management
+  // ========================================================================
+
+  const handleAddItem = (section: MenuCategoryWithItems) => {
+    setEditingItem(null);
+    setSelectedSectionForItem(section);
+    setItemForm({
+      name: "",
+      description: "",
+      price: "",
+      serving_size: "",
+      spice_level: "0",
+      calories: "",
+      protein_g: "",
+      carbs_g: "",
+      fat_g: "",
+      fiber_g: "",
+      sugar_g: "",
+      saturated_fat_g: "",
+      cholesterol_mg: "",
+      sodium_mg: "",
+      allergens: [],
+      is_popular: false,
+      has_variants: false,
+      is_available: true,
+    });
+    setItemModalVisible(true);
+  };
+
+  const handleEditItem = async (item: any, section: MenuCategoryWithItems) => {
+    setEditingItem(item);
+    setSelectedSectionForItem(section);
+    setItemForm({
+      name: item.name,
+      description: item.description || "",
+      price: item.price.toString(),
+      serving_size: item.serving_size || "",
+      spice_level: (item.spice_level || 0).toString(),
+      calories: item.calories ? item.calories.toString() : "",
+      protein_g: item.protein_g ? item.protein_g.toString() : "",
+      carbs_g: item.carbs_g ? item.carbs_g.toString() : "",
+      fat_g: item.fat_g ? item.fat_g.toString() : "",
+      fiber_g: item.fiber_g ? item.fiber_g.toString() : "",
+      sugar_g: item.sugar_g ? item.sugar_g.toString() : "",
+      saturated_fat_g: item.saturated_fat_g
+        ? item.saturated_fat_g.toString()
+        : "",
+      cholesterol_mg: item.cholesterol_mg ? item.cholesterol_mg.toString() : "",
+      sodium_mg: item.sodium_mg ? item.sodium_mg.toString() : "",
+      allergens: item.allergens || [],
+      is_popular: item.is_popular,
+      has_variants: item.has_variants || false,
+      is_available: item.is_available !== undefined ? item.is_available : true,
+    });
+
+    // Load variants if the item has them
+    if (item.has_variants) {
+      await loadItemVariants(item.id);
+    } else {
+      setItemVariants([]);
+    }
+
+    setItemModalVisible(true);
+  };
+
+  const loadItemVariants = async (menuItemId: string) => {
+    setIsLoadingVariants(true);
+    try {
+      const variants = await getMenuItemVariants(menuItemId);
+      setItemVariants(variants);
+    } catch (error) {
+      logger.error("[MenuManagement] Error loading variants:", error);
+      setItemVariants([]);
+    } finally {
+      setIsLoadingVariants(false);
+    }
+  };
+
+  const handleFetchNutrition = async () => {
+    if (!itemForm.name.trim()) {
+      showAlert({
+        title: "Item Name Required",
+        message: "Please enter the item name before fetching nutrition data.",
+        buttons: [{ text: "OK" }],
+      });
+      return;
+    }
+
+    setIsFetchingNutrition(true);
+    try {
+      // Parse serving size if provided
+      const servingGrams = itemForm.serving_size
+        ? parseServingSizeToGrams(itemForm.serving_size)
+        : undefined;
+
+      const nutrition = await getNutritionWithFallback(
+        itemForm.name,
+        servingGrams || 100
+      );
+
+      if (nutrition) {
+        // Update the form with fetched nutrition data
+        setItemForm((prev) => ({
+          ...prev,
+          calories: Math.round(nutrition.calories).toString(),
+          protein_g: nutrition.protein_g ? nutrition.protein_g.toFixed(1) : "",
+          carbs_g: nutrition.carbs_g ? nutrition.carbs_g.toFixed(1) : "",
+          fat_g: nutrition.fat_g ? nutrition.fat_g.toFixed(1) : "",
+          fiber_g: nutrition.fiber_g ? nutrition.fiber_g.toFixed(1) : "",
+          sugar_g: nutrition.sugar_g ? nutrition.sugar_g.toFixed(1) : "",
+          saturated_fat_g: nutrition.saturated_fat_g
+            ? nutrition.saturated_fat_g.toFixed(1)
+            : "",
+          cholesterol_mg: nutrition.cholesterol_mg
+            ? Math.round(nutrition.cholesterol_mg).toString()
+            : "",
+          sodium_mg: nutrition.sodium_mg
+            ? Math.round(nutrition.sodium_mg).toString()
+            : "",
+        }));
+
+        showAlert({
+          title: "Nutrition Data Fetched",
+          message:
+            `Found nutrition data for "${itemForm.name}":\n\n` +
+            `• Calories: ${Math.round(nutrition.calories)} kcal\n` +
+            `• Protein: ${nutrition.protein_g?.toFixed(1)}g\n` +
+            `• Carbs: ${nutrition.carbs_g?.toFixed(1)}g\n` +
+            `• Fat: ${nutrition.fat_g?.toFixed(1)}g\n\n` +
+            `Per ${servingGrams || 100}g serving.\n\n` +
+            `The form has been updated with the fetched data.`,
+          buttons: [{ text: "OK" }],
+        });
+      } else {
+        showAlert({
+          title: "No Data Found",
+          message: `Could not find nutrition data for "${itemForm.name}". You can enter calories manually or try a different item name.`,
+          buttons: [{ text: "OK" }],
+        });
+      }
+    } catch (error) {
+      logger.error("[MenuManagement] Error fetching nutrition:", error);
+      showAlert({
+        title: "Error",
+        message:
+          "Failed to fetch nutrition data. Please try again or enter calories manually.",
+        buttons: [{ text: "OK" }],
+      });
+    } finally {
+      setIsFetchingNutrition(false);
+    }
+  };
+
+  // Handler to fetch nutrition for existing menu item and save to DB
+  const handleFetchNutritionForExistingItem = async (item: any) => {
+    setIsFetchingNutrition(true);
+    try {
+      const updatedItem = await fetchNutritionForMenuItem(
+        item.id,
+        item.serving_size
+      );
+
+      if (updatedItem) {
+        showAlert({
+          title: "Nutrition Updated",
+          message:
+            `Nutrition data for "${item.name}" has been updated:\n\n` +
+            `• Calories: ${Math.round(updatedItem.calories || 0)} kcal\n` +
+            `• Protein: ${updatedItem.protein_g?.toFixed(1) || "N/A"}g\n` +
+            `• Carbs: ${updatedItem.carbs_g?.toFixed(1) || "N/A"}g\n` +
+            `• Fat: ${updatedItem.fat_g?.toFixed(1) || "N/A"}g`,
+          buttons: [{ text: "OK" }],
+        });
+
+        // Refresh menu to show updated data
+        if (selectedRestaurant) {
+          await loadMenu(selectedRestaurant);
+        }
+      } else {
+        showAlert({
+          title: "No Data Found",
+          message: `Could not find nutrition data for "${item.name}".`,
+          buttons: [{ text: "OK" }],
+        });
+      }
+    } catch (error) {
+      logger.error(
+        "[MenuManagement] Error fetching nutrition for item:",
+        error
+      );
+      showAlert({
+        title: "Error",
+        message: "Failed to fetch nutrition data.",
+        buttons: [{ text: "OK" }],
+      });
+    } finally {
+      setIsFetchingNutrition(false);
+    }
+  };
+
+  const handleSaveItem = async () => {
+    // Validate item name
+    const nameError = combineValidators(
+      () => validateRequired(itemForm.name, "Item name"),
+      () => validateMinLength(itemForm.name, 2, "Item name"),
+      () => validateMaxLength(itemForm.name, 100, "Item name")
+    );
+
+    if (nameError) {
+      showAlert({
+        title: "Validation Error",
+        message: nameError,
+        buttons: [{ text: "OK" }],
+      });
+      return;
+    }
+
+    // Validate description if provided
+    if (itemForm.description) {
+      const descError = validateMaxLength(
+        itemForm.description,
+        500,
+        "Description"
+      );
+      if (descError) {
+        showAlert({
+          title: "Validation Error",
+          message: descError,
+          buttons: [{ text: "OK" }],
+        });
+        return;
+      }
+    }
+
+    // Validate price for non-variant items
+    let price = 0;
+    if (!itemForm.has_variants) {
+      const priceError = combineValidators(
+        () => validateRequired(itemForm.price, "Price"),
+        () => validateNumber(itemForm.price, 0, 100000)
+      );
+
+      if (priceError) {
+        showAlert({
+          title: "Validation Error",
+          message: priceError,
+          buttons: [{ text: "OK" }],
+        });
+        return;
+      }
+
+      price = parseFloat(itemForm.price);
+    }
+
+    // Validate optional numeric fields
+    if (itemForm.spice_level && itemForm.spice_level.trim()) {
+      const spiceError = validateNumber(itemForm.spice_level, 0, 5);
+      if (spiceError) {
+        showAlert({
+          title: "Validation Error",
+          message: `Spice level ${spiceError.toLowerCase()}`,
+          buttons: [{ text: "OK" }],
+        });
+        return;
+      }
+    }
+
+    if (itemForm.calories && itemForm.calories.trim()) {
+      const caloriesError = validateNumber(itemForm.calories, 0, 10000);
+      if (caloriesError) {
+        showAlert({
+          title: "Validation Error",
+          message: `Calories ${caloriesError.toLowerCase()}`,
+          buttons: [{ text: "OK" }],
+        });
+        return;
+      }
+    }
+
+    if (!selectedRestaurant || !selectedSectionForItem) return;
+
+    try {
+      const sanitizedName = sanitizeInput(itemForm.name);
+      const sanitizedDesc = itemForm.description
+        ? sanitizeInput(itemForm.description)
+        : undefined;
+      const sanitizedServingSize = itemForm.serving_size
+        ? sanitizeInput(itemForm.serving_size)
+        : undefined;
+
+      if (editingItem) {
+        // Update existing item
+        await updateMenuItem(editingItem.id, {
+          name: sanitizedName,
+          description: sanitizedDesc,
+          price: price,
+          serving_size: sanitizedServingSize,
+          spice_level: parseInt(itemForm.spice_level) || undefined,
+          calories: itemForm.calories ? parseInt(itemForm.calories) : undefined,
+          protein_g: itemForm.protein_g
+            ? parseFloat(itemForm.protein_g)
+            : undefined,
+          carbs_g: itemForm.carbs_g ? parseFloat(itemForm.carbs_g) : undefined,
+          fat_g: itemForm.fat_g ? parseFloat(itemForm.fat_g) : undefined,
+          fiber_g: itemForm.fiber_g ? parseFloat(itemForm.fiber_g) : undefined,
+          sugar_g: itemForm.sugar_g ? parseFloat(itemForm.sugar_g) : undefined,
+          saturated_fat_g: itemForm.saturated_fat_g
+            ? parseFloat(itemForm.saturated_fat_g)
+            : undefined,
+          cholesterol_mg: itemForm.cholesterol_mg
+            ? parseFloat(itemForm.cholesterol_mg)
+            : undefined,
+          sodium_mg: itemForm.sodium_mg
+            ? parseFloat(itemForm.sodium_mg)
+            : undefined,
+          nutrition_source:
+            itemForm.protein_g || itemForm.carbs_g || itemForm.fat_g
+              ? "manual"
+              : undefined,
+          allergens:
+            itemForm.allergens.length > 0 ? itemForm.allergens : undefined,
+          is_popular: itemForm.is_popular,
+          has_variants: itemForm.has_variants,
+          is_available: itemForm.is_available,
+        });
+        showAlert({
+          title: "Success",
+          message: "Item updated successfully",
+          buttons: [{ text: "OK" }],
+        });
+      } else {
+        // Create new item
+        await createMenuItem(selectedSectionForItem.id, selectedRestaurant.id, {
+          name: sanitizedName,
+          description: sanitizedDesc,
+          price: price,
+          serving_size: sanitizedServingSize,
+          spice_level: parseInt(itemForm.spice_level) || undefined,
+          calories: itemForm.calories ? parseInt(itemForm.calories) : undefined,
+          protein_g: itemForm.protein_g
+            ? parseFloat(itemForm.protein_g)
+            : undefined,
+          carbs_g: itemForm.carbs_g ? parseFloat(itemForm.carbs_g) : undefined,
+          fat_g: itemForm.fat_g ? parseFloat(itemForm.fat_g) : undefined,
+          fiber_g: itemForm.fiber_g ? parseFloat(itemForm.fiber_g) : undefined,
+          sugar_g: itemForm.sugar_g ? parseFloat(itemForm.sugar_g) : undefined,
+          saturated_fat_g: itemForm.saturated_fat_g
+            ? parseFloat(itemForm.saturated_fat_g)
+            : undefined,
+          cholesterol_mg: itemForm.cholesterol_mg
+            ? parseFloat(itemForm.cholesterol_mg)
+            : undefined,
+          sodium_mg: itemForm.sodium_mg
+            ? parseFloat(itemForm.sodium_mg)
+            : undefined,
+          nutrition_source:
+            itemForm.protein_g || itemForm.carbs_g || itemForm.fat_g
+              ? "manual"
+              : undefined,
+          allergens:
+            itemForm.allergens.length > 0 ? itemForm.allergens : undefined,
+          is_popular: itemForm.is_popular,
+          is_available: itemForm.is_available,
+          display_order: selectedSectionForItem.items.length,
+        });
+        showAlert({
+          title: "Success",
+          message: "Item created successfully",
+          buttons: [{ text: "OK" }],
+        });
+      }
+
+      setItemModalVisible(false);
+      loadMenu(selectedRestaurant);
+    } catch (error) {
+      logger.error("[MenuManagement] Error saving item:", error);
+      showAlert({
+        title: "Error",
+        message: "An error occurred while saving item",
+        buttons: [{ text: "OK" }],
+      });
+    }
+  };
+
+  const handleDeleteItem = (item: any) => {
+    showAlert({
+      title: "Delete Item",
+      message: `Are you sure you want to delete "${item.name}"?`,
+      buttons: [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await deleteMenuItem(item.id);
+              showAlert({
+                title: "Success",
+                message: "Item deleted successfully",
+                buttons: [{ text: "OK" }],
+              });
+              if (selectedRestaurant) loadMenu(selectedRestaurant);
+            } catch (error) {
+              logger.error("[MenuManagement] Error deleting item:", error);
+              showAlert({
+                title: "Error",
+                message: "Failed to delete item",
+                buttons: [{ text: "OK" }],
+              });
+            }
+          },
+        },
+      ],
+    });
+  };
+
+  if (isLoading) {
     return (
-        <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-            {/* Header */}
-            <View style={[styles.header, { backgroundColor: theme.colors.surface, borderBottomColor: theme.colors.border }]}>
-                <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-                    <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-                </TouchableOpacity>
-                <ThemedText variant="title">Menu Management</ThemedText>
-                <View style={{ width: 40 }} />
-            </View>
+      <View
+        style={[
+          styles.loadingContainer,
+          { backgroundColor: theme.colors.background },
+        ]}
+      >
+        <ActivityIndicator size="large" color={theme.colors.primary} />
+      </View>
+    );
+  }
 
-            {!selectedRestaurant ? (
-                /* Restaurant Selection */
-                <ScrollView style={styles.scrollView}>
-                    <View style={styles.section}>
-                        <ThemedText variant="subtitle" style={styles.sectionTitle}>
-                            Select a Restaurant
-                        </ThemedText>
-                        {restaurants.map((restaurant) => (
-                            <TouchableOpacity
-                                key={restaurant.id}
-                                style={[styles.restaurantCard, { backgroundColor: theme.colors.surface, ...theme.shadows.sm }]}
-                                onPress={() => handleSelectRestaurant(restaurant)}
-                            >
-                                <View style={styles.restaurantInfo}>
-                                    <Text style={[styles.restaurantName, { color: theme.colors.text }]}>
-                                        {restaurant.name}
-                                    </Text>
-                                    {restaurant.food_category && (
-                                        <Text style={[styles.restaurantCategory, { color: theme.colors.textSecondary }]}>
-                                            {restaurant.food_category}
-                                        </Text>
-                                    )}
-                                </View>
-                                <Ionicons name="chevron-forward" size={24} color={theme.colors.textSecondary} />
-                            </TouchableOpacity>
-                        ))}
-                    </View>
-                </ScrollView>
-            ) : (
-                /* Menu Management */
-                <View style={{ flex: 1 }}>
-                    {/* Selected Restaurant Header */}
-                    <View style={[styles.selectedHeader, { backgroundColor: theme.colors.surface, borderBottomColor: theme.colors.border }]}>
-                        <TouchableOpacity onPress={() => setSelectedRestaurant(null)}>
-                            <Ionicons name="arrow-back" size={20} color={theme.colors.primary} />
-                        </TouchableOpacity>
-                        <View style={{ flex: 1, marginLeft: 12 }}>
-                            <Text style={[styles.selectedName, { color: theme.colors.text }]}>
-                                {selectedRestaurant.name}
-                            </Text>
-                            <Text style={[styles.selectedSubtext, { color: theme.colors.textSecondary }]}>
-                                {menu.length} sections, {menu.reduce((sum, s) => sum + s.items.length, 0)} items
-                            </Text>
-                        </View>
-                        <TouchableOpacity
-                            style={[styles.addButton, { backgroundColor: theme.colors.primary }]}
-                            onPress={handleAddSection}
-                        >
-                            <Ionicons name="add" size={20} color="#FFF" />
-                            <Text style={styles.addButtonText}>Section</Text>
-                        </TouchableOpacity>
-                    </View>
+  return (
+    <View
+      style={[styles.container, { backgroundColor: theme.colors.background }]}
+    >
+      {/* Header */}
+      <View
+        style={[
+          styles.header,
+          {
+            backgroundColor: theme.colors.surface,
+            borderBottomColor: theme.colors.border,
+          },
+        ]}
+      >
+        <TouchableOpacity
+          onPress={() => router.back()}
+          style={styles.backButton}
+        >
+          <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
+        </TouchableOpacity>
+        <ThemedText variant="title">Menu Management</ThemedText>
+        <View style={{ width: 40 }} />
+      </View>
 
-                    {isLoadingMenu ? (
-                        <View style={styles.loadingContainer}>
-                            <ActivityIndicator size="large" color={theme.colors.primary} />
-                        </View>
-                    ) : (
-                        <ScrollView style={styles.menuScroll}>
-                            {menu.length === 0 ? (
-                                <View style={styles.emptyState}>
-                                    <Ionicons name="restaurant-outline" size={64} color={theme.colors.border} />
-                                    <Text style={[styles.emptyText, { color: theme.colors.textSecondary }]}>
-                                        No menu sections yet
-                                    </Text>
-                                    <Text style={[styles.emptySubtext, { color: theme.colors.textSecondary }]}>
-                                        Tap the "+ Section" button to add your first menu section
-                                    </Text>
-                                </View>
-                            ) : (
-                                menu.map((section) => (
-                                    <View
-                                        key={section.id}
-                                        style={[styles.sectionCard, { backgroundColor: theme.colors.surface, ...theme.shadows.sm }]}
-                                    >
-                                        {/* Section Header */}
-                                        <View style={styles.sectionHeader}>
-                                            <View style={{ flex: 1 }}>
-                                                <Text style={[styles.sectionName, { color: theme.colors.text }]}>
-                                                    {section.name}
-                                                </Text>
-                                                {section.description && (
-                                                    <Text style={[styles.sectionDesc, { color: theme.colors.textSecondary }]}>
-                                                        {section.description}
-                                                    </Text>
-                                                )}
-                                            </View>
-                                            <View style={styles.sectionActions}>
-                                                <TouchableOpacity
-                                                    style={styles.iconButton}
-                                                    onPress={() => handleEditSection(section)}
-                                                >
-                                                    <Ionicons name="create-outline" size={20} color={theme.colors.primary} />
-                                                </TouchableOpacity>
-                                                <TouchableOpacity
-                                                    style={styles.iconButton}
-                                                    onPress={() => handleDeleteSection(section)}
-                                                >
-                                                    <Ionicons name="trash-outline" size={20} color="#F44336" />
-                                                </TouchableOpacity>
-                                            </View>
-                                        </View>
-
-                                        {/* Items */}
-                                        {section.items.length === 0 ? (
-                                            <View style={styles.emptyItems}>
-                                                <Text style={[styles.emptyItemsText, { color: theme.colors.textSecondary }]}>
-                                                    No items in this section
-                                                </Text>
-                                            </View>
-                                        ) : (
-                                            section.items.map((item) => (
-                                                <View key={item.id} style={[styles.itemCard, { borderTopColor: theme.colors.border }]}>
-                                                    <View style={{ flex: 1 }}>
-                                                        <View style={styles.itemHeader}>
-                                                            <Text style={[styles.itemName, { color: theme.colors.text }]}>
-                                                                {item.name}
-                                                            </Text>
-                                                            {item.is_popular && (
-                                                                <View style={[styles.popularBadge, { backgroundColor: '#FFC107' }]}>
-                                                                    <Ionicons name="star" size={12} color="#FFF" />
-                                                                    <Text style={styles.popularText}>Popular</Text>
-                                                                </View>
-                                                            )}
-                                                        </View>
-                                                        {item.description && (
-                                                            <Text style={[styles.itemDesc, { color: theme.colors.textSecondary }]}>
-                                                                {item.description}
-                                                            </Text>
-                                                        )}
-                                                        <View style={styles.itemMeta}>
-                                                            <Text style={[styles.itemPrice, { color: theme.colors.primary }]}>
-                                                                ₱{item.price.toFixed(2)}
-                                                            </Text>
-                                                            {item.serving_size && (
-                                                                <Text style={[styles.itemServing, { color: theme.colors.textSecondary }]}>
-                                                                    • {item.serving_size}
-                                                                </Text>
-                                                            )}
-                                                            {item.spice_level !== null && item.spice_level > 0 && (
-                                                                <Text style={styles.spiceLevel}>
-                                                                    🌶️ {item.spice_level}
-                                                                </Text>
-                                                            )}
-                                                        </View>
-                                                    </View>
-                                                    <View style={styles.itemActions}>
-                                                        <TouchableOpacity
-                                                            style={styles.iconButton}
-                                                            onPress={() => handleEditItem(item, section)}
-                                                        >
-                                                            <Ionicons name="create-outline" size={18} color={theme.colors.primary} />
-                                                        </TouchableOpacity>
-                                                        <TouchableOpacity
-                                                            style={styles.iconButton}
-                                                            onPress={() => handleDeleteItem(item)}
-                                                        >
-                                                            <Ionicons name="trash-outline" size={18} color="#F44336" />
-                                                        </TouchableOpacity>
-                                                    </View>
-                                                </View>
-                                            ))
-                                        )}
-
-                                        {/* Add Item Button */}
-                                        <TouchableOpacity
-                                            style={[styles.addItemButton, { borderColor: theme.colors.border }]}
-                                            onPress={() => handleAddItem(section)}
-                                        >
-                                            <Ionicons name="add-circle-outline" size={20} color={theme.colors.primary} />
-                                            <Text style={[styles.addItemText, { color: theme.colors.primary }]}>
-                                                Add Item
-                                            </Text>
-                                        </TouchableOpacity>
-                                    </View>
-                                ))
-                            )}
-                        </ScrollView>
-                    )}
+      {!selectedRestaurant ? (
+        /* Restaurant Selection */
+        <ScrollView
+          style={styles.scrollView}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={handleRefresh}
+              colors={[theme.colors.primary]}
+              tintColor={theme.colors.primary}
+            />
+          }
+        >
+          <View style={styles.section}>
+            <ThemedText variant="subtitle" style={styles.sectionTitle}>
+              Select a Restaurant
+            </ThemedText>
+            {restaurants.map((restaurant) => (
+              <TouchableOpacity
+                key={restaurant.id}
+                style={[
+                  styles.restaurantCard,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    ...theme.shadows.sm,
+                  },
+                ]}
+                onPress={() => handleSelectRestaurant(restaurant)}
+              >
+                <View style={styles.restaurantInfo}>
+                  <Text
+                    style={[
+                      styles.restaurantName,
+                      { color: theme.colors.text },
+                    ]}
+                  >
+                    {restaurant.name}
+                  </Text>
+                  {restaurant.food_category && (
+                    <Text
+                      style={[
+                        styles.restaurantCategory,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      {restaurant.food_category}
+                    </Text>
+                  )}
                 </View>
+                <Ionicons
+                  name="chevron-forward"
+                  size={24}
+                  color={theme.colors.textSecondary}
+                />
+              </TouchableOpacity>
+            ))}
+          </View>
+        </ScrollView>
+      ) : (
+        /* Menu Management */
+        <View style={{ flex: 1 }}>
+          {/* Selected Restaurant Header */}
+          <View
+            style={[
+              styles.selectedHeader,
+              {
+                backgroundColor: theme.colors.surface,
+                borderBottomColor: theme.colors.border,
+              },
+            ]}
+          >
+            {/* Only show back arrow if there are multiple restaurants */}
+            {restaurants.length > 1 && (
+              <TouchableOpacity onPress={() => setSelectedRestaurant(null)}>
+                <Ionicons
+                  name="arrow-back"
+                  size={20}
+                  color={theme.colors.primary}
+                />
+              </TouchableOpacity>
+            )}
+            <View
+              style={{ flex: 1, marginLeft: restaurants.length > 1 ? 12 : 0 }}
+            >
+              <Text style={[styles.selectedName, { color: theme.colors.text }]}>
+                {selectedRestaurant.name}
+              </Text>
+              <Text
+                style={[
+                  styles.selectedSubtext,
+                  { color: theme.colors.textSecondary },
+                ]}
+              >
+                {menu.length} sections,{" "}
+                {menu.reduce((sum, s) => sum + s.items.length, 0)} items
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={[
+                styles.addButton,
+                { backgroundColor: theme.colors.primary },
+              ]}
+              onPress={handleAddSection}
+            >
+              <Ionicons name="add" size={20} color="#FFF" />
+              <Text style={styles.addButtonText}>Section</Text>
+            </TouchableOpacity>
+          </View>
+
+          {isLoadingMenu ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="large" color={theme.colors.primary} />
+            </View>
+          ) : (
+            <ScrollView
+              style={styles.menuScroll}
+              refreshControl={
+                <RefreshControl
+                  refreshing={isRefreshing}
+                  onRefresh={handleRefresh}
+                  colors={[theme.colors.primary]}
+                  tintColor={theme.colors.primary}
+                />
+              }
+            >
+              {menu.length === 0 ? (
+                <View style={styles.emptyState}>
+                  <Ionicons
+                    name="restaurant-outline"
+                    size={64}
+                    color={theme.colors.border}
+                  />
+                  <Text
+                    style={[
+                      styles.emptyText,
+                      { color: theme.colors.textSecondary },
+                    ]}
+                  >
+                    No menu sections yet
+                  </Text>
+                  <Text
+                    style={[
+                      styles.emptySubtext,
+                      { color: theme.colors.textSecondary },
+                    ]}
+                  >
+                    Tap the "+ Section" button to add your first menu section
+                  </Text>
+                </View>
+              ) : (
+                menu.map((section) => (
+                  <View
+                    key={section.id}
+                    style={[
+                      styles.sectionCard,
+                      {
+                        backgroundColor: theme.colors.surface,
+                        ...theme.shadows.sm,
+                      },
+                    ]}
+                  >
+                    {/* Section Header */}
+                    <View style={styles.sectionHeader}>
+                      <View style={{ flex: 1 }}>
+                        <Text
+                          style={[
+                            styles.sectionName,
+                            { color: theme.colors.text },
+                          ]}
+                        >
+                          {section.name}
+                        </Text>
+                        {section.description && (
+                          <Text
+                            style={[
+                              styles.sectionDesc,
+                              { color: theme.colors.textSecondary },
+                            ]}
+                          >
+                            {section.description}
+                          </Text>
+                        )}
+                      </View>
+                      <View style={styles.sectionActions}>
+                        <TouchableOpacity
+                          style={styles.iconButton}
+                          onPress={() => handleEditSection(section)}
+                        >
+                          <Ionicons
+                            name="create-outline"
+                            size={20}
+                            color={theme.colors.primary}
+                          />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.iconButton}
+                          onPress={() => handleDeleteSection(section)}
+                        >
+                          <Ionicons
+                            name="trash-outline"
+                            size={20}
+                            color="#F44336"
+                          />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+
+                    {/* Items */}
+                    {section.items.length === 0 ? (
+                      <View style={styles.emptyItems}>
+                        <Text
+                          style={[
+                            styles.emptyItemsText,
+                            { color: theme.colors.textSecondary },
+                          ]}
+                        >
+                          No items in this section
+                        </Text>
+                      </View>
+                    ) : (
+                      section.items.map((item) => (
+                        <View
+                          key={item.id}
+                          style={[
+                            styles.itemCard,
+                            { borderTopColor: theme.colors.border },
+                          ]}
+                        >
+                          <View style={{ flex: 1 }}>
+                            <View style={styles.itemHeader}>
+                              <Text
+                                style={[
+                                  styles.itemName,
+                                  { color: theme.colors.text },
+                                ]}
+                              >
+                                {item.name}
+                              </Text>
+                              {!!item.calories && (
+                                <View style={styles.nutritionBadge}>
+                                  <Ionicons
+                                    name="flame"
+                                    size={10}
+                                    color="#FF6B35"
+                                  />
+                                  <Text style={styles.nutritionBadgeText}>
+                                    {Math.round(item.calories)}
+                                  </Text>
+                                </View>
+                              )}
+                              {item.is_popular && (
+                                <View
+                                  style={[
+                                    styles.popularBadge,
+                                    { backgroundColor: "#FFC107" },
+                                  ]}
+                                >
+                                  <Ionicons
+                                    name="star"
+                                    size={12}
+                                    color="#FFF"
+                                  />
+                                  <Text style={styles.popularText}>
+                                    Popular
+                                  </Text>
+                                </View>
+                              )}
+                            </View>
+                            {item.description && (
+                              <Text
+                                style={[
+                                  styles.itemDesc,
+                                  { color: theme.colors.textSecondary },
+                                ]}
+                              >
+                                {item.description}
+                              </Text>
+                            )}
+                            <View style={styles.itemMeta}>
+                              <Text
+                                style={[
+                                  styles.itemPrice,
+                                  { color: theme.colors.primary },
+                                ]}
+                              >
+                                ₱{item.price.toFixed(2)}
+                              </Text>
+                              {item.serving_size && (
+                                <Text
+                                  style={[
+                                    styles.itemServing,
+                                    { color: theme.colors.textSecondary },
+                                  ]}
+                                >
+                                  • {item.serving_size}
+                                </Text>
+                              )}
+                              {item.spice_level !== null &&
+                                item.spice_level > 0 && (
+                                  <Text style={styles.spiceLevel}>
+                                    Spice: {item.spice_level}
+                                  </Text>
+                                )}
+                            </View>
+                          </View>
+                          <View style={styles.itemActions}>
+                            {!isOwnerOnly && (
+                              <TouchableOpacity
+                                style={styles.iconButton}
+                                onPress={() =>
+                                  handleFetchNutritionForExistingItem(item)
+                                }
+                                disabled={isFetchingNutrition}
+                              >
+                                <Ionicons
+                                  name="nutrition"
+                                  size={18}
+                                  color={
+                                    isFetchingNutrition
+                                      ? theme.colors.textSecondary
+                                      : "#4CAF50"
+                                  }
+                                />
+                              </TouchableOpacity>
+                            )}
+                            <TouchableOpacity
+                              style={styles.iconButton}
+                              onPress={() => handleEditItem(item, section)}
+                            >
+                              <Ionicons
+                                name="create-outline"
+                                size={18}
+                                color={theme.colors.primary}
+                              />
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={styles.iconButton}
+                              onPress={() => handleDeleteItem(item)}
+                            >
+                              <Ionicons
+                                name="trash-outline"
+                                size={18}
+                                color="#F44336"
+                              />
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      ))
+                    )}
+
+                    {/* Add Item Button */}
+                    <TouchableOpacity
+                      style={[
+                        styles.addItemButton,
+                        { borderColor: theme.colors.border },
+                      ]}
+                      onPress={() => handleAddItem(section)}
+                    >
+                      <Ionicons
+                        name="add-circle-outline"
+                        size={20}
+                        color={theme.colors.primary}
+                      />
+                      <Text
+                        style={[
+                          styles.addItemText,
+                          { color: theme.colors.primary },
+                        ]}
+                      >
+                        Add Item
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                ))
+              )}
+            </ScrollView>
+          )}
+        </View>
+      )}
+
+      {/* Section Modal */}
+      <Modal
+        visible={sectionModalVisible}
+        animationType="slide"
+        presentationStyle="pageSheet"
+      >
+        <View
+          style={[
+            styles.modalContainer,
+            { backgroundColor: theme.colors.background },
+          ]}
+        >
+          <View
+            style={[
+              styles.modalHeader,
+              {
+                backgroundColor: theme.colors.surface,
+                borderBottomColor: theme.colors.border,
+              },
+            ]}
+          >
+            <ThemedText variant="title">
+              {editingSection ? "Edit Section" : "New Section"}
+            </ThemedText>
+            <TouchableOpacity onPress={() => setSectionModalVisible(false)}>
+              <Ionicons name="close" size={28} color={theme.colors.text} />
+            </TouchableOpacity>
+          </View>
+          <ScrollView
+            style={styles.modalScroll}
+            contentContainerStyle={styles.modalContent}
+          >
+            <ThemedText variant="subtitle" style={styles.label}>
+              Section Name *
+            </ThemedText>
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  backgroundColor: theme.colors.surface,
+                  color: theme.colors.text,
+                  borderColor: theme.colors.border,
+                },
+              ]}
+              value={sectionForm.name}
+              onChangeText={(text) =>
+                setSectionForm({ ...sectionForm, name: text })
+              }
+              placeholder="e.g., Appetizers, Main Course, Desserts"
+              placeholderTextColor={theme.colors.textSecondary}
+            />
+
+            <ThemedText variant="subtitle" style={styles.label}>
+              Description
+            </ThemedText>
+            <TextInput
+              style={[
+                styles.input,
+                styles.textArea,
+                {
+                  backgroundColor: theme.colors.surface,
+                  color: theme.colors.text,
+                  borderColor: theme.colors.border,
+                },
+              ]}
+              value={sectionForm.description}
+              onChangeText={(text) =>
+                setSectionForm({ ...sectionForm, description: text })
+              }
+              placeholder="Optional description"
+              placeholderTextColor={theme.colors.textSecondary}
+              multiline
+              numberOfLines={3}
+            />
+
+            <TouchableOpacity
+              style={[
+                styles.saveButton,
+                { backgroundColor: theme.colors.primary },
+              ]}
+              onPress={handleSaveSection}
+            >
+              <Text style={styles.saveButtonText}>
+                {editingSection ? "Update Section" : "Create Section"}
+              </Text>
+            </TouchableOpacity>
+          </ScrollView>
+        </View>
+      </Modal>
+
+      {/* Item Modal */}
+      <Modal
+        visible={itemModalVisible}
+        animationType="slide"
+        presentationStyle="pageSheet"
+      >
+        <View
+          style={[
+            styles.modalContainer,
+            { backgroundColor: theme.colors.background },
+          ]}
+        >
+          <View
+            style={[
+              styles.modalHeader,
+              {
+                backgroundColor: theme.colors.surface,
+                borderBottomColor: theme.colors.border,
+              },
+            ]}
+          >
+            <ThemedText variant="title">
+              {editingItem ? "Edit Item" : "New Item"}
+            </ThemedText>
+            <TouchableOpacity onPress={() => setItemModalVisible(false)}>
+              <Ionicons name="close" size={28} color={theme.colors.text} />
+            </TouchableOpacity>
+          </View>
+          <ScrollView
+            style={styles.modalScroll}
+            contentContainerStyle={styles.modalContent}
+          >
+            <ThemedText variant="subtitle" style={styles.label}>
+              Item Name *
+            </ThemedText>
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  backgroundColor: theme.colors.surface,
+                  color: theme.colors.text,
+                  borderColor: theme.colors.border,
+                },
+              ]}
+              value={itemForm.name}
+              onChangeText={(text) => setItemForm({ ...itemForm, name: text })}
+              placeholder="e.g., Chicken Adobo"
+              placeholderTextColor={theme.colors.textSecondary}
+            />
+
+            <ThemedText variant="subtitle" style={styles.label}>
+              Description
+            </ThemedText>
+            <TextInput
+              style={[
+                styles.input,
+                styles.textArea,
+                {
+                  backgroundColor: theme.colors.surface,
+                  color: theme.colors.text,
+                  borderColor: theme.colors.border,
+                },
+              ]}
+              value={itemForm.description}
+              onChangeText={(text) =>
+                setItemForm({ ...itemForm, description: text })
+              }
+              placeholder="Brief description of the dish"
+              placeholderTextColor={theme.colors.textSecondary}
+              multiline
+              numberOfLines={3}
+            />
+
+            <ThemedText variant="subtitle" style={styles.label}>
+              Price (₱) *
+            </ThemedText>
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  backgroundColor: theme.colors.surface,
+                  color: theme.colors.text,
+                  borderColor: theme.colors.border,
+                },
+              ]}
+              value={itemForm.price}
+              onChangeText={(text) => setItemForm({ ...itemForm, price: text })}
+              placeholder="0.00"
+              placeholderTextColor={theme.colors.textSecondary}
+              keyboardType="decimal-pad"
+            />
+
+            <ThemedText variant="subtitle" style={styles.label}>
+              Serving Size
+            </ThemedText>
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  backgroundColor: theme.colors.surface,
+                  color: theme.colors.text,
+                  borderColor: theme.colors.border,
+                },
+              ]}
+              value={itemForm.serving_size}
+              onChangeText={(text) =>
+                setItemForm({ ...itemForm, serving_size: text })
+              }
+              placeholder="e.g., Serves 2, 250g"
+              placeholderTextColor={theme.colors.textSecondary}
+            />
+
+            <ThemedText variant="subtitle" style={styles.label}>
+              Spice Level (0-5)
+            </ThemedText>
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  backgroundColor: theme.colors.surface,
+                  color: theme.colors.text,
+                  borderColor: theme.colors.border,
+                },
+              ]}
+              value={itemForm.spice_level}
+              onChangeText={(text) =>
+                setItemForm({ ...itemForm, spice_level: text })
+              }
+              placeholder="0 = Not spicy, 5 = Very spicy"
+              placeholderTextColor={theme.colors.textSecondary}
+              keyboardType="number-pad"
+              maxLength={1}
+            />
+
+            <ThemedText variant="subtitle" style={styles.label}>
+              Calories
+            </ThemedText>
+            <View style={styles.calorieInputRow}>
+              <TextInput
+                style={[
+                  styles.input,
+                  isOwnerOnly ? styles.calorieInputFull : styles.calorieInput,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    color: theme.colors.text,
+                    borderColor: theme.colors.border,
+                  },
+                ]}
+                value={itemForm.calories}
+                onChangeText={(text) =>
+                  setItemForm({ ...itemForm, calories: text })
+                }
+                placeholder="e.g., 450"
+                placeholderTextColor={theme.colors.textSecondary}
+                keyboardType="number-pad"
+              />
+              {!isOwnerOnly && (
+                <TouchableOpacity
+                  style={[
+                    styles.fetchNutritionButton,
+                    {
+                      backgroundColor: theme.colors.primary,
+                      opacity: isFetchingNutrition ? 0.7 : 1,
+                    },
+                  ]}
+                  onPress={handleFetchNutrition}
+                  disabled={isFetchingNutrition}
+                >
+                  {isFetchingNutrition ? (
+                    <ActivityIndicator size="small" color="#FFF" />
+                  ) : (
+                    <>
+                      <Ionicons name="nutrition" size={18} color="#FFF" />
+                      <Text style={styles.fetchNutritionText}>Auto-Fetch</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              )}
+            </View>
+            {!isOwnerOnly && (
+              <Text
+                style={[
+                  styles.helperText,
+                  { color: theme.colors.textSecondary },
+                ]}
+              >
+                Tap "Auto-Fetch" to estimate nutrition from the item name
+              </Text>
             )}
 
-            {/* Section Modal */}
-            <Modal visible={sectionModalVisible} animationType="slide" presentationStyle="pageSheet">
-                <View style={[styles.modalContainer, { backgroundColor: theme.colors.background }]}>
-                    <View style={[styles.modalHeader, { backgroundColor: theme.colors.surface, borderBottomColor: theme.colors.border }]}>
-                        <ThemedText variant="title">
-                            {editingSection ? 'Edit Section' : 'New Section'}
-                        </ThemedText>
-                        <TouchableOpacity onPress={() => setSectionModalVisible(false)}>
-                            <Ionicons name="close" size={28} color={theme.colors.text} />
-                        </TouchableOpacity>
-                    </View>
-                    <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalContent}>
-                        <ThemedText variant="subtitle" style={styles.label}>Section Name *</ThemedText>
-                        <TextInput
-                            style={[styles.input, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
-                            value={sectionForm.name}
-                            onChangeText={(text) => setSectionForm({ ...sectionForm, name: text })}
-                            placeholder="e.g., Appetizers, Main Course, Desserts"
-                            placeholderTextColor={theme.colors.textSecondary}
-                        />
+            {/* Toggle Button for Nutrients */}
+            <TouchableOpacity
+              style={[
+                styles.nutrientToggleButton,
+                {
+                  backgroundColor: theme.colors.surface,
+                  borderColor: theme.colors.border,
+                },
+              ]}
+              onPress={() => setShowNutrients(!showNutrients)}
+            >
+              <Ionicons
+                name={showNutrients ? "chevron-up" : "chevron-down"}
+                size={20}
+                color={theme.colors.primary}
+              />
+              <Text
+                style={[
+                  styles.nutrientToggleText,
+                  { color: theme.colors.primary },
+                ]}
+              >
+                {showNutrients
+                  ? "Hide Detailed Nutrients"
+                  : "Show Detailed Nutrients"}
+              </Text>
+            </TouchableOpacity>
 
-                        <ThemedText variant="subtitle" style={styles.label}>Description</ThemedText>
-                        <TextInput
-                            style={[styles.input, styles.textArea, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
-                            value={sectionForm.description}
-                            onChangeText={(text) => setSectionForm({ ...sectionForm, description: text })}
-                            placeholder="Optional description"
-                            placeholderTextColor={theme.colors.textSecondary}
-                            multiline
-                            numberOfLines={3}
-                        />
-
-                        <TouchableOpacity
-                            style={[styles.saveButton, { backgroundColor: theme.colors.primary }]}
-                            onPress={handleSaveSection}
-                        >
-                            <Text style={styles.saveButtonText}>
-                                {editingSection ? 'Update Section' : 'Create Section'}
-                            </Text>
-                        </TouchableOpacity>
-                    </ScrollView>
+            {/* Macronutrients Section */}
+            {showNutrients && (
+              <>
+                <ThemedText
+                  variant="subtitle"
+                  style={[styles.label, { marginTop: 16 }]}
+                >
+                  Macronutrients
+                </ThemedText>
+                <View style={styles.nutritionGrid}>
+                  <View style={styles.nutritionInputWrapper}>
+                    <Text
+                      style={[
+                        styles.nutritionLabel,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Protein (g)
+                    </Text>
+                    <TextInput
+                      style={[
+                        styles.nutritionInput,
+                        {
+                          backgroundColor: theme.colors.surface,
+                          color: theme.colors.text,
+                          borderColor: theme.colors.border,
+                        },
+                      ]}
+                      value={itemForm.protein_g}
+                      onChangeText={(text) =>
+                        setItemForm({ ...itemForm, protein_g: text })
+                      }
+                      placeholder="0"
+                      placeholderTextColor={theme.colors.textSecondary}
+                      keyboardType="decimal-pad"
+                    />
+                  </View>
+                  <View style={styles.nutritionInputWrapper}>
+                    <Text
+                      style={[
+                        styles.nutritionLabel,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Carbs (g)
+                    </Text>
+                    <TextInput
+                      style={[
+                        styles.nutritionInput,
+                        {
+                          backgroundColor: theme.colors.surface,
+                          color: theme.colors.text,
+                          borderColor: theme.colors.border,
+                        },
+                      ]}
+                      value={itemForm.carbs_g}
+                      onChangeText={(text) =>
+                        setItemForm({ ...itemForm, carbs_g: text })
+                      }
+                      placeholder="0"
+                      placeholderTextColor={theme.colors.textSecondary}
+                      keyboardType="decimal-pad"
+                    />
+                  </View>
+                  <View style={styles.nutritionInputWrapper}>
+                    <Text
+                      style={[
+                        styles.nutritionLabel,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Fat (g)
+                    </Text>
+                    <TextInput
+                      style={[
+                        styles.nutritionInput,
+                        {
+                          backgroundColor: theme.colors.surface,
+                          color: theme.colors.text,
+                          borderColor: theme.colors.border,
+                        },
+                      ]}
+                      value={itemForm.fat_g}
+                      onChangeText={(text) =>
+                        setItemForm({ ...itemForm, fat_g: text })
+                      }
+                      placeholder="0"
+                      placeholderTextColor={theme.colors.textSecondary}
+                      keyboardType="decimal-pad"
+                    />
+                  </View>
                 </View>
-            </Modal>
 
-            {/* Item Modal */}
-            <Modal visible={itemModalVisible} animationType="slide" presentationStyle="pageSheet">
-                <View style={[styles.modalContainer, { backgroundColor: theme.colors.background }]}>
-                    <View style={[styles.modalHeader, { backgroundColor: theme.colors.surface, borderBottomColor: theme.colors.border }]}>
-                        <ThemedText variant="title">
-                            {editingItem ? 'Edit Item' : 'New Item'}
-                        </ThemedText>
-                        <TouchableOpacity onPress={() => setItemModalVisible(false)}>
-                            <Ionicons name="close" size={28} color={theme.colors.text} />
-                        </TouchableOpacity>
-                    </View>
-                    <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalContent}>
-                        <ThemedText variant="subtitle" style={styles.label}>Item Name *</ThemedText>
-                        <TextInput
-                            style={[styles.input, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
-                            value={itemForm.name}
-                            onChangeText={(text) => setItemForm({ ...itemForm, name: text })}
-                            placeholder="e.g., Chicken Adobo"
-                            placeholderTextColor={theme.colors.textSecondary}
-                        />
-
-                        <ThemedText variant="subtitle" style={styles.label}>Description</ThemedText>
-                        <TextInput
-                            style={[styles.input, styles.textArea, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
-                            value={itemForm.description}
-                            onChangeText={(text) => setItemForm({ ...itemForm, description: text })}
-                            placeholder="Brief description of the dish"
-                            placeholderTextColor={theme.colors.textSecondary}
-                            multiline
-                            numberOfLines={3}
-                        />
-
-                        <ThemedText variant="subtitle" style={styles.label}>Price (₱) *</ThemedText>
-                        <TextInput
-                            style={[styles.input, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
-                            value={itemForm.price}
-                            onChangeText={(text) => setItemForm({ ...itemForm, price: text })}
-                            placeholder="0.00"
-                            placeholderTextColor={theme.colors.textSecondary}
-                            keyboardType="decimal-pad"
-                        />
-
-                        <ThemedText variant="subtitle" style={styles.label}>Serving Size</ThemedText>
-                        <TextInput
-                            style={[styles.input, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
-                            value={itemForm.serving_size}
-                            onChangeText={(text) => setItemForm({ ...itemForm, serving_size: text })}
-                            placeholder="e.g., Serves 2, 250g"
-                            placeholderTextColor={theme.colors.textSecondary}
-                        />
-
-                        <ThemedText variant="subtitle" style={styles.label}>Spice Level (0-5)</ThemedText>
-                        <TextInput
-                            style={[styles.input, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
-                            value={itemForm.spice_level}
-                            onChangeText={(text) => setItemForm({ ...itemForm, spice_level: text })}
-                            placeholder="0 = Not spicy, 5 = Very spicy"
-                            placeholderTextColor={theme.colors.textSecondary}
-                            keyboardType="number-pad"
-                            maxLength={1}
-                        />
-
-                        <TouchableOpacity
-                            style={styles.checkboxRow}
-                            onPress={() => setItemForm({ ...itemForm, is_popular: !itemForm.is_popular })}
-                        >
-                            <View style={[styles.checkbox, { borderColor: theme.colors.border }]}>
-                                {itemForm.is_popular && (
-                                    <Ionicons name="checkmark" size={18} color={theme.colors.primary} />
-                                )}
-                            </View>
-                            <Text style={[styles.checkboxLabel, { color: theme.colors.text }]}>
-                                Mark as Popular Item
-                            </Text>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity
-                            style={styles.checkboxRow}
-                            onPress={() => setItemForm({ ...itemForm, is_available: !itemForm.is_available })}
-                        >
-                            <View style={[styles.checkbox, { borderColor: theme.colors.border }]}>
-                                {itemForm.is_available && (
-                                    <Ionicons name="checkmark" size={18} color={theme.colors.primary} />
-                                )}
-                            </View>
-                            <View style={{ flex: 1 }}>
-                                <Text style={[styles.checkboxLabel, { color: theme.colors.text }]}>
-                                    Available Today
-                                </Text>
-                                <Text style={[styles.checkboxSubtext, { color: theme.colors.textSecondary }]}>
-                                    Uncheck to hide this item from customers (sold out, seasonal, etc.)
-                                </Text>
-                            </View>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity
-                            style={styles.checkboxRow}
-                            onPress={() => {
-                                const newHasVariants = !itemForm.has_variants;
-                                setItemForm({ ...itemForm, has_variants: newHasVariants });
-                                // Clear variants if disabling
-                                if (!newHasVariants) {
-                                    setItemVariants([]);
-                                }
-                            }}
-                        >
-                            <View style={[styles.checkbox, { borderColor: theme.colors.border }]}>
-                                {itemForm.has_variants && (
-                                    <Ionicons name="checkmark" size={18} color={theme.colors.primary} />
-                                )}
-                            </View>
-                            <View style={{ flex: 1 }}>
-                                <Text style={[styles.checkboxLabel, { color: theme.colors.text }]}>
-                                    Has Multiple Sizes/Variants
-                                </Text>
-                                <Text style={[styles.checkboxSubtext, { color: theme.colors.textSecondary }]}>
-                                    Enable if this item has different sizes or variants with different prices
-                                </Text>
-                            </View>
-                        </TouchableOpacity>
-
-                        {/* Show VariantManager if item has variants and is being edited */}
-                        {itemForm.has_variants && editingItem && (
-                            <VariantManager
-                                menuItemId={editingItem.id}
-                                variants={itemVariants}
-                                onVariantsChange={() => {
-                                    loadItemVariants(editingItem.id);
-                                    if (selectedRestaurant) {
-                                        loadMenu(selectedRestaurant);
-                                    }
-                                }}
-                            />
-                        )}
-
-                        {/* Show info message if has variants enabled but not saved yet */}
-                        {itemForm.has_variants && !editingItem && (
-                            <View style={[styles.infoBox, { backgroundColor: theme.colors.primaryLight + '20', borderColor: theme.colors.primary }]}>
-                                <Ionicons name="information-circle" size={20} color={theme.colors.primary} />
-                                <Text style={[styles.infoText, { color: theme.colors.text }]}>
-                                    Save the item first, then you can add size variants
-                                </Text>
-                            </View>
-                        )}
-
-                        <TouchableOpacity
-                            style={[styles.saveButton, { backgroundColor: theme.colors.primary }]}
-                            onPress={handleSaveItem}
-                        >
-                            <Text style={styles.saveButtonText}>
-                                {editingItem ? 'Update Item' : 'Create Item'}
-                            </Text>
-                        </TouchableOpacity>
-                    </ScrollView>
+                {/* Additional Nutrients Section */}
+                <ThemedText
+                  variant="subtitle"
+                  style={[styles.label, { marginTop: 16 }]}
+                >
+                  Additional Nutrients
+                </ThemedText>
+                <View style={styles.nutritionGrid}>
+                  <View style={styles.nutritionInputWrapper}>
+                    <Text
+                      style={[
+                        styles.nutritionLabel,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Fiber (g)
+                    </Text>
+                    <TextInput
+                      style={[
+                        styles.nutritionInput,
+                        {
+                          backgroundColor: theme.colors.surface,
+                          color: theme.colors.text,
+                          borderColor: theme.colors.border,
+                        },
+                      ]}
+                      value={itemForm.fiber_g}
+                      onChangeText={(text) =>
+                        setItemForm({ ...itemForm, fiber_g: text })
+                      }
+                      placeholder="0"
+                      placeholderTextColor={theme.colors.textSecondary}
+                      keyboardType="decimal-pad"
+                    />
+                  </View>
+                  <View style={styles.nutritionInputWrapper}>
+                    <Text
+                      style={[
+                        styles.nutritionLabel,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Sugar (g)
+                    </Text>
+                    <TextInput
+                      style={[
+                        styles.nutritionInput,
+                        {
+                          backgroundColor: theme.colors.surface,
+                          color: theme.colors.text,
+                          borderColor: theme.colors.border,
+                        },
+                      ]}
+                      value={itemForm.sugar_g}
+                      onChangeText={(text) =>
+                        setItemForm({ ...itemForm, sugar_g: text })
+                      }
+                      placeholder="0"
+                      placeholderTextColor={theme.colors.textSecondary}
+                      keyboardType="decimal-pad"
+                    />
+                  </View>
+                  <View style={styles.nutritionInputWrapper}>
+                    <Text
+                      style={[
+                        styles.nutritionLabel,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Sat. Fat (g)
+                    </Text>
+                    <TextInput
+                      style={[
+                        styles.nutritionInput,
+                        {
+                          backgroundColor: theme.colors.surface,
+                          color: theme.colors.text,
+                          borderColor: theme.colors.border,
+                        },
+                      ]}
+                      value={itemForm.saturated_fat_g}
+                      onChangeText={(text) =>
+                        setItemForm({ ...itemForm, saturated_fat_g: text })
+                      }
+                      placeholder="0"
+                      placeholderTextColor={theme.colors.textSecondary}
+                      keyboardType="decimal-pad"
+                    />
+                  </View>
                 </View>
-            </Modal>
+                <View style={[styles.nutritionGrid, { marginTop: 8 }]}>
+                  <View style={styles.nutritionInputWrapper}>
+                    <Text
+                      style={[
+                        styles.nutritionLabel,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Cholesterol (mg)
+                    </Text>
+                    <TextInput
+                      style={[
+                        styles.nutritionInput,
+                        {
+                          backgroundColor: theme.colors.surface,
+                          color: theme.colors.text,
+                          borderColor: theme.colors.border,
+                        },
+                      ]}
+                      value={itemForm.cholesterol_mg}
+                      onChangeText={(text) =>
+                        setItemForm({ ...itemForm, cholesterol_mg: text })
+                      }
+                      placeholder="0"
+                      placeholderTextColor={theme.colors.textSecondary}
+                      keyboardType="decimal-pad"
+                    />
+                  </View>
+                  <View style={styles.nutritionInputWrapper}>
+                    <Text
+                      style={[
+                        styles.nutritionLabel,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Sodium (mg)
+                    </Text>
+                    <TextInput
+                      style={[
+                        styles.nutritionInput,
+                        {
+                          backgroundColor: theme.colors.surface,
+                          color: theme.colors.text,
+                          borderColor: theme.colors.border,
+                        },
+                      ]}
+                      value={itemForm.sodium_mg}
+                      onChangeText={(text) =>
+                        setItemForm({ ...itemForm, sodium_mg: text })
+                      }
+                      placeholder="0"
+                      placeholderTextColor={theme.colors.textSecondary}
+                      keyboardType="decimal-pad"
+                    />
+                  </View>
+                  <View style={styles.nutritionInputWrapper} />
+                </View>
+              </>
+            )}
 
-            {/* Alert Component - Required for showAlert to work */}
-            {AlertComponent}
+            <ThemedText variant="subtitle" style={styles.label}>
+              Allergens
+            </ThemedText>
+            <View style={styles.allergenGrid}>
+              {[
+                "peanuts",
+                "tree_nuts",
+                "milk",
+                "eggs",
+                "fish",
+                "shellfish",
+                "soy",
+                "wheat",
+                "sesame",
+                "gluten",
+              ].map((allergen) => (
+                <TouchableOpacity
+                  key={allergen}
+                  style={[
+                    styles.allergenChip,
+                    {
+                      backgroundColor: itemForm.allergens.includes(allergen)
+                        ? "#FFF3E0"
+                        : theme.colors.surface,
+                      borderColor: itemForm.allergens.includes(allergen)
+                        ? "#FF9800"
+                        : theme.colors.border,
+                    },
+                  ]}
+                  onPress={() => {
+                    const newAllergens = itemForm.allergens.includes(allergen)
+                      ? itemForm.allergens.filter((a) => a !== allergen)
+                      : [...itemForm.allergens, allergen];
+                    setItemForm({ ...itemForm, allergens: newAllergens });
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.allergenChipText,
+                      {
+                        color: itemForm.allergens.includes(allergen)
+                          ? "#E65100"
+                          : theme.colors.text,
+                      },
+                    ]}
+                  >
+                    {allergen.replace(/_/g, " ")}
+                  </Text>
+                  {itemForm.allergens.includes(allergen) && (
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={16}
+                      color="#FF9800"
+                    />
+                  )}
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <TouchableOpacity
+              style={styles.checkboxRow}
+              onPress={() =>
+                setItemForm({ ...itemForm, is_popular: !itemForm.is_popular })
+              }
+            >
+              <View
+                style={[styles.checkbox, { borderColor: theme.colors.border }]}
+              >
+                {itemForm.is_popular && (
+                  <Ionicons
+                    name="checkmark"
+                    size={18}
+                    color={theme.colors.primary}
+                  />
+                )}
+              </View>
+              <Text
+                style={[styles.checkboxLabel, { color: theme.colors.text }]}
+              >
+                Mark as Popular Item
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.checkboxRow}
+              onPress={() =>
+                setItemForm({
+                  ...itemForm,
+                  is_available: !itemForm.is_available,
+                })
+              }
+            >
+              <View
+                style={[styles.checkbox, { borderColor: theme.colors.border }]}
+              >
+                {itemForm.is_available && (
+                  <Ionicons
+                    name="checkmark"
+                    size={18}
+                    color={theme.colors.primary}
+                  />
+                )}
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text
+                  style={[styles.checkboxLabel, { color: theme.colors.text }]}
+                >
+                  Available Today
+                </Text>
+                <Text
+                  style={[
+                    styles.checkboxSubtext,
+                    { color: theme.colors.textSecondary },
+                  ]}
+                >
+                  Uncheck to hide this item from customers (sold out, seasonal,
+                  etc.)
+                </Text>
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.checkboxRow}
+              onPress={() => {
+                const newHasVariants = !itemForm.has_variants;
+                setItemForm({ ...itemForm, has_variants: newHasVariants });
+                // Clear variants if disabling
+                if (!newHasVariants) {
+                  setItemVariants([]);
+                }
+              }}
+            >
+              <View
+                style={[styles.checkbox, { borderColor: theme.colors.border }]}
+              >
+                {itemForm.has_variants && (
+                  <Ionicons
+                    name="checkmark"
+                    size={18}
+                    color={theme.colors.primary}
+                  />
+                )}
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text
+                  style={[styles.checkboxLabel, { color: theme.colors.text }]}
+                >
+                  Has Multiple Sizes/Variants
+                </Text>
+                <Text
+                  style={[
+                    styles.checkboxSubtext,
+                    { color: theme.colors.textSecondary },
+                  ]}
+                >
+                  Enable if this item has different sizes or variants with
+                  different prices
+                </Text>
+              </View>
+            </TouchableOpacity>
+
+            {/* Show VariantManager if item has variants and is being edited */}
+            {itemForm.has_variants && editingItem && (
+              <VariantManager
+                menuItemId={editingItem.id}
+                variants={itemVariants}
+                onVariantsChange={() => {
+                  loadItemVariants(editingItem.id);
+                  if (selectedRestaurant) {
+                    loadMenu(selectedRestaurant);
+                  }
+                }}
+              />
+            )}
+
+            {/* Show info message if has variants enabled but not saved yet */}
+            {itemForm.has_variants && !editingItem && (
+              <View
+                style={[
+                  styles.infoBox,
+                  {
+                    backgroundColor: theme.colors.primaryLight + "20",
+                    borderColor: theme.colors.primary,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="information-circle"
+                  size={20}
+                  color={theme.colors.primary}
+                />
+                <Text style={[styles.infoText, { color: theme.colors.text }]}>
+                  Save the item first, then you can add size variants
+                </Text>
+              </View>
+            )}
+
+            <TouchableOpacity
+              style={[
+                styles.saveButton,
+                { backgroundColor: theme.colors.primary },
+              ]}
+              onPress={handleSaveItem}
+            >
+              <Text style={styles.saveButtonText}>
+                {editingItem ? "Update Item" : "Create Item"}
+              </Text>
+            </TouchableOpacity>
+          </ScrollView>
         </View>
-    );
+      </Modal>
+
+      {/* Alert Component - Required for showAlert to work */}
+      {AlertComponent}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1 },
-    loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-    header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingHorizontal: 20,
-        paddingTop: 60,
-        paddingBottom: 16,
-        borderBottomWidth: 1,
-    },
-    backButton: { padding: 8 },
-    scrollView: { flex: 1 },
-    section: { padding: 20 },
-    sectionTitle: { fontSize: 18, fontWeight: 'bold', marginBottom: 16 },
-    restaurantCard: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: 16,
-        borderRadius: 12,
-        marginBottom: 12,
-    },
-    restaurantInfo: { flex: 1 },
-    restaurantName: { fontSize: 16, fontWeight: '600', marginBottom: 4 },
-    restaurantCategory: { fontSize: 14 },
-    selectedHeader: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 20,
-        paddingVertical: 16,
-        borderBottomWidth: 1,
-    },
-    selectedName: { fontSize: 16, fontWeight: 'bold' },
-    selectedSubtext: { fontSize: 13, marginTop: 2 },
-    addButton: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 12,
-        paddingVertical: 8,
-        borderRadius: 8,
-        gap: 4,
-    },
-    addButtonText: { color: '#FFF', fontSize: 14, fontWeight: '600' },
-    menuScroll: { flex: 1, padding: 16 },
-    emptyState: { alignItems: 'center', paddingVertical: 60 },
-    emptyText: { fontSize: 18, fontWeight: '600', marginTop: 16 },
-    emptySubtext: { fontSize: 14, marginTop: 8, textAlign: 'center', paddingHorizontal: 40 },
-    sectionCard: {
-        borderRadius: 12,
-        padding: 16,
-        marginBottom: 16,
-    },
-    sectionHeader: {
-        flexDirection: 'row',
-        alignItems: 'flex-start',
-        marginBottom: 12,
-    },
-    sectionName: { fontSize: 18, fontWeight: 'bold', marginBottom: 4 },
-    sectionDesc: { fontSize: 14 },
-    sectionActions: { flexDirection: 'row', gap: 8 },
-    iconButton: { padding: 8 },
-    emptyItems: { paddingVertical: 20, alignItems: 'center' },
-    emptyItemsText: { fontSize: 14 },
-    itemCard: {
-        flexDirection: 'row',
-        paddingTop: 12,
-        paddingBottom: 12,
-        borderTopWidth: 1,
-    },
-    itemHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
-    itemName: { fontSize: 16, fontWeight: '600' },
-    popularBadge: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 6,
-        paddingVertical: 2,
-        borderRadius: 10,
-        gap: 2,
-    },
-    popularText: { fontSize: 10, fontWeight: 'bold', color: '#FFF' },
-    itemDesc: { fontSize: 14, marginBottom: 6 },
-    itemMeta: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    itemPrice: { fontSize: 16, fontWeight: 'bold' },
-    itemServing: { fontSize: 13 },
-    spiceLevel: { fontSize: 13 },
-    itemActions: { flexDirection: 'row', gap: 4 },
-    addItemButton: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingVertical: 12,
-        marginTop: 8,
-        borderRadius: 8,
-        borderWidth: 1,
-        borderStyle: 'dashed',
-        gap: 6,
-    },
-    addItemText: { fontSize: 14, fontWeight: '600' },
-    modalContainer: { flex: 1 },
-    modalHeader: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        paddingHorizontal: 20,
-        paddingTop: 60,
-        paddingBottom: 16,
-        borderBottomWidth: 1,
-    },
-    modalScroll: { flex: 1 },
-    modalContent: { padding: 20 },
-    label: { marginBottom: 8, marginTop: 16 },
-    input: {
-        borderWidth: 1,
-        borderRadius: 8,
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        fontSize: 16,
-    },
-    textArea: { height: 80, textAlignVertical: 'top' },
-    checkboxRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        marginTop: 16,
-        gap: 12,
-    },
-    checkbox: {
-        width: 24,
-        height: 24,
-        borderRadius: 4,
-        borderWidth: 2,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    checkboxLabel: { fontSize: 16 },
-    checkboxSubtext: { 
-        fontSize: 13, 
-        marginTop: 4,
-        lineHeight: 18,
-    },
-    infoBox: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        padding: 12,
-        borderRadius: 8,
-        borderWidth: 1,
-        marginTop: 16,
-        gap: 8,
-    },
-    infoText: {
-        fontSize: 14,
-        flex: 1,
-        lineHeight: 20,
-    },
-    saveButton: {
-        marginTop: 24,
-        paddingVertical: 16,
-        borderRadius: 12,
-        alignItems: 'center',
-    },
-    saveButtonText: { color: '#FFF', fontSize: 16, fontWeight: 'bold' },
+  container: { flex: 1 },
+  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 20,
+    paddingTop: 60,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+  },
+  backButton: { padding: 8 },
+  scrollView: { flex: 1 },
+  section: { padding: 20 },
+  sectionTitle: { fontSize: 18, fontWeight: "bold", marginBottom: 16 },
+  restaurantCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+  },
+  restaurantInfo: { flex: 1 },
+  restaurantName: { fontSize: 16, fontWeight: "600", marginBottom: 4 },
+  restaurantCategory: { fontSize: 14 },
+  selectedHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+  },
+  selectedName: { fontSize: 16, fontWeight: "bold" },
+  selectedSubtext: { fontSize: 13, marginTop: 2 },
+  addButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    gap: 4,
+  },
+  addButtonText: { color: "#FFF", fontSize: 14, fontWeight: "600" },
+  menuScroll: { flex: 1, padding: 16 },
+  emptyState: { alignItems: "center", paddingVertical: 60 },
+  emptyText: { fontSize: 18, fontWeight: "600", marginTop: 16 },
+  emptySubtext: {
+    fontSize: 14,
+    marginTop: 8,
+    textAlign: "center",
+    paddingHorizontal: 40,
+  },
+  sectionCard: {
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 16,
+  },
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    marginBottom: 12,
+  },
+  sectionName: { fontSize: 18, fontWeight: "bold", marginBottom: 4 },
+  sectionDesc: { fontSize: 14 },
+  sectionActions: { flexDirection: "row", gap: 8 },
+  iconButton: { padding: 8 },
+  emptyItems: { paddingVertical: 20, alignItems: "center" },
+  emptyItemsText: { fontSize: 14 },
+  itemCard: {
+    flexDirection: "row",
+    paddingTop: 12,
+    paddingBottom: 12,
+    borderTopWidth: 1,
+  },
+  itemHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 4,
+  },
+  itemName: { fontSize: 16, fontWeight: "600" },
+  popularBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 10,
+    gap: 2,
+  },
+  popularText: { fontSize: 10, fontWeight: "bold", color: "#FFF" },
+  nutritionBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 8,
+    backgroundColor: "#FFF5F0",
+    borderWidth: 1,
+    borderColor: "#FFCCC0",
+    gap: 2,
+  },
+  nutritionBadgeText: {
+    fontSize: 9,
+    fontWeight: "600",
+    color: "#FF6B35",
+  },
+  itemDesc: { fontSize: 14, marginBottom: 6 },
+  itemMeta: { flexDirection: "row", alignItems: "center", gap: 8 },
+  itemPrice: { fontSize: 16, fontWeight: "bold" },
+  itemServing: { fontSize: 13 },
+  spiceLevel: { fontSize: 13 },
+  itemActions: { flexDirection: "row", gap: 4 },
+  addItemButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 12,
+    marginTop: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderStyle: "dashed",
+    gap: 6,
+  },
+  addItemText: { fontSize: 14, fontWeight: "600" },
+  modalContainer: { flex: 1 },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingTop: 60,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+  },
+  modalScroll: { flex: 1 },
+  modalContent: { padding: 20 },
+  label: { marginBottom: 8, marginTop: 16 },
+  input: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    fontSize: 16,
+  },
+  textArea: { height: 80, textAlignVertical: "top" },
+  checkboxRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 16,
+    gap: 12,
+  },
+  checkbox: {
+    width: 24,
+    height: 24,
+    borderRadius: 4,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checkboxLabel: { fontSize: 16 },
+  checkboxSubtext: {
+    fontSize: 13,
+    marginTop: 4,
+    lineHeight: 18,
+  },
+  allergenGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 8,
+  },
+  allergenChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 16,
+    borderWidth: 1,
+    gap: 4,
+  },
+  allergenChipText: {
+    fontSize: 13,
+    fontWeight: "500",
+    textTransform: "capitalize",
+  },
+  calorieInputRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  calorieInput: {
+    flex: 1,
+  },
+  calorieInputFull: {
+    flex: 1,
+    width: "100%",
+  },
+  fetchNutritionButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderRadius: 8,
+    gap: 6,
+    minWidth: 110,
+  },
+  fetchNutritionText: {
+    color: "#FFF",
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  helperText: {
+    fontSize: 12,
+    marginTop: 6,
+  },
+  nutrientToggleButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    marginTop: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  nutrientToggleText: {
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  nutritionGrid: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  nutritionInputWrapper: {
+    flex: 1,
+  },
+  nutritionLabel: {
+    fontSize: 12,
+    marginBottom: 4,
+    fontWeight: "500",
+  },
+  nutritionInput: {
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 10,
+    fontSize: 14,
+    textAlign: "center",
+  },
+  infoBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    marginTop: 16,
+    gap: 8,
+  },
+  infoText: {
+    fontSize: 14,
+    flex: 1,
+    lineHeight: 20,
+  },
+  saveButton: {
+    marginTop: 24,
+    paddingVertical: 16,
+    borderRadius: 12,
+    alignItems: "center",
+  },
+  saveButtonText: { color: "#FFF", fontSize: 16, fontWeight: "bold" },
 });

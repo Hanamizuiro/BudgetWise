@@ -3,58 +3,71 @@
  * Eliminates the need for 'as any' casts and provides compile-time route safety
  */
 
-import { router } from 'expo-router';
+import { Href, router } from "expo-router";
 
 // Define all valid routes in your app
-export type AppRoute = 
+export type AppRoute =
   // Root
-  | '/'
-  
+  | "/"
+
   // Onboarding
-  | '/(onboarding)'
-  | '/(onboarding)/index'
-  
+  | "/(onboarding)"
+  | "/(onboarding)/index"
+
   // Auth
-  | '/(auth)'
-  | '/(auth)/login'
-  | '/(auth)/register'
-  | '/(auth)/forgot-password'
-  | '/(auth)/reset-password'
-  | '/(auth)/callback'
-  
+  | "/(auth)"
+  | "/(auth)/login"
+  | "/(auth)/register"
+  | "/(auth)/forgot-password"
+  | "/(auth)/reset-password"
+  | "/(auth)/callback"
+
   // Tabs
-  | '/(tabs)'
-  | '/(tabs)/index'
-  | '/(tabs)/map'
-  | '/(tabs)/for-you'
-  | '/(tabs)/favorites'
-  | '/(tabs)/profile'
-  | '/(tabs)/preferences'
-  | '/(tabs)/DiscussionScreen'
-  
-  // Settings
-  | '/settings'
-  
+  | "/(tabs)"
+  | "/(tabs)/index"
+  | "/(tabs)/map"
+  | "/(tabs)/for-you"
+  | "/(tabs)/favorites"
+  | "/(tabs)/profile"
+  | "/(tabs)/preferences"
+  | "/(tabs)/DiscussionScreen"
+
+  // Owner
+  | "/(owner)/dashboard"
+  | "/(owner)/edit-restaurant"
+  | "/(owner)/sales-logger"
+  | "/(owner)/sales-history"
+
+  // Settings & User Actions
+  | "/settings"
+  | "/change-password"
+  | "/submit-spot"
+
   // Admin
-  | '/admin'
-  | '/admin/index'
-  | '/admin/dining-spots'
-  | '/admin/menu-management';
+  | "/admin"
+  | "/admin/index"
+  | "/admin/dining-spots"
+  | "/admin/menu-management"
+  | "/admin/pending-submissions"
+  | "/admin/pending-owners"
+  | "/admin/all-owners"
+  | "/admin/audit-logs";
 
 // Define valid tab routes (for direct tab navigation)
-export type TabRoute = 
-  | '/(tabs)/index'
-  | '/(tabs)/map'
-  | '/(tabs)/for-you'
-  | '/(tabs)/favorites'
-  | '/(tabs)/profile'
-  | '/(tabs)/preferences';
+export type TabRoute =
+  | "/(tabs)/index"
+  | "/(tabs)/map"
+  | "/(tabs)/for-you"
+  | "/(tabs)/favorites"
+  | "/(tabs)/profile"
+  | "/(tabs)/preferences";
 
 /**
  * Define routes with query parameters
  */
-export type RouteWithParams = 
-  | { pathname: '/(tabs)/preferences'; params: { firstTime: 'true' | 'false' } }
+export type RouteWithParams =
+  | { pathname: "/(tabs)/preferences"; params: { firstTime: "true" | "false" } }
+  | { pathname: "/admin/menu-management"; params: { ownerOnly?: "true" } }
   | { pathname: AppRoute; params?: Record<string, string | number | boolean> };
 
 /**
@@ -62,11 +75,8 @@ export type RouteWithParams =
  * @param route The route to navigate to (can include query params)
  */
 export const safePush = (route: AppRoute | RouteWithParams) => {
-  if (typeof route === 'string') {
-    router.push(route as any);
-  } else {
-    router.push(route as any);
-  }
+  // Cast to Href for Expo Router compatibility - routes are validated by AppRoute type
+  router.push(route as Href);
 };
 
 /**
@@ -74,11 +84,8 @@ export const safePush = (route: AppRoute | RouteWithParams) => {
  * @param route The route to replace with (can include query params)
  */
 export const safeReplace = (route: AppRoute | RouteWithParams) => {
-  if (typeof route === 'string') {
-    router.replace(route as any);
-  } else {
-    router.replace(route as any);
-  }
+  // Cast to Href for Expo Router compatibility - routes are validated by AppRoute type
+  router.replace(route as Href);
 };
 
 /**
@@ -89,7 +96,7 @@ export const safeBack = (fallback?: AppRoute) => {
   if (router.canGoBack()) {
     router.back();
   } else if (fallback) {
-    router.replace(fallback as any); // Type-safe cast - route is validated by AppRoute type
+    router.replace(fallback as Href);
   }
 };
 
@@ -113,7 +120,7 @@ export const canGoBack = () => {
  * @param route The tab route to navigate to
  */
 export const navigateToTab = (route: TabRoute) => {
-  router.push(route as any); // Cast required for Expo Router's type system
+  router.push(route as Href);
 };
 
 /**
@@ -123,11 +130,11 @@ export const navigateToTab = (route: TabRoute) => {
 export const navigateToPreferences = (isFirstTime: boolean = false) => {
   if (isFirstTime) {
     router.push({
-      pathname: '/(tabs)/preferences',
-      params: { firstTime: 'true' }
-    } as any);
+      pathname: "/(tabs)/preferences",
+      params: { firstTime: "true" },
+    } as Href);
   } else {
-    router.push('/(tabs)/preferences' as any);
+    router.push("/(tabs)/preferences" as Href);
   }
 };
 
@@ -135,7 +142,7 @@ export const navigateToPreferences = (isFirstTime: boolean = false) => {
  * Navigate to For You screen (recommendations)
  */
 export const navigateToForYou = () => {
-  router.replace('/(tabs)/for-you' as any);
+  router.replace("/(tabs)/for-you" as Href);
 };
 
 export default {

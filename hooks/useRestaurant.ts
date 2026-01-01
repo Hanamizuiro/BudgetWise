@@ -14,7 +14,7 @@ import { DiningSpot } from '@/services/restaurantService';
 import { supabase } from '@/services/supabase';
 import { logger } from '@/utils/logger';
 import { measurePerformance } from '@/utils/performance';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 interface UseRestaurantResult {
   restaurant: DiningSpot | null;
@@ -30,24 +30,39 @@ export function useRestaurant(restaurantId: string | null): UseRestaurantResult 
   const [restaurant, setRestaurant] = useState<DiningSpot | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
+  const isMountedRef = useRef(true);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const fetchRestaurant = useCallback(async () => {
     if (!restaurantId) {
-      setRestaurant(null);
-      setIsLoading(false);
+      if (isMountedRef.current) {
+        setRestaurant(null);
+        setIsLoading(false);
+      }
       return;
     }
 
     try {
-      setIsLoading(true);
-      setError(null);
+      if (isMountedRef.current) {
+        setIsLoading(true);
+        setError(null);
+      }
 
       // Check cache first
       const cached = restaurantCache.get(restaurantId);
       if (cached && Date.now() - cached.timestamp < CACHE_DURATION) {
         logger.log(`[useRestaurant] Using cached data for ${restaurantId}`);
-        setRestaurant(cached.data);
-        setIsLoading(false);
+        if (isMountedRef.current) {
+          setRestaurant(cached.data);
+          setIsLoading(false);
+        }
         return;
       }
 
@@ -70,15 +85,21 @@ export function useRestaurant(restaurantId: string | null): UseRestaurantResult 
       // Update cache
       restaurantCache.set(restaurantId, { data, timestamp: Date.now() });
       
-      setRestaurant(data);
+      if (isMountedRef.current) {
+        setRestaurant(data);
+      }
       logger.log(`[useRestaurant] Fetched restaurant: ${data.name}`);
     } catch (err) {
       const error = err instanceof Error ? err : new Error('Failed to fetch restaurant');
       logger.error('[useRestaurant] Error:', error);
-      setError(error);
-      setRestaurant(null);
+      if (isMountedRef.current) {
+        setError(error);
+        setRestaurant(null);
+      }
     } finally {
-      setIsLoading(false);
+      if (isMountedRef.current) {
+        setIsLoading(false);
+      }
     }
   }, [restaurantId]);
 

@@ -160,6 +160,7 @@ export const ERRORS = {
     PASSWORD_MISMATCH: 'Passwords do not match.',
     MIN_LENGTH: (min: number) => `Must be at least ${min} characters.`,
     MAX_LENGTH: (max: number) => `Must be no more than ${max} characters.`,
+    PROFANITY_DETECTED: 'Your content contains inappropriate language. Please revise before submitting.',
   },
 } as const;
 
@@ -205,6 +206,61 @@ export const STORAGE_KEYS = {
 } as const;
 
 /**
+ * App Information
+ * Centralized app metadata - single source of truth for version info
+ */
+export const APP_INFO = {
+  NAME: 'BudgetWise',
+  VERSION: '1.0.0',
+  VERSION_LABEL: 'Alpha',
+  COPYRIGHT_YEAR: 2025,
+  get versionDisplay() {
+    return `${this.NAME} v${this.VERSION}`;
+  },
+  get versionWithLabel() {
+    return `${this.versionDisplay} (${this.VERSION_LABEL})`;
+  },
+  get copyright() {
+    return `© ${this.COPYRIGHT_YEAR} All rights reserved`;
+  },
+} as const;
+
+/**
+ * Location Constants
+ * Default and reference coordinates
+ */
+export const LOCATION = {
+  // BSU (Bulacan State University) as default location
+  BSU_COORDINATES: {
+    longitude: 120.8136,
+    latitude: 14.8578,
+  },
+  // Default map zoom levels
+  DEFAULT_ZOOM: 14,
+  CLOSE_ZOOM: 16,
+  FAR_ZOOM: 12,
+} as const;
+
+/**
+ * Navigation Constants
+ * For turn-by-turn navigation
+ */
+export const NAVIGATION = {
+  // Distance thresholds in meters
+  STEP_ADVANCE_THRESHOLD: 20,      // Auto-advance when within 20m of maneuver
+  ARRIVAL_THRESHOLD: 30,           // Consider arrived when within 30m
+  OFF_ROUTE_THRESHOLD: 50,         // Reroute when 50m+ off route
+  
+  // Timing in milliseconds
+  LOCATION_UPDATE_INTERVAL: 1000,  // Location update frequency during nav
+  ROUTE_TRIM_INTERVAL: 500,        // How often to trim route behind user
+  
+  // Search parameters
+  MAX_SEARCH_DISTANCE_KM: 50,      // Max search radius
+  DEFAULT_SUGGESTIONS: 15,          // Number of search suggestions
+} as const;
+
+/**
  * Helper function to get preferences key for a user
  */
 export const getPreferencesKey = (userId: string) => 
@@ -227,3 +283,6 @@ Object.freeze(ERRORS);
 Object.freeze(FEATURES);
 Object.freeze(API);
 Object.freeze(STORAGE_KEYS);
+Object.freeze(APP_INFO);
+Object.freeze(LOCATION);
+Object.freeze(NAVIGATION);

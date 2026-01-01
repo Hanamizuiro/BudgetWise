@@ -2,12 +2,14 @@ import MenuTab from '@/components/features/restaurant/tabs/MenuTab';
 import OverviewTab from '@/components/features/restaurant/tabs/OverviewTab';
 import ReviewsTab from '@/components/features/restaurant/tabs/ReviewsTab';
 import ReviewForm from '@/components/features/reviews/ReviewForm';
+import { TIMING } from '@/constants/config';
 import { useFavorites } from '@/contexts/FavoritesContext';
 import { useMapFocus } from '@/contexts/MapFocusContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { subscribeToDiningSpotsChanges, unsubscribeChannel } from '@/services/realtimeSync';
 import { DiningSpot, getDiningSpotById } from '@/services/restaurantService';
 import { logger } from '@/utils/logger';
+import { navigateToTab } from '@/utils/router';
 import { Ionicons } from '@expo/vector-icons';
 import { RealtimeChannel } from '@supabase/supabase-js';
 import { useRouter } from 'expo-router';
@@ -20,25 +22,43 @@ interface RestaurantDetailScreenProps {
     onClose: () => void;
     onSpotUpdate?: (updatedSpot: DiningSpot) => void; // Callback to notify parent of updates
     onLocateOnMap?: () => void;
+    initialTab?: TabType; // Initial tab to open
+    highlightedMenuItemId?: string; // Menu item to highlight
 }
 
 type TabType = 'overview' | 'menu' | 'reviews';
 
-export default function RestaurantDetailScreen({ spot: initialSpot, onClose, onSpotUpdate, onLocateOnMap }: RestaurantDetailScreenProps) {
+export default function RestaurantDetailScreen({ 
+    spot: initialSpot, 
+    onClose, 
+    onSpotUpdate, 
+    onLocateOnMap,
+    initialTab = 'overview',
+    highlightedMenuItemId
+}: RestaurantDetailScreenProps) {
     const { theme } = useTheme();
     const router = useRouter();
     const { focusOnSpot } = useMapFocus();
     const insets = useSafeAreaInsets();
     const { isFavorite, toggleFavorite } = useFavorites();
-    const [activeTab, setActiveTab] = useState<TabType>('overview');
+    const [activeTab, setActiveTab] = useState<TabType>(initialTab);
     const [reviewFormVisible, setReviewFormVisible] = useState(false);
     const [editingReview, setEditingReview] = useState<any>(null);
     const [refreshKey, setRefreshKey] = useState(0);
     const [spot, setSpot] = useState<DiningSpot>(initialSpot);
     const [isTogglingFavorite, setIsTogglingFavorite] = useState(false);
     
-    // Real-time sync refs
+    // Refs for async safety
+    const isMountedRef = useRef(true);
     const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
+
+    // Cleanup on unmount
+    useEffect(() => {
+        isMountedRef.current = true;
+        return () => {
+            isMountedRef.current = false;
+        };
+    }, []);
 
     // Update spot when initialSpot changes (e.g., when opening modal with different restaurant)
     useEffect(() => {
@@ -47,7 +67,7 @@ export default function RestaurantDetailScreen({ spot: initialSpot, onClose, onS
         // Fetch fresh data to ensure we have price_range_text
         const fetchFreshData = async () => {
             const updatedSpot = await getDiningSpotById(initialSpot.id);
-            if (updatedSpot) {
+            if (updatedSpot && isMountedRef.current) {
                 setSpot(updatedSpot);
             }
         };
@@ -69,7 +89,7 @@ export default function RestaurantDetailScreen({ spot: initialSpot, onClose, onS
                 
                 // Fetch fresh data
                 const freshSpot = await getDiningSpotById(spot.id);
-                if (freshSpot) {
+                if (freshSpot && isMountedRef.current) {
                     setSpot(freshSpot);
                     
                     // Notify parent
@@ -96,7 +116,7 @@ export default function RestaurantDetailScreen({ spot: initialSpot, onClose, onS
     useEffect(() => {
         const refreshSpotData = async () => {
             const updatedSpot = await getDiningSpotById(spot.id);
-            if (updatedSpot) {
+            if (updatedSpot && isMountedRef.current) {
                 // Only update rating-related fields, preserve all other existing data like foodpanda_url
                 setSpot(prevSpot => ({
                     ...prevSpot,
@@ -146,11 +166,11 @@ export default function RestaurantDetailScreen({ spot: initialSpot, onClose, onS
             if (onLocateOnMap) {
                 onLocateOnMap();
             } else {
-                router.push('/(tabs)/map' as any);
+                navigateToTab('map');
             }
         };
 
-        setTimeout(navigateToMapTab, 160);
+        setTimeout(navigateToMapTab, TIMING.ANIMATION_SHORT);
     };
 
     const handleOpenFoodPanda = async () => {
@@ -172,7 +192,7 @@ export default function RestaurantDetailScreen({ spot: initialSpot, onClose, onS
 
     const handleReviewSuccess = async () => {
         // Wait a bit for database trigger to complete
-        await new Promise(resolve => setTimeout(resolve, 500));
+        await new Promise(resolve => setTimeout(resolve, TIMING.ANIMATION_LONG));
         
         // Refresh spot data - only update rating fields to preserve other data
         const updatedSpot = await getDiningSpotById(spot.id);
@@ -218,8 +238,9 @@ export default function RestaurantDetailScreen({ spot: initialSpot, onClose, onS
             {/* Hero Image Header */}
             <View style={styles.heroContainer}>
                 <Image
-                    source={{ uri: spot.image_url || 'https://via.placeholder.com/400x300' }}
+                    source={{ uri: spot.image_url || undefined }}
                     style={styles.heroImage}
+                    defaultSource={require('@/assets/images/logo-bg.png')}
                 />
                 
                 {/* Back Button */}
@@ -298,7 +319,13 @@ export default function RestaurantDetailScreen({ spot: initialSpot, onClose, onS
             {/* Tab Content */}
             <View style={styles.tabContent}>
                 {activeTab === 'overview' && <OverviewTab spot={spot} useBottomSheet={false} />}
-                {activeTab === 'menu' && <MenuTab restaurantId={spot.id} useBottomSheet={false} />}
+                {activeTab === 'menu' && (
+                    <MenuTab 
+                        restaurantId={spot.id} 
+                        useBottomSheet={false}
+                        highlightedItemId={highlightedMenuItemId}
+                    />
+                )}
                 {activeTab === 'reviews' && (
                     <ReviewsTab
                         restaurantId={spot.id}

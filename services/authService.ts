@@ -3,6 +3,7 @@ import type { Session, User } from '@supabase/supabase-js';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
 import { TIMING } from '../constants/config';
+import { isSessionValid, withTimeout } from '../utils/async';
 import { logger } from '../utils/logger';
 import { signInWithGoogleNative, signOutFromGoogle } from './googleSignIn';
 import { clearAllCaches } from './offlineCache';
@@ -394,14 +395,36 @@ export async function signOut(): Promise<{ error: Error | null }> {
  */
 export async function getCurrentSession(): Promise<Session | null> {
   try {
-    const { data, error } = await supabase.auth.getSession();
+    // Add timeout to prevent infinite hang on stale sessions
+    const { data, error } = await withTimeout(
+      supabase.auth.getSession(),
+      TIMING.API_TIMEOUT,
+      'Session fetch timed out'
+    );
+    
     if (error) {
       logger.error('[Auth] Error getting session:', error);
+      // Clear potentially corrupt session
+      await supabase.auth.signOut({ scope: 'local' });
       return null;
     }
+
+    // Validate session hasn't expired
+    if (data.session && !isSessionValid(data.session.expires_at)) {
+      logger.warn('[Auth] Session expired, clearing...');
+      await supabase.auth.signOut({ scope: 'local' });
+      return null;
+    }
+    
     return data.session;
   } catch (err) {
     logger.error('[Auth] Error getting session:', err);
+    // Clear potentially corrupt session on timeout or error
+    try {
+      await supabase.auth.signOut({ scope: 'local' });
+    } catch (signOutErr) {
+      logger.error('[Auth] Error clearing session:', signOutErr);
+    }
     return null;
   }
 }
@@ -411,7 +434,12 @@ export async function getCurrentSession(): Promise<Session | null> {
  */
 export async function getCurrentUser(): Promise<User | null> {
   try {
-    const { data, error } = await supabase.auth.getUser();
+    const { data, error } = await withTimeout(
+      supabase.auth.getUser(),
+      TIMING.API_TIMEOUT,
+      'User fetch timed out'
+    );
+    
     if (error) {
       logger.error('[Auth] Error getting user:', error);
       return null;
@@ -428,11 +456,16 @@ export async function getCurrentUser(): Promise<User | null> {
  */
 export async function getUserProfile(userId: string): Promise<UserProfile | null> {
   try {
-    const { data, error } = await supabase
-      .from('users_profiles')
-      .select('*')
-      .eq('id', userId)
-      .maybeSingle();
+    const result = await withTimeout(
+      supabase
+        .from('users_profiles')
+        .select('*')
+        .eq('id', userId)
+        .maybeSingle() as unknown as Promise<any>,
+      TIMING.API_TIMEOUT,
+      'Profile fetch timed out'
+    );
+    const { data, error } = result as any;
 
     if (error) {
       logger.error('[Auth] Error getting user profile:', error);

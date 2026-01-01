@@ -9,18 +9,25 @@ import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/services/supabase';
 import { logger } from '@/utils/logger';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export function usePreferencesCheck() {
   const { user } = useAuth();
   const [hasPreferences, setHasPreferences] = useState<boolean | null>(null);
   const [isChecking, setIsChecking] = useState(true);
+  const isMountedRef = useRef(true);
 
   useEffect(() => {
+    isMountedRef.current = true;
+    
     if (!user) {
-      setHasPreferences(null);
-      setIsChecking(false);
-      return;
+      if (isMountedRef.current) {
+        setHasPreferences(null);
+        setIsChecking(false);
+      }
+      return () => {
+        isMountedRef.current = false;
+      };
     }
 
     const checkPreferences = async () => {
@@ -29,8 +36,10 @@ export function usePreferencesCheck() {
         const cached = await AsyncStorage.getItem(storageKey);
 
         if (cached === 'true') {
-          setHasPreferences(true);
-          setIsChecking(false);
+          if (isMountedRef.current) {
+            setHasPreferences(true);
+            setIsChecking(false);
+          }
           return;
         }
 
@@ -40,6 +49,8 @@ export function usePreferencesCheck() {
           .select('user_id')
           .eq('user_id', user.id)
           .maybeSingle();
+
+        if (!isMountedRef.current) return;
 
         if (error) {
           logger.error('[usePreferencesCheck] Error:', error);
@@ -55,13 +66,21 @@ export function usePreferencesCheck() {
         }
       } catch (error) {
         logger.error('[usePreferencesCheck] Error:', error);
-        setHasPreferences(false);
+        if (isMountedRef.current) {
+          setHasPreferences(false);
+        }
       } finally {
-        setIsChecking(false);
+        if (isMountedRef.current) {
+          setIsChecking(false);
+        }
       }
     };
 
     checkPreferences();
+    
+    return () => {
+      isMountedRef.current = false;
+    };
   }, [user]);
 
   return { hasPreferences, isChecking };
