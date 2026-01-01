@@ -212,7 +212,7 @@ export default function ProfileScreen() {
         >
           <View style={styles.avatarContainer}>
             <ThemedAvatar
-              source={profile?.avatar_url}
+              source={profile?.avatar_url ? { uri: profile.avatar_url } : null}
               name={profile?.full_name || user?.email}
               size="xl"
             />
@@ -296,7 +296,7 @@ export default function ProfileScreen() {
 
         {/* Account Information Card */}
         <Animated.View entering={FadeInDown.delay(200).springify()}>
-          <ThemedCard variant="elevated" style={styles.card}>
+          <ThemedCard style={styles.card}>
             <ThemedText variant="h4" weight="bold" style={styles.sectionTitle}>
               Account Information
             </ThemedText>
@@ -359,7 +359,7 @@ export default function ProfileScreen() {
 
         {/* Quick Actions */}
         <Animated.View entering={FadeInDown.delay(300).springify()}>
-          <ThemedCard variant="elevated" style={styles.card}>
+          <ThemedCard style={styles.card}>
             <ThemedText variant="h4" weight="bold" style={styles.sectionTitle}>
               Quick Actions
             </ThemedText>

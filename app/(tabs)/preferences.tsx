@@ -1,74 +1,60 @@
-import CustomAlert, { AlertButton } from '@/components/ui/CustomAlert';
-import { ThemedBadge, ThemedButton, ThemedText } from '@/components/ui/ThemedComponents';
-import { useAuth } from '@/contexts/AuthContext';
-import { useTheme } from '@/contexts/ThemeContext';
-import { isOnline } from '@/services/networkDetector';
-import { loadPreferences, savePreferences } from '@/services/preferencesService';
-import { getAvailableFoodCategories } from '@/services/restaurantService';
-import { haptics } from '@/utils/haptics';
-import { logger } from '@/utils/logger';
-import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
-import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+import CustomAlert, { AlertButton } from "@/components/ui/CustomAlert";
+import {
+  ThemedBadge,
+  ThemedButton,
+  ThemedText,
+} from "@/components/ui/ThemedComponents";
+import { useAuth } from "@/contexts/AuthContext";
+import { useTheme } from "@/contexts/ThemeContext";
+import { isOnline } from "@/services/networkDetector";
+import {
+  loadPreferences,
+  savePreferences,
+} from "@/services/preferencesService";
+import { getAvailableFoodCategories } from "@/services/restaurantService";
+import { haptics } from "@/utils/haptics";
+import { logger } from "@/utils/logger";
+import { Ionicons } from "@expo/vector-icons";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 
 type FoodCategoryOption = {
   id: string;
   label: string;
-  icon: string;
-};
-
-const CATEGORY_ICON_MAP: Record<string, string> = {
-  filipino: '🇵🇭',
-  'fast food': '🍔',
-  cafe: '☕',
-  'street food': '🍢',
-  asian: '�',
-  western: '🥩',
-  desserts: '🍰',
-  seafood: '🦐',
-  vegetarian: '🥗',
-  bakery: '🥖',
-  italian: '🍝',
-  mexican: '�',
-  japanese: '🍣',
-  korean: '🍱',
-  chinese: '🥡',
-  mediterranean: '🥙',
-  barbecue: '🍖',
-  brunch: '🍳',
-  'fine dining': '🍷',
 };
 
 const FALLBACK_CATEGORY_LABELS = [
-  'Filipino',
-  'Fast Food',
-  'Cafe',
-  'Street Food',
-  'Asian',
-  'Western',
-  'Desserts',
-  'Seafood',
-  'Vegetarian',
-  'Bakery',
+  "Filipino",
+  "Fast Food",
+  "Cafe",
+  "Street Food",
+  "Asian",
+  "Western",
+  "Desserts",
+  "Seafood",
+  "Vegetarian",
+  "Bakery",
 ];
 
-const DEFAULT_CATEGORY_ICON = '�️';
-
 const createCategoryOption = (label: string): FoodCategoryOption | null => {
-  const trimmed = typeof label === 'string' ? label.trim() : '';
+  const trimmed = typeof label === "string" ? label.trim() : "";
   if (!trimmed) {
     return null;
   }
 
   const normalizedKey = trimmed.toLowerCase();
-  const icon = CATEGORY_ICON_MAP[normalizedKey] ?? DEFAULT_CATEGORY_ICON;
 
   return {
     id: normalizedKey,
     label: trimmed,
-    icon,
   };
 };
 
@@ -76,7 +62,7 @@ const mapLabelsToOptions = (labels: string[]): FoodCategoryOption[] => {
   const seen = new Set<string>();
   const options: FoodCategoryOption[] = [];
 
-  labels.forEach(label => {
+  labels.forEach((label) => {
     const option = createCategoryOption(label);
     if (!option) return;
     if (seen.has(option.id)) return;
@@ -101,15 +87,15 @@ export default function PreferencesScreen() {
   const { user } = useAuth();
   const isMountedRef = useRef(true);
 
-  const isFirstTime = params.firstTime === 'true';
+  const isFirstTime = params.firstTime === "true";
 
   // Hide tab bar for all preferences screens (both first-time and edit mode)
   useLayoutEffect(() => {
     // Always hide tab bar when on preferences screen for consistent UX
     navigation.setOptions({
-      tabBarStyle: { display: 'none' },
+      tabBarStyle: { display: "none" },
     });
-    
+
     // Cleanup: restore tab bar when leaving the screen
     return () => {
       navigation.setOptions({
@@ -123,21 +109,25 @@ export default function PreferencesScreen() {
       });
     };
   }, [navigation, theme.colors]);
-  
+
   const [selected, setSelected] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [categories, setCategories] = useState<FoodCategoryOption[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
-  
+
   // Alert states
   const [alertVisible, setAlertVisible] = useState(false);
-  const [alertTitle, setAlertTitle] = useState('');
-  const [alertMessage, setAlertMessage] = useState('');
+  const [alertTitle, setAlertTitle] = useState("");
+  const [alertMessage, setAlertMessage] = useState("");
   const [alertButtons, setAlertButtons] = useState<AlertButton[]>([]);
 
   // Helper to show custom alert
-  const showAlert = (title: string, message: string, buttons: AlertButton[] = [{ text: 'OK' }]) => {
+  const showAlert = (
+    title: string,
+    message: string,
+    buttons: AlertButton[] = [{ text: "OK" }]
+  ) => {
     setAlertTitle(title);
     setAlertMessage(message);
     setAlertButtons(buttons);
@@ -148,10 +138,10 @@ export default function PreferencesScreen() {
   useEffect(() => {
     // Ensure mounted ref is set to true on mount
     isMountedRef.current = true;
-    
+
     // Reset saving state on mount to prevent stuck spinner
     setSaving(false);
-    
+
     return () => {
       isMountedRef.current = false;
     };
@@ -168,12 +158,12 @@ export default function PreferencesScreen() {
     const loadUserPreferences = async () => {
       try {
         const categories = await loadPreferences(user.id);
-        
+
         if (isMountedRef.current) {
           setSelected(categories);
         }
       } catch (error) {
-        logger.error('[Preferences] Load error:', error);
+        logger.error("[Preferences] Load error:", error);
       } finally {
         if (isMountedRef.current) {
           setLoading(false);
@@ -195,7 +185,7 @@ export default function PreferencesScreen() {
           setCategories(mapLabelsToOptions(labels));
         }
       } catch (error) {
-        logger.error('[Preferences] Category load error:', error);
+        logger.error("[Preferences] Category load error:", error);
         if (isMountedRef.current) {
           setCategories(mapLabelsToOptions(FALLBACK_CATEGORY_LABELS));
         }
@@ -211,16 +201,20 @@ export default function PreferencesScreen() {
 
   // Ensure previously selected categories remain visible even if not returned by service
   useEffect(() => {
-    if (!isMountedRef.current || selected.length === 0 || categories.length === 0) {
+    if (
+      !isMountedRef.current ||
+      selected.length === 0 ||
+      categories.length === 0
+    ) {
       return;
     }
 
-    setCategories(prev => {
-      const existing = new Set(prev.map(item => item.id));
+    setCategories((prev) => {
+      const existing = new Set(prev.map((item) => item.id));
       let changed = false;
       const additions: FoodCategoryOption[] = [];
 
-      selected.forEach(label => {
+      selected.forEach((label) => {
         const option = createCategoryOption(label);
         if (!option) return;
         if (existing.has(option.id)) return;
@@ -241,17 +235,17 @@ export default function PreferencesScreen() {
 
   const toggleCategory = (label: string) => {
     haptics.light();
-    setSelected(prev => 
-      prev.includes(label) 
-        ? prev.filter(item => item !== label)
+    setSelected((prev) =>
+      prev.includes(label)
+        ? prev.filter((item) => item !== label)
         : [...prev, label]
     );
   };
 
   const saveUserPreferences = async () => {
     if (!user?.id) {
-      showAlert('Error', 'You must be logged in', [
-        { text: 'OK', onPress: () => router.back() }
+      showAlert("Error", "You must be logged in", [
+        { text: "OK", onPress: () => router.back() },
       ]);
       return;
     }
@@ -259,93 +253,102 @@ export default function PreferencesScreen() {
     // Check network connectivity before saving
     if (!isOnline()) {
       haptics.error();
-      showAlert('No Internet Connection', 'Please check your connection and try again.');
+      showAlert(
+        "No Internet Connection",
+        "Please check your connection and try again."
+      );
       return;
     }
 
     // Prevent double-submit
     if (saving) {
-      logger.log('[Preferences] Save already in progress, ignoring duplicate call');
+      logger.log(
+        "[Preferences] Save already in progress, ignoring duplicate call"
+      );
       return;
     }
 
     setSaving(true);
     haptics.medium();
-    logger.log('[Preferences] Starting save process...', { isFirstTime, selectedCount: selected.length });
+    logger.log("[Preferences] Starting save process...", {
+      isFirstTime,
+      selectedCount: selected.length,
+    });
 
     try {
       // Save using service (single source of truth)
       const result = await savePreferences(user.id, selected);
 
       if (!result.success) {
-        throw new Error(result.error || 'Failed to save preferences');
+        throw new Error(result.error || "Failed to save preferences");
       }
 
-      logger.log('[Preferences] Save complete');
+      logger.log("[Preferences] Save complete");
       haptics.success();
-      
+
       // Reset saving state before navigation
       if (isMountedRef.current) {
         setSaving(false);
       }
-      
+
       // Navigate based on mode
       if (isFirstTime) {
-        logger.log('[Preferences] First-time setup complete, navigating to for-you');
-        
+        logger.log(
+          "[Preferences] First-time setup complete, navigating to for-you"
+        );
+
         // Ensure component is still mounted
         if (!isMountedRef.current) {
-          logger.warn('[Preferences] Component unmounted before navigation');
+          logger.warn("[Preferences] Component unmounted before navigation");
           return;
         }
-        
+
         // Use requestAnimationFrame for smooth navigation
         requestAnimationFrame(() => {
           if (isMountedRef.current) {
-            router.replace('/(tabs)/for-you');
+            router.replace("/(tabs)/for-you");
           }
         });
       } else {
-        logger.log('[Preferences] Edit mode save complete, showing success alert');
-        
+        logger.log(
+          "[Preferences] Edit mode save complete, showing success alert"
+        );
+
         // Reset saving state BEFORE alert
         if (isMountedRef.current) {
           setSaving(false);
         }
-        
+
         // Show success alert
-        showAlert(
-          'Success', 
-          'Your preferences have been updated.',
-          [
-            { 
-              text: 'OK', 
-              onPress: () => {
-                logger.log('[Preferences] User dismissed alert, navigating back');
-                
-                // Navigate back or to for-you
-                if (router.canGoBack()) {
-                  router.back();
-                } else {
-                  router.replace('/(tabs)/for-you');
-                }
+        showAlert("Success", "Your preferences have been updated.", [
+          {
+            text: "OK",
+            onPress: () => {
+              logger.log("[Preferences] User dismissed alert, navigating back");
+
+              // Navigate back or to for-you
+              if (router.canGoBack()) {
+                router.back();
+              } else {
+                router.replace("/(tabs)/for-you");
               }
-            }
-          ]
-        );
+            },
+          },
+        ]);
       }
     } catch (error: any) {
-      logger.error('[Preferences] Save error:', error);
+      logger.error("[Preferences] Save error:", error);
       haptics.error();
-      
+
       // Reset saving state on error
       if (isMountedRef.current) {
         setSaving(false);
       }
-      
+
       // Show user-friendly error message
-      const errorMessage = error?.message || 'Could not save preferences. Please try again.';
-      showAlert('Error', errorMessage);
+      const errorMessage =
+        error?.message || "Could not save preferences. Please try again.";
+      showAlert("Error", errorMessage);
     }
   };
 
@@ -355,192 +358,234 @@ export default function PreferencesScreen() {
     // Check network connectivity before saving
     if (!isOnline()) {
       haptics.error();
-      showAlert('No Internet Connection', 'Please check your connection and try again.');
+      showAlert(
+        "No Internet Connection",
+        "Please check your connection and try again."
+      );
       return;
     }
 
     // Prevent double-submit
     if (saving) {
-      logger.log('[Preferences] Skip already in progress, ignoring duplicate call');
+      logger.log(
+        "[Preferences] Skip already in progress, ignoring duplicate call"
+      );
       return;
     }
 
     setSaving(true);
     haptics.light();
-    logger.log('[Preferences] Skipping preferences setup');
+    logger.log("[Preferences] Skipping preferences setup");
 
     try {
       // Save minimal preferences using service (whatever is selected, even if empty)
       const result = await savePreferences(user.id, selected);
 
       if (!result.success) {
-        throw new Error(result.error || 'Failed to skip setup');
+        throw new Error(result.error || "Failed to skip setup");
       }
 
-      logger.log('[Preferences] Skip preferences saved');
+      logger.log("[Preferences] Skip preferences saved");
       haptics.success();
-      
+
       // Reset saving state before navigation
       if (isMountedRef.current) {
         setSaving(false);
       }
-      
-      logger.log('[Preferences] Skip complete, navigating to for-you');
-      
+
+      logger.log("[Preferences] Skip complete, navigating to for-you");
+
       // Ensure component is still mounted
       if (!isMountedRef.current) {
-        logger.warn('[Preferences] Component unmounted before skip navigation');
+        logger.warn("[Preferences] Component unmounted before skip navigation");
         return;
       }
-      
+
       // Use requestAnimationFrame for smooth navigation
       requestAnimationFrame(() => {
         if (isMountedRef.current) {
-          router.replace('/(tabs)/for-you');
+          router.replace("/(tabs)/for-you");
         }
       });
     } catch (error: any) {
-      logger.error('[Preferences] Skip error:', error);
+      logger.error("[Preferences] Skip error:", error);
       haptics.error();
-      
+
       if (isMountedRef.current) {
         setSaving(false);
       }
-      
-      const errorMessage = error?.message || 'Could not skip. Please try again.';
-      showAlert('Error', errorMessage);
+
+      const errorMessage =
+        error?.message || "Could not skip. Please try again.";
+      showAlert("Error", errorMessage);
     }
   };
 
   if (loading || categoriesLoading) {
     return (
-      <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+      <View
+        style={[styles.container, { backgroundColor: theme.colors.background }]}
+      >
         <ActivityIndicator size="large" color={theme.colors.primary} />
       </View>
     );
   }
 
   const canSave = true; // Always allow saving
-  const buttonText = isFirstTime ? 'Continue' : 'Save Changes';
+  const buttonText = isFirstTime ? "Continue" : "Save Changes";
 
   return (
     <>
-      <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+      <View
+        style={[styles.container, { backgroundColor: theme.colors.background }]}
+      >
         {/* Header */}
-        <View style={[styles.header, { backgroundColor: theme.colors.surface, borderBottomColor: theme.colors.border }]}>
-        {!isFirstTime ? (
-          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-            <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </TouchableOpacity>
-        ) : (
+        <View
+          style={[
+            styles.header,
+            {
+              backgroundColor: theme.colors.surface,
+              borderBottomColor: theme.colors.border,
+            },
+          ]}
+        >
+          {!isFirstTime ? (
+            <TouchableOpacity
+              onPress={() => router.back()}
+              style={styles.backButton}
+            >
+              <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
+            </TouchableOpacity>
+          ) : (
+            <View style={styles.backButton} />
+          )}
+          <ThemedText variant="h3" weight="bold">
+            {isFirstTime ? "Choose Your Cuisines" : "Edit Preferences"}
+          </ThemedText>
           <View style={styles.backButton} />
-        )}
-        <ThemedText variant="h3" weight="bold">
-          {isFirstTime ? 'Choose Your Cuisines' : 'Edit Preferences'}
-        </ThemedText>
-        <View style={styles.backButton} />
-      </View>
-
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-        {/* Selection counter */}
-        {isFirstTime && selected.length > 0 && (
-          <Animated.View 
-            entering={FadeIn.duration(300)}
-            style={[styles.counter, { backgroundColor: theme.colors.surface }]}
-          >
-            <ThemedBadge variant="success" size="large">
-              {selected.length} selected ✓
-            </ThemedBadge>
-          </Animated.View>
-        )}
-
-        {/* Description */}
-        <ThemedText 
-          variant="body" 
-          color="secondary"
-          style={styles.description}
-        >
-          {isFirstTime 
-            ? 'Choose cuisines you love to get personalized recommendations 🍽️' 
-            : 'Update your favorite cuisines to improve your recommendations'}
-        </ThemedText>
-
-        {/* Categories grid */}
-        <View style={styles.grid}>
-          {categories.map((category, index) => {
-            const isSelected = selected.includes(category.label);
-            return (
-              <Animated.View
-                key={category.id}
-                entering={FadeInDown.delay(index * 30).springify().damping(15)}
-              >
-                <TouchableOpacity
-                  style={[
-                    styles.chip,
-                    {
-                      backgroundColor: isSelected ? theme.colors.primary : theme.colors.surface,
-                      borderColor: isSelected ? theme.colors.primary : theme.colors.border,
-                      ...theme.shadows.sm,
-                    },
-                  ]}
-                  onPress={() => toggleCategory(category.label)}
-                  activeOpacity={0.7}
-                  disabled={saving}
-                >
-                  <ThemedText variant="body" style={styles.icon}>
-                    {category.icon}
-                  </ThemedText>
-                  <ThemedText
-                    variant="body"
-                    weight="medium"
-                    style={{ color: isSelected ? '#FFF' : theme.colors.text }}
-                  >
-                    {category.label}
-                  </ThemedText>
-                  {isSelected && (
-                    <Animated.View entering={FadeIn.duration(200)}>
-                      <Ionicons name="checkmark-circle" size={18} color="#FFF" />
-                    </Animated.View>
-                  )}
-                </TouchableOpacity>
-              </Animated.View>
-            );
-          })}
         </View>
-      </ScrollView>
 
-      {/* Footer */}
-      <View style={[styles.footer, { borderTopColor: theme.colors.border, backgroundColor: theme.colors.surface }]}>
-        <ThemedButton
-          onPress={saveUserPreferences}
-          disabled={saving || !canSave}
-          loading={saving}
-          fullWidth
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.content}
         >
-          {buttonText}
-        </ThemedButton>
-        
-        {isFirstTime && (
-          <TouchableOpacity
-            onPress={skipSetup}
-            style={styles.skip}
-            disabled={saving}
+          {/* Selection counter */}
+          {isFirstTime && selected.length > 0 && (
+            <Animated.View
+              entering={FadeIn.duration(300)}
+              style={[
+                styles.counter,
+                { backgroundColor: theme.colors.surface },
+              ]}
+            >
+              <ThemedBadge variant="success">
+                {selected.length} selected
+              </ThemedBadge>
+            </Animated.View>
+          )}
+
+          {/* Description */}
+          <ThemedText
+            variant="body"
+            color="secondary"
+            style={styles.description}
           >
-            <ThemedText variant="body" color="secondary">
-              Skip for now
-            </ThemedText>
-          </TouchableOpacity>
-        )}
+            {isFirstTime
+              ? "Choose cuisines you love to get personalized recommendations"
+              : "Update your favorite cuisines to improve your recommendations"}
+          </ThemedText>
+
+          {/* Categories grid */}
+          <View style={styles.grid}>
+            {categories.map((category, index) => {
+              const isSelected = selected.includes(category.label);
+              return (
+                <Animated.View
+                  key={category.id}
+                  entering={FadeInDown.delay(index * 30)
+                    .springify()
+                    .damping(15)}
+                >
+                  <TouchableOpacity
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: isSelected
+                          ? theme.colors.primary
+                          : theme.colors.surface,
+                        borderColor: isSelected
+                          ? theme.colors.primary
+                          : theme.colors.border,
+                        ...theme.shadows.sm,
+                      },
+                    ]}
+                    onPress={() => toggleCategory(category.label)}
+                    activeOpacity={0.7}
+                    disabled={saving}
+                  >
+                    <ThemedText
+                      variant="body"
+                      weight="medium"
+                      style={{ color: isSelected ? "#FFF" : theme.colors.text }}
+                    >
+                      {category.label}
+                    </ThemedText>
+                    {isSelected && (
+                      <Animated.View entering={FadeIn.duration(200)}>
+                        <Ionicons
+                          name="checkmark-circle"
+                          size={18}
+                          color="#FFF"
+                        />
+                      </Animated.View>
+                    )}
+                  </TouchableOpacity>
+                </Animated.View>
+              );
+            })}
+          </View>
+        </ScrollView>
+
+        {/* Footer */}
+        <View
+          style={[
+            styles.footer,
+            {
+              borderTopColor: theme.colors.border,
+              backgroundColor: theme.colors.surface,
+            },
+          ]}
+        >
+          <ThemedButton
+            onPress={saveUserPreferences}
+            disabled={saving || !canSave}
+            loading={saving}
+            fullWidth
+          >
+            {buttonText}
+          </ThemedButton>
+
+          {isFirstTime && (
+            <TouchableOpacity
+              onPress={skipSetup}
+              style={styles.skip}
+              disabled={saving}
+            >
+              <ThemedText variant="body" color="secondary">
+                Skip for now
+              </ThemedText>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
-    </View>
-    
-    <CustomAlert
-      visible={alertVisible}
-      title={alertTitle}
-      message={alertMessage}
-      buttons={alertButtons}
-      onClose={() => setAlertVisible(false)}
-    />
+
+      <CustomAlert
+        visible={alertVisible}
+        title={alertTitle}
+        message={alertMessage}
+        buttons={alertButtons}
+        onClose={() => setAlertVisible(false)}
+      />
     </>
   );
 }
@@ -550,9 +595,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     paddingHorizontal: 20,
     paddingTop: 60,
     paddingBottom: 16,
@@ -561,8 +606,8 @@ const styles = StyleSheet.create({
   backButton: {
     width: 40,
     height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   scroll: {
     flex: 1,
@@ -572,36 +617,33 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   counter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     padding: 12,
     borderRadius: 12,
     marginBottom: 16,
     gap: 8,
   },
   description: {
-    textAlign: 'center',
+    textAlign: "center",
     marginBottom: 24,
     lineHeight: 22,
   },
   grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexDirection: "row",
+    flexWrap: "wrap",
     gap: 12,
-    justifyContent: 'center',
+    justifyContent: "center",
   },
   chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderRadius: 24,
     borderWidth: 1.5,
     gap: 8,
-  },
-  icon: {
-    fontSize: 20,
   },
   footer: {
     paddingHorizontal: 20,
@@ -611,6 +653,6 @@ const styles = StyleSheet.create({
   },
   skip: {
     paddingVertical: 12,
-    alignItems: 'center',
+    alignItems: "center",
   },
 });
