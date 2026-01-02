@@ -416,7 +416,7 @@ export default function SearchBar({
             >
               {/^[₱]?\d+(?:\.\d{1,2})?$/.test(budget.trim())
                 ? "Try a higher budget or search for specific dishes"
-                : "Try searching for restaurant names, cuisines, dishes, or enter a budget (e.g. 100)"}
+                : "Try searching for store's names, food, or enter a budget (e.g. 100)"}
             </Text>
           </View>
         </View>

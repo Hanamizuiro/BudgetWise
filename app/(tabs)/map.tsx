@@ -32,7 +32,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 // Initialize Mapbox with error handling, but guard against module load failures so tabs can still register
 const mapboxToken =
@@ -142,9 +142,10 @@ const MapScreen: React.FC = () => {
   const [distanceToDestination, setDistanceToDestination] = useState<
     number | null
   >(null);
-  const [distanceToNextManeuver, setDistanceToNextManeuver] =
+  const [estimatedTimeRemaining, setEstimatedTimeRemaining] =
     useState<number>(0);
-  const [currentSpeed, setCurrentSpeed] = useState<number>(0);
+  const [totalRouteDuration, setTotalRouteDuration] = useState<number>(0);
+  const [totalRouteDistance, setTotalRouteDistance] = useState<number>(0);
   const [isMapReady, setIsMapReady] = useState(false);
   // Track offline mode for potential UI indicators
   const [, setIsOfflineMode] = useState(!isOnline());
@@ -197,18 +198,19 @@ const MapScreen: React.FC = () => {
   );
 
   // Trim route to show only remaining path ahead of user
+  // Also returns the remaining distance along the route
   const getTrimmedRoute = useCallback(
     (
       fullGeometry: LineStringGeometry | null,
       userLat: number,
       userLng: number
-    ): LineStringGeometry | null => {
+    ): { geometry: LineStringGeometry | null; remainingDistance: number } => {
       if (
         !fullGeometry ||
         !fullGeometry.coordinates ||
         fullGeometry.coordinates.length === 0
       ) {
-        return fullGeometry;
+        return { geometry: fullGeometry, remainingDistance: 0 };
       }
 
       const coords = fullGeometry.coordinates;
@@ -225,12 +227,21 @@ const MapScreen: React.FC = () => {
         }
       }
 
+      // Calculate remaining distance along the route from closest point to end
+      let remainingDistance = 0;
+      for (let i = closestIndex; i < coords.length - 1; i++) {
+        const [lng1, lat1] = coords[i];
+        const [lng2, lat2] = coords[i + 1];
+        remainingDistance += calculateDistance(lat1, lng1, lat2, lng2);
+      }
+
       // Return only coordinates from closest point onwards (path ahead)
-      // Add a small buffer to avoid cutting too aggressively
-      const startIndex = Math.max(0, closestIndex - 2);
       return {
-        ...fullGeometry,
-        coordinates: coords.slice(startIndex),
+        geometry: {
+          ...fullGeometry,
+          coordinates: coords.slice(closestIndex),
+        },
+        remainingDistance,
       };
     },
     [calculateDistance]
@@ -285,11 +296,6 @@ const MapScreen: React.FC = () => {
                 longitude: loc.coords.longitude,
               };
 
-              // Update speed from device
-              if (loc.coords.speed !== null && loc.coords.speed !== undefined) {
-                setCurrentSpeed(loc.coords.speed);
-              }
-
               // Update both state (for display) and ref (for fetchSpots)
               setUserLocation(newLocation);
               userLocationRef.current = newLocation;
@@ -311,8 +317,6 @@ const MapScreen: React.FC = () => {
                       stepLocation[0]
                     );
 
-                    setDistanceToNextManeuver(distanceToManeuver);
-
                     // Auto-advance to next step if within threshold of maneuver
                     if (
                       distanceToManeuver < NAVIGATION.STEP_ADVANCE_THRESHOLD &&
@@ -327,30 +331,42 @@ const MapScreen: React.FC = () => {
                   }
                 }
 
-                // Update remaining distance to destination
-                if (selectedSpot) {
-                  const distToDest = calculateDistance(
-                    newLocation.latitude,
-                    newLocation.longitude,
-                    selectedSpot.latitude,
-                    selectedSpot.longitude
-                  );
-                  setDistanceToDestination(distToDest);
-                }
-
-                // Trim route to show only path ahead
+                // Trim route to show only path ahead and get accurate remaining distance
                 if (fullRouteGeometry) {
-                  const trimmedGeometry = getTrimmedRoute(
-                    fullRouteGeometry,
-                    newLocation.latitude,
-                    newLocation.longitude
-                  );
+                  const { geometry: trimmedGeometry, remainingDistance } =
+                    getTrimmedRoute(
+                      fullRouteGeometry,
+                      newLocation.latitude,
+                      newLocation.longitude
+                    );
+
                   if (trimmedGeometry) {
+                    // Update route display
                     setRouteGeoJSON({
                       type: "Feature",
                       properties: {},
                       geometry: trimmedGeometry,
                     });
+
+                    // Update remaining distance (along route, not straight line)
+                    setDistanceToDestination(remainingDistance);
+
+                    // Calculate remaining time based on distance traveled
+                    // Use average walking speed of ~5 km/h (83.33 m/min) if we don't have original data
+                    if (totalRouteDistance > 0 && totalRouteDuration > 0) {
+                      const progressRatio =
+                        remainingDistance / totalRouteDistance;
+                      const newEstimatedTime = Math.round(
+                        totalRouteDuration * progressRatio
+                      );
+                      setEstimatedTimeRemaining(newEstimatedTime);
+                    } else {
+                      // Fallback: assume average walking speed of 5 km/h
+                      const walkingSpeedMps = 5000 / 3600; // ~1.39 m/s
+                      setEstimatedTimeRemaining(
+                        Math.round(remainingDistance / walkingSpeedMps)
+                      );
+                    }
                   }
                 }
               }
@@ -375,7 +391,8 @@ const MapScreen: React.FC = () => {
     isNavigating,
     routeSteps,
     currentStepIndex,
-    selectedSpot,
+    totalRouteDistance,
+    totalRouteDuration,
     calculateDistance,
     fullRouteGeometry,
     getTrimmedRoute,
@@ -500,22 +517,23 @@ const MapScreen: React.FC = () => {
         (spot as any)._highlightedMenuItemId = menuItemId;
       }
 
-      // Batch state updates together for single re-render
-      // Use requestAnimationFrame to ensure UI thread is responsive
-      requestAnimationFrame(() => {
-        // Set selected spot and open bottom sheet in same frame
-        setSelectedSpot(spot);
-        sheetRef.current?.snapToIndex(0);
-
-        // Camera animation with reduced duration for snappier feel
-        safeSetCamera({
-          centerCoordinate: [spot.longitude, spot.latitude],
-          zoomLevel: 17,
-          animationDuration: 300, // Reduced from 400ms
-        });
-      });
-
       logger.log("[Map] Marker pressed:", spot.name);
+
+      // Set selected spot and open bottom sheet immediately
+      // Removed requestAnimationFrame wrapper for better Android compatibility
+      setSelectedSpot(spot);
+
+      // Use setTimeout to ensure state update is processed before snapToIndex
+      setTimeout(() => {
+        sheetRef.current?.snapToIndex(0);
+      }, 0);
+
+      // Camera animation with reduced duration for snappier feel
+      safeSetCamera({
+        centerCoordinate: [spot.longitude, spot.latitude],
+        zoomLevel: 17,
+        animationDuration: 300,
+      });
     },
     [safeSetCamera]
   );
@@ -546,7 +564,7 @@ const MapScreen: React.FC = () => {
 
     safeSetCamera({
       centerCoordinate: [userLocation.longitude, userLocation.latitude],
-      zoomLevel: 17,
+      zoomLevel: 19, // Close zoom like Google Maps navigation
       pitch: 60,
       heading: 0,
       animationDuration: 750,
@@ -563,17 +581,7 @@ const MapScreen: React.FC = () => {
         return;
       }
 
-      if (!userLocation) {
-        logger.log("[Directions] No user location available");
-        showAlert({
-          title: "Location Required",
-          message: "Please enable location services to get directions.",
-          buttons: [{ text: "OK" }],
-        });
-        return;
-      }
-
-      // Validate destination coordinates
+      // Validate destination coordinates first
       logger.log("[Directions] Destination spot object:", {
         id: destinationSpot.id,
         name: destinationSpot.name,
@@ -596,9 +604,58 @@ const MapScreen: React.FC = () => {
         return;
       }
 
+      // Get fresh location from device to avoid using stale BSU coordinates
+      let currentLocation = userLocation;
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== "granted") {
+          logger.log("[Directions] Location permission not granted");
+          showAlert({
+            title: "Location Required",
+            message: "Please enable location services to get directions.",
+            buttons: [{ text: "OK" }],
+          });
+          return;
+        }
+
+        const freshLocation = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.High,
+        });
+
+        if (freshLocation && freshLocation.coords) {
+          currentLocation = {
+            latitude: freshLocation.coords.latitude,
+            longitude: freshLocation.coords.longitude,
+          };
+          // Update state with fresh location
+          setUserLocation(currentLocation);
+          userLocationRef.current = currentLocation;
+          logger.log(
+            "[Directions] Got fresh device location:",
+            currentLocation
+          );
+        }
+      } catch (locationError) {
+        logger.warn(
+          "[Directions] Could not get fresh location, using cached:",
+          locationError
+        );
+        // Fall back to cached location if fresh location fails
+      }
+
+      if (!currentLocation) {
+        logger.log("[Directions] No user location available");
+        showAlert({
+          title: "Location Required",
+          message: "Please enable location services to get directions.",
+          buttons: [{ text: "OK" }],
+        });
+        return;
+      }
+
       logger.log("[Directions] Starting directions request", {
         destination: destinationSpot.name,
-        userLocation: `${userLocation.latitude}, ${userLocation.longitude}`,
+        userLocation: `${currentLocation.latitude}, ${currentLocation.longitude}`,
         destinationLocation: `${destinationSpot.latitude}, ${destinationSpot.longitude}`,
       });
 
@@ -606,7 +663,7 @@ const MapScreen: React.FC = () => {
       setRouteGeoJSON(null);
 
       try {
-        const origin = `${userLocation.longitude},${userLocation.latitude}`;
+        const origin = `${currentLocation.longitude},${currentLocation.latitude}`;
         const destination = `${destinationSpot.longitude},${destinationSpot.latitude}`;
         // Use Constants.expoConfig to get token (same as module initialization)
         const accessToken =
@@ -642,13 +699,6 @@ const MapScreen: React.FC = () => {
           message: data.message,
           error: data.error,
         });
-        logger.log("[Directions] API Response:", {
-          hasRoutes: !!data.routes,
-          routesCount: data.routes?.length || 0,
-          code: data.code,
-          message: data.message,
-          error: data.error,
-        });
 
         if (data.routes && data.routes.length > 0) {
           const route = data.routes[0];
@@ -665,36 +715,46 @@ const MapScreen: React.FC = () => {
           };
 
           // Store route steps for turn-by-turn navigation
-          // Instructions are now generated in NavigationPanel based on maneuver type/modifier
           setRouteSteps(route.legs[0].steps || []);
           setCurrentStepIndex(0);
+
+          // Store total route distance and duration for accurate progress tracking
+          setTotalRouteDistance(route.distance);
+          setTotalRouteDuration(route.duration);
           setDistanceToDestination(route.distance);
+          setEstimatedTimeRemaining(route.duration);
 
           // Store both full route and initial display route
           setFullRouteGeometry(route.geometry);
           setRouteGeoJSON(routeFeature);
           setIsNavigating(true);
 
+          // Close the bottom sheet when navigation starts
+          sheetRef.current?.close();
+
           // Smoothly transition to navigation view with consistent two-step animation
+          // Use currentLocation (fresh device location) instead of userLocation state
           if (isMapReady) {
             // Step 1: Reset camera to a neutral overview position (fast, 300ms)
             // This ensures we always start from the same state for consistency
             safeSetCamera({
-              centerCoordinate: [userLocation.longitude, userLocation.latitude],
-              zoomLevel: 13, // Overview level
+              centerCoordinate: [
+                currentLocation.longitude,
+                currentLocation.latitude,
+              ],
+              zoomLevel: 14, // Overview level
               pitch: 0,
               heading: 0,
               animationDuration: 300, // Quick reset
             });
 
             // Step 2: Smoothly zoom into navigation view (after reset completes)
+            // Capture currentLocation in closure to use correct value
+            const navLocation = currentLocation;
             setTimeout(() => {
               safeSetCamera({
-                centerCoordinate: [
-                  userLocation.longitude,
-                  userLocation.latitude,
-                ],
-                zoomLevel: 17,
+                centerCoordinate: [navLocation.longitude, navLocation.latitude],
+                zoomLevel: 18.5, // Close zoom like Google Maps navigation
                 pitch: 60,
                 heading: 0,
                 animationDuration: 1200, // Smooth zoom in
@@ -727,7 +787,7 @@ const MapScreen: React.FC = () => {
         setIsLoadingRoute(false);
       }
     },
-    [userLocation, safeSetCamera, isMapReady, showAlert]
+    [safeSetCamera, isMapReady, showAlert, userLocation]
   );
 
   const processedRequestRef = useRef<string | null>(null);
@@ -801,6 +861,9 @@ const MapScreen: React.FC = () => {
     setRouteSteps([]);
     setCurrentStepIndex(0);
     setDistanceToDestination(null);
+    setEstimatedTimeRemaining(0);
+    setTotalRouteDistance(0);
+    setTotalRouteDuration(0);
     setSelectedSpot(null);
     sheetRef.current?.close();
 
@@ -909,6 +972,7 @@ const MapScreen: React.FC = () => {
           )}
 
           {/* Render dining spot markers using MarkerView with custom React Native styling */}
+          {/* Using Pressable instead of TouchableOpacity for better Android touch handling */}
           {isMapReady &&
             diningSpots.length > 0 &&
             MarkerView &&
@@ -918,52 +982,50 @@ const MapScreen: React.FC = () => {
                 id={`marker-${spot.id}`}
                 coordinate={[spot.longitude, spot.latitude]}
                 anchor={{ x: 0.5, y: 0.5 }}
+                allowOverlap={true}
+                allowOverlapWithPuck={true}
               >
-                <TouchableOpacity
+                <Pressable
                   onPress={() => handleMarkerPress(spot)}
                   style={[
-                    styles.markerContainer,
+                    styles.markerTouchArea,
                     selectedSpot?.id === spot.id &&
-                      styles.markerContainerSelected,
+                      styles.markerTouchAreaSelected,
                   ]}
+                  hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+                  android_ripple={{
+                    color: "rgba(76, 175, 80, 0.3)",
+                    borderless: true,
+                  }}
                   accessibilityRole="button"
                   accessibilityLabel={`${spot.name}${spot.average_rating ? `, rated ${spot.average_rating.toFixed(1)} stars` : ""}`}
-                  accessibilityHint="Double tap to view restaurant details"
+                  accessibilityHint="Tap to view restaurant details"
                 >
-                  <Ionicons
-                    name="restaurant"
-                    size={selectedSpot?.id === spot.id ? 16 : 14}
-                    color="#4CAF50"
-                  />
-                </TouchableOpacity>
+                  <View
+                    style={[
+                      styles.markerContainer,
+                      selectedSpot?.id === spot.id &&
+                        styles.markerContainerSelected,
+                    ]}
+                  >
+                    <Ionicons
+                      name="restaurant"
+                      size={selectedSpot?.id === spot.id ? 16 : 14}
+                      color="#4CAF50"
+                    />
+                  </View>
+                </Pressable>
               </MarkerView>
             ))}
         </>
       </MapView>
 
-      {/* Navigation Panel */}
+      {/* Navigation Panel - Google Maps style centered at top */}
       {isNavigating && routeGeoJSON && (
         <NavigationPanel
-          currentInstruction={
-            routeSteps[currentStepIndex]?.maneuver?.instruction ||
-            "Follow the route"
-          }
-          distanceToNext={
-            distanceToNextManeuver ||
-            routeSteps[currentStepIndex]?.distance ||
-            0
-          }
           distanceToDestination={distanceToDestination || 0}
-          estimatedTime={routeSteps
-            .slice(currentStepIndex)
-            .reduce((sum, step) => sum + (step.duration || 0), 0)}
+          estimatedTime={estimatedTimeRemaining}
           onEndNavigation={handleEndNavigation}
-          maneuverType={routeSteps[currentStepIndex]?.maneuver?.type}
-          maneuverModifier={routeSteps[currentStepIndex]?.maneuver?.modifier}
-          nextInstruction={
-            routeSteps[currentStepIndex + 1]?.maneuver?.instruction
-          }
-          currentSpeed={currentSpeed}
         />
       )}
 
@@ -1016,6 +1078,17 @@ const MapScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   map: { flex: 1 },
+  // Larger touch area wrapper for better tap detection on all Android devices
+  markerTouchArea: {
+    width: 48,
+    height: 48,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  markerTouchAreaSelected: {
+    width: 56,
+    height: 56,
+  },
   markerContainer: {
     width: 32,
     height: 32,

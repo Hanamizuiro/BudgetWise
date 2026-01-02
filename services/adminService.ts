@@ -878,8 +878,13 @@ export const getAllUsersWithAdminStatus = async (): Promise<
       .select("user_id, role, created_at");
 
     if (adminsError) {
-      logger.warn("[Admin] Error fetching admin_users:", adminsError);
+      logger.error("[Admin] Error fetching admin_users:", adminsError);
+      // Don't return empty - this would make all users appear as non-admins
+      // Instead, throw to let caller handle the error
+      throw new Error(`Failed to fetch admin status: ${adminsError.message}`);
     }
+
+    logger.log("[Admin] Fetched admin users:", admins?.length || 0, "admins found");
 
     // Create a map of user_id to admin info
     const adminMap = new Map<string, { role: AdminRole; created_at: string }>();
@@ -888,6 +893,7 @@ export const getAllUsersWithAdminStatus = async (): Promise<
         role: admin.role,
         created_at: admin.created_at,
       });
+      logger.log("[Admin] Admin user mapped:", admin.user_id, admin.role);
     });
 
     // Combine the data
@@ -908,29 +914,13 @@ export const getAllUsersWithAdminStatus = async (): Promise<
   }
 };
 
-// Promote a user to admin
+// Promote a user to admin using RPC function (bypasses RLS)
 export const promoteUserToAdmin = async (
   userId: string,
   role: AdminRole = "admin"
 ): Promise<{ success: boolean; error?: string }> => {
   try {
     requireOnline("promote user to admin");
-
-    // Check if user already is an admin
-    const { data: existingAdmin, error: checkError } = await supabase
-      .from("admin_users")
-      .select("id")
-      .eq("user_id", userId)
-      .maybeSingle();
-
-    if (checkError) {
-      logger.error("[Admin] Error checking existing admin:", checkError);
-      return { success: false, error: checkError.message };
-    }
-
-    if (existingAdmin) {
-      return { success: false, error: "User is already an admin" };
-    }
 
     // Define permissions based on role
     const permissions = {
@@ -941,16 +931,26 @@ export const promoteUserToAdmin = async (
       can_manage_admins: role === "super_admin",
     };
 
-    // Insert new admin user
-    const { error: insertError } = await supabase.from("admin_users").insert({
-      user_id: userId,
-      role,
-      permissions,
+    // Use RPC function to bypass RLS
+    const { data, error } = await supabase.rpc("promote_user_to_admin", {
+      target_user_id: userId,
+      admin_role: role,
+      admin_permissions: permissions,
     });
 
-    if (insertError) {
-      logger.error("[Admin] Error promoting user to admin:", insertError);
-      return { success: false, error: insertError.message };
+    if (error) {
+      logger.error("[Admin] Error promoting user to admin:", error);
+      return { success: false, error: error.message };
+    }
+
+    // RPC returns a JSONB object with success/error
+    if (data && typeof data === "object") {
+      if (data.success) {
+        logger.info(`[Admin] User ${userId} promoted to ${role}`);
+        return { success: true };
+      } else {
+        return { success: false, error: data.error || "Failed to promote user" };
+      }
     }
 
     logger.info(`[Admin] User ${userId} promoted to ${role}`);
@@ -964,21 +964,31 @@ export const promoteUserToAdmin = async (
   }
 };
 
-// Remove admin privileges from a user
+// Remove admin privileges from a user using RPC function (bypasses RLS)
 export const removeAdminPrivileges = async (
   userId: string
 ): Promise<{ success: boolean; error?: string }> => {
   try {
     requireOnline("remove admin privileges");
 
-    const { error } = await supabase
-      .from("admin_users")
-      .delete()
-      .eq("user_id", userId);
+    // Use RPC function to bypass RLS
+    const { data, error } = await supabase.rpc("remove_admin_privileges", {
+      target_user_id: userId,
+    });
 
     if (error) {
       logger.error("[Admin] Error removing admin privileges:", error);
       return { success: false, error: error.message };
+    }
+
+    // RPC returns a JSONB object with success/error
+    if (data && typeof data === "object") {
+      if (data.success) {
+        logger.info(`[Admin] Admin privileges removed from user ${userId}`);
+        return { success: true };
+      } else {
+        return { success: false, error: data.error || "Failed to remove admin privileges" };
+      }
     }
 
     logger.info(`[Admin] Admin privileges removed from user ${userId}`);
@@ -992,7 +1002,7 @@ export const removeAdminPrivileges = async (
   }
 };
 
-// Update admin role
+// Update admin role using RPC function (bypasses RLS)
 export const updateAdminRole = async (
   userId: string,
   newRole: AdminRole
@@ -1009,18 +1019,26 @@ export const updateAdminRole = async (
       can_manage_admins: newRole === "super_admin",
     };
 
-    const { error } = await supabase
-      .from("admin_users")
-      .update({
-        role: newRole,
-        permissions,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("user_id", userId);
+    // Use RPC function to bypass RLS
+    const { data, error } = await supabase.rpc("update_admin_role", {
+      target_user_id: userId,
+      new_role: newRole,
+      new_permissions: permissions,
+    });
 
     if (error) {
       logger.error("[Admin] Error updating admin role:", error);
       return { success: false, error: error.message };
+    }
+
+    // RPC returns a JSONB object with success/error
+    if (data && typeof data === "object") {
+      if (data.success) {
+        logger.info(`[Admin] Updated user ${userId} role to ${newRole}`);
+        return { success: true };
+      } else {
+        return { success: false, error: data.error || "Failed to update admin role" };
+      }
     }
 
     logger.info(`[Admin] Updated user ${userId} role to ${newRole}`);

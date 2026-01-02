@@ -49,11 +49,23 @@ export default function ManageAdminsScreen() {
   const [actionLoading, setActionLoading] = useState(false);
 
   const loadUsers = useCallback(async () => {
-    const data = await getAllUsersWithAdminStatus();
-    setUsers(data);
-    setFilteredUsers(data);
-    setIsRefreshing(false);
-  }, []);
+    try {
+      const data = await getAllUsersWithAdminStatus();
+      setUsers(data);
+      setFilteredUsers(data);
+    } catch (error) {
+      showAlert({
+        title: "Error",
+        message:
+          error instanceof Error
+            ? error.message
+            : "Failed to load users. Please try again.",
+        buttons: [{ text: "OK" }],
+      });
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [showAlert]);
 
   const checkAccess = useCallback(async () => {
     if (!user) {

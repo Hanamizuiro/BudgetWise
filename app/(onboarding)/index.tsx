@@ -25,14 +25,13 @@ const ONBOARDING_DATA = [
     icon: "map-outline" as const,
     title: "Discover Nearby Restaurants",
     description:
-      "Find amazing dining spots around you with our interactive map. Explore restaurants that fit your budget and preferences.",
+      "Find amazing food or stores around you with our interactive map.",
   },
   {
     id: "2",
     icon: "wallet-outline" as const,
     title: "Stay Within Budget",
-    description:
-      "Set your budget and get personalized recommendations. Never worry about overspending on meals again.",
+    description: "Look up food within your budget by . ",
   },
   {
     id: "3",
