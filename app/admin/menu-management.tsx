@@ -974,7 +974,8 @@ export default function MenuManagementScreen() {
                       { color: theme.colors.textSecondary },
                     ]}
                   >
-                    Tap the &quot;+ Section&quot; button to add your first menu section
+                    Tap the &quot;+ Section&quot; button to add your first menu
+                    section
                   </Text>
                 </View>
               ) : (
@@ -1484,7 +1485,8 @@ export default function MenuManagementScreen() {
                   { color: theme.colors.textSecondary },
                 ]}
               >
-                Tap &quot;Auto-Fetch&quot; to estimate nutrition from the item name
+                Tap &quot;Auto-Fetch&quot; to estimate nutrition from the item
+                name
               </Text>
             )}
 

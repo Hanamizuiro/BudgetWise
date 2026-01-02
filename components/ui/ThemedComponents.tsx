@@ -1,32 +1,32 @@
 // Themed UI Components for Budget Wise
 // Reusable components with consistent styling and dark mode support
 
-import { useTheme } from '@/contexts/ThemeContext';
-import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
+import { useTheme } from "@/contexts/ThemeContext";
+import { Ionicons } from "@expo/vector-icons";
+import React from "react";
 import {
-    ActivityIndicator,
-    Text as RNText,
-    TextInput as RNTextInput,
-    TextInputProps as RNTextInputProps,
-    TextStyle,
-    TouchableOpacity,
-    TouchableOpacityProps,
-    View,
-    ViewStyle
-} from 'react-native';
+  ActivityIndicator,
+  Text as RNText,
+  TextInput as RNTextInput,
+  TextInputProps as RNTextInputProps,
+  TextStyle,
+  TouchableOpacity,
+  TouchableOpacityProps,
+  View,
+  ViewStyle,
+} from "react-native";
 import Animated, {
-    FadeIn,
-    FadeOut,
-    interpolate,
-    interpolateColor,
-    useAnimatedStyle,
-    useSharedValue,
-    withRepeat,
-    withSequence,
-    withSpring,
-    withTiming,
-} from 'react-native-reanimated';
+  FadeIn,
+  FadeOut,
+  interpolate,
+  interpolateColor,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 
 // ============================================================================
 // Typography Components
@@ -35,38 +35,53 @@ import Animated, {
 interface ThemedTextProps {
   children: React.ReactNode;
   style?: TextStyle;
-  variant?: 'h1' | 'h2' | 'h3' | 'h4' | 'body' | 'caption' | 'small' | 'title' | 'subtitle';
-  color?: 'primary' | 'secondary' | 'tertiary' | 'inverse' | 'error' | 'success';
-  weight?: 'regular' | 'medium' | 'semiBold' | 'bold';
-  align?: 'left' | 'center' | 'right';
+  variant?:
+    | "h1"
+    | "h2"
+    | "h3"
+    | "h4"
+    | "body"
+    | "caption"
+    | "small"
+    | "title"
+    | "subtitle";
+  color?:
+    | "primary"
+    | "secondary"
+    | "tertiary"
+    | "inverse"
+    | "error"
+    | "success";
+  weight?: "regular" | "medium" | "semiBold" | "bold";
+  align?: "left" | "center" | "right";
   numberOfLines?: number;
 }
 
 export function ThemedText({
   children,
   style,
-  variant = 'body',
-  color = 'primary',
-  weight = 'regular',
-  align = 'left',
+  variant = "body",
+  color = "primary",
+  weight = "regular",
+  align = "left",
   numberOfLines,
 }: ThemedTextProps) {
   const { theme } = useTheme();
 
   const variantStyles: Record<string, TextStyle> = {
     h1: {
-      fontSize: theme.typography.fontSize['4xl'],
-      lineHeight: theme.typography.fontSize['4xl'] * 1.2,
+      fontSize: theme.typography.fontSize["4xl"],
+      lineHeight: theme.typography.fontSize["4xl"] * 1.2,
       fontFamily: theme.typography.fontFamily.headingBold,
     },
     h2: {
-      fontSize: theme.typography.fontSize['3xl'],
-      lineHeight: theme.typography.fontSize['3xl'] * 1.2,
+      fontSize: theme.typography.fontSize["3xl"],
+      lineHeight: theme.typography.fontSize["3xl"] * 1.2,
       fontFamily: theme.typography.fontFamily.heading,
     },
     h3: {
-      fontSize: theme.typography.fontSize['2xl'],
-      lineHeight: theme.typography.fontSize['2xl'] * 1.3,
+      fontSize: theme.typography.fontSize["2xl"],
+      lineHeight: theme.typography.fontSize["2xl"] * 1.3,
       fontFamily: theme.typography.fontFamily.heading,
     },
     h4: {
@@ -75,8 +90,8 @@ export function ThemedText({
       fontFamily: theme.typography.fontFamily.semiBold,
     },
     title: {
-      fontSize: theme.typography.fontSize['3xl'],
-      lineHeight: theme.typography.fontSize['3xl'] * 1.2,
+      fontSize: theme.typography.fontSize["3xl"],
+      lineHeight: theme.typography.fontSize["3xl"] * 1.2,
       fontFamily: theme.typography.fontFamily.bold,
     },
     subtitle: {
@@ -168,8 +183,8 @@ export function ThemedInput({
       )}
       <View
         style={{
-          flexDirection: 'row',
-          alignItems: 'center',
+          flexDirection: "row",
+          alignItems: "center",
           backgroundColor: theme.colors.surface,
           borderRadius: theme.borderRadius.md,
           borderWidth: 1,
@@ -180,13 +195,14 @@ export function ThemedInput({
       >
         {(leftIcon || icon) && (
           <View style={{ marginRight: theme.spacing.sm }}>
-            {leftIcon || (icon && (
-              <Ionicons
-                name={icon}
-                size={20}
-                color={theme.colors.textSecondary}
-              />
-            ))}
+            {leftIcon ||
+              (icon && (
+                <Ionicons
+                  name={icon}
+                  size={20}
+                  color={theme.colors.textSecondary}
+                />
+              ))}
           </View>
         )}
         <RNTextInput
@@ -204,9 +220,7 @@ export function ThemedInput({
           {...props}
         />
         {rightIcon && (
-          <View style={{ marginLeft: theme.spacing.sm }}>
-            {rightIcon}
-          </View>
+          <View style={{ marginLeft: theme.spacing.sm }}>{rightIcon}</View>
         )}
       </View>
       {error && (
@@ -230,25 +244,25 @@ export function ThemedInput({
 
 interface ThemedButtonProps extends TouchableOpacityProps {
   children: React.ReactNode;
-  variant?: 'primary' | 'secondary' | 'outline' | 'ghost';
-  size?: 'small' | 'medium' | 'large';
+  variant?: "primary" | "secondary" | "outline" | "ghost";
+  size?: "small" | "medium" | "large";
   loading?: boolean;
   icon?: keyof typeof Ionicons.glyphMap;
   leftIcon?: React.ReactNode;
   rightIcon?: React.ReactNode;
-  iconPosition?: 'left' | 'right';
+  iconPosition?: "left" | "right";
   fullWidth?: boolean;
 }
 
 export function ThemedButton({
   children,
-  variant = 'primary',
-  size = 'medium',
+  variant = "primary",
+  size = "medium",
   loading = false,
   icon,
   leftIcon,
   rightIcon,
-  iconPosition = 'left',
+  iconPosition = "left",
   fullWidth = false,
   style,
   disabled,
@@ -292,15 +306,15 @@ export function ThemedButton({
   };
 
   const textColor =
-    variant === 'primary'
+    variant === "primary"
       ? theme.colors.textInverse
-      : variant === 'outline' || variant === 'ghost'
-      ? theme.colors.primary
-      : theme.colors.text;
+      : variant === "outline" || variant === "ghost"
+        ? theme.colors.primary
+        : theme.colors.text;
 
   const renderLeftIcon = () => {
     if (leftIcon) return leftIcon;
-    if (icon && iconPosition === 'left') {
+    if (icon && iconPosition === "left") {
       return (
         <Ionicons
           name={icon}
@@ -315,7 +329,7 @@ export function ThemedButton({
 
   const renderRightIcon = () => {
     if (rightIcon) return rightIcon;
-    if (icon && iconPosition === 'right') {
+    if (icon && iconPosition === "right") {
       return (
         <Ionicons
           name={icon}
@@ -332,15 +346,15 @@ export function ThemedButton({
     <TouchableOpacity
       style={[
         {
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'center',
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
           borderRadius: theme.borderRadius.md,
           opacity: disabled || loading ? 0.5 : 1,
         },
         sizeStyles[size],
         variantStyles[variant],
-        fullWidth && { width: '100%' },
+        fullWidth && { width: "100%" },
         style,
       ]}
       disabled={disabled || loading}
@@ -374,10 +388,15 @@ interface ThemedCardProps {
   children: React.ReactNode;
   style?: ViewStyle;
   onPress?: () => void;
-  variant?: 'default' | 'outlined' | 'elevated';
+  variant?: "default" | "outlined" | "elevated";
 }
 
-export function ThemedCard({ children, style, onPress, variant = 'default' }: ThemedCardProps) {
+export function ThemedCard({
+  children,
+  style,
+  onPress,
+  variant = "default",
+}: ThemedCardProps) {
   const { theme } = useTheme();
 
   const variantStyles: Record<string, ViewStyle> = {
@@ -387,7 +406,7 @@ export function ThemedCard({ children, style, onPress, variant = 'default' }: Th
       borderColor: theme.colors.border,
     },
     outlined: {
-      backgroundColor: 'transparent',
+      backgroundColor: "transparent",
       borderWidth: 1,
       borderColor: theme.colors.border,
     },
@@ -443,8 +462,8 @@ export function ThemedDivider({ style, spacing, text }: ThemedDividerProps) {
       <View
         style={[
           {
-            flexDirection: 'row',
-            alignItems: 'center',
+            flexDirection: "row",
+            alignItems: "center",
             marginVertical: spacing ?? theme.spacing.lg,
           },
           style,
@@ -495,23 +514,26 @@ export function ThemedDivider({ style, spacing, text }: ThemedDividerProps) {
 
 interface ThemedBadgeProps {
   children: React.ReactNode;
-  variant?: 'success' | 'error' | 'warning' | 'info' | 'neutral';
+  variant?: "success" | "error" | "warning" | "info" | "neutral";
   style?: ViewStyle;
 }
 
 export function ThemedBadge({
   children,
-  variant = 'neutral',
+  variant = "neutral",
   style,
 }: ThemedBadgeProps) {
   const { theme } = useTheme();
 
   const variantColors = {
     success: { bg: theme.colors.primaryPale, text: theme.colors.primary },
-    error: { bg: '#FFEBEE', text: theme.colors.error },
-    warning: { bg: '#FFF3E0', text: theme.colors.warning },
-    info: { bg: '#E3F2FD', text: theme.colors.info },
-    neutral: { bg: theme.colors.backgroundSecondary, text: theme.colors.textSecondary },
+    error: { bg: "#FFEBEE", text: theme.colors.error },
+    warning: { bg: "#FFF3E0", text: theme.colors.warning },
+    info: { bg: "#E3F2FD", text: theme.colors.info },
+    neutral: {
+      bg: theme.colors.backgroundSecondary,
+      text: theme.colors.textSecondary,
+    },
   };
 
   const colors = variantColors[variant];
@@ -547,7 +569,7 @@ interface ThemedSwitchProps {
   value: boolean;
   onValueChange: (value: boolean) => void;
   disabled?: boolean;
-  size?: 'small' | 'medium' | 'large';
+  size?: "small" | "medium" | "large";
   label?: string;
   description?: string;
 }
@@ -556,7 +578,7 @@ export function ThemedSwitch({
   value,
   onValueChange,
   disabled = false,
-  size = 'medium',
+  size = "medium",
   label,
   description,
 }: ThemedSwitchProps) {
@@ -610,8 +632,8 @@ export function ThemedSwitch({
       disabled={disabled}
       activeOpacity={0.8}
       style={{
-        flexDirection: 'row',
-        alignItems: 'center',
+        flexDirection: "row",
+        alignItems: "center",
         opacity: disabled ? 0.5 : 1,
       }}
     >
@@ -621,7 +643,7 @@ export function ThemedSwitch({
             width: config.track.width,
             height: config.track.height,
             borderRadius: config.track.height / 2,
-            justifyContent: 'center',
+            justifyContent: "center",
           },
           trackStyle,
         ]}
@@ -632,7 +654,7 @@ export function ThemedSwitch({
               width: config.thumb,
               height: config.thumb,
               borderRadius: config.thumb / 2,
-              backgroundColor: '#FFFFFF',
+              backgroundColor: "#FFFFFF",
               ...theme.shadows.sm,
             },
             thumbStyle,
@@ -667,7 +689,7 @@ interface ThemedCheckboxProps {
   disabled?: boolean;
   label?: string;
   description?: string;
-  size?: 'small' | 'medium' | 'large';
+  size?: "small" | "medium" | "large";
 }
 
 export function ThemedCheckbox({
@@ -676,7 +698,7 @@ export function ThemedCheckbox({
   disabled = false,
   label,
   description,
-  size = 'medium',
+  size = "medium",
 }: ThemedCheckboxProps) {
   const { theme } = useTheme();
   const scale = useSharedValue(checked ? 1 : 0);
@@ -713,8 +735,8 @@ export function ThemedCheckbox({
       disabled={disabled}
       activeOpacity={0.7}
       style={{
-        flexDirection: 'row',
-        alignItems: 'flex-start',
+        flexDirection: "row",
+        alignItems: "flex-start",
         opacity: disabled ? 0.5 : 1,
       }}
     >
@@ -725,9 +747,9 @@ export function ThemedCheckbox({
           borderRadius: theme.borderRadius.xs,
           borderWidth: 2,
           borderColor: checked ? theme.colors.primary : theme.colors.border,
-          backgroundColor: checked ? theme.colors.primary : 'transparent',
-          alignItems: 'center',
-          justifyContent: 'center',
+          backgroundColor: checked ? theme.colors.primary : "transparent",
+          alignItems: "center",
+          justifyContent: "center",
         }}
       >
         <Animated.View style={checkStyle}>
@@ -742,7 +764,11 @@ export function ThemedCheckbox({
             </ThemedText>
           )}
           {description && (
-            <ThemedText variant="caption" color="secondary" style={{ marginTop: 2 }}>
+            <ThemedText
+              variant="caption"
+              color="secondary"
+              style={{ marginTop: 2 }}
+            >
               {description}
             </ThemedText>
           )}
@@ -762,7 +788,7 @@ interface ThemedRadioProps {
   disabled?: boolean;
   label?: string;
   description?: string;
-  size?: 'small' | 'medium' | 'large';
+  size?: "small" | "medium" | "large";
 }
 
 export function ThemedRadio({
@@ -771,7 +797,7 @@ export function ThemedRadio({
   disabled = false,
   label,
   description,
-  size = 'medium',
+  size = "medium",
 }: ThemedRadioProps) {
   const { theme } = useTheme();
   const scale = useSharedValue(selected ? 1 : 0);
@@ -802,8 +828,8 @@ export function ThemedRadio({
       disabled={disabled}
       activeOpacity={0.7}
       style={{
-        flexDirection: 'row',
-        alignItems: 'flex-start',
+        flexDirection: "row",
+        alignItems: "flex-start",
         opacity: disabled ? 0.5 : 1,
       }}
     >
@@ -814,8 +840,8 @@ export function ThemedRadio({
           borderRadius: config.outer / 2,
           borderWidth: 2,
           borderColor: selected ? theme.colors.primary : theme.colors.border,
-          alignItems: 'center',
-          justifyContent: 'center',
+          alignItems: "center",
+          justifyContent: "center",
         }}
       >
         <Animated.View
@@ -838,7 +864,11 @@ export function ThemedRadio({
             </ThemedText>
           )}
           {description && (
-            <ThemedText variant="caption" color="secondary" style={{ marginTop: 2 }}>
+            <ThemedText
+              variant="caption"
+              color="secondary"
+              style={{ marginTop: 2 }}
+            >
               {description}
             </ThemedText>
           )}
@@ -864,8 +894,8 @@ interface ThemedRadioGroupProps {
   value: string;
   onValueChange: (value: string) => void;
   disabled?: boolean;
-  direction?: 'horizontal' | 'vertical';
-  size?: 'small' | 'medium' | 'large';
+  direction?: "horizontal" | "vertical";
+  size?: "small" | "medium" | "large";
 }
 
 export function ThemedRadioGroup({
@@ -873,17 +903,17 @@ export function ThemedRadioGroup({
   value,
   onValueChange,
   disabled = false,
-  direction = 'vertical',
-  size = 'medium',
+  direction = "vertical",
+  size = "medium",
 }: ThemedRadioGroupProps) {
   const { theme } = useTheme();
 
   return (
     <View
       style={{
-        flexDirection: direction === 'horizontal' ? 'row' : 'column',
-        gap: direction === 'horizontal' ? theme.spacing.lg : theme.spacing.md,
-        flexWrap: direction === 'horizontal' ? 'wrap' : undefined,
+        flexDirection: direction === "horizontal" ? "row" : "column",
+        gap: direction === "horizontal" ? theme.spacing.lg : theme.spacing.md,
+        flexWrap: direction === "horizontal" ? "wrap" : undefined,
       }}
     >
       {options.map((option) => (
@@ -908,8 +938,8 @@ export function ThemedRadioGroup({
 interface ThemedAvatarProps {
   source?: { uri: string } | null;
   name?: string;
-  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
-  status?: 'online' | 'offline' | 'away' | 'busy';
+  size?: "xs" | "sm" | "md" | "lg" | "xl" | "2xl";
+  status?: "online" | "offline" | "away" | "busy";
   style?: ViewStyle;
   onPress?: () => void;
 }
@@ -917,7 +947,7 @@ interface ThemedAvatarProps {
 export function ThemedAvatar({
   source,
   name,
-  size = 'md',
+  size = "md",
   status,
   style,
   onPress,
@@ -931,7 +961,7 @@ export function ThemedAvatar({
     md: { container: 40, fontSize: 14, statusSize: 12 },
     lg: { container: 48, fontSize: 16, statusSize: 14 },
     xl: { container: 64, fontSize: 20, statusSize: 16 },
-    '2xl': { container: 80, fontSize: 24, statusSize: 18 },
+    "2xl": { container: 80, fontSize: 24, statusSize: 18 },
   };
 
   const config = sizeConfig[size];
@@ -944,8 +974,8 @@ export function ThemedAvatar({
   };
 
   const getInitials = (name?: string) => {
-    if (!name) return '?';
-    const parts = name.trim().split(' ');
+    if (!name) return "?";
+    const parts = name.trim().split(" ");
     if (parts.length >= 2) {
       return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
     }
@@ -965,10 +995,12 @@ export function ThemedAvatar({
           width: config.container,
           height: config.container,
           borderRadius: config.container / 2,
-          backgroundColor: showFallback ? theme.colors.primary : theme.colors.surface,
-          alignItems: 'center',
-          justifyContent: 'center',
-          overflow: 'hidden',
+          backgroundColor: showFallback
+            ? theme.colors.primary
+            : theme.colors.surface,
+          alignItems: "center",
+          justifyContent: "center",
+          overflow: "hidden",
         },
         style,
       ]}
@@ -978,7 +1010,7 @@ export function ThemedAvatar({
           variant="body"
           weight="semiBold"
           style={{
-            color: '#FFFFFF',
+            color: "#FFFFFF",
             fontSize: config.fontSize,
           }}
         >
@@ -999,7 +1031,7 @@ export function ThemedAvatar({
       {status && (
         <View
           style={{
-            position: 'absolute',
+            position: "absolute",
             bottom: 0,
             right: 0,
             width: config.statusSize,
@@ -1021,8 +1053,8 @@ export function ThemedAvatar({
 
 interface ThemedProgressProps {
   value: number; // 0-100
-  size?: 'small' | 'medium' | 'large';
-  variant?: 'default' | 'success' | 'warning' | 'error';
+  size?: "small" | "medium" | "large";
+  variant?: "default" | "success" | "warning" | "error";
   showLabel?: boolean;
   animated?: boolean;
   style?: ViewStyle;
@@ -1030,8 +1062,8 @@ interface ThemedProgressProps {
 
 export function ThemedProgress({
   value,
-  size = 'medium',
-  variant = 'default',
+  size = "medium",
+  variant = "default",
   showLabel = false,
   animated = true,
   style,
@@ -1077,13 +1109,13 @@ export function ThemedProgress({
           height,
           backgroundColor: theme.colors.border,
           borderRadius: height / 2,
-          overflow: 'hidden',
+          overflow: "hidden",
         }}
       >
         <Animated.View
           style={[
             {
-              height: '100%',
+              height: "100%",
               backgroundColor: variantColors[variant],
               borderRadius: height / 2,
             },
@@ -1112,14 +1144,14 @@ export function ThemedProgress({
 interface ThemedSkeletonProps {
   width?: number | string;
   height?: number | string;
-  variant?: 'text' | 'circular' | 'rectangular' | 'rounded';
+  variant?: "text" | "circular" | "rectangular" | "rounded";
   style?: ViewStyle;
 }
 
 export function ThemedSkeleton({
-  width = '100%',
+  width = "100%",
   height = 20,
-  variant = 'text',
+  variant = "text",
   style,
 }: ThemedSkeletonProps) {
   const { theme } = useTheme();
@@ -1142,13 +1174,13 @@ export function ThemedSkeleton({
 
   const getBorderRadius = () => {
     switch (variant) {
-      case 'circular':
-        return typeof height === 'number' ? height / 2 : 50;
-      case 'rectangular':
+      case "circular":
+        return typeof height === "number" ? height / 2 : 50;
+      case "rectangular":
         return 0;
-      case 'rounded':
+      case "rounded":
         return theme.borderRadius.md;
-      case 'text':
+      case "text":
       default:
         return theme.borderRadius.xs;
     }

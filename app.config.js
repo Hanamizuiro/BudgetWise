@@ -15,8 +15,8 @@ module.exports = () => {
         dark: {
           image: "./assets/images/logo.png",
           resizeMode: "contain",
-          backgroundColor: "#1a1a1a"
-        }
+          backgroundColor: "#1a1a1a",
+        },
       },
       newArchEnabled: true,
       ios: {
@@ -24,36 +24,39 @@ module.exports = () => {
         buildNumber: "1",
         supportsTablet: true,
         icon: "./assets/images/logo-bg.png",
-        associatedDomains: [
-          "applinks:agadhjybuvyshbcdlskc.supabase.co"
-        ],
+        associatedDomains: ["applinks:agadhjybuvyshbcdlskc.supabase.co"],
         infoPlist: {
-          NSLocationWhenInUseUsageDescription: "BudgetWise needs your location to show nearby restaurants and provide navigation.",
-          NSLocationAlwaysUsageDescription: "BudgetWise needs your location to provide turn-by-turn navigation to restaurants.",
-          NSCameraUsageDescription: "BudgetWise needs camera access to take photos of restaurants and upload them.",
-          NSPhotoLibraryUsageDescription: "BudgetWise needs access to your photo library to select and upload restaurant images.",
-          NSPhotoLibraryAddUsageDescription: "BudgetWise needs permission to save restaurant photos to your library.",
+          NSLocationWhenInUseUsageDescription:
+            "BudgetWise needs your location to show nearby restaurants and provide navigation.",
+          NSLocationAlwaysUsageDescription:
+            "BudgetWise needs your location to provide turn-by-turn navigation to restaurants.",
+          NSCameraUsageDescription:
+            "BudgetWise needs camera access to take photos of restaurants and upload them.",
+          NSPhotoLibraryUsageDescription:
+            "BudgetWise needs access to your photo library to select and upload restaurant images.",
+          NSPhotoLibraryAddUsageDescription:
+            "BudgetWise needs permission to save restaurant photos to your library.",
           CFBundleURLTypes: [
             {
               CFBundleURLSchemes: [
                 "budgetwise",
-                "com.googleusercontent.apps.1031486348087-8id2i7c03lokfqjo3a5gu02lrl87e3h0"
-              ]
-            }
+                "com.googleusercontent.apps.1031486348087-8id2i7c03lokfqjo3a5gu02lrl87e3h0",
+              ],
+            },
           ],
-          ITSAppUsesNonExemptEncryption: false
-        }
+          ITSAppUsesNonExemptEncryption: false,
+        },
       },
       android: {
         adaptiveIcon: {
           foregroundImage: "./assets/images/logo-bg.png",
-          backgroundColor: "#ffffff"
+          backgroundColor: "#ffffff",
         },
         edgeToEdgeEnabled: true,
         predictiveBackGestureEnabled: false,
         permissions: [
           "android.permission.ACCESS_COARSE_LOCATION",
-          "android.permission.ACCESS_FINE_LOCATION"
+          "android.permission.ACCESS_FINE_LOCATION",
         ],
         package: "com.budgetwise.app",
         intentFilters: [
@@ -64,56 +67,61 @@ module.exports = () => {
               {
                 scheme: "https",
                 host: "*.supabase.co",
-                pathPrefix: "/auth/v1/verify"
-              }
+                pathPrefix: "/auth/v1/verify",
+              },
             ],
-            category: [
-              "BROWSABLE",
-              "DEFAULT"
-            ]
-          }
+            category: ["BROWSABLE", "DEFAULT"],
+          },
         ],
-        softwareKeyboardLayoutMode: "pan"
+        softwareKeyboardLayoutMode: "pan",
       },
       web: {
         output: "static",
-        bundler: "metro"
+        bundler: "metro",
       },
       plugins: [
         "expo-router",
         [
           "@rnmapbox/maps",
           {
-            RNMAPBOX_MAPS_DOWNLOAD_TOKEN: process.env.RNMAPBOX_MAPS_DOWNLOAD_TOKEN || process.env.EXPO_PUBLIC_MAPBOX_DOWNLOAD_TOKEN
-          }
+            RNMAPBOX_MAPS_DOWNLOAD_TOKEN:
+              process.env.RNMAPBOX_MAPS_DOWNLOAD_TOKEN ||
+              process.env.EXPO_PUBLIC_MAPBOX_DOWNLOAD_TOKEN,
+          },
         ],
         [
           "expo-location",
           {
-            locationWhenInUsePermission: "Show current location on map."
-          }
+            locationWhenInUsePermission: "Show current location on map.",
+          },
         ],
         "expo-font",
-        "expo-web-browser"
+        "expo-web-browser",
       ],
       experiments: {
         typedRoutes: true,
-        reactCompiler: true
+        reactCompiler: true,
       },
       extra: {
         router: {},
         eas: {
-          projectId: "3db7e316-51ea-40a5-b2ba-dcb15f8dab2b"
+          projectId: "3db7e316-51ea-40a5-b2ba-dcb15f8dab2b",
         },
         // Map EAS Secrets to app config so they're accessible at runtime
         EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
-        EXPO_PUBLIC_SUPABASE_ANON_KEY: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
-        EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN,
-        EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
-        EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
-        EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID,
-        EXPO_PUBLIC_MAPBOX_DOWNLOAD_TOKEN: process.env.EXPO_PUBLIC_MAPBOX_DOWNLOAD_TOKEN
-      }
-    }
+        EXPO_PUBLIC_SUPABASE_ANON_KEY:
+          process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
+        EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN:
+          process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN,
+        EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID:
+          process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
+        EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID:
+          process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
+        EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID:
+          process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID,
+        EXPO_PUBLIC_MAPBOX_DOWNLOAD_TOKEN:
+          process.env.EXPO_PUBLIC_MAPBOX_DOWNLOAD_TOKEN,
+      },
+    },
   };
 };

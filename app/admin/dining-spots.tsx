@@ -792,8 +792,8 @@ export default function DiningSpotsManagementScreen() {
                 { color: theme.colors.textSecondary },
               ]}
             >
-              Separate multiple categories with commas (e.g., &quot;Coffee, Snacks,
-              Desserts&quot;)
+              Separate multiple categories with commas (e.g., &quot;Coffee,
+              Snacks, Desserts&quot;)
             </Text>
 
             <ThemedText variant="subtitle" style={styles.formLabel}>

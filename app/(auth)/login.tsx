@@ -1,30 +1,39 @@
-import { useCustomAlert } from '@/components/ui/CustomAlert';
-import { ThemedButton, ThemedDivider, ThemedInput, ThemedText } from '@/components/ui/ThemedComponents';
-import { useTheme } from '@/contexts';
-import { signIn, signInWithGoogle } from '@/services/authService';
-import { haptics } from '@/utils/haptics';
-import { logger } from '@/utils/logger';
-import { checkRateLimit, formatCooldown, resetRateLimit } from '@/utils/rateLimit';
-import { safePush } from '@/utils/router';
-import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import { useCustomAlert } from "@/components/ui/CustomAlert";
 import {
-    Image,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    TouchableOpacity,
-    View,
-} from 'react-native';
-import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+  ThemedButton,
+  ThemedDivider,
+  ThemedInput,
+  ThemedText,
+} from "@/components/ui/ThemedComponents";
+import { useTheme } from "@/contexts";
+import { signIn, signInWithGoogle } from "@/services/authService";
+import { haptics } from "@/utils/haptics";
+import { logger } from "@/utils/logger";
+import {
+  checkRateLimit,
+  formatCooldown,
+  resetRateLimit,
+} from "@/utils/rateLimit";
+import { safePush } from "@/utils/router";
+import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import React, { useState } from "react";
+import {
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 
 export default function LoginScreen() {
   useRouter(); // Keep hook for potential future navigation
   const { showAlert, AlertComponent } = useCustomAlert();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
@@ -37,9 +46,9 @@ export default function LoginScreen() {
     if (!trimmedEmail || !trimmedPassword) {
       await haptics.warning();
       showAlert({
-        title: 'Missing Information',
-        message: 'Please enter both email and password',
-        buttons: [{ text: 'OK' }],
+        title: "Missing Information",
+        message: "Please enter both email and password",
+        buttons: [{ text: "OK" }],
       });
       return;
     }
@@ -49,9 +58,9 @@ export default function LoginScreen() {
     if (!emailRegex.test(trimmedEmail)) {
       await haptics.warning();
       showAlert({
-        title: 'Invalid Email',
-        message: 'Please enter a valid email address',
-        buttons: [{ text: 'OK' }],
+        title: "Invalid Email",
+        message: "Please enter a valid email address",
+        buttons: [{ text: "OK" }],
       });
       return;
     }
@@ -59,13 +68,13 @@ export default function LoginScreen() {
     // Check rate limit
     const rateLimitKey = `login:${trimmedEmail.toLowerCase()}`;
     const rateLimit = checkRateLimit(rateLimitKey, 5); // Max 5 attempts
-    
+
     if (!rateLimit.isAllowed) {
       await haptics.error();
       showAlert({
-        title: 'Too Many Attempts',
+        title: "Too Many Attempts",
         message: `Please wait ${formatCooldown(rateLimit.cooldownMs)} before trying again.`,
-        buttons: [{ text: 'OK' }],
+        buttons: [{ text: "OK" }],
       });
       return;
     }
@@ -78,71 +87,74 @@ export default function LoginScreen() {
       if (error) {
         await haptics.error();
         showAlert({
-          title: 'Login Failed',
-          message: error.message || 'Invalid email or password. Please try again.',
-          buttons: [{ text: 'OK' }],
+          title: "Login Failed",
+          message:
+            error.message || "Invalid email or password. Please try again.",
+          buttons: [{ text: "OK" }],
         });
       } else if (user) {
         await haptics.success(); // Success feedback
         resetRateLimit(rateLimitKey); // Reset on success
-        logger.log('[Login] Login successful');
+        logger.log("[Login] Login successful");
         // Navigation will be handled automatically by _layout.tsx
         // It will redirect to preferences if needed, or to tabs if preferences are complete
       }
     } catch (error) {
       await haptics.error();
       showAlert({
-        title: 'Error',
-        message: 'An unexpected error occurred. Please try again.',
-        buttons: [{ text: 'OK' }],
+        title: "Error",
+        message: "An unexpected error occurred. Please try again.",
+        buttons: [{ text: "OK" }],
       });
-      logger.error('[Login] Login error:', error);
+      logger.error("[Login] Login error:", error);
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleGoogleSignIn = async () => {
-    logger.log('[Login] Starting Google Sign-In...');
+    logger.log("[Login] Starting Google Sign-In...");
     await haptics.medium(); // Tactile feedback
     setIsLoading(true);
     try {
       const res = await signInWithGoogle();
-      logger.log('[Login] Google Sign-In response:', { 
-        hasError: !!res.error, 
-        hasSession: !!res.session, 
-        hasUser: !!res.user 
+      logger.log("[Login] Google Sign-In response:", {
+        hasError: !!res.error,
+        hasSession: !!res.session,
+        hasUser: !!res.user,
       });
-      
+
       if (res.error) {
         await haptics.error();
-        logger.error('[Login] Google Sign-In error:', res.error);
+        logger.error("[Login] Google Sign-In error:", res.error);
         showAlert({
-          title: 'Google Sign In Failed',
-          message: res.error.message || 'Could not connect with Google. Please try again.',
-          buttons: [{ text: 'OK' }],
+          title: "Google Sign In Failed",
+          message:
+            res.error.message ||
+            "Could not connect with Google. Please try again.",
+          buttons: [{ text: "OK" }],
         });
       } else if (res.session || res.user) {
         await haptics.success();
-        logger.log('[Login] Google Sign-In successful, navigating to app...');
+        logger.log("[Login] Google Sign-In successful, navigating to app...");
         // Navigation will be handled automatically by _layout.tsx
         // It will redirect to preferences if needed, or to tabs if preferences are complete
       } else {
         await haptics.warning();
-        logger.warn('[Login] Google Sign-In incomplete - no session or user');
+        logger.warn("[Login] Google Sign-In incomplete - no session or user");
         showAlert({
-          title: 'Error',
-          message: 'Google sign-in did not complete. Please try again.',
-          buttons: [{ text: 'OK' }],
+          title: "Error",
+          message: "Google sign-in did not complete. Please try again.",
+          buttons: [{ text: "OK" }],
         });
       }
     } catch (error) {
       await haptics.error();
-      logger.error('[Login] Unexpected Google Sign-In error:', error);
+      logger.error("[Login] Unexpected Google Sign-In error:", error);
       showAlert({
-        title: 'Error',
-        message: 'An unexpected error occurred with Google Sign In',
-        buttons: [{ text: 'OK' }],
+        title: "Error",
+        message: "An unexpected error occurred with Google Sign In",
+        buttons: [{ text: "OK" }],
       });
     } finally {
       setIsLoading(false);
@@ -151,12 +163,12 @@ export default function LoginScreen() {
 
   const navigateToRegister = () => {
     haptics.light(); // Light feedback for navigation
-    safePush('/(auth)/register');
+    safePush("/(auth)/register");
   };
 
   const navigateToForgotPassword = () => {
     haptics.light(); // Light feedback for navigation
-    safePush('/(auth)/forgot-password');
+    safePush("/(auth)/forgot-password");
   };
 
   const { theme } = useTheme();
@@ -164,7 +176,7 @@ export default function LoginScreen() {
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
       style={[styles.container, { backgroundColor: colors.background }]}
     >
       {AlertComponent}
@@ -173,30 +185,36 @@ export default function LoginScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <Animated.View 
+        <Animated.View
           entering={FadeInDown.duration(600).springify()}
           style={styles.content}
         >
           {/* Logo/Header Section */}
-          <Animated.View 
+          <Animated.View
             entering={FadeIn.delay(200).duration(500)}
             style={styles.header}
           >
             <View style={styles.logoContainer}>
-              <Image 
-                source={require('@/assets/images/logo.png')}
+              <Image
+                source={require("@/assets/images/logo.png")}
                 style={styles.logo}
                 resizeMode="contain"
               />
             </View>
-            <ThemedText variant="h2" style={styles.title}>Welcome</ThemedText>
-            <ThemedText variant="body" color="secondary" style={styles.subtitle}>
+            <ThemedText variant="h2" style={styles.title}>
+              Welcome
+            </ThemedText>
+            <ThemedText
+              variant="body"
+              color="secondary"
+              style={styles.subtitle}
+            >
               Sign in to continue to Budget Wise
             </ThemedText>
           </Animated.View>
 
           {/* Form Section */}
-          <Animated.View 
+          <Animated.View
             entering={FadeInDown.delay(400).duration(600).springify()}
             style={styles.formContainer}
           >
@@ -210,7 +228,13 @@ export default function LoginScreen() {
               autoCapitalize="none"
               autoComplete="email"
               editable={!isLoading}
-              leftIcon={<Ionicons name="mail-outline" size={20} color={colors.textSecondary} />}
+              leftIcon={
+                <Ionicons
+                  name="mail-outline"
+                  size={20}
+                  color={colors.textSecondary}
+                />
+              }
             />
 
             {/* Password Input */}
@@ -222,9 +246,15 @@ export default function LoginScreen() {
               secureTextEntry={!showPassword}
               autoCapitalize="none"
               editable={!isLoading}
-              leftIcon={<Ionicons name="lock-closed-outline" size={20} color={colors.textSecondary} />}
+              leftIcon={
+                <Ionicons
+                  name="lock-closed-outline"
+                  size={20}
+                  color={colors.textSecondary}
+                />
+              }
               rightIcon={
-                <TouchableOpacity 
+                <TouchableOpacity
                   onPress={() => {
                     haptics.light();
                     setShowPassword(!showPassword);
@@ -232,7 +262,7 @@ export default function LoginScreen() {
                   disabled={isLoading}
                 >
                   <Ionicons
-                    name={showPassword ? 'eye-outline' : 'eye-off-outline'}
+                    name={showPassword ? "eye-outline" : "eye-off-outline"}
                     size={20}
                     color={colors.textSecondary}
                   />
@@ -241,8 +271,8 @@ export default function LoginScreen() {
             />
 
             {/* Forgot Password */}
-            <TouchableOpacity 
-              style={styles.forgotPassword} 
+            <TouchableOpacity
+              style={styles.forgotPassword}
               onPress={navigateToForgotPassword}
               disabled={isLoading}
             >
@@ -274,8 +304,8 @@ export default function LoginScreen() {
               disabled={isLoading}
               fullWidth
               leftIcon={
-                <Image 
-                  source={require('@/assets/images/google_logo.png')}
+                <Image
+                  source={require("@/assets/images/google_logo.png")}
                   style={styles.googleLogo}
                 />
               }
@@ -286,9 +316,12 @@ export default function LoginScreen() {
             {/* Sign Up Link */}
             <View style={styles.signUpContainer}>
               <ThemedText variant="body" color="secondary">
-                Don&apos;t have an account?{' '}
+                Don&apos;t have an account?{" "}
               </ThemedText>
-              <TouchableOpacity onPress={navigateToRegister} disabled={isLoading}>
+              <TouchableOpacity
+                onPress={navigateToRegister}
+                disabled={isLoading}
+              >
                 <ThemedText variant="body" color="primary" weight="bold">
                   Sign Up
                 </ThemedText>
@@ -310,36 +343,36 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
-    justifyContent: 'center',
+    justifyContent: "center",
     paddingHorizontal: 24,
     paddingVertical: 48,
   },
   header: {
-    alignItems: 'center',
+    alignItems: "center",
     marginBottom: 40,
   },
   logoContainer: {
     width: 120,
     height: 120,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
     marginBottom: 20,
   },
   logo: {
-    width: '100%',
-    height: '100%',
+    width: "100%",
+    height: "100%",
   },
   title: {
     marginBottom: 8,
   },
   subtitle: {
-    textAlign: 'center',
+    textAlign: "center",
   },
   formContainer: {
-    width: '100%',
+    width: "100%",
   },
   forgotPassword: {
-    alignSelf: 'flex-end',
+    alignSelf: "flex-end",
     marginBottom: 24,
   },
   googleLogo: {
@@ -348,8 +381,8 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   signUpContainer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
+    flexDirection: "row",
+    justifyContent: "center",
     marginTop: 24,
   },
 });
