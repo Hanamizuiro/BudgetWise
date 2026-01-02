@@ -884,7 +884,11 @@ export const getAllUsersWithAdminStatus = async (): Promise<
       throw new Error(`Failed to fetch admin status: ${adminsError.message}`);
     }
 
-    logger.log("[Admin] Fetched admin users:", admins?.length || 0, "admins found");
+    logger.log(
+      "[Admin] Fetched admin users:",
+      admins?.length || 0,
+      "admins found"
+    );
 
     // Create a map of user_id to admin info
     const adminMap = new Map<string, { role: AdminRole; created_at: string }>();
@@ -949,7 +953,10 @@ export const promoteUserToAdmin = async (
         logger.info(`[Admin] User ${userId} promoted to ${role}`);
         return { success: true };
       } else {
-        return { success: false, error: data.error || "Failed to promote user" };
+        return {
+          success: false,
+          error: data.error || "Failed to promote user",
+        };
       }
     }
 
@@ -987,7 +994,10 @@ export const removeAdminPrivileges = async (
         logger.info(`[Admin] Admin privileges removed from user ${userId}`);
         return { success: true };
       } else {
-        return { success: false, error: data.error || "Failed to remove admin privileges" };
+        return {
+          success: false,
+          error: data.error || "Failed to remove admin privileges",
+        };
       }
     }
 
@@ -1037,7 +1047,10 @@ export const updateAdminRole = async (
         logger.info(`[Admin] Updated user ${userId} role to ${newRole}`);
         return { success: true };
       } else {
-        return { success: false, error: data.error || "Failed to update admin role" };
+        return {
+          success: false,
+          error: data.error || "Failed to update admin role",
+        };
       }
     }
 
