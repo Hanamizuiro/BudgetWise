@@ -26,6 +26,7 @@ const IMPLEMENTED_ADMIN_ROUTES = new Set<AppRoute>([
   "/admin/menu-management",
   "/admin/pending-submissions",
   "/admin/audit-logs",
+  "/admin/manage-admins",
   "/(owner)/dashboard",
 ]);
 
@@ -443,6 +444,40 @@ export default function AdminDashboardScreen() {
                   ]}
                 >
                   View activity history
+                </Text>
+              </View>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={20}
+              color={theme.colors.textSecondary}
+            />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.actionCard,
+              { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
+            ]}
+            onPress={() => navigateTo("/admin/manage-admins")}
+          >
+            <View style={styles.actionLeft}>
+              <View style={[styles.actionIcon, { backgroundColor: "#FCE4EC" }]}>
+                <Ionicons name="shield-checkmark" size={24} color="#E91E63" />
+              </View>
+              <View>
+                <Text
+                  style={[styles.actionTitle, { color: theme.colors.text }]}
+                >
+                  Manage Admins
+                </Text>
+                <Text
+                  style={[
+                    styles.actionSubtitle,
+                    { color: theme.colors.textSecondary },
+                  ]}
+                >
+                  Promote users & manage roles
                 </Text>
               </View>
             </View>

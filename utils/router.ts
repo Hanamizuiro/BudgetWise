@@ -51,7 +51,8 @@ export type AppRoute =
   | "/admin/pending-submissions"
   | "/admin/pending-owners"
   | "/admin/all-owners"
-  | "/admin/audit-logs";
+  | "/admin/audit-logs"
+  | "/admin/manage-admins";
 
 // Define valid tab routes (for direct tab navigation)
 export type TabRoute =

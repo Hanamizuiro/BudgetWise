@@ -833,3 +833,203 @@ export const getAuditLogs = async (limit: number = 50) => {
 
   return data || [];
 };
+
+// ============================================================================
+// Admin User Management
+// ============================================================================
+
+export type UserWithAdminStatus = {
+  id: string;
+  full_name: string | null;
+  email: string | null;
+  is_admin: boolean;
+  admin_role?: AdminRole;
+  admin_created_at?: string;
+};
+
+// Get all users with their admin status
+export const getAllUsersWithAdminStatus = async (): Promise<
+  UserWithAdminStatus[]
+> => {
+  try {
+    if (!isOnline()) {
+      logger.warn("[Admin] Cannot fetch users while offline");
+      return [];
+    }
+
+    // Get all users from users_profiles
+    const { data: profiles, error: profilesError } = await supabase
+      .from("users_profiles")
+      .select("id, full_name, email")
+      .order("full_name", { ascending: true });
+
+    if (profilesError) {
+      logger.error("[Admin] Error fetching profiles:", profilesError);
+      return [];
+    }
+
+    if (!profiles || profiles.length === 0) {
+      return [];
+    }
+
+    // Get all admin users
+    const { data: admins, error: adminsError } = await supabase
+      .from("admin_users")
+      .select("user_id, role, created_at");
+
+    if (adminsError) {
+      logger.warn("[Admin] Error fetching admin_users:", adminsError);
+    }
+
+    // Create a map of user_id to admin info
+    const adminMap = new Map<string, { role: AdminRole; created_at: string }>();
+    (admins || []).forEach((admin) => {
+      adminMap.set(admin.user_id, {
+        role: admin.role,
+        created_at: admin.created_at,
+      });
+    });
+
+    // Combine the data
+    return profiles.map((profile) => {
+      const adminInfo = adminMap.get(profile.id);
+      return {
+        id: profile.id,
+        full_name: profile.full_name,
+        email: profile.email,
+        is_admin: !!adminInfo,
+        admin_role: adminInfo?.role,
+        admin_created_at: adminInfo?.created_at,
+      };
+    });
+  } catch (error) {
+    logger.error("[Admin] Error in getAllUsersWithAdminStatus:", error);
+    return [];
+  }
+};
+
+// Promote a user to admin
+export const promoteUserToAdmin = async (
+  userId: string,
+  role: AdminRole = "admin"
+): Promise<{ success: boolean; error?: string }> => {
+  try {
+    requireOnline("promote user to admin");
+
+    // Check if user already is an admin
+    const { data: existingAdmin, error: checkError } = await supabase
+      .from("admin_users")
+      .select("id")
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    if (checkError) {
+      logger.error("[Admin] Error checking existing admin:", checkError);
+      return { success: false, error: checkError.message };
+    }
+
+    if (existingAdmin) {
+      return { success: false, error: "User is already an admin" };
+    }
+
+    // Define permissions based on role
+    const permissions = {
+      can_approve_owners: true,
+      can_approve_submissions: true,
+      can_edit_dining_spots: true,
+      can_delete_content: role === "super_admin" || role === "admin",
+      can_manage_admins: role === "super_admin",
+    };
+
+    // Insert new admin user
+    const { error: insertError } = await supabase.from("admin_users").insert({
+      user_id: userId,
+      role,
+      permissions,
+    });
+
+    if (insertError) {
+      logger.error("[Admin] Error promoting user to admin:", insertError);
+      return { success: false, error: insertError.message };
+    }
+
+    logger.info(`[Admin] User ${userId} promoted to ${role}`);
+    return { success: true };
+  } catch (error) {
+    logger.error("[Admin] Unexpected error promoting user to admin:", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Unknown error",
+    };
+  }
+};
+
+// Remove admin privileges from a user
+export const removeAdminPrivileges = async (
+  userId: string
+): Promise<{ success: boolean; error?: string }> => {
+  try {
+    requireOnline("remove admin privileges");
+
+    const { error } = await supabase
+      .from("admin_users")
+      .delete()
+      .eq("user_id", userId);
+
+    if (error) {
+      logger.error("[Admin] Error removing admin privileges:", error);
+      return { success: false, error: error.message };
+    }
+
+    logger.info(`[Admin] Admin privileges removed from user ${userId}`);
+    return { success: true };
+  } catch (error) {
+    logger.error("[Admin] Unexpected error removing admin privileges:", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Unknown error",
+    };
+  }
+};
+
+// Update admin role
+export const updateAdminRole = async (
+  userId: string,
+  newRole: AdminRole
+): Promise<{ success: boolean; error?: string }> => {
+  try {
+    requireOnline("update admin role");
+
+    // Define permissions based on role
+    const permissions = {
+      can_approve_owners: true,
+      can_approve_submissions: true,
+      can_edit_dining_spots: true,
+      can_delete_content: newRole === "super_admin" || newRole === "admin",
+      can_manage_admins: newRole === "super_admin",
+    };
+
+    const { error } = await supabase
+      .from("admin_users")
+      .update({
+        role: newRole,
+        permissions,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("user_id", userId);
+
+    if (error) {
+      logger.error("[Admin] Error updating admin role:", error);
+      return { success: false, error: error.message };
+    }
+
+    logger.info(`[Admin] Updated user ${userId} role to ${newRole}`);
+    return { success: true };
+  } catch (error) {
+    logger.error("[Admin] Unexpected error updating admin role:", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Unknown error",
+    };
+  }
+};
