@@ -108,12 +108,13 @@ export default function MenuManagementScreen() {
 
   // State for managing variants
   const [itemVariants, setItemVariants] = useState<MenuItemVariant[]>([]);
-  const [isLoadingVariants, setIsLoadingVariants] = useState(false);
+  const [, setIsLoadingVariants] = useState(false);
   const [isFetchingNutrition, setIsFetchingNutrition] = useState(false);
   const [showNutrients, setShowNutrients] = useState(false);
 
   useEffect(() => {
     loadRestaurants();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOwnerOnly]);
 
   const loadRestaurants = async () => {
@@ -139,6 +140,7 @@ export default function MenuManagementScreen() {
       await loadMenu(selectedRestaurant);
       setIsRefreshing(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedRestaurant]);
 
   const loadMenu = async (restaurant: DiningSpot) => {
@@ -241,6 +243,7 @@ export default function MenuManagementScreen() {
       });
       realtimeChannelsRef.current = [];
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedRestaurant]);
 
   // ========================================================================
@@ -470,12 +473,12 @@ export default function MenuManagementScreen() {
         ? parseServingSizeToGrams(itemForm.serving_size)
         : undefined;
 
-      const nutrition = await getNutritionWithFallback(
-        itemForm.name,
-        servingGrams || 100
-      );
+      const result = await getNutritionWithFallback(itemForm.name, {
+        portionGrams: servingGrams || 100,
+      });
 
-      if (nutrition) {
+      if (result && result.data) {
+        const nutrition = result.data;
         // Update the form with fetched nutrition data
         setItemForm((prev) => ({
           ...prev,
@@ -504,7 +507,7 @@ export default function MenuManagementScreen() {
             `• Protein: ${nutrition.protein_g?.toFixed(1)}g\n` +
             `• Carbs: ${nutrition.carbs_g?.toFixed(1)}g\n` +
             `• Fat: ${nutrition.fat_g?.toFixed(1)}g\n\n` +
-            `Per ${servingGrams || 100}g serving.\n\n` +
+            `Per ${servingGrams || 100}g serving (Source: ${result.source}).\n\n` +
             `The form has been updated with the fetched data.`,
           buttons: [{ text: "OK" }],
         });
@@ -532,10 +535,7 @@ export default function MenuManagementScreen() {
   const handleFetchNutritionForExistingItem = async (item: any) => {
     setIsFetchingNutrition(true);
     try {
-      const updatedItem = await fetchNutritionForMenuItem(
-        item.id,
-        item.serving_size
-      );
+      const updatedItem = await fetchNutritionForMenuItem(item.id);
 
       if (updatedItem) {
         showAlert({
@@ -974,7 +974,7 @@ export default function MenuManagementScreen() {
                       { color: theme.colors.textSecondary },
                     ]}
                   >
-                    Tap the "+ Section" button to add your first menu section
+                    Tap the &quot;+ Section&quot; button to add your first menu section
                   </Text>
                 </View>
               ) : (
@@ -1484,7 +1484,7 @@ export default function MenuManagementScreen() {
                   { color: theme.colors.textSecondary },
                 ]}
               >
-                Tap "Auto-Fetch" to estimate nutrition from the item name
+                Tap &quot;Auto-Fetch&quot; to estimate nutrition from the item name
               </Text>
             )}
 
@@ -1521,7 +1521,7 @@ export default function MenuManagementScreen() {
               <>
                 <ThemedText
                   variant="subtitle"
-                  style={[styles.label, { marginTop: 16 }]}
+                  style={{ marginBottom: 8, marginTop: 16 }}
                 >
                   Macronutrients
                 </ThemedText>
@@ -1612,7 +1612,7 @@ export default function MenuManagementScreen() {
                 {/* Additional Nutrients Section */}
                 <ThemedText
                   variant="subtitle"
-                  style={[styles.label, { marginTop: 16 }]}
+                  style={{ marginBottom: 8, marginTop: 16 }}
                 >
                   Additional Nutrients
                 </ThemedText>

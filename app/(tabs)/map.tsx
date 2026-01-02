@@ -303,25 +303,27 @@ const MapScreen: React.FC = () => {
                 const currentStep = routeSteps[currentStepIndex];
                 if (currentStep && currentStep.maneuver) {
                   const stepLocation = currentStep.maneuver.location;
-                  const distanceToManeuver = calculateDistance(
-                    newLocation.latitude,
-                    newLocation.longitude,
-                    stepLocation[1],
-                    stepLocation[0]
-                  );
-
-                  setDistanceToNextManeuver(distanceToManeuver);
-
-                  // Auto-advance to next step if within threshold of maneuver
-                  if (
-                    distanceToManeuver < NAVIGATION.STEP_ADVANCE_THRESHOLD &&
-                    currentStepIndex < routeSteps.length - 1
-                  ) {
-                    logger.log(
-                      "[Map] Advancing to next step:",
-                      currentStepIndex + 1
+                  if (stepLocation) {
+                    const distanceToManeuver = calculateDistance(
+                      newLocation.latitude,
+                      newLocation.longitude,
+                      stepLocation[1],
+                      stepLocation[0]
                     );
-                    setCurrentStepIndex(currentStepIndex + 1);
+
+                    setDistanceToNextManeuver(distanceToManeuver);
+
+                    // Auto-advance to next step if within threshold of maneuver
+                    if (
+                      distanceToManeuver < NAVIGATION.STEP_ADVANCE_THRESHOLD &&
+                      currentStepIndex < routeSteps.length - 1
+                    ) {
+                      logger.log(
+                        "[Map] Advancing to next step:",
+                        currentStepIndex + 1
+                      );
+                      setCurrentStepIndex(currentStepIndex + 1);
+                    }
                   }
                 }
 
@@ -343,11 +345,13 @@ const MapScreen: React.FC = () => {
                     newLocation.latitude,
                     newLocation.longitude
                   );
-                  setRouteGeoJSON({
-                    type: "Feature",
-                    properties: {},
-                    geometry: trimmedGeometry,
-                  });
+                  if (trimmedGeometry) {
+                    setRouteGeoJSON({
+                      type: "Feature",
+                      properties: {},
+                      geometry: trimmedGeometry,
+                    });
+                  }
                 }
               }
             }

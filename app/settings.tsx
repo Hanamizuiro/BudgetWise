@@ -50,7 +50,7 @@ export default function SettingsScreen() {
     if (!user) return;
     try {
       const status = await getOwnerStatus(user.id);
-      setIsOwner(status.isOwner);
+      setIsOwner(status !== null);
     } catch (error) {
       logger.error("[Settings] Error checking owner status:", error);
     }

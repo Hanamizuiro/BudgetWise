@@ -33,7 +33,7 @@ const FavoritesScreen: React.FC = () => {
     loadMoreFavorites,
   } = useFavorites();
   const { theme } = useTheme();
-  const router = useRouter();
+  const _router = useRouter(); // Kept for potential future use
   const [selectedRestaurant, setSelectedRestaurant] =
     useState<DiningSpot | null>(null);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
@@ -322,7 +322,7 @@ const FavoritesScreen: React.FC = () => {
             spot={selectedRestaurant}
             onClose={handleCloseDetail}
             onSpotUpdate={handleSpotUpdate}
-            onLocateOnMap={() => navigateToTab("map")}
+            onLocateOnMap={() => navigateToTab("/(tabs)/map")}
           />
         )}
       </Modal>

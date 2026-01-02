@@ -21,7 +21,7 @@ import {
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
 export default function LoginScreen() {
-  const router = useRouter();
+  useRouter(); // Keep hook for potential future navigation
   const { showAlert, AlertComponent } = useCustomAlert();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

@@ -73,12 +73,6 @@ const mapLabelsToOptions = (labels: string[]): FoodCategoryOption[] => {
   return options.sort((a, b) => a.label.localeCompare(b.label));
 };
 
-/**
- * Preferences Screen - Clean, simple implementation
- * Can be accessed in two modes:
- * 1. First-time: ?firstTime=true (requires min 3 selections, has skip button)
- * 2. Edit mode: No params (can select any amount, no skip button)
- */
 export default function PreferencesScreen() {
   const { theme } = useTheme();
   const router = useRouter();

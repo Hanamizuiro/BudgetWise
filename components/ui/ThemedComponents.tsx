@@ -374,22 +374,39 @@ interface ThemedCardProps {
   children: React.ReactNode;
   style?: ViewStyle;
   onPress?: () => void;
+  variant?: 'default' | 'outlined' | 'elevated';
 }
 
-export function ThemedCard({ children, style, onPress }: ThemedCardProps) {
+export function ThemedCard({ children, style, onPress, variant = 'default' }: ThemedCardProps) {
   const { theme } = useTheme();
+
+  const variantStyles: Record<string, ViewStyle> = {
+    default: {
+      backgroundColor: theme.colors.surface,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    outlined: {
+      backgroundColor: 'transparent',
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    elevated: {
+      backgroundColor: theme.colors.surface,
+      borderWidth: 0,
+      ...theme.shadows.lg,
+    },
+  };
 
   const CardContent = (
     <View
       style={[
         {
-          backgroundColor: theme.colors.surface,
           borderRadius: theme.borderRadius.lg,
           padding: theme.spacing.base,
-          borderWidth: 1,
-          borderColor: theme.colors.border,
           ...theme.shadows.md,
         },
+        variantStyles[variant],
         style,
       ]}
     >

@@ -93,7 +93,8 @@ module.exports = () => {
             locationWhenInUsePermission: "Show current location on map."
           }
         ],
-        "expo-font"
+        "expo-font",
+        "expo-web-browser"
       ],
       experiments: {
         typedRoutes: true,
