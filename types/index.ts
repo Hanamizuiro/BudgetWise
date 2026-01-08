@@ -15,6 +15,7 @@ export type SpotType = "dining" | "campus_service";
  */
 export type CampusServiceCategory =
   | "printing"
+  | "photocopy"
   | "souvenir"
   | "laundry"
   | "school_supplies"
@@ -128,6 +129,12 @@ export type Review = {
   photo_urls: string[] | null; // URLs of review photos
   created_at: string;
   updated_at: string;
+  // Moderation fields
+  is_hidden?: boolean;
+  is_verified?: boolean;
+  moderation_reason?: string | null;
+  moderated_by?: string | null;
+  moderated_at?: string | null;
   user?: {
     full_name: string;
     avatar_url: string | null;
@@ -290,6 +297,7 @@ export type DiningSpotWithMenu = DiningSpot & {
 export type ReviewWithProfile = Review & {
   user_name: string | null;
   user_avatar: string | null;
+  user_avatar_url?: string | null; // Alternative field name from some queries
 };
 
 /**

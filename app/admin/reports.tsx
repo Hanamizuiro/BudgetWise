@@ -1,0 +1,1037 @@
+import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { ThemedText } from "@/components/ui/ThemedComponents";
+import { useAuth } from "@/contexts/AuthContext";
+import { useTheme } from "@/contexts/ThemeContext";
+import { checkIsAdmin } from "@/services/adminService";
+import {
+  getPendingReports,
+  getReportStats,
+  Report,
+  REPORT_CATEGORIES,
+  ReportStatus,
+  ReportTargetType,
+  updateReportStatus,
+} from "@/services/reportService";
+import { adminDeleteReview, hideReview } from "@/services/reviewsService";
+import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+
+type FilterType = "all" | ReportTargetType;
+
+export default function ReportsScreen() {
+  const { theme } = useTheme();
+  const { user } = useAuth();
+  const router = useRouter();
+  const { showAlert, AlertComponent } = useCustomAlert();
+
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [reports, setReports] = useState<Report[]>([]);
+  const [totalReports, setTotalReports] = useState(0);
+  const [stats, setStats] = useState<{
+    pending: number;
+    underReview: number;
+    resolvedThisWeek: number;
+  } | null>(null);
+  const [filter, setFilter] = useState<FilterType>("all");
+  const [selectedReport, setSelectedReport] = useState<Report | null>(null);
+  const [resolutionNotes, setResolutionNotes] = useState("");
+  const [isProcessing, setIsProcessing] = useState(false);
+
+  const loadData = useCallback(async () => {
+    try {
+      const [reportsResult, statsResult] = await Promise.all([
+        getPendingReports({
+          limit: 50,
+          targetType: filter === "all" ? undefined : filter,
+        }),
+        getReportStats(),
+      ]);
+
+      setReports(reportsResult.data);
+      setTotalReports(reportsResult.total);
+      setStats(statsResult);
+    } catch (error) {
+      console.error("Error loading reports:", error);
+    } finally {
+      setIsLoading(false);
+      setIsRefreshing(false);
+    }
+  }, [filter]);
+
+  const checkAdminAccess = useCallback(async () => {
+    if (!user) {
+      showAlert({
+        title: "Access Denied",
+        message: "Please log in to access this page",
+        buttons: [{ text: "OK", onPress: () => router.back() }],
+      });
+      return;
+    }
+
+    const adminStatus = await checkIsAdmin(user.id);
+    if (!adminStatus) {
+      showAlert({
+        title: "Access Denied",
+        message: "You don't have permission to access this page",
+        buttons: [{ text: "OK", onPress: () => router.back() }],
+      });
+      return;
+    }
+
+    setIsAdmin(true);
+    loadData();
+  }, [user, showAlert, router, loadData]);
+
+  useEffect(() => {
+    checkAdminAccess();
+  }, [checkAdminAccess]);
+
+  useEffect(() => {
+    if (isAdmin) {
+      loadData();
+    }
+  }, [filter, isAdmin, loadData]);
+
+  const handleRefresh = () => {
+    setIsRefreshing(true);
+    loadData();
+  };
+
+  const handleResolve = async (action: "resolve" | "dismiss") => {
+    if (!selectedReport) return;
+
+    setIsProcessing(true);
+    try {
+      const newStatus: ReportStatus =
+        action === "resolve" ? "resolved" : "dismissed";
+
+      const result = await updateReportStatus(
+        selectedReport.id,
+        newStatus,
+        resolutionNotes.trim() || undefined
+      );
+
+      if (result.success) {
+        showAlert({
+          title: "Success",
+          message: `Report ${action === "resolve" ? "resolved" : "dismissed"} successfully`,
+          buttons: [{ text: "OK" }],
+        });
+        setSelectedReport(null);
+        setResolutionNotes("");
+        loadData();
+      } else {
+        showAlert({
+          title: "Error",
+          message: result.error || "Failed to update report",
+          buttons: [{ text: "OK" }],
+        });
+      }
+    } catch {
+      showAlert({
+        title: "Error",
+        message: "An unexpected error occurred",
+        buttons: [{ text: "OK" }],
+      });
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleTakeAction = async (actionType: "hide" | "delete") => {
+    if (!selectedReport) return;
+
+    if (selectedReport.target_type !== "review") {
+      showAlert({
+        title: "Not Supported",
+        message: "Actions are currently only supported for review reports",
+        buttons: [{ text: "OK" }],
+      });
+      return;
+    }
+
+    Alert.alert(
+      actionType === "hide" ? "Hide Review" : "Delete Review",
+      actionType === "hide"
+        ? "This will hide the review from public view. It can be restored later."
+        : "This will permanently delete the review. This action cannot be undone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: actionType === "hide" ? "Hide" : "Delete",
+          style: "destructive",
+          onPress: async () => {
+            setIsProcessing(true);
+            try {
+              const reason =
+                `Action taken from report: ${REPORT_CATEGORIES[selectedReport.category].label}. ${resolutionNotes}`.trim();
+
+              let result;
+              if (actionType === "hide") {
+                result = await hideReview(selectedReport.target_id, reason);
+              } else {
+                result = await adminDeleteReview(selectedReport.target_id);
+              }
+
+              if (result.success) {
+                // Also resolve the report
+                await updateReportStatus(selectedReport.id, "resolved", reason);
+
+                showAlert({
+                  title: "Success",
+                  message: `Review ${actionType === "hide" ? "hidden" : "deleted"} and report resolved`,
+                  buttons: [{ text: "OK" }],
+                });
+                setSelectedReport(null);
+                setResolutionNotes("");
+                loadData();
+              } else {
+                showAlert({
+                  title: "Error",
+                  message: result.error || "Failed to process action",
+                  buttons: [{ text: "OK" }],
+                });
+              }
+            } catch {
+              showAlert({
+                title: "Error",
+                message: "An unexpected error occurred",
+                buttons: [{ text: "OK" }],
+              });
+            } finally {
+              setIsProcessing(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const getTargetTypeIcon = (
+    type: ReportTargetType
+  ): keyof typeof Ionicons.glyphMap => {
+    switch (type) {
+      case "review":
+        return "star";
+      case "restaurant":
+        return "restaurant";
+      case "user":
+        return "person";
+      case "menu_item":
+        return "fast-food";
+      default:
+        return "document";
+    }
+  };
+
+  const getTargetTypeColor = (type: ReportTargetType): string => {
+    switch (type) {
+      case "review":
+        return "#FFC107";
+      case "restaurant":
+        return "#4CAF50";
+      case "user":
+        return "#2196F3";
+      case "menu_item":
+        return "#FF9800";
+      default:
+        return "#9E9E9E";
+    }
+  };
+
+  const formatDate = (dateStr: string): string => {
+    const date = new Date(dateStr);
+    return date.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  };
+
+  if (!isAdmin || isLoading) {
+    return (
+      <View
+        style={[styles.container, { backgroundColor: theme.colors.background }]}
+      >
+        {AlertComponent}
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={theme.colors.primary} />
+          <Text
+            style={[styles.loadingText, { color: theme.colors.textSecondary }]}
+          >
+            {isLoading ? "Loading reports..." : "Checking access..."}
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View
+      style={[styles.container, { backgroundColor: theme.colors.background }]}
+    >
+      {AlertComponent}
+
+      {/* Header */}
+      <View style={[styles.header, { borderBottomColor: theme.colors.border }]}>
+        <TouchableOpacity
+          onPress={() => router.back()}
+          style={styles.backButton}
+        >
+          <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
+        </TouchableOpacity>
+        <View style={styles.headerContent}>
+          <ThemedText variant="h2" style={styles.headerTitle}>
+            Reports
+          </ThemedText>
+          <ThemedText
+            variant="caption"
+            style={{ color: theme.colors.textSecondary }}
+          >
+            Content Moderation
+          </ThemedText>
+        </View>
+        <View style={{ width: 40 }} />
+      </View>
+
+      <ScrollView
+        style={styles.scrollView}
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={handleRefresh}
+            colors={[theme.colors.primary]}
+            tintColor={theme.colors.primary}
+          />
+        }
+      >
+        {/* Stats Overview */}
+        {stats && (
+          <View style={styles.statsRow}>
+            <View
+              style={[
+                styles.statCard,
+                { backgroundColor: theme.colors.surface },
+              ]}
+            >
+              <Text style={[styles.statValue, { color: "#FF5722" }]}>
+                {stats.pending}
+              </Text>
+              <Text
+                style={[
+                  styles.statLabel,
+                  { color: theme.colors.textSecondary },
+                ]}
+              >
+                Pending
+              </Text>
+            </View>
+            <View
+              style={[
+                styles.statCard,
+                { backgroundColor: theme.colors.surface },
+              ]}
+            >
+              <Text style={[styles.statValue, { color: "#FF9800" }]}>
+                {stats.underReview}
+              </Text>
+              <Text
+                style={[
+                  styles.statLabel,
+                  { color: theme.colors.textSecondary },
+                ]}
+              >
+                In Review
+              </Text>
+            </View>
+            <View
+              style={[
+                styles.statCard,
+                { backgroundColor: theme.colors.surface },
+              ]}
+            >
+              <Text style={[styles.statValue, { color: "#4CAF50" }]}>
+                {stats.resolvedThisWeek}
+              </Text>
+              <Text
+                style={[
+                  styles.statLabel,
+                  { color: theme.colors.textSecondary },
+                ]}
+              >
+                Resolved (7d)
+              </Text>
+            </View>
+          </View>
+        )}
+
+        {/* Filter Tabs */}
+        <View style={styles.filterContainer}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            {(
+              [
+                "all",
+                "review",
+                "restaurant",
+                "user",
+                "menu_item",
+              ] as FilterType[]
+            ).map((filterOption) => (
+              <TouchableOpacity
+                key={filterOption}
+                style={[
+                  styles.filterChip,
+                  {
+                    backgroundColor:
+                      filter === filterOption
+                        ? theme.colors.primary
+                        : theme.colors.surface,
+                  },
+                ]}
+                onPress={() => setFilter(filterOption)}
+              >
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    {
+                      color:
+                        filter === filterOption
+                          ? "#FFFFFF"
+                          : theme.colors.textSecondary,
+                    },
+                  ]}
+                >
+                  {filterOption === "all"
+                    ? "All"
+                    : filterOption === "menu_item"
+                      ? "Menu Items"
+                      : filterOption.charAt(0).toUpperCase() +
+                        filterOption.slice(1) +
+                        "s"}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+
+        {/* Reports List */}
+        <View style={styles.section}>
+          <ThemedText variant="h3" style={styles.sectionTitle}>
+            {filter === "all"
+              ? "All Reports"
+              : `${filter.charAt(0).toUpperCase() + filter.slice(1)} Reports`}{" "}
+            ({totalReports})
+          </ThemedText>
+
+          {reports.length === 0 ? (
+            <View
+              style={[
+                styles.emptyState,
+                { backgroundColor: theme.colors.surface },
+              ]}
+            >
+              <Ionicons name="checkmark-circle" size={48} color="#4CAF50" />
+              <Text
+                style={[
+                  styles.emptyText,
+                  { color: theme.colors.textSecondary },
+                ]}
+              >
+                No pending reports
+              </Text>
+            </View>
+          ) : (
+            reports.map((report) => (
+              <TouchableOpacity
+                key={report.id}
+                style={[
+                  styles.reportCard,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    ...theme.shadows.sm,
+                  },
+                ]}
+                onPress={() => setSelectedReport(report)}
+              >
+                <View style={styles.reportHeader}>
+                  <View
+                    style={[
+                      styles.typeIcon,
+                      {
+                        backgroundColor:
+                          getTargetTypeColor(report.target_type) + "20",
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={getTargetTypeIcon(report.target_type)}
+                      size={20}
+                      color={getTargetTypeColor(report.target_type)}
+                    />
+                  </View>
+                  <View style={styles.reportInfo}>
+                    <Text
+                      style={[
+                        styles.reportCategory,
+                        { color: theme.colors.text },
+                      ]}
+                    >
+                      {REPORT_CATEGORIES[report.category].label}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.reportType,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      {report.target_type.replace("_", " ")} report
+                    </Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.statusBadge,
+                      {
+                        backgroundColor:
+                          report.status === "pending" ? "#FFF3E0" : "#E3F2FD",
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.statusText,
+                        {
+                          color:
+                            report.status === "pending" ? "#FF9800" : "#2196F3",
+                        },
+                      ]}
+                    >
+                      {report.status === "under_review"
+                        ? "In Review"
+                        : "Pending"}
+                    </Text>
+                  </View>
+                </View>
+
+                {report.description && (
+                  <Text
+                    style={[
+                      styles.reportDescription,
+                      { color: theme.colors.text },
+                    ]}
+                    numberOfLines={2}
+                  >
+                    {report.description}
+                  </Text>
+                )}
+
+                <Text
+                  style={[
+                    styles.reportDate,
+                    { color: theme.colors.textSecondary },
+                  ]}
+                >
+                  Reported {formatDate(report.created_at)}
+                </Text>
+              </TouchableOpacity>
+            ))
+          )}
+        </View>
+      </ScrollView>
+
+      {/* Report Detail Modal */}
+      <Modal
+        visible={!!selectedReport}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setSelectedReport(null)}
+      >
+        {selectedReport && (
+          <View
+            style={[
+              styles.modalContainer,
+              { backgroundColor: theme.colors.background },
+            ]}
+          >
+            <View
+              style={[
+                styles.modalHeader,
+                { borderBottomColor: theme.colors.border },
+              ]}
+            >
+              <TouchableOpacity
+                onPress={() => setSelectedReport(null)}
+                style={styles.modalClose}
+              >
+                <Ionicons name="close" size={24} color={theme.colors.text} />
+              </TouchableOpacity>
+              <ThemedText variant="h3">Report Details</ThemedText>
+              <View style={{ width: 40 }} />
+            </View>
+
+            <ScrollView style={styles.modalContent}>
+              {/* Report Info */}
+              <View
+                style={[
+                  styles.detailCard,
+                  { backgroundColor: theme.colors.surface },
+                ]}
+              >
+                <View style={styles.detailRow}>
+                  <Text
+                    style={[
+                      styles.detailLabel,
+                      { color: theme.colors.textSecondary },
+                    ]}
+                  >
+                    Type
+                  </Text>
+                  <Text
+                    style={[styles.detailValue, { color: theme.colors.text }]}
+                  >
+                    {selectedReport.target_type.replace("_", " ")}
+                  </Text>
+                </View>
+                <View style={styles.detailRow}>
+                  <Text
+                    style={[
+                      styles.detailLabel,
+                      { color: theme.colors.textSecondary },
+                    ]}
+                  >
+                    Category
+                  </Text>
+                  <Text
+                    style={[styles.detailValue, { color: theme.colors.text }]}
+                  >
+                    {REPORT_CATEGORIES[selectedReport.category].label}
+                  </Text>
+                </View>
+                <View style={styles.detailRow}>
+                  <Text
+                    style={[
+                      styles.detailLabel,
+                      { color: theme.colors.textSecondary },
+                    ]}
+                  >
+                    Target ID
+                  </Text>
+                  <Text
+                    style={[styles.detailValue, { color: theme.colors.text }]}
+                    numberOfLines={1}
+                  >
+                    {selectedReport.target_id.slice(0, 8)}...
+                  </Text>
+                </View>
+                <View style={styles.detailRow}>
+                  <Text
+                    style={[
+                      styles.detailLabel,
+                      { color: theme.colors.textSecondary },
+                    ]}
+                  >
+                    Reported
+                  </Text>
+                  <Text
+                    style={[styles.detailValue, { color: theme.colors.text }]}
+                  >
+                    {formatDate(selectedReport.created_at)}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Description */}
+              {selectedReport.description && (
+                <View
+                  style={[
+                    styles.detailCard,
+                    { backgroundColor: theme.colors.surface },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.detailLabel,
+                      { color: theme.colors.textSecondary },
+                    ]}
+                  >
+                    Reporter&apos;s Description
+                  </Text>
+                  <Text
+                    style={[
+                      styles.descriptionText,
+                      { color: theme.colors.text },
+                    ]}
+                  >
+                    {selectedReport.description}
+                  </Text>
+                </View>
+              )}
+
+              {/* Resolution Notes */}
+              <View
+                style={[
+                  styles.detailCard,
+                  { backgroundColor: theme.colors.surface },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.detailLabel,
+                    { color: theme.colors.textSecondary },
+                  ]}
+                >
+                  Resolution Notes (Optional)
+                </Text>
+                <TextInput
+                  style={[
+                    styles.notesInput,
+                    {
+                      backgroundColor: theme.colors.background,
+                      color: theme.colors.text,
+                      borderColor: theme.colors.border,
+                    },
+                  ]}
+                  placeholder="Add notes about how this was resolved..."
+                  placeholderTextColor={theme.colors.textSecondary}
+                  value={resolutionNotes}
+                  onChangeText={setResolutionNotes}
+                  multiline
+                  numberOfLines={3}
+                />
+              </View>
+
+              {/* Actions for Review Reports */}
+              {selectedReport.target_type === "review" && (
+                <View style={styles.actionSection}>
+                  <ThemedText variant="h4" style={styles.actionTitle}>
+                    Review Actions
+                  </ThemedText>
+                  <View style={styles.actionButtons}>
+                    <TouchableOpacity
+                      style={[
+                        styles.actionButton,
+                        { backgroundColor: "#FFF3E0" },
+                      ]}
+                      onPress={() => handleTakeAction("hide")}
+                      disabled={isProcessing}
+                    >
+                      <Ionicons name="eye-off" size={20} color="#FF9800" />
+                      <Text
+                        style={[styles.actionButtonText, { color: "#FF9800" }]}
+                      >
+                        Hide Review
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[
+                        styles.actionButton,
+                        { backgroundColor: "#FFEBEE" },
+                      ]}
+                      onPress={() => handleTakeAction("delete")}
+                      disabled={isProcessing}
+                    >
+                      <Ionicons name="trash" size={20} color="#F44336" />
+                      <Text
+                        style={[styles.actionButtonText, { color: "#F44336" }]}
+                      >
+                        Delete Review
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
+            </ScrollView>
+
+            {/* Bottom Actions */}
+            <View
+              style={[
+                styles.modalFooter,
+                { borderTopColor: theme.colors.border },
+              ]}
+            >
+              <TouchableOpacity
+                style={[styles.footerButton, { backgroundColor: "#E8F5E9" }]}
+                onPress={() => handleResolve("resolve")}
+                disabled={isProcessing}
+              >
+                {isProcessing ? (
+                  <ActivityIndicator size="small" color="#4CAF50" />
+                ) : (
+                  <>
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={20}
+                      color="#4CAF50"
+                    />
+                    <Text
+                      style={[styles.footerButtonText, { color: "#4CAF50" }]}
+                    >
+                      Mark Resolved
+                    </Text>
+                  </>
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.footerButton, { backgroundColor: "#ECEFF1" }]}
+                onPress={() => handleResolve("dismiss")}
+                disabled={isProcessing}
+              >
+                <Ionicons name="close-circle" size={20} color="#607D8B" />
+                <Text style={[styles.footerButtonText, { color: "#607D8B" }]}>
+                  Dismiss
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  loadingText: {
+    marginTop: 16,
+    fontSize: 16,
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingTop: 60,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+  },
+  backButton: {
+    padding: 8,
+  },
+  headerContent: {
+    flex: 1,
+    alignItems: "center",
+  },
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: "bold",
+  },
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: 20,
+  },
+  statsRow: {
+    flexDirection: "row",
+    gap: 12,
+    marginBottom: 20,
+  },
+  statCard: {
+    flex: 1,
+    padding: 16,
+    borderRadius: 12,
+    alignItems: "center",
+  },
+  statValue: {
+    fontSize: 24,
+    fontWeight: "bold",
+  },
+  statLabel: {
+    fontSize: 12,
+    marginTop: 4,
+  },
+  filterContainer: {
+    marginBottom: 20,
+  },
+  filterChip: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    marginRight: 8,
+  },
+  filterChipText: {
+    fontSize: 14,
+    fontWeight: "500",
+  },
+  section: {
+    marginBottom: 24,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: "bold",
+    marginBottom: 16,
+  },
+  emptyState: {
+    padding: 40,
+    borderRadius: 12,
+    alignItems: "center",
+    gap: 12,
+  },
+  emptyText: {
+    fontSize: 16,
+  },
+  reportCard: {
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+  },
+  reportHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  typeIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 12,
+  },
+  reportInfo: {
+    flex: 1,
+  },
+  reportCategory: {
+    fontSize: 16,
+    fontWeight: "600",
+  },
+  reportType: {
+    fontSize: 13,
+    marginTop: 2,
+    textTransform: "capitalize",
+  },
+  statusBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  statusText: {
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  reportDescription: {
+    fontSize: 14,
+    lineHeight: 20,
+    marginBottom: 8,
+  },
+  reportDate: {
+    fontSize: 12,
+  },
+  modalContainer: {
+    flex: 1,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+  },
+  modalClose: {
+    padding: 8,
+  },
+  modalContent: {
+    flex: 1,
+    padding: 20,
+  },
+  detailCard: {
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 16,
+  },
+  detailRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 8,
+  },
+  detailLabel: {
+    fontSize: 14,
+  },
+  detailValue: {
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  descriptionText: {
+    fontSize: 14,
+    lineHeight: 22,
+    marginTop: 8,
+  },
+  notesInput: {
+    marginTop: 8,
+    padding: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    fontSize: 14,
+    minHeight: 80,
+    textAlignVertical: "top",
+  },
+  actionSection: {
+    marginTop: 8,
+  },
+  actionTitle: {
+    fontSize: 16,
+    fontWeight: "600",
+    marginBottom: 12,
+  },
+  actionButtons: {
+    flexDirection: "row",
+    gap: 12,
+  },
+  actionButton: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 12,
+    borderRadius: 8,
+    gap: 8,
+  },
+  actionButtonText: {
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  modalFooter: {
+    flexDirection: "row",
+    padding: 20,
+    gap: 12,
+    borderTopWidth: 1,
+  },
+  footerButton: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 14,
+    borderRadius: 8,
+    gap: 8,
+  },
+  footerButtonText: {
+    fontSize: 15,
+    fontWeight: "600",
+  },
+});

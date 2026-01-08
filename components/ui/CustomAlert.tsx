@@ -9,12 +9,7 @@ import {
   Text,
   View,
 } from "react-native";
-import Animated, {
-  FadeIn,
-  FadeOut,
-  ZoomIn,
-  ZoomOut,
-} from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 
 export interface AlertButton {
   text: string;
@@ -101,15 +96,15 @@ export default function CustomAlert({
       statusBarTranslucent
     >
       <Animated.View
-        entering={FadeIn.duration(200)}
-        exiting={FadeOut.duration(150)}
+        entering={FadeIn.duration(150)}
+        exiting={FadeOut.duration(100)}
         style={styles.overlay}
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 
         <Animated.View
-          entering={ZoomIn.duration(200).springify().damping(15)}
-          exiting={ZoomOut.duration(150)}
+          entering={FadeIn.duration(150)}
+          exiting={FadeOut.duration(100)}
           style={[
             styles.alertContainer,
             { backgroundColor: theme.colors.surface },

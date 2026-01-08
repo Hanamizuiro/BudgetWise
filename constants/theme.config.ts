@@ -231,9 +231,10 @@ export const Shadows = {
 
 export const Animation = {
   duration: {
+    instant: 100,
     fast: 150,
-    normal: 250,
-    slow: 350,
+    normal: 200,
+    slow: 300,
   },
   easing: {
     linear: "linear",

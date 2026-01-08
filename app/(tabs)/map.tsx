@@ -26,7 +26,6 @@ import {
   convertToGeoJSON,
   heatmapConfig,
 } from "@/utils/mapClustering";
-import { Ionicons } from "@expo/vector-icons";
 import BottomSheet from "@gorhom/bottom-sheet";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import Constants from "expo-constants";
@@ -38,7 +37,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 
 // Initialize Mapbox with error handling, but guard against module load failures so tabs can still register
 const mapboxToken =
@@ -159,9 +158,9 @@ const MapScreen: React.FC = () => {
   // Track offline mode for potential UI indicators
   const [, setIsOfflineMode] = useState(!isOnline());
   // Heatmap toggle for affordability visualization
-  const [showHeatmap, setShowHeatmap] = useState(false);
+  const [showHeatmap] = useState(false);
   // Campus services toggle to show/hide non-food spots
-  const [showCampusServices, setShowCampusServices] = useState(true);
+  const [showCampusServices] = useState(true);
 
   // Real-time sync refs
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
@@ -623,18 +622,6 @@ const MapScreen: React.FC = () => {
     [safeSetCamera, spotsById, handleMarkerPress]
   );
 
-  // Toggle heatmap visibility
-  const toggleHeatmap = useCallback(() => {
-    setShowHeatmap((prev) => !prev);
-    haptics.light();
-  }, []);
-
-  // Toggle campus services visibility
-  const toggleCampusServices = useCallback(() => {
-    setShowCampusServices((prev) => !prev);
-    haptics.light();
-  }, []);
-
   // **CHANGE 2: A handler to sync state when the user manually closes the sheet**
   const handleSheetClose = useCallback(() => {
     setSelectedSpot(null);
@@ -1028,6 +1015,17 @@ const MapScreen: React.FC = () => {
             pitch={isNavigating ? 60 : 0}
             animationDuration={2000}
           />
+
+          {/* Define icons for markers */}
+          {Images && (
+            <Images
+              images={{
+                "food-icon": require("@/assets/images/mapIcons/foodSpot.png"),
+                "utility-icon": require("@/assets/images/mapIcons/utilitySpot.png"),
+              }}
+            />
+          )}
+
           <LocationPuck
             pulsing={{ isEnabled: true }}
             puckBearingEnabled={true}
@@ -1094,8 +1092,8 @@ const MapScreen: React.FC = () => {
               id="diningSpotsClustered"
               shape={spotsGeoJSON}
               cluster={true}
-              clusterRadius={50}
-              clusterMaxZoomLevel={14}
+              clusterRadius={60}
+              clusterMaxZoomLevel={16}
               onPress={(e: { features: any[] | undefined }) => {
                 if (e.features && e.features.length > 0) {
                   handleClusterPress(e.features[0]);
@@ -1129,142 +1127,67 @@ const MapScreen: React.FC = () => {
                 }}
               />
 
-              {/* Individual unclustered point circles */}
+              {/* Individual unclustered point circles - Clean minimal design */}
+              {/* Selection indicator - subtle outer ring for selected marker */}
               <CircleLayer
-                id="unclusteredPoints"
-                filter={["!", ["has", "point_count"]]}
+                id="unclusteredPointsOuter"
+                filter={[
+                  "all",
+                  ["!", ["has", "point_count"]],
+                  ["==", ["get", "id"], selectedSpot?.id || ""],
+                ]}
                 style={{
+                  // Subtle glow ring around selected marker
                   circleColor: [
                     "case",
-                    // Campus services get indigo color
                     ["==", ["get", "spotType"], "campus_service"],
-                    "#3F51B5", // Indigo for campus services
-                    // Dining spots use price tier colors
-                    [
-                      "match",
-                      ["get", "priceTier"],
-                      1,
-                      "#4CAF50", // Budget - green
-                      2,
-                      "#FFC107", // Moderate - yellow
-                      3,
-                      "#FF9800", // Premium - orange
-                      4,
-                      "#F44336", // Expensive - red
-                      "#4CAF50", // Default
-                    ],
+                    "rgba(63, 81, 181, 0.2)",
+                    "rgba(76, 175, 80, 0.2)",
                   ],
-                  circleRadius: [
-                    "case",
-                    ["==", ["get", "id"], selectedSpot?.id || ""],
-                    14, // Selected marker larger
-                    10, // Normal size
-                  ],
-                  circleStrokeWidth: [
-                    "case",
-                    ["==", ["get", "id"], selectedSpot?.id || ""],
-                    3, // Selected marker thicker border
-                    2, // Normal border
-                  ],
-                  circleStrokeColor: "#FFFFFF",
+                  circleRadius: 24,
                   circlePitchAlignment: "map",
                 }}
               />
 
-              {/* Restaurant icon for unclustered points */}
-              <SymbolLayer
-                id="unclusteredIcon"
+              {/* Main marker circles - white fill with colored stroke */}
+              <CircleLayer
+                id="unclusteredPoints"
                 filter={["!", ["has", "point_count"]]}
                 style={{
-                  iconImage: "restaurant",
-                  iconSize: 0.8,
-                  iconColor: "#FFFFFF",
-                  iconAllowOverlap: true,
-                  iconIgnorePlacement: true,
+                  circleColor: "#FFFFFF",
+                  circleRadius: 14,
+                  circleStrokeWidth: 3,
+                  circleStrokeColor: [
+                    "case",
+                    ["==", ["get", "spotType"], "campus_service"],
+                    "#42A5F5", // Blue for utility
+                    "#4CAF50", // Green for food
+                  ],
+                  circlePitchAlignment: "map",
+                }}
+              />
+
+              {/* Icons in the center of markers */}
+              <SymbolLayer
+                id="markerIcons"
+                filter={["!", ["has", "point_count"]]}
+                style={{
+                  iconImage: [
+                    "case",
+                    ["==", ["get", "spotType"], "campus_service"],
+                    "utility-icon",
+                    "food-icon",
+                  ],
+                  iconSize: 0.04,
+                  iconAllowOverlap: false,
+                  iconIgnorePlacement: false,
+                  iconPadding: 2,
                 }}
               />
             </ShapeSource>
           )}
-
-          {/* Selected spot highlight marker (rendered on top) */}
-          {isMapReady && selectedSpot && MarkerView && (
-            <MarkerView
-              key={`selected-${selectedSpot.id}`}
-              id={`selected-marker-${selectedSpot.id}`}
-              coordinate={[selectedSpot.longitude, selectedSpot.latitude]}
-              anchor={{ x: 0.5, y: 0.5 }}
-              allowOverlap={true}
-              allowOverlapWithPuck={true}
-            >
-              <Pressable
-                onPress={() => handleMarkerPress(selectedSpot)}
-                style={styles.markerTouchAreaSelected}
-                hitSlop={{ top: 25, bottom: 25, left: 25, right: 25 }}
-                accessibilityRole="button"
-                accessibilityLabel={`${selectedSpot.name}, selected${selectedSpot.average_rating ? `, rated ${selectedSpot.average_rating.toFixed(1)} stars` : ""}`}
-                accessibilityHint="Tap to view restaurant details"
-              >
-                <View style={styles.markerContainerSelected}>
-                  <Ionicons name="restaurant" size={16} color="#4CAF50" />
-                </View>
-              </Pressable>
-            </MarkerView>
-          )}
         </>
       </MapView>
-
-      {/* Map Toggle Buttons Container */}
-      {!isNavigating && (
-        <View style={styles.toggleButtonsContainer}>
-          {/* Heatmap Toggle Button */}
-          <Pressable
-            style={[
-              styles.toggleButton,
-              showHeatmap && styles.toggleButtonActive,
-              { backgroundColor: theme.colors.surface },
-            ]}
-            onPress={toggleHeatmap}
-            accessibilityRole="button"
-            accessibilityLabel={
-              showHeatmap
-                ? "Hide affordability heatmap"
-                : "Show affordability heatmap"
-            }
-            accessibilityState={{ selected: showHeatmap }}
-          >
-            <Ionicons
-              name={showHeatmap ? "flame" : "flame-outline"}
-              size={24}
-              color={showHeatmap ? "#4CAF50" : theme.colors.textSecondary}
-            />
-          </Pressable>
-
-          {/* Campus Services Toggle Button */}
-          <Pressable
-            style={[
-              styles.toggleButton,
-              showCampusServices && styles.toggleButtonActive,
-              { backgroundColor: theme.colors.surface },
-            ]}
-            onPress={toggleCampusServices}
-            accessibilityRole="button"
-            accessibilityLabel={
-              showCampusServices
-                ? "Hide campus services"
-                : "Show campus services"
-            }
-            accessibilityState={{ selected: showCampusServices }}
-          >
-            <Ionicons
-              name={showCampusServices ? "storefront" : "storefront-outline"}
-              size={24}
-              color={
-                showCampusServices ? "#3F51B5" : theme.colors.textSecondary
-              }
-            />
-          </Pressable>
-        </View>
-      )}
 
       {/* Navigation Panel - Google Maps style centered at top */}
       {isNavigating && routeGeoJSON && (
@@ -1324,47 +1247,6 @@ const MapScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   map: { flex: 1 },
-  // Larger touch area wrapper for better tap detection on all Android devices
-  markerTouchArea: {
-    width: 64,
-    height: 64,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  markerTouchAreaSelected: {
-    width: 72,
-    height: 72,
-  },
-  markerContainer: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 2,
-    borderColor: "#4CAF50",
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3,
-    elevation: 4,
-  },
-  markerContainerSelected: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 3,
-    borderColor: "#4CAF50",
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.35,
-    shadowRadius: 5,
-    elevation: 6,
-  },
   mapUnavailableContainer: {
     flex: 1,
     alignItems: "center",

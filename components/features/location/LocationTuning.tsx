@@ -113,19 +113,19 @@ export const AccuracyIndicator: React.FC<AccuracyIndicatorProps> = ({
   const label = getAccuracyLabel(level);
   const description = getAccuracyDescription(accuracy);
 
-  // Pulse animation for loading state
+  // Pulse animation for loading state - fast and snappy
   useEffect(() => {
     if (isLoading) {
       const animation = Animated.loop(
         Animated.sequence([
           Animated.timing(pulseAnim, {
             toValue: 0.5,
-            duration: 500,
+            duration: 200,
             useNativeDriver: true,
           }),
           Animated.timing(pulseAnim, {
             toValue: 1,
-            duration: 500,
+            duration: 200,
             useNativeDriver: true,
           }),
         ])

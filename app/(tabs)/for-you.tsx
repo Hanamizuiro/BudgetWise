@@ -1,7 +1,8 @@
-﻿import { RestaurantCardSkeleton } from "@/components/common/SkeletonLoader";
+﻿import { LoadingScreenSkeleton } from "@/components/common/SkeletonLoader";
 import RestaurantDetailScreen from "@/components/features/restaurant/RestaurantDetailScreen";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
   hasCompletedPreferences,
   hasSelectedPreferences,
@@ -155,6 +156,10 @@ const RecommendedScreen: React.FC = () => {
     await loadRecommendations(false);
     setIsRefreshing(false);
   }, [loadRecommendations, isRefreshing]);
+
+  // Haptic-enabled pull-to-refresh
+  const { isRefreshing: isHapticRefreshing, handleRefresh: onRefresh } =
+    usePullToRefresh(handleRefresh);
 
   useFocusEffect(
     useCallback(() => {
@@ -372,7 +377,7 @@ const RecommendedScreen: React.FC = () => {
       <View
         style={[styles.container, { backgroundColor: theme.colors.background }]}
       >
-        <RestaurantCardSkeleton />
+        <LoadingScreenSkeleton itemCount={3} />
       </View>
     );
   }
@@ -437,8 +442,8 @@ const RecommendedScreen: React.FC = () => {
         contentContainerStyle={styles.listContent}
         refreshControl={
           <RefreshControl
-            refreshing={isRefreshing}
-            onRefresh={handleRefresh}
+            refreshing={isRefreshing || isHapticRefreshing}
+            onRefresh={onRefresh}
             tintColor={theme.colors.primary}
             colors={[theme.colors.primary]}
           />

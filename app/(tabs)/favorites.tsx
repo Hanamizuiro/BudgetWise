@@ -1,6 +1,8 @@
+import { RestaurantCardSkeleton } from "@/components/common/SkeletonLoader";
 import RestaurantDetailScreen from "@/components/features/restaurant/RestaurantDetailScreen";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { useTheme } from "@/contexts/ThemeContext";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import type { Favorite } from "@/services/favoritesService";
 import { DiningSpot, formatPriceRange } from "@/services/restaurantService";
 import { FLATLIST_CONFIG } from "@/utils/performance";
@@ -37,6 +39,10 @@ const FavoritesScreen: React.FC = () => {
   const [selectedRestaurant, setSelectedRestaurant] =
     useState<DiningSpot | null>(null);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
+
+  // Use haptic-enabled pull-to-refresh hook
+  const { isRefreshing: isHapticRefreshing, handleRefresh } =
+    usePullToRefresh(refreshFavorites);
 
   const handleRemoveFavorite = async (diningSpotId: string) => {
     await removeFavorite(diningSpotId);
@@ -217,15 +223,36 @@ const FavoritesScreen: React.FC = () => {
   if (isLoading) {
     return (
       <View
-        style={[
-          styles.loadingContainer,
-          { backgroundColor: theme.colors.background },
-        ]}
+        style={[styles.container, { backgroundColor: theme.colors.background }]}
       >
-        <ActivityIndicator size="large" color={theme.colors.primary} />
-        <Text style={[styles.loadingText, { color: theme.colors.text }]}>
-          Loading favorites...
-        </Text>
+        <View
+          style={[
+            styles.header,
+            {
+              backgroundColor: theme.colors.surface,
+              borderBottomColor: theme.colors.border,
+            },
+          ]}
+        >
+          <View>
+            <Text style={[styles.headerTitle, { color: theme.colors.text }]}>
+              My Favorites
+            </Text>
+            <Text
+              style={[
+                styles.headerSubtitle,
+                { color: theme.colors.textSecondary },
+              ]}
+            >
+              Loading saved spots...
+            </Text>
+          </View>
+        </View>
+        <View style={styles.skeletonContainer}>
+          <RestaurantCardSkeleton />
+          <RestaurantCardSkeleton />
+          <RestaurantCardSkeleton />
+        </View>
       </View>
     );
   }
@@ -276,8 +303,8 @@ const FavoritesScreen: React.FC = () => {
         ListEmptyComponent={renderEmptyState}
         refreshControl={
           <RefreshControl
-            refreshing={isRefreshing}
-            onRefresh={refreshFavorites}
+            refreshing={isRefreshing || isHapticRefreshing}
+            onRefresh={handleRefresh}
             colors={[theme.colors.primary]}
             tintColor={theme.colors.primary}
           />
@@ -489,15 +516,17 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
 
-  // Loading state
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
+  // Loading state - now used for footer only
   loadingText: {
     fontSize: 16,
     marginTop: 16,
+  },
+
+  // Skeleton loading container
+  skeletonContainer: {
+    flex: 1,
+    padding: 16,
+    gap: 16,
   },
 
   // Pagination footer

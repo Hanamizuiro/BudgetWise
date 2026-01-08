@@ -238,6 +238,8 @@ export const getServiceCategoryColor = (
   switch (category) {
     case "printing":
       return "#2196F3"; // Blue
+    case "photocopy":
+      return "#03A9F4"; // Light Blue
     case "souvenir":
       return "#9C27B0"; // Purple
     case "laundry":

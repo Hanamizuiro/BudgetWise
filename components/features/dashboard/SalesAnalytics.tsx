@@ -1,6 +1,7 @@
 /**
  * Interactive Sales Analytics Component
- * Features: Date range picker, drill-down charts, comparison mode
+ * Features: Date range picker, simple bar charts, comparison mode
+ * Uses pure React Native Views for charts (no victory-native dependency)
  */
 
 import { useTheme } from "@/contexts/ThemeContext";
@@ -12,7 +13,6 @@ import {
 } from "@/services/salesService";
 import { haptics } from "@/utils/haptics";
 import { Ionicons } from "@expo/vector-icons";
-import { Circle } from "@shopify/react-native-skia";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -23,7 +23,6 @@ import {
   Text,
   View,
 } from "react-native";
-import { CartesianChart, Line } from "victory-native";
 
 // Date range presets
 type DateRangePreset = "today" | "7days" | "30days" | "thisMonth" | "custom";
@@ -42,8 +41,6 @@ export const SalesAnalytics: React.FC<SalesAnalyticsProps> = ({
   diningSpotId,
 }) => {
   const { theme } = useTheme();
-  // Font is optional for charts - Skia will use default system font if null
-  const font = null;
 
   // State
   const [isLoading, setIsLoading] = useState(true);
@@ -115,8 +112,7 @@ export const SalesAnalytics: React.FC<SalesAnalyticsProps> = ({
 
   // Chart data
   const revenueChartData = useMemo(() => {
-    return dailySummaries.map((day, index) => ({
-      x: index,
+    return dailySummaries.map((day) => ({
       date: day.date,
       value: day.totalRevenue,
       label: new Date(day.date).toLocaleDateString("en-PH", {
@@ -126,8 +122,7 @@ export const SalesAnalytics: React.FC<SalesAnalyticsProps> = ({
   }, [dailySummaries]);
 
   const transactionChartData = useMemo(() => {
-    return dailySummaries.map((day, index) => ({
-      x: index,
+    return dailySummaries.map((day) => ({
       date: day.date,
       value: day.totalTransactions,
       label: new Date(day.date).toLocaleDateString("en-PH", {
@@ -390,7 +385,16 @@ export const SalesAnalytics: React.FC<SalesAnalyticsProps> = ({
         </View>
       </View>
 
-      {/* Main Chart */}
+      {/* Chart Axis Labels */}
+      <View style={styles.axisLabelsContainer}>
+        <Text
+          style={[styles.yAxisLabel, { color: theme.colors.textSecondary }]}
+        >
+          {chartType === "revenue" ? "Revenue (₱)" : "Orders"}
+        </Text>
+      </View>
+
+      {/* Main Chart - Simple Bar Chart */}
       <View
         style={[
           styles.chartContainer,
@@ -399,58 +403,13 @@ export const SalesAnalytics: React.FC<SalesAnalyticsProps> = ({
       >
         {(chartType === "revenue" ? revenueChartData : transactionChartData)
           .length > 0 ? (
-          <CartesianChart
+          <SimpleBarChart
             data={
               chartType === "revenue" ? revenueChartData : transactionChartData
             }
-            xKey="x"
-            yKeys={["value"]}
-            domainPadding={{ left: 20, right: 20, top: 20 }}
-            axisOptions={{
-              font,
-              tickCount: 5,
-              formatXLabel: (value) => {
-                const dataPoint =
-                  chartType === "revenue"
-                    ? revenueChartData[Math.round(value)]
-                    : transactionChartData[Math.round(value)];
-                return dataPoint?.label || "";
-              },
-              formatYLabel: (value) =>
-                chartType === "revenue"
-                  ? `₱${(value / 1000).toFixed(0)}k`
-                  : value.toString(),
-              labelColor: theme.colors.textSecondary,
-              lineColor: theme.colors.border,
-            }}
-            onChartBoundsChange={() => {}}
-          >
-            {({ points }) => (
-              <>
-                {/* Current period line */}
-                <Line
-                  points={points.value}
-                  color={theme.colors.primary}
-                  strokeWidth={3}
-                  curveType="natural"
-                />
-                {/* Data points */}
-                {points.value.map(
-                  (point, index) =>
-                    point.y !== undefined &&
-                    point.y !== null && (
-                      <Circle
-                        key={index}
-                        cx={point.x}
-                        cy={point.y as number}
-                        r={6}
-                        color={theme.colors.primary}
-                      />
-                    )
-                )}
-              </>
-            )}
-          </CartesianChart>
+            chartType={chartType}
+            theme={theme}
+          />
         ) : (
           <View style={styles.noDataContainer}>
             <Ionicons
@@ -682,6 +641,157 @@ export const SalesAnalytics: React.FC<SalesAnalyticsProps> = ({
   );
 };
 
+// Simple Bar Chart Component using pure React Native Views
+const SimpleBarChart: React.FC<{
+  data: { date: string; value: number; label: string }[];
+  chartType: "revenue" | "transactions";
+  theme: any;
+}> = ({ data, chartType, theme }) => {
+  const maxValue = Math.max(...data.map((d) => d.value), 1);
+  const chartHeight = 180;
+
+  // Generate Y-axis labels
+  const yAxisLabels = useMemo(() => {
+    const labels: string[] = [];
+    const step = maxValue / 4;
+    for (let i = 4; i >= 0; i--) {
+      const value = Math.round(step * i);
+      if (chartType === "revenue") {
+        labels.push(
+          value >= 1000 ? `₱${(value / 1000).toFixed(0)}k` : `₱${value}`
+        );
+      } else {
+        labels.push(value.toString());
+      }
+    }
+    return labels;
+  }, [maxValue, chartType]);
+
+  return (
+    <View style={simpleChartStyles.container}>
+      {/* Y-Axis Labels */}
+      <View style={simpleChartStyles.yAxis}>
+        {yAxisLabels.map((label, index) => (
+          <Text
+            key={index}
+            style={[
+              simpleChartStyles.yAxisLabel,
+              { color: theme.colors.textSecondary },
+            ]}
+          >
+            {label}
+          </Text>
+        ))}
+      </View>
+
+      {/* Chart Area */}
+      <View style={simpleChartStyles.chartArea}>
+        {/* Horizontal Grid Lines */}
+        <View style={simpleChartStyles.gridContainer}>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <View
+              key={i}
+              style={[
+                simpleChartStyles.gridLine,
+                { borderBottomColor: theme.colors.border + "40" },
+              ]}
+            />
+          ))}
+        </View>
+
+        {/* Bars */}
+        <View style={simpleChartStyles.barsContainer}>
+          {data.map((item, index) => {
+            const barHeight = (item.value / maxValue) * chartHeight;
+            return (
+              <View key={index} style={simpleChartStyles.barWrapper}>
+                <View
+                  style={[
+                    simpleChartStyles.bar,
+                    {
+                      height: barHeight,
+                      backgroundColor: theme.colors.primary,
+                    },
+                  ]}
+                />
+                <Text
+                  style={[
+                    simpleChartStyles.xAxisLabel,
+                    { color: theme.colors.textSecondary },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {item.label}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+      </View>
+    </View>
+  );
+};
+
+const simpleChartStyles = StyleSheet.create({
+  container: {
+    flex: 1,
+    flexDirection: "row",
+    paddingTop: 8,
+  },
+  yAxis: {
+    width: 45,
+    justifyContent: "space-between",
+    alignItems: "flex-end",
+    paddingRight: 8,
+    paddingBottom: 24,
+  },
+  yAxisLabel: {
+    fontSize: 10,
+    fontWeight: "500",
+  },
+  chartArea: {
+    flex: 1,
+    position: "relative",
+  },
+  gridContainer: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 24,
+    justifyContent: "space-between",
+  },
+  gridLine: {
+    borderBottomWidth: 1,
+    borderStyle: "dashed",
+  },
+  barsContainer: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-around",
+    paddingBottom: 24,
+    paddingHorizontal: 4,
+  },
+  barWrapper: {
+    flex: 1,
+    alignItems: "center",
+    maxWidth: 40,
+    marginHorizontal: 2,
+  },
+  bar: {
+    width: "80%",
+    borderRadius: 4,
+    minHeight: 4,
+  },
+  xAxisLabel: {
+    fontSize: 9,
+    fontWeight: "500",
+    marginTop: 6,
+    textAlign: "center",
+  },
+});
+
 // Summary Card Component
 const SummaryCard: React.FC<{
   title: string;
@@ -691,15 +801,29 @@ const SummaryCard: React.FC<{
   theme: any;
 }> = ({ title, value, change, icon, theme }) => (
   <View
-    style={[styles.summaryCard, { backgroundColor: theme.colors.background }]}
+    style={[
+      styles.summaryCard,
+      {
+        backgroundColor: theme.colors.background,
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+      },
+    ]}
   >
     <View style={styles.summaryHeader}>
-      <Ionicons name={icon as any} size={20} color={theme.colors.primary} />
+      <View
+        style={[
+          styles.summaryIconContainer,
+          { backgroundColor: `${theme.colors.primary}15` },
+        ]}
+      >
+        <Ionicons name={icon as any} size={18} color={theme.colors.primary} />
+      </View>
       {change !== undefined && (
         <View
           style={[
             styles.changeBadge,
-            { backgroundColor: change >= 0 ? "#4CAF5020" : "#F4433620" },
+            { backgroundColor: change >= 0 ? "#4CAF5015" : "#F4433615" },
           ]}
         >
           <Ionicons
@@ -708,7 +832,11 @@ const SummaryCard: React.FC<{
             color={change >= 0 ? "#4CAF50" : "#F44336"}
           />
           <Text
-            style={{ color: change >= 0 ? "#4CAF50" : "#F44336", fontSize: 11 }}
+            style={{
+              color: change >= 0 ? "#4CAF50" : "#F44336",
+              fontSize: 11,
+              fontWeight: "600",
+            }}
           >
             {change >= 0 ? "+" : ""}
             {change.toFixed(1)}%
@@ -744,100 +872,127 @@ const DayStat: React.FC<{ label: string; value: string; theme: any }> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    padding: 16,
-    borderRadius: 12,
+    padding: 20,
+    borderRadius: 16,
   },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 16,
+    marginBottom: 20,
     flexWrap: "wrap",
-    gap: 8,
+    gap: 12,
   },
   title: {
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: "700",
+    letterSpacing: -0.5,
   },
   headerActions: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 10,
   },
   comparisonToggle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
   },
   dateRangeButton: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
     borderWidth: 1,
   },
   dateRangeText: {
     fontSize: 14,
-    fontWeight: "500",
+    fontWeight: "600",
   },
   summaryRow: {
-    paddingBottom: 8,
+    paddingBottom: 12,
     gap: 12,
   },
   summaryCard: {
-    width: 140,
-    padding: 14,
-    borderRadius: 12,
+    width: 130,
+    padding: 16,
+    borderRadius: 16,
   },
   summaryHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 8,
+    marginBottom: 12,
+  },
+  summaryIconContainer: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
   },
   changeBadge: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 2,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
   },
   summaryValue: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: "700",
-    marginBottom: 2,
+    marginBottom: 4,
+    letterSpacing: -0.5,
   },
   summaryLabel: {
     fontSize: 12,
+    fontWeight: "500",
   },
   chartControls: {
-    marginVertical: 16,
+    marginVertical: 20,
   },
   chartTypeToggle: {
     flexDirection: "row",
-    borderRadius: 8,
+    borderRadius: 12,
     padding: 4,
     alignSelf: "flex-start",
   },
   chartTypeButton: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 6,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 10,
   },
   chartTypeText: {
     fontSize: 14,
-    fontWeight: "500",
+    fontWeight: "600",
   },
   chartContainer: {
-    height: 250,
-    borderRadius: 12,
+    height: 280,
+    borderRadius: 16,
     padding: 16,
-    marginBottom: 16,
+    marginBottom: 20,
+  },
+  axisLabelsContainer: {
+    marginBottom: 4,
+  },
+  yAxisLabel: {
+    fontSize: 11,
+    fontWeight: "600",
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+  },
+  xAxisLabel: {
+    fontSize: 11,
+    fontWeight: "600",
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+    textAlign: "center",
+    marginTop: 8,
   },
   noDataContainer: {
     flex: 1,
@@ -846,18 +1001,19 @@ const styles = StyleSheet.create({
   },
   noDataText: {
     fontSize: 14,
-    marginTop: 8,
+    marginTop: 12,
+    fontWeight: "500",
   },
   legendContainer: {
     flexDirection: "row",
     justifyContent: "center",
     gap: 24,
-    marginBottom: 16,
+    marginBottom: 20,
   },
   legendItem: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 8,
   },
   legendDot: {
     width: 10,
@@ -865,50 +1021,52 @@ const styles = StyleSheet.create({
     borderRadius: 5,
   },
   legendText: {
-    fontSize: 12,
+    fontSize: 13,
+    fontWeight: "500",
   },
   section: {
-    marginTop: 8,
+    marginTop: 12,
   },
   sectionTitle: {
-    fontSize: 16,
-    fontWeight: "600",
-    marginBottom: 12,
+    fontSize: 17,
+    fontWeight: "700",
+    marginBottom: 16,
+    letterSpacing: -0.3,
   },
   topSellerItem: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 12,
+    paddingVertical: 14,
     borderBottomWidth: 1,
   },
   topSellerRank: {
-    width: 36,
+    width: 40,
   },
   rankNumber: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: "700",
   },
   topSellerInfo: {
     flex: 1,
   },
   topSellerName: {
-    fontSize: 14,
-    fontWeight: "500",
+    fontSize: 15,
+    fontWeight: "600",
   },
   topSellerStats: {
-    fontSize: 12,
-    marginTop: 2,
+    fontSize: 13,
+    marginTop: 3,
   },
   miniBarContainer: {
-    width: 60,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: "rgba(0,0,0,0.05)",
+    width: 70,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "rgba(0,0,0,0.06)",
     overflow: "hidden",
   },
   miniBar: {
     height: "100%",
-    borderRadius: 4,
+    borderRadius: 3,
   },
   modalOverlay: {
     flex: 1,
@@ -916,50 +1074,54 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   modalContent: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     padding: 24,
   },
   modalTitle: {
-    fontSize: 18,
-    fontWeight: "600",
-    marginBottom: 20,
+    fontSize: 20,
+    fontWeight: "700",
+    marginBottom: 24,
+    letterSpacing: -0.3,
   },
   dateOption: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderRadius: 10,
+    paddingVertical: 16,
+    paddingHorizontal: 18,
+    borderRadius: 14,
     marginBottom: 8,
   },
   dateOptionText: {
     fontSize: 16,
+    fontWeight: "500",
   },
   closeButton: {
     alignItems: "center",
-    paddingVertical: 14,
-    borderRadius: 10,
-    marginTop: 8,
+    paddingVertical: 16,
+    borderRadius: 14,
+    marginTop: 12,
   },
   dayStats: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 16,
-    marginBottom: 20,
+    marginBottom: 24,
   },
   dayStat: {
     width: "45%",
-    padding: 12,
+    padding: 14,
   },
   dayStatValue: {
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: "700",
+    letterSpacing: -0.5,
   },
   dayStatLabel: {
-    fontSize: 12,
-    marginTop: 4,
+    fontSize: 13,
+    marginTop: 6,
+    fontWeight: "500",
   },
 });
 

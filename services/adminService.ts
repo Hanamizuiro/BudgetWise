@@ -1322,7 +1322,8 @@ export type CampusServiceSpot = {
 };
 
 export const SERVICE_CATEGORY_LABELS: Record<CampusServiceCategory, string> = {
-  printing: "Printing & Photocopy",
+  printing: "Printing Services",
+  photocopy: "Photocopy Center",
   souvenir: "Souvenir Shop",
   laundry: "Laundry Services",
   school_supplies: "School Supplies",

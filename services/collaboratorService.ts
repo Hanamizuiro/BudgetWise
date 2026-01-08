@@ -67,15 +67,41 @@ export const generateInviteCode = async (
       };
     }
 
+    // Check for existing pending invite
+    const { data: existingInvite } = await supabase
+      .from("restaurant_collaborators")
+      .select("id, invite_code")
+      .eq("dining_spot_id", diningSpotId)
+      .eq("status", "pending")
+      .is("user_id", null)
+      .single();
+
     // Generate a unique 8-character code
     const code = generateCode();
 
-    // Create pending collaborator entry with invite code
+    if (existingInvite) {
+      // Update existing pending invite with new code
+      const { error: updateError } = await supabase
+        .from("restaurant_collaborators")
+        .update({ invite_code: code })
+        .eq("id", existingInvite.id);
+
+      if (updateError) {
+        logger.error("[Collaborator] Failed to update invite:", updateError);
+        return { success: false, error: "Failed to generate invite" };
+      }
+
+      logger.info("[Collaborator] Invite code regenerated:", code);
+      return { success: true, invite_code: code };
+    }
+
+    // Create new pending collaborator entry with invite code
+    // user_id is null until someone accepts the invite
     const { error: insertError } = await supabase
       .from("restaurant_collaborators")
       .insert({
         dining_spot_id: diningSpotId,
-        user_id: user.user.id, // Placeholder, will be updated when accepted
+        user_id: null, // Will be set when invite is accepted
         invited_by: user.user.id,
         invite_code: code,
         status: "pending",
@@ -181,14 +207,10 @@ export const getCollaborators = async (
   diningSpotId: string
 ): Promise<Collaborator[]> => {
   try {
-    const { data, error } = await supabase
+    // First get collaborator records
+    const { data: collaborators, error } = await supabase
       .from("restaurant_collaborators")
-      .select(
-        `
-        *,
-        profiles:user_id (full_name, email)
-      `
-      )
+      .select("*")
       .eq("dining_spot_id", diningSpotId)
       .eq("status", "accepted")
       .order("accepted_at", { ascending: false });
@@ -198,11 +220,28 @@ export const getCollaborators = async (
       return [];
     }
 
-    return (data || []).map((c: any) => ({
-      ...c,
-      user_name: c.profiles?.full_name,
-      user_email: c.profiles?.email,
-    }));
+    if (!collaborators || collaborators.length === 0) {
+      return [];
+    }
+
+    // Get user profiles for all collaborators
+    const userIds = collaborators.map((c) => c.user_id);
+    const { data: profiles } = await supabase
+      .from("users_profiles")
+      .select("id, full_name, email")
+      .in("id", userIds);
+
+    // Map profiles to collaborators
+    const profileMap = new Map(profiles?.map((p) => [p.id, p]) || []);
+
+    return collaborators.map((c) => {
+      const profile = profileMap.get(c.user_id);
+      return {
+        ...c,
+        user_name: profile?.full_name || null,
+        user_email: profile?.email || null,
+      };
+    });
   } catch (error) {
     logger.error("[Collaborator] Error fetching collaborators:", error);
     return [];
@@ -219,14 +258,16 @@ export const getMyCollaborations = async (): Promise<
     const { data: user } = await supabase.auth.getUser();
     if (!user.user) return [];
 
-    const { data, error } = await supabase
+    // First get collaborations with dining spot info
+    const { data: collaborations, error } = await supabase
       .from("restaurant_collaborators")
       .select(
         `
+        dining_spot_id,
         dining_spots:dining_spot_id (
           id,
           name,
-          profiles:owner_id (full_name)
+          owner_id
         )
       `
       )
@@ -238,10 +279,28 @@ export const getMyCollaborations = async (): Promise<
       return [];
     }
 
-    return (data || []).map((c: any) => ({
+    if (!collaborations || collaborations.length === 0) {
+      return [];
+    }
+
+    // Get owner profiles
+    const ownerIds = collaborations
+      .map((c: any) => c.dining_spots?.owner_id)
+      .filter(Boolean);
+
+    const { data: ownerProfiles } = await supabase
+      .from("users_profiles")
+      .select("id, full_name")
+      .in("id", ownerIds);
+
+    const ownerMap = new Map(
+      ownerProfiles?.map((p) => [p.id, p.full_name]) || []
+    );
+
+    return collaborations.map((c: any) => ({
       id: c.dining_spots.id,
       name: c.dining_spots.name,
-      owner_name: c.dining_spots.profiles?.full_name || "Unknown",
+      owner_name: ownerMap.get(c.dining_spots.owner_id) || "Unknown",
     }));
   } catch (error) {
     logger.error("[Collaborator] Error fetching collaborations:", error);

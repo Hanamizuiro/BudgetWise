@@ -39,13 +39,13 @@ export const Skeleton: React.FC<SkeletonProps> = ({
       Animated.sequence([
         Animated.timing(animatedValue, {
           toValue: 1,
-          duration: 1000,
+          duration: 100,
           easing: Easing.ease,
           useNativeDriver: true,
         }),
         Animated.timing(animatedValue, {
           toValue: 0,
-          duration: 1000,
+          duration: 100,
           easing: Easing.ease,
           useNativeDriver: true,
         }),

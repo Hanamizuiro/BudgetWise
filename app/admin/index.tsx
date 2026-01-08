@@ -7,6 +7,7 @@ import {
   DashboardStats,
   getDashboardStats,
 } from "@/services/adminService";
+import { getReportStats } from "@/services/reportService";
 import { AppRoute, safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
 import { Href, useRouter } from "expo-router";
@@ -29,6 +30,8 @@ const IMPLEMENTED_ADMIN_ROUTES = new Set<AppRoute>([
   "/admin/manage-admins",
   "/admin/platform-analytics",
   "/admin/campus-services",
+  "/admin/reports",
+  "/admin/review-moderation",
   "/(owner)/dashboard",
 ]);
 
@@ -44,10 +47,18 @@ export default function AdminDashboardScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [reportStats, setReportStats] = useState<{
+    pending: number;
+    underReview: number;
+  } | null>(null);
 
   const loadStats = useCallback(async () => {
-    const dashboardStats = await getDashboardStats();
+    const [dashboardStats, reportsData] = await Promise.all([
+      getDashboardStats(),
+      getReportStats(),
+    ]);
     setStats(dashboardStats);
+    setReportStats(reportsData);
     setIsRefreshing(false);
   }, []);
 
@@ -118,9 +129,9 @@ export default function AdminDashboardScreen() {
         ]}
       >
         <ActivityIndicator size="large" color={theme.colors.primary} />
-        <Text style={[styles.loadingText, { color: theme.colors.text }]}>
+        <ThemedText variant="body" color="secondary" style={styles.loadingText}>
           Loading admin dashboard...
-        </Text>
+        </ThemedText>
       </View>
     );
   }
@@ -189,17 +200,12 @@ export default function AdminDashboardScreen() {
               ]}
             >
               <Ionicons name="restaurant" size={32} color="#4CAF50" />
-              <Text style={[styles.statValue, { color: theme.colors.text }]}>
+              <ThemedText variant="h2" weight="bold" style={styles.statValue}>
                 {stats?.total_dining_spots || 0}
-              </Text>
-              <Text
-                style={[
-                  styles.statLabel,
-                  { color: theme.colors.textSecondary },
-                ]}
-              >
+              </ThemedText>
+              <ThemedText variant="caption" color="secondary">
                 Eateries
-              </Text>
+              </ThemedText>
             </View>
 
             <View
@@ -209,17 +215,12 @@ export default function AdminDashboardScreen() {
               ]}
             >
               <Ionicons name="people" size={32} color="#2196F3" />
-              <Text style={[styles.statValue, { color: theme.colors.text }]}>
+              <ThemedText variant="h2" weight="bold" style={styles.statValue}>
                 {stats?.total_users || 0}
-              </Text>
-              <Text
-                style={[
-                  styles.statLabel,
-                  { color: theme.colors.textSecondary },
-                ]}
-              >
+              </ThemedText>
+              <ThemedText variant="caption" color="secondary">
                 Total Users
-              </Text>
+              </ThemedText>
             </View>
 
             <View
@@ -229,17 +230,12 @@ export default function AdminDashboardScreen() {
               ]}
             >
               <Ionicons name="star" size={32} color="#FFC107" />
-              <Text style={[styles.statValue, { color: theme.colors.text }]}>
+              <ThemedText variant="h2" weight="bold" style={styles.statValue}>
                 {stats?.total_reviews || 0}
-              </Text>
-              <Text
-                style={[
-                  styles.statLabel,
-                  { color: theme.colors.textSecondary },
-                ]}
-              >
+              </ThemedText>
+              <ThemedText variant="caption" color="secondary">
                 Reviews
-              </Text>
+              </ThemedText>
             </View>
 
             <View
@@ -249,17 +245,12 @@ export default function AdminDashboardScreen() {
               ]}
             >
               <Ionicons name="document-text" size={32} color="#9C27B0" />
-              <Text style={[styles.statValue, { color: theme.colors.text }]}>
+              <ThemedText variant="h2" weight="bold" style={styles.statValue}>
                 {stats?.total_submissions || 0}
-              </Text>
-              <Text
-                style={[
-                  styles.statLabel,
-                  { color: theme.colors.textSecondary },
-                ]}
-              >
+              </ThemedText>
+              <ThemedText variant="caption" color="secondary">
                 Submissions
-              </Text>
+              </ThemedText>
             </View>
           </View>
         </View>
@@ -311,6 +302,88 @@ export default function AdminDashboardScreen() {
                 color={theme.colors.textSecondary}
               />
             </View>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.actionCard,
+              { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
+            ]}
+            onPress={() => navigateTo("/admin/reports")}
+          >
+            <View style={styles.actionLeft}>
+              <View style={[styles.actionIcon, { backgroundColor: "#FFEBEE" }]}>
+                <Ionicons name="flag" size={24} color="#F44336" />
+              </View>
+              <View>
+                <Text
+                  style={[styles.actionTitle, { color: theme.colors.text }]}
+                >
+                  User Reports
+                </Text>
+                <Text
+                  style={[
+                    styles.actionSubtitle,
+                    { color: theme.colors.textSecondary },
+                  ]}
+                >
+                  Review flagged content
+                </Text>
+              </View>
+            </View>
+            <View style={styles.actionRight}>
+              {reportStats && reportStats.pending > 0 && (
+                <View style={[styles.badge, { backgroundColor: "#F44336" }]}>
+                  <Text style={styles.badgeText}>{reportStats.pending}</Text>
+                </View>
+              )}
+              <Ionicons
+                name="chevron-forward"
+                size={20}
+                color={theme.colors.textSecondary}
+              />
+            </View>
+          </TouchableOpacity>
+        </View>
+
+        {/* Content Moderation */}
+        <View style={styles.section}>
+          <ThemedText variant="h3" style={styles.sectionTitle}>
+            Content Moderation
+          </ThemedText>
+
+          <TouchableOpacity
+            style={[
+              styles.actionCard,
+              { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
+            ]}
+            onPress={() => navigateTo("/admin/review-moderation")}
+          >
+            <View style={styles.actionLeft}>
+              <View style={[styles.actionIcon, { backgroundColor: "#FFF3E0" }]}>
+                <Ionicons name="chatbubbles" size={24} color="#FF9800" />
+              </View>
+              <View>
+                <Text
+                  style={[styles.actionTitle, { color: theme.colors.text }]}
+                >
+                  Review Moderation
+                </Text>
+                <Text
+                  style={[
+                    styles.actionSubtitle,
+                    { color: theme.colors.textSecondary },
+                  ]}
+                >
+                  Hide, edit, or delete reviews
+                </Text>
+              </View>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={20}
+              color={theme.colors.textSecondary}
+            />
           </TouchableOpacity>
         </View>
 

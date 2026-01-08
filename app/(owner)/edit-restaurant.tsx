@@ -1,6 +1,7 @@
 import { LocationPickerButton } from "@/components/features/submission/LocationPickerButton";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
+import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import {
@@ -8,12 +9,16 @@ import {
   getOwnedRestaurants,
   updateDiningSpot,
 } from "@/services/restaurantService";
+import { supabase } from "@/services/supabase";
+import { compressImage } from "@/utils/imageCompression";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -27,10 +32,13 @@ export default function EditRestaurantScreen() {
   const { user } = useAuth();
   const router = useRouter();
   const { showAlert, AlertComponent } = useCustomAlert();
+  const { showToast } = useToast();
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [restaurant, setRestaurant] = useState<DiningSpot | null>(null);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [localImageUri, setLocalImageUri] = useState<string | null>(null);
 
   // Form state matching admin structure
   const [formData, setFormData] = useState({
@@ -81,6 +89,93 @@ export default function EditRestaurantScreen() {
     loadRestaurant();
   }, [loadRestaurant]);
 
+  const pickImage = async () => {
+    try {
+      const permissionResult =
+        await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (!permissionResult.granted) {
+        showToast({
+          message: "Allow photo access in settings to add images",
+          type: "error",
+        });
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [16, 9],
+        quality: 0.8,
+      });
+
+      if (!result.canceled && result.assets[0]) {
+        setIsUploadingImage(true);
+        try {
+          const compressedUri = await compressImage(result.assets[0].uri, {
+            maxWidth: 1200,
+            maxHeight: 800,
+            quality: 0.8,
+          });
+          setLocalImageUri(compressedUri);
+          showToast({ message: "Image selected", type: "success" });
+        } catch (error) {
+          logger.error("[EditRestaurant] Error compressing image:", error);
+          setLocalImageUri(result.assets[0].uri);
+        } finally {
+          setIsUploadingImage(false);
+        }
+      }
+    } catch (error) {
+      logger.error("[EditRestaurant] Error picking image:", error);
+      setIsUploadingImage(false);
+      showToast({
+        message: "Couldn't load that image. Please try another one.",
+        type: "error",
+      });
+    }
+  };
+
+  const uploadImageToStorage = async (
+    restaurantId: string
+  ): Promise<string | null> => {
+    if (!localImageUri) return formData.image_url || null;
+
+    try {
+      const response = await fetch(localImageUri);
+      const blob = await response.blob();
+      const arrayBuffer = await new Response(blob).arrayBuffer();
+
+      const fileName = `restaurants/${restaurantId}/${Date.now()}.jpg`;
+
+      const { error: uploadError } = await supabase.storage
+        .from("dining-spot-images")
+        .upload(fileName, arrayBuffer, {
+          contentType: "image/jpeg",
+          upsert: true,
+        });
+
+      if (uploadError) {
+        logger.error("[EditRestaurant] Upload error:", uploadError);
+        return formData.image_url || null;
+      }
+
+      const { data: urlData } = supabase.storage
+        .from("dining-spot-images")
+        .getPublicUrl(fileName);
+
+      return urlData.publicUrl;
+    } catch (error) {
+      logger.error("[EditRestaurant] Error uploading image:", error);
+      return formData.image_url || null;
+    }
+  };
+
+  const removeImage = () => {
+    setLocalImageUri(null);
+    setFormData({ ...formData, image_url: "" });
+  };
+
   const handleSave = async () => {
     if (!restaurant) return;
 
@@ -101,6 +196,12 @@ export default function EditRestaurantScreen() {
         ? parseFloat(formData.longitude)
         : undefined;
 
+      // Upload image if a local image was selected
+      let imageUrl = formData.image_url.trim() || null;
+      if (localImageUri) {
+        imageUrl = await uploadImageToStorage(restaurant.id);
+      }
+
       const result = await updateDiningSpot(restaurant.id, {
         name: formData.name.trim(),
         description: formData.description.trim() || null,
@@ -108,12 +209,13 @@ export default function EditRestaurantScreen() {
         food_category: formData.food_category.trim() || null,
         phone: formData.phone.trim() || null,
         website: formData.website.trim() || null,
-        image_url: formData.image_url.trim() || null,
+        image_url: imageUrl,
         ...(lat && !isNaN(lat) ? { latitude: lat } : {}),
         ...(lng && !isNaN(lng) ? { longitude: lng } : {}),
       });
 
       if (result.success) {
+        setLocalImageUri(null); // Clear local image on success
         showAlert({
           title: "Success",
           message: "Restaurant information updated successfully",
@@ -335,8 +437,49 @@ export default function EditRestaurantScreen() {
         />
 
         <ThemedText variant="subtitle" style={styles.formLabel}>
-          Image URL
+          Restaurant Image
         </ThemedText>
+
+        {/* Image Preview */}
+        {(localImageUri || formData.image_url) && (
+          <View style={styles.imagePreviewContainer}>
+            <Image
+              source={{ uri: localImageUri || formData.image_url }}
+              style={styles.imagePreview}
+              resizeMode="cover"
+            />
+            <TouchableOpacity
+              style={styles.removeImageButton}
+              onPress={removeImage}
+            >
+              <Ionicons name="close-circle" size={28} color="#F44336" />
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* Upload Button */}
+        <TouchableOpacity
+          style={[
+            styles.uploadButton,
+            { backgroundColor: theme.colors.primary },
+          ]}
+          onPress={pickImage}
+          disabled={isUploadingImage}
+        >
+          {isUploadingImage ? (
+            <ActivityIndicator size="small" color="#FFFFFF" />
+          ) : (
+            <>
+              <Ionicons name="image" size={18} color="#FFFFFF" />
+              <Text style={styles.uploadButtonText}>Upload Image</Text>
+            </>
+          )}
+        </TouchableOpacity>
+
+        {/* Or enter URL */}
+        <Text style={[styles.orText, { color: theme.colors.textSecondary }]}>
+          Or enter image URL:
+        </Text>
         <TextInput
           style={[
             styles.input,
@@ -347,7 +490,10 @@ export default function EditRestaurantScreen() {
             },
           ]}
           value={formData.image_url}
-          onChangeText={(text) => setFormData({ ...formData, image_url: text })}
+          onChangeText={(text) => {
+            setFormData({ ...formData, image_url: text });
+            if (text) setLocalImageUri(null);
+          }}
           placeholder="https://example.com/image.jpg"
           placeholderTextColor={theme.colors.textSecondary}
           keyboardType="url"
@@ -512,5 +658,43 @@ const styles = StyleSheet.create({
     color: "#FFF",
     fontSize: 16,
     fontWeight: "bold",
+  },
+  imagePreviewContainer: {
+    position: "relative",
+    marginBottom: 12,
+    borderRadius: 8,
+    overflow: "hidden",
+  },
+  imagePreview: {
+    width: "100%",
+    height: 200,
+    borderRadius: 8,
+  },
+  removeImageButton: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    backgroundColor: "rgba(255, 255, 255, 0.9)",
+    borderRadius: 14,
+  },
+  uploadButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 8,
+    gap: 8,
+    marginBottom: 12,
+  },
+  uploadButtonText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  orText: {
+    fontSize: 12,
+    marginBottom: 8,
+    textAlign: "center",
   },
 });

@@ -1,10 +1,8 @@
 import { useTheme } from "@/contexts/ThemeContext";
 import { PriceHistoryRecord } from "@/services/priceHistoryService";
 import { Ionicons } from "@expo/vector-icons";
-import { Circle } from "@shopify/react-native-skia";
 import React, { useMemo, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { Bar, CartesianChart, Line } from "victory-native";
 
 interface PriceHistoryChartsProps {
   priceHistory: PriceHistoryRecord[];
@@ -118,6 +116,182 @@ export default function PriceHistoryCharts({
     return null;
   }
 
+  // Simple Line Chart Component
+  const SimplePriceLineChart: React.FC<{
+    data: { x: number; price: number; date: string }[];
+    color: string;
+    theme: any;
+  }> = ({ data, color, theme: t }) => {
+    const maxPrice = Math.max(...data.map((d) => d.price), 1);
+    const minPrice = Math.min(...data.map((d) => d.price), 0);
+    const range = maxPrice - minPrice || 1;
+    const chartHeight = 160;
+
+    // Y-axis labels
+    const yLabels = useMemo(() => {
+      const labels: string[] = [];
+      for (let i = 4; i >= 0; i--) {
+        const value = minPrice + (range / 4) * i;
+        labels.push(`₱${Math.round(value)}`);
+      }
+      return labels;
+    }, [minPrice, range]);
+
+    return (
+      <View style={simpleChartStyles.container}>
+        <View style={simpleChartStyles.yAxis}>
+          {yLabels.map((label, idx) => (
+            <Text
+              key={idx}
+              style={[
+                simpleChartStyles.yLabel,
+                { color: t.colors.textSecondary },
+              ]}
+            >
+              {label}
+            </Text>
+          ))}
+        </View>
+        <View style={simpleChartStyles.chartArea}>
+          {/* Grid lines */}
+          <View style={simpleChartStyles.gridContainer}>
+            {[0, 1, 2, 3, 4].map((i) => (
+              <View
+                key={i}
+                style={[
+                  simpleChartStyles.gridLine,
+                  { borderBottomColor: t.colors.border + "40" },
+                ]}
+              />
+            ))}
+          </View>
+          {/* Data points with lines */}
+          <View style={simpleChartStyles.pointsContainer}>
+            {data.map((point, idx) => {
+              const y =
+                chartHeight - ((point.price - minPrice) / range) * chartHeight;
+              return (
+                <View
+                  key={idx}
+                  style={[simpleChartStyles.pointWrapper, { flex: 1 }]}
+                >
+                  <View
+                    style={{
+                      height: chartHeight,
+                      justifyContent: "flex-start",
+                    }}
+                  >
+                    <View
+                      style={[
+                        simpleChartStyles.point,
+                        {
+                          backgroundColor: color,
+                          marginTop: Math.max(0, y - 5),
+                        },
+                      ]}
+                    />
+                  </View>
+                  <Text
+                    style={[
+                      simpleChartStyles.xLabel,
+                      { color: t.colors.textSecondary },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {point.date}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+      </View>
+    );
+  };
+
+  // Simple Bar Chart Component - shows price change amounts (all positive)
+  const SimplePriceBarChart: React.FC<{
+    data: { x: number; label: string; change: number; isPositive: boolean }[];
+    theme: any;
+  }> = ({ data, theme: t }) => {
+    const maxChange = Math.max(...data.map((d) => Math.abs(d.change)), 1);
+    const chartHeight = 160;
+
+    // Y-axis labels (all positive values)
+    const yLabels = useMemo(() => {
+      const labels: string[] = [];
+      for (let i = 4; i >= 0; i--) {
+        const value = (maxChange / 4) * i;
+        labels.push(`₱${Math.round(value)}`);
+      }
+      return labels;
+    }, [maxChange]);
+
+    return (
+      <View style={simpleChartStyles.container}>
+        <View style={simpleChartStyles.yAxis}>
+          {yLabels.map((label, idx) => (
+            <Text
+              key={idx}
+              style={[
+                simpleChartStyles.yLabel,
+                { color: t.colors.textSecondary },
+              ]}
+            >
+              {label}
+            </Text>
+          ))}
+        </View>
+        <View style={simpleChartStyles.chartArea}>
+          {/* Grid lines */}
+          <View style={simpleChartStyles.gridContainer}>
+            {[0, 1, 2, 3, 4].map((i) => (
+              <View
+                key={i}
+                style={[
+                  simpleChartStyles.gridLine,
+                  { borderBottomColor: t.colors.border + "40" },
+                ]}
+              />
+            ))}
+          </View>
+          {/* Bars */}
+          <View style={simpleChartStyles.barsRow}>
+            {data.map((item, idx) => {
+              const barHeight =
+                (Math.abs(item.change) / maxChange) * chartHeight;
+              const barColor = item.isPositive ? "#EF4444" : "#10B981";
+              return (
+                <View key={idx} style={simpleChartStyles.barColumn}>
+                  <View style={{ flex: 1, justifyContent: "flex-end" }}>
+                    <View
+                      style={[
+                        simpleChartStyles.barUp,
+                        {
+                          height: Math.max(barHeight, 4),
+                          backgroundColor: barColor,
+                        },
+                      ]}
+                    />
+                  </View>
+                  <Text
+                    style={[
+                      simpleChartStyles.xLabel,
+                      { color: t.colors.textSecondary },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {item.label}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+      </View>
+    );
+  };
+
   return (
     <View style={styles.container}>
       {/* Chart Type Toggle */}
@@ -213,113 +387,45 @@ export default function PriceHistoryCharts({
       )}
 
       {/* Chart */}
-      <View
-        style={[
-          styles.chartContainer,
-          { backgroundColor: theme.colors.background },
-        ]}
-      >
-        {chartType === "line" && lineChartData.length > 0 ? (
-          <CartesianChart
-            data={lineChartData}
-            xKey="x"
-            yKeys={["price"]}
-            domainPadding={{ left: 20, right: 20, top: 20, bottom: 10 }}
-            axisOptions={{
-              font: null,
-              tickCount: { x: Math.min(lineChartData.length, 5), y: 5 },
-              formatXLabel: (value) => {
-                const point = lineChartData[Math.round(value)];
-                return point?.date || "";
-              },
-              formatYLabel: (value) => `₱${value.toFixed(0)}`,
-              labelColor: theme.colors.textSecondary,
-              lineColor: theme.colors.border,
-            }}
-          >
-            {({ points }) => (
-              <>
-                <Line
-                  points={points.price}
-                  color={
-                    chartColors[
-                      items.indexOf(selectedItem || items[0]) %
-                        chartColors.length
-                    ]
-                  }
-                  strokeWidth={3}
-                  curveType="natural"
-                  animate={{ type: "spring" }}
-                />
-                {points.price.map((point, index) => {
-                  if (point.y === undefined || point.y === null) return null;
-                  return (
-                    <Circle
-                      key={index}
-                      cx={point.x}
-                      cy={point.y}
-                      r={5}
-                      color={
-                        chartColors[
-                          items.indexOf(selectedItem || items[0]) %
-                            chartColors.length
-                        ]
-                      }
-                    />
-                  );
-                })}
-              </>
-            )}
-          </CartesianChart>
-        ) : chartType === "bar" && barChartData.length > 0 ? (
-          <CartesianChart
-            data={barChartData}
-            xKey="x"
-            yKeys={["change"]}
-            domainPadding={{ left: 30, right: 30, top: 20, bottom: 10 }}
-            axisOptions={{
-              font: null,
-              tickCount: { x: Math.min(barChartData.length, 6), y: 5 },
-              formatXLabel: (value) => {
-                const item = barChartData[Math.round(value)];
-                return item?.label || "";
-              },
-              formatYLabel: (value) => `₱${value.toFixed(0)}`,
-              labelColor: theme.colors.textSecondary,
-              lineColor: theme.colors.border,
-            }}
-          >
-            {({ points, chartBounds }) => (
-              <>
-                {points.change.map((point, index) => {
-                  const item = barChartData[index];
-                  const barColor = item?.isPositive ? "#EF4444" : "#10B981";
-                  const barWidth = 24;
+      <View style={styles.chartWrapper}>
+        {/* Y-Axis Label */}
+        <Text
+          style={[styles.yAxisLabel, { color: theme.colors.textSecondary }]}
+        >
+          {chartType === "line" ? "Price (₱)" : "Change (₱)"}
+        </Text>
 
-                  return (
-                    <Bar
-                      key={index}
-                      points={[point]}
-                      chartBounds={chartBounds}
-                      color={barColor}
-                      barWidth={barWidth}
-                      roundedCorners={{ topLeft: 4, topRight: 4 }}
-                      animate={{ type: "spring" }}
-                    />
-                  );
-                })}
-              </>
-            )}
-          </CartesianChart>
-        ) : (
-          <View style={styles.noDataContainer}>
-            <Text
-              style={[styles.noDataText, { color: theme.colors.textSecondary }]}
-            >
-              Select an item to view price trends
-            </Text>
-          </View>
-        )}
+        <View
+          style={[
+            styles.chartContainer,
+            { backgroundColor: theme.colors.background },
+          ]}
+        >
+          {chartType === "line" && lineChartData.length > 0 ? (
+            <SimplePriceLineChart
+              data={lineChartData}
+              color={
+                chartColors[
+                  items.indexOf(selectedItem || items[0]) % chartColors.length
+                ]
+              }
+              theme={theme}
+            />
+          ) : chartType === "bar" && barChartData.length > 0 ? (
+            <SimplePriceBarChart data={barChartData} theme={theme} />
+          ) : (
+            <View style={styles.noDataContainer}>
+              <Text
+                style={[
+                  styles.noDataText,
+                  { color: theme.colors.textSecondary },
+                ]}
+              >
+                Select an item to view price trends
+              </Text>
+            </View>
+          )}
+        </View>
       </View>
 
       {/* Legend/Summary */}
@@ -395,7 +501,27 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "500",
   },
+  chartWrapper: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  yAxisLabel: {
+    fontSize: 10,
+    fontWeight: "600",
+    transform: [{ rotate: "-90deg" }],
+    width: 60,
+    textAlign: "center",
+    marginLeft: -20,
+  },
+  xAxisLabel: {
+    fontSize: 10,
+    fontWeight: "600",
+    textAlign: "center",
+    marginTop: 4,
+    marginBottom: 4,
+  },
   chartContainer: {
+    flex: 1,
     height: 220,
     borderRadius: 12,
     padding: 8,
@@ -425,5 +551,82 @@ const styles = StyleSheet.create({
   summaryText: {
     fontSize: 13,
     fontWeight: "500",
+  },
+});
+
+// Styles for simple charts
+const simpleChartStyles = StyleSheet.create({
+  container: {
+    flex: 1,
+    flexDirection: "row",
+  },
+  yAxis: {
+    width: 40,
+    justifyContent: "space-between",
+    alignItems: "flex-end",
+    paddingRight: 6,
+    paddingBottom: 20,
+  },
+  yLabel: {
+    fontSize: 9,
+    fontWeight: "500",
+  },
+  chartArea: {
+    flex: 1,
+    position: "relative",
+  },
+  gridContainer: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 20,
+    justifyContent: "space-between",
+  },
+  gridLine: {
+    borderBottomWidth: 1,
+    borderStyle: "dashed",
+  },
+  pointsContainer: {
+    flex: 1,
+    flexDirection: "row",
+    paddingBottom: 20,
+  },
+  pointWrapper: {
+    alignItems: "center",
+  },
+  point: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  xLabel: {
+    fontSize: 8,
+    marginTop: 4,
+    textAlign: "center",
+  },
+  zeroLine: {
+    position: "absolute",
+    top: "50%",
+    left: 0,
+    right: 0,
+    borderBottomWidth: 1,
+  },
+  barsRow: {
+    flex: 1,
+    flexDirection: "row",
+    paddingBottom: 20,
+  },
+  barColumn: {
+    flex: 1,
+    alignItems: "center",
+  },
+  barUp: {
+    width: 16,
+    borderRadius: 3,
+  },
+  barDown: {
+    width: 16,
+    borderRadius: 3,
   },
 });

@@ -69,6 +69,7 @@ const CATEGORY_ICONS: Record<
   keyof typeof Ionicons.glyphMap
 > = {
   printing: "print",
+  photocopy: "documents",
   souvenir: "gift",
   laundry: "shirt",
   school_supplies: "pencil",
@@ -1259,5 +1260,45 @@ const styles = StyleSheet.create({
   pickerOptionText: {
     flex: 1,
     fontSize: 16,
+  },
+  imagePreviewContainer: {
+    position: "relative",
+    marginBottom: 12,
+    borderRadius: 8,
+    overflow: "hidden",
+  },
+  imagePreview: {
+    width: "100%",
+    height: 200,
+    borderRadius: 8,
+  },
+  removeImageButton: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    backgroundColor: "rgba(255, 255, 255, 0.9)",
+    borderRadius: 14,
+  },
+  imageOptionsRow: {
+    marginBottom: 12,
+  },
+  imageOptionButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 8,
+    gap: 8,
+  },
+  imageOptionText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  orText: {
+    fontSize: 12,
+    marginBottom: 8,
+    textAlign: "center",
   },
 });

@@ -14,7 +14,9 @@ import {
 } from "@/services/collaboratorService";
 import { getRestaurantFavoritesCount } from "@/services/favoritesService";
 import {
+  getMenuItemsStability,
   getPriceHistory,
+  MenuItemStability,
   PriceHistoryRecord,
 } from "@/services/priceHistoryService";
 import { DiningSpot, getOwnedRestaurants } from "@/services/restaurantService";
@@ -82,6 +84,7 @@ export default function OwnerDashboardScreen() {
   const [selectedRestaurant, setSelectedRestaurant] =
     useState<RestaurantData | null>(null);
   const [priceHistory, setPriceHistory] = useState<PriceHistoryRecord[]>([]);
+  const [menuStability, setMenuStability] = useState<MenuItemStability[]>([]);
   const [loadingPriceHistory, setLoadingPriceHistory] = useState(false);
   const [isVisible, setIsVisible] = useState(true);
   const [togglingVisibility, setTogglingVisibility] = useState(false);
@@ -402,15 +405,18 @@ export default function OwnerDashboardScreen() {
     }
 
     setLoadingPriceHistory(true);
-    const history = await getPriceHistory(restaurantId);
+    const [history, stability] = await Promise.all([
+      getPriceHistory(restaurantId),
+      getMenuItemsStability(restaurantId),
+    ]);
     setPriceHistory(history);
+    setMenuStability(stability);
     setLoadingPriceHistory(false);
 
-    if (history.length === 0) {
+    if (stability.length === 0) {
       haptics.warning();
       showToast({
-        message:
-          "No price changes recorded yet. Changes will appear when you update item prices.",
+        message: "No menu items found for this restaurant.",
         type: "info",
       });
     } else {
@@ -419,7 +425,7 @@ export default function OwnerDashboardScreen() {
   };
 
   const handleExportPriceHistory = async () => {
-    if (priceHistory.length === 0) return;
+    if (menuStability.length === 0) return;
 
     try {
       const html = generatePriceHistoryPdfHtml();
@@ -463,6 +469,11 @@ export default function OwnerDashboardScreen() {
       month: "long",
       day: "numeric",
     });
+
+    // Stability stats
+    const stableItems = menuStability.filter((m) => m.status === "stable");
+    const changedItems = menuStability.filter((m) => m.status === "changed");
+    const volatileItems = menuStability.filter((m) => m.status === "volatile");
 
     const totalIncreases = priceHistory.filter(
       (r) => r.price_change > 0
@@ -749,7 +760,49 @@ export default function OwnerDashboardScreen() {
 
     const lineGraphHtml = generateLineGraphs();
 
-    // Generate table rows
+    // Generate stability table rows for all menu items
+    const stabilityRows = menuStability
+      .map((item, idx) => {
+        const statusClass = item.status;
+        const statusLabel =
+          item.status === "stable"
+            ? "Stable"
+            : item.status === "changed"
+              ? "Changed"
+              : "Volatile";
+        const lastChange = item.last_change_date
+          ? new Date(item.last_change_date).toLocaleDateString("en-PH", {
+              month: "short",
+              day: "numeric",
+              year: "numeric",
+            })
+          : "—";
+        const changeInfo =
+          item.change_count > 0
+            ? `${item.total_change_percent >= 0 ? "+" : ""}${item.total_change_percent.toFixed(1)}%`
+            : "—";
+        const changeColor =
+          item.total_change_percent > 0
+            ? "#DC2626"
+            : item.total_change_percent < 0
+              ? "#16A34A"
+              : "#666";
+
+        return `
+          <tr>
+            <td class="text-center">${idx + 1}</td>
+            <td>${item.name}</td>
+            <td class="text-right">₱${item.current_price.toFixed(2)}</td>
+            <td class="text-center"><span class="status-badge ${statusClass}">${statusLabel}</span></td>
+            <td class="text-center">${item.change_count}</td>
+            <td class="text-right" style="color: ${changeColor}; font-weight: 500;">${changeInfo}</td>
+            <td>${lastChange}</td>
+          </tr>
+        `;
+      })
+      .join("");
+
+    // Generate price change history table rows
     let rowNum = 0;
     const historyRows = priceHistory
       .map((record) => {
@@ -868,6 +921,43 @@ export default function OwnerDashboardScreen() {
           
           .total-value.increase { color: #DC2626; }
           .total-value.decrease { color: #22C55E; }
+          .total-value.stable { color: #22C55E; }
+          .total-value.changed { color: #F59E0B; }
+          .total-value.volatile { color: #DC2626; }
+          
+          .status-badge {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 12px;
+            font-size: 9px;
+            font-weight: 600;
+            text-transform: uppercase;
+          }
+          
+          .status-badge.stable {
+            background: #DCFCE7;
+            color: #166534;
+          }
+          
+          .status-badge.changed {
+            background: #FEF3C7;
+            color: #92400E;
+          }
+          
+          .status-badge.volatile {
+            background: #FEE2E2;
+            color: #991B1B;
+          }
+          
+          .section-title {
+            font-size: 12px;
+            font-weight: 600;
+            color: #374151;
+            margin: 25px 0 10px 0;
+            padding-bottom: 5px;
+            border-bottom: 2px solid #E5E7EB;
+            text-transform: uppercase;
+          }
           
           .chart-section {
             margin: 20px 0;
@@ -988,20 +1078,20 @@ export default function OwnerDashboardScreen() {
           
           <div class="totals-section">
             <div class="total-row">
-              <span class="total-label">Total Changes</span>
-              <span class="total-value">${priceHistory.length}</span>
+              <span class="total-label">Total Items</span>
+              <span class="total-value">${menuStability.length}</span>
             </div>
             <div class="total-row">
-              <span class="total-label">Price Increases</span>
-              <span class="total-value increase">${totalIncreases}</span>
+              <span class="total-label">Stable</span>
+              <span class="total-value stable">${stableItems.length}</span>
             </div>
             <div class="total-row">
-              <span class="total-label">Price Decreases</span>
-              <span class="total-value decrease">${totalDecreases}</span>
+              <span class="total-label">Changed</span>
+              <span class="total-value changed">${changedItems.length}</span>
             </div>
             <div class="total-row">
-              <span class="total-label">Avg. Change</span>
-              <span class="total-value ${avgChange >= 0 ? "increase" : "decrease"}">${avgChange >= 0 ? "+" : ""}${avgChange.toFixed(1)}%</span>
+              <span class="total-label">Volatile</span>
+              <span class="total-value volatile">${volatileItems.length}</span>
             </div>
           </div>
         </div>
@@ -1019,6 +1109,28 @@ export default function OwnerDashboardScreen() {
         
         ${lineGraphHtml}
         
+        <h3 class="section-title">Menu Items Stability Overview</h3>
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 35px;" class="text-center">No.</th>
+              <th>Item Name</th>
+              <th style="width: 80px;" class="text-right">Current Price</th>
+              <th style="width: 80px;" class="text-center">Status</th>
+              <th style="width: 55px;" class="text-center">Changes</th>
+              <th style="width: 70px;" class="text-right">Net Change</th>
+              <th style="width: 80px;">Last Changed</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${stabilityRows || '<tr><td colspan="7" style="text-align: center; padding: 20px; color: #999;">No menu items found</td></tr>'}
+          </tbody>
+        </table>
+        
+        ${
+          priceHistory.length > 0
+            ? `
+        <h3 class="section-title">Price Change History</h3>
         <table>
           <thead>
             <tr>
@@ -1032,9 +1144,12 @@ export default function OwnerDashboardScreen() {
             </tr>
           </thead>
           <tbody>
-            ${historyRows || '<tr><td colspan="7" style="text-align: center; padding: 20px; color: #999;">No price changes recorded</td></tr>'}
+            ${historyRows}
           </tbody>
         </table>
+        `
+            : ""
+        }
         
         <div class="footer">
           Generated by BudgetWise on ${new Date().toLocaleString("en-PH")}

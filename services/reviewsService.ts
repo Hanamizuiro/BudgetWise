@@ -334,3 +334,207 @@ export const getReviewStats = async (restaurantId: string) => {
     total_reviews: data.total_reviews || 0,
   };
 };
+
+// ============================================================================
+// Admin Review Moderation Functions
+// ============================================================================
+
+/**
+ * Hide a review (admin only)
+ * This soft-deletes the review by hiding it from public view
+ */
+export const hideReview = async (
+  reviewId: string,
+  reason: string
+): Promise<{ success: boolean; error?: string }> => {
+  const offlineError = checkOnline("moderate review");
+  if (offlineError) return offlineError;
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { success: false, error: "User not authenticated" };
+  }
+
+  const { error } = await supabase
+    .from("reviews")
+    .update({
+      is_hidden: true,
+      moderation_reason: reason,
+      moderated_by: user.id,
+      moderated_at: new Date().toISOString(),
+    })
+    .eq("id", reviewId);
+
+  if (error) {
+    logger.error("[Reviews] Error hiding review:", error);
+    return { success: false, error: error.message };
+  }
+
+  logger.info("[Reviews] Review hidden by admin:", { reviewId, reason });
+  return { success: true };
+};
+
+/**
+ * Unhide a review (admin only)
+ * Restores a previously hidden review
+ */
+export const unhideReview = async (
+  reviewId: string
+): Promise<{ success: boolean; error?: string }> => {
+  const offlineError = checkOnline("moderate review");
+  if (offlineError) return offlineError;
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { success: false, error: "User not authenticated" };
+  }
+
+  const { error } = await supabase
+    .from("reviews")
+    .update({
+      is_hidden: false,
+      moderation_reason: null,
+      moderated_by: user.id,
+      moderated_at: new Date().toISOString(),
+    })
+    .eq("id", reviewId);
+
+  if (error) {
+    logger.error("[Reviews] Error unhiding review:", error);
+    return { success: false, error: error.message };
+  }
+
+  logger.info("[Reviews] Review unhidden by admin:", { reviewId });
+  return { success: true };
+};
+
+/**
+ * Delete a review (admin only)
+ * Permanently removes a review - use with caution
+ */
+export const adminDeleteReview = async (
+  reviewId: string
+): Promise<{ success: boolean; error?: string }> => {
+  const offlineError = checkOnline("delete review");
+  if (offlineError) return offlineError;
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { success: false, error: "User not authenticated" };
+  }
+
+  // Log before deletion for audit
+  logger.info("[Reviews] Admin deleting review:", {
+    reviewId,
+    adminId: user.id,
+  });
+
+  const { error } = await supabase.from("reviews").delete().eq("id", reviewId);
+
+  if (error) {
+    logger.error("[Reviews] Error deleting review (admin):", error);
+    return { success: false, error: error.message };
+  }
+
+  return { success: true };
+};
+
+/**
+ * Get all reviews for admin moderation (includes hidden)
+ */
+export const getAllReviewsForAdmin = async (options?: {
+  restaurantId?: string;
+  includeHidden?: boolean;
+  page?: number;
+  pageSize?: number;
+}): Promise<{ data: ReviewWithProfile[]; total: number }> => {
+  const {
+    restaurantId,
+    includeHidden = true,
+    page = 1,
+    pageSize = 20,
+  } = options || {};
+
+  // Query reviews table directly to get hidden ones too
+  let query = supabase.from("reviews").select(
+    `
+      *,
+      dining_spots!inner(name)
+    `,
+    { count: "exact" }
+  );
+
+  if (restaurantId) {
+    query = query.eq("restaurant_id", restaurantId);
+  }
+
+  if (!includeHidden) {
+    query = query.or("is_hidden.eq.false,is_hidden.is.null");
+  }
+
+  const offset = (page - 1) * pageSize;
+  query = query
+    .order("created_at", { ascending: false })
+    .range(offset, offset + pageSize - 1);
+
+  const { data, error, count } = await query;
+
+  if (error) {
+    logger.error("[Reviews] Error fetching admin reviews:", error);
+    return { data: [], total: 0 };
+  }
+
+  return { data: data || [], total: count || 0 };
+};
+
+/**
+ * Edit review content (admin only)
+ * For removing inappropriate parts while keeping the review
+ */
+export const adminEditReview = async (
+  reviewId: string,
+  updates: {
+    title?: string;
+    comment?: string;
+    photo_urls?: string[] | null;
+  },
+  reason: string
+): Promise<{ success: boolean; error?: string }> => {
+  const offlineError = checkOnline("edit review");
+  if (offlineError) return offlineError;
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { success: false, error: "User not authenticated" };
+  }
+
+  const { error } = await supabase
+    .from("reviews")
+    .update({
+      ...updates,
+      moderation_reason: reason,
+      moderated_by: user.id,
+      moderated_at: new Date().toISOString(),
+    })
+    .eq("id", reviewId);
+
+  if (error) {
+    logger.error("[Reviews] Error editing review (admin):", error);
+    return { success: false, error: error.message };
+  }
+
+  logger.info("[Reviews] Review edited by admin:", { reviewId, reason });
+  return { success: true };
+};

@@ -5,6 +5,7 @@ import {
   ThemedInput,
   ThemedText,
 } from "@/components/ui/ThemedComponents";
+import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import {
@@ -15,13 +16,17 @@ import {
   SpotSubmission,
   submitDiningSpot,
 } from "@/services/spotSubmissionService";
+import { supabase } from "@/services/supabase";
 import { haptics } from "@/utils/haptics";
+import { compressImage } from "@/utils/imageCompression";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   RefreshControl,
@@ -41,6 +46,7 @@ export default function SubmitSpotScreen() {
   const colors = theme.colors;
   const router = useRouter();
   const { showAlert, AlertComponent } = useCustomAlert();
+  const { showToast } = useToast();
 
   const [currentStep, setCurrentStep] = useState<Step>("check");
   const [isLoading, setIsLoading] = useState(true);
@@ -61,6 +67,8 @@ export default function SubmitSpotScreen() {
   const [spotPhone, setSpotPhone] = useState("");
   const [website, setWebsite] = useState("");
   const [hours, setHours] = useState("");
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [localImageUri, setLocalImageUri] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     if (!user) return;
@@ -91,6 +99,92 @@ export default function SubmitSpotScreen() {
   const handleRefresh = () => {
     setIsRefreshing(true);
     loadData();
+  };
+
+  const pickImage = async () => {
+    try {
+      const permissionResult =
+        await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (!permissionResult.granted) {
+        showToast({
+          message: "Allow photo access in settings to add images",
+          type: "error",
+        });
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [16, 9],
+        quality: 0.8,
+      });
+
+      if (!result.canceled && result.assets[0]) {
+        setIsUploadingImage(true);
+        try {
+          const compressedUri = await compressImage(result.assets[0].uri, {
+            maxWidth: 1200,
+            maxHeight: 800,
+            quality: 0.8,
+          });
+          setLocalImageUri(compressedUri);
+          showToast({ message: "Image selected", type: "success" });
+        } catch (error) {
+          logger.error("[SubmitSpot] Error compressing image:", error);
+          setLocalImageUri(result.assets[0].uri);
+        } finally {
+          setIsUploadingImage(false);
+        }
+      }
+    } catch (error) {
+      logger.error("[SubmitSpot] Error picking image:", error);
+      setIsUploadingImage(false);
+      showToast({
+        message: "Couldn't load that image. Please try another one.",
+        type: "error",
+      });
+    }
+  };
+
+  const uploadImageToStorage = async (
+    submissionId: string
+  ): Promise<string | null> => {
+    if (!localImageUri) return null;
+
+    try {
+      const response = await fetch(localImageUri);
+      const blob = await response.blob();
+      const arrayBuffer = await new Response(blob).arrayBuffer();
+
+      const fileName = `submissions/${submissionId}/${Date.now()}.jpg`;
+
+      const { error: uploadError } = await supabase.storage
+        .from("dining-spot-images")
+        .upload(fileName, arrayBuffer, {
+          contentType: "image/jpeg",
+          upsert: true,
+        });
+
+      if (uploadError) {
+        logger.error("[SubmitSpot] Upload error:", uploadError);
+        return null;
+      }
+
+      const { data: urlData } = supabase.storage
+        .from("dining-spot-images")
+        .getPublicUrl(fileName);
+
+      return urlData.publicUrl;
+    } catch (error) {
+      logger.error("[SubmitSpot] Error uploading image:", error);
+      return null;
+    }
+  };
+
+  const removeImage = () => {
+    setLocalImageUri(null);
   };
 
   const handleRegister = async () => {
@@ -150,6 +244,15 @@ export default function SubmitSpotScreen() {
     if (!owner) return;
 
     setIsSaving(true);
+
+    // Upload image if selected
+    let imageUrl: string | null = null;
+    if (localImageUri) {
+      // Generate a temporary ID for the upload path
+      const tempId = `temp_${Date.now()}`;
+      imageUrl = await uploadImageToStorage(tempId);
+    }
+
     const result = await submitDiningSpot({
       owner_id: owner.id,
       name: spotName,
@@ -163,7 +266,7 @@ export default function SubmitSpotScreen() {
       website: website || null,
       foodpanda_url: null,
       hours: hours || null,
-      image_url: null,
+      image_url: imageUrl,
       logo_image: null,
     });
     setIsSaving(false);
@@ -188,6 +291,7 @@ export default function SubmitSpotScreen() {
               setSpotPhone("");
               setWebsite("");
               setHours("");
+              setLocalImageUri(null);
               loadData();
             },
           },
@@ -777,6 +881,65 @@ export default function SubmitSpotScreen() {
                 />
               </View>
 
+              {/* Image Section */}
+              <View style={[styles.formSection, { marginTop: 24 }]}>
+                <View style={styles.sectionHeader}>
+                  <View
+                    style={[styles.sectionIcon, { backgroundColor: "#F3E5F5" }]}
+                  >
+                    <Ionicons name="image" size={18} color="#9C27B0" />
+                  </View>
+                  <ThemedText variant="body" weight="bold">
+                    Store Image
+                  </ThemedText>
+                </View>
+
+                {/* Image Preview */}
+                {localImageUri && (
+                  <View style={styles.imagePreviewContainer}>
+                    <Image
+                      source={{ uri: localImageUri }}
+                      style={styles.imagePreview}
+                      resizeMode="cover"
+                    />
+                    <TouchableOpacity
+                      style={styles.removeImageButton}
+                      onPress={removeImage}
+                    >
+                      <Ionicons name="close-circle" size={28} color="#F44336" />
+                    </TouchableOpacity>
+                  </View>
+                )}
+
+                {/* Upload Button */}
+                <TouchableOpacity
+                  style={[
+                    styles.uploadButton,
+                    { backgroundColor: colors.primary },
+                  ]}
+                  onPress={pickImage}
+                  disabled={isUploadingImage || isSaving}
+                >
+                  {isUploadingImage ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <>
+                      <Ionicons name="cloud-upload" size={20} color="#FFFFFF" />
+                      <Text style={styles.uploadButtonText}>
+                        {localImageUri ? "Change Image" : "Upload Image"}
+                      </Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+                <ThemedText
+                  variant="small"
+                  color="secondary"
+                  style={{ textAlign: "center", marginTop: 8 }}
+                >
+                  Add a photo of your store to attract more customers
+                </ThemedText>
+              </View>
+
               <View
                 style={[
                   styles.submitInfo,
@@ -1031,4 +1194,38 @@ const styles = StyleSheet.create({
   // Section title (legacy)
   sectionTitle: { marginBottom: 8 },
   sectionDescription: { marginBottom: 20, lineHeight: 22 },
+
+  // Image upload
+  imagePreviewContainer: {
+    position: "relative",
+    marginBottom: 12,
+    borderRadius: 12,
+    overflow: "hidden",
+  },
+  imagePreview: {
+    width: "100%",
+    height: 200,
+    borderRadius: 12,
+  },
+  removeImageButton: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    backgroundColor: "rgba(255, 255, 255, 0.9)",
+    borderRadius: 14,
+  },
+  uploadButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderRadius: 12,
+    gap: 8,
+  },
+  uploadButtonText: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "600",
+  },
 });

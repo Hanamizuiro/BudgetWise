@@ -14,6 +14,18 @@ export interface PriceHistoryRecord {
   changed_by_email: string | null;
 }
 
+export type PriceStabilityStatus = "stable" | "changed" | "volatile";
+
+export interface MenuItemStability {
+  id: string;
+  name: string;
+  current_price: number;
+  status: PriceStabilityStatus;
+  change_count: number;
+  last_change_date: string | null;
+  total_change_percent: number;
+}
+
 /**
  * Get price history for all menu items in a restaurant
  */
@@ -208,5 +220,109 @@ export async function recordPriceChange(
       error
     );
     return false;
+  }
+}
+
+/**
+ * Get all menu items with their price stability status
+ * - stable: No price changes recorded
+ * - changed: 1-2 price changes
+ * - volatile: 3+ price changes
+ */
+export async function getMenuItemsStability(
+  restaurantId: string
+): Promise<MenuItemStability[]> {
+  logger.log(
+    `[PriceHistory] Fetching menu items stability for restaurant: ${restaurantId}`
+  );
+
+  try {
+    // Get all menu items for this restaurant
+    const { data: menuItems, error: menuError } = await supabase
+      .from("menu_items")
+      .select("id, name, price")
+      .eq("dining_spot_id", restaurantId)
+      .order("name");
+
+    if (menuError) {
+      logger.error(
+        "[PriceHistory] Error fetching menu items:",
+        menuError.message
+      );
+      return [];
+    }
+
+    if (!menuItems || menuItems.length === 0) {
+      logger.log("[PriceHistory] No menu items found for restaurant");
+      return [];
+    }
+
+    const menuItemIds = menuItems.map((m) => m.id);
+
+    // Get price history for all items
+    const { data: priceHistory, error: historyError } = await supabase
+      .from("menu_item_price_history")
+      .select("menu_item_id, old_price, new_price, changed_at")
+      .in("menu_item_id", menuItemIds)
+      .order("changed_at", { ascending: false });
+
+    if (historyError) {
+      logger.error(
+        "[PriceHistory] Error fetching price history:",
+        historyError.message
+      );
+    }
+
+    // Group price history by menu item
+    const historyByItem: Record<
+      string,
+      { count: number; lastChange: string | null; totalChangePercent: number }
+    > = {};
+
+    (priceHistory || []).forEach((record: any) => {
+      if (!historyByItem[record.menu_item_id]) {
+        historyByItem[record.menu_item_id] = {
+          count: 0,
+          lastChange: null,
+          totalChangePercent: 0,
+        };
+      }
+      historyByItem[record.menu_item_id].count++;
+      if (!historyByItem[record.menu_item_id].lastChange) {
+        historyByItem[record.menu_item_id].lastChange = record.changed_at;
+      }
+      // Calculate percent change for each record
+      if (record.old_price > 0) {
+        const changePercent =
+          ((record.new_price - record.old_price) / record.old_price) * 100;
+        historyByItem[record.menu_item_id].totalChangePercent += changePercent;
+      }
+    });
+
+    // Build stability data for each menu item
+    return menuItems.map((item: any) => {
+      const history = historyByItem[item.id];
+      const changeCount = history?.count || 0;
+
+      let status: PriceStabilityStatus = "stable";
+      if (changeCount >= 3) {
+        status = "volatile";
+      } else if (changeCount > 0) {
+        status = "changed";
+      }
+
+      return {
+        id: item.id,
+        name: item.name,
+        current_price: item.price,
+        status,
+        change_count: changeCount,
+        last_change_date: history?.lastChange || null,
+        total_change_percent: history?.totalChangePercent || 0,
+      };
+    });
+  } catch (error) {
+    logger.error("[PriceHistory] Unexpected error:", error);
+    return [];
   }
 }

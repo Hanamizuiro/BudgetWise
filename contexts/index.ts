@@ -1,15 +1,17 @@
 // Export authentication context and hook
-export { AuthProvider, useAuth } from './AuthContext';
+export { AuthProvider, useAuth } from "./AuthContext";
 
 // Export favorites context and hook
-export { FavoritesProvider, useFavorites } from './FavoritesContext';
+export { FavoritesProvider, useFavorites } from "./FavoritesContext";
+
+// Export reviews context and hook (with optimistic updates)
+export { ReviewsProvider, useReviews } from "./ReviewsContext";
 
 // Export theme context and hook
-export { ThemeProvider, useTheme } from './ThemeContext';
+export { ThemeProvider, useTheme } from "./ThemeContext";
 
 // Export map focus context and hook
-export { MapFocusProvider, useMapFocus } from './MapFocusContext';
+export { MapFocusProvider, useMapFocus } from "./MapFocusContext";
 
 // Export search context and hook
-export { SearchProvider, useSearch } from './SearchContext';
-
+export { SearchProvider, useSearch } from "./SearchContext";
