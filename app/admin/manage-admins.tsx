@@ -45,7 +45,7 @@ export default function ManageAdminsScreen() {
   const [selectedUser, setSelectedUser] = useState<UserWithAdminStatus | null>(
     null
   );
-  const [selectedRole, setSelectedRole] = useState<AdminRole>("admin");
+  const [selectedRole, setSelectedRole] = useState<AdminRole>("super_admin");
   const [actionLoading, setActionLoading] = useState(false);
 
   const loadUsers = useCallback(async () => {
@@ -126,7 +126,7 @@ export default function ManageAdminsScreen() {
 
   const openPromoteModal = (userItem: UserWithAdminStatus) => {
     setSelectedUser(userItem);
-    setSelectedRole(userItem.admin_role || "admin");
+    setSelectedRole("super_admin");
     setModalVisible(true);
   };
 
@@ -210,16 +210,8 @@ export default function ManageAdminsScreen() {
   };
 
   const getRoleColor = (role?: AdminRole) => {
-    switch (role) {
-      case "super_admin":
-        return "#E91E63";
-      case "admin":
-        return "#2196F3";
-      case "moderator":
-        return "#4CAF50";
-      default:
-        return theme.colors.textSecondary;
-    }
+    // Only super_admin role exists now
+    return role === "super_admin" ? "#E91E63" : theme.colors.textSecondary;
   };
 
   const renderUserItem = ({ item }: { item: UserWithAdminStatus }) => {
@@ -471,71 +463,46 @@ export default function ManageAdminsScreen() {
             </Text>
 
             <View style={styles.roleOptions}>
-              {(["moderator", "admin", "super_admin"] as AdminRole[]).map(
-                (role) => (
-                  <TouchableOpacity
-                    key={role}
-                    style={[
-                      styles.roleOption,
-                      {
-                        backgroundColor:
-                          selectedRole === role
-                            ? getRoleColor(role) + "20"
-                            : theme.colors.background,
-                        borderColor:
-                          selectedRole === role
-                            ? getRoleColor(role)
-                            : theme.colors.border,
-                      },
-                    ]}
-                    onPress={() => setSelectedRole(role)}
-                  >
-                    <View style={styles.roleOptionContent}>
-                      <Ionicons
-                        name={
-                          role === "super_admin"
-                            ? "shield"
-                            : role === "admin"
-                              ? "shield-checkmark"
-                              : "shield-half"
-                        }
-                        size={24}
-                        color={getRoleColor(role)}
-                      />
-                      <View style={styles.roleOptionText}>
-                        <Text
-                          style={[
-                            styles.roleOptionTitle,
-                            { color: theme.colors.text },
-                          ]}
-                        >
-                          {role.replace("_", " ").charAt(0).toUpperCase() +
-                            role.replace("_", " ").slice(1)}
-                        </Text>
-                        <Text
-                          style={[
-                            styles.roleOptionDescription,
-                            { color: theme.colors.textSecondary },
-                          ]}
-                        >
-                          {role === "super_admin"
-                            ? "Full access, can manage other admins"
-                            : role === "admin"
-                              ? "Can manage content and approve submissions"
-                              : "Limited access, can review submissions"}
-                        </Text>
-                      </View>
-                    </View>
-                    {selectedRole === role && (
-                      <Ionicons
-                        name="checkmark-circle"
-                        size={24}
-                        color={getRoleColor(role)}
-                      />
-                    )}
-                  </TouchableOpacity>
-                )
-              )}
+              <View
+                style={[
+                  styles.roleOption,
+                  {
+                    backgroundColor: getRoleColor("super_admin") + "20",
+                    borderColor: getRoleColor("super_admin"),
+                  },
+                ]}
+              >
+                <View style={styles.roleOptionContent}>
+                  <Ionicons
+                    name="shield"
+                    size={24}
+                    color={getRoleColor("super_admin")}
+                  />
+                  <View style={styles.roleOptionText}>
+                    <Text
+                      style={[
+                        styles.roleOptionTitle,
+                        { color: theme.colors.text },
+                      ]}
+                    >
+                      Super Admin
+                    </Text>
+                    <Text
+                      style={[
+                        styles.roleOptionDescription,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Full access to all features and admin management
+                    </Text>
+                  </View>
+                </View>
+                <Ionicons
+                  name="checkmark-circle"
+                  size={24}
+                  color={getRoleColor("super_admin")}
+                />
+              </View>
             </View>
 
             <View style={styles.modalActions}>

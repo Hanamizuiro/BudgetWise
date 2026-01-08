@@ -1,3 +1,4 @@
+import { LocationPickerButton } from "@/components/features/submission/LocationPickerButton";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
@@ -40,6 +41,8 @@ export default function EditRestaurantScreen() {
     phone: "",
     website: "",
     image_url: "",
+    latitude: "",
+    longitude: "",
   });
 
   const loadRestaurant = useCallback(async () => {
@@ -58,6 +61,8 @@ export default function EditRestaurantScreen() {
           phone: resto.phone || "",
           website: resto.website || "",
           image_url: resto.image_url || "",
+          latitude: resto.latitude?.toString() || "",
+          longitude: resto.longitude?.toString() || "",
         });
       }
     } catch (error) {
@@ -91,6 +96,11 @@ export default function EditRestaurantScreen() {
     setIsSaving(true);
 
     try {
+      const lat = formData.latitude ? parseFloat(formData.latitude) : undefined;
+      const lng = formData.longitude
+        ? parseFloat(formData.longitude)
+        : undefined;
+
       const result = await updateDiningSpot(restaurant.id, {
         name: formData.name.trim(),
         description: formData.description.trim() || null,
@@ -99,6 +109,8 @@ export default function EditRestaurantScreen() {
         phone: formData.phone.trim() || null,
         website: formData.website.trim() || null,
         image_url: formData.image_url.trim() || null,
+        ...(lat && !isNaN(lat) ? { latitude: lat } : {}),
+        ...(lng && !isNaN(lng) ? { longitude: lng } : {}),
       });
 
       if (result.success) {
@@ -342,6 +354,73 @@ export default function EditRestaurantScreen() {
           autoCapitalize="none"
         />
 
+        <ThemedText variant="subtitle" style={styles.formLabel}>
+          Location Coordinates
+        </ThemedText>
+        <LocationPickerButton
+          onLocationPicked={(lat, lng) =>
+            setFormData({ ...formData, latitude: lat, longitude: lng })
+          }
+          currentLatitude={formData.latitude}
+          currentLongitude={formData.longitude}
+        />
+
+        {/* Manual coordinate inputs */}
+        <View style={styles.coordRow}>
+          <View style={styles.coordInput}>
+            <ThemedText
+              variant="small"
+              color="secondary"
+              style={styles.coordLabel}
+            >
+              Latitude
+            </ThemedText>
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  backgroundColor: theme.colors.surface,
+                  color: theme.colors.text,
+                  borderColor: theme.colors.border,
+                },
+              ]}
+              value={formData.latitude}
+              onChangeText={(text) =>
+                setFormData({ ...formData, latitude: text })
+              }
+              placeholder="e.g., 14.7568"
+              placeholderTextColor={theme.colors.textSecondary}
+              keyboardType="decimal-pad"
+            />
+          </View>
+          <View style={styles.coordInput}>
+            <ThemedText
+              variant="small"
+              color="secondary"
+              style={styles.coordLabel}
+            >
+              Longitude
+            </ThemedText>
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  backgroundColor: theme.colors.surface,
+                  color: theme.colors.text,
+                  borderColor: theme.colors.border,
+                },
+              ]}
+              value={formData.longitude}
+              onChangeText={(text) =>
+                setFormData({ ...formData, longitude: text })
+              }
+              placeholder="e.g., 121.0583"
+              placeholderTextColor={theme.colors.textSecondary}
+              keyboardType="decimal-pad"
+            />
+          </View>
+        </View>
+
         <TouchableOpacity
           style={[styles.saveButton, { backgroundColor: theme.colors.primary }]}
           onPress={handleSave}
@@ -411,6 +490,17 @@ const styles = StyleSheet.create({
   textArea: {
     height: 100,
     textAlignVertical: "top",
+  },
+  coordRow: {
+    flexDirection: "row",
+    gap: 12,
+    marginTop: 8,
+  },
+  coordInput: {
+    flex: 1,
+  },
+  coordLabel: {
+    marginBottom: 4,
   },
   saveButton: {
     marginTop: 32,

@@ -27,6 +27,8 @@ const IMPLEMENTED_ADMIN_ROUTES = new Set<AppRoute>([
   "/admin/pending-submissions",
   "/admin/audit-logs",
   "/admin/manage-admins",
+  "/admin/platform-analytics",
+  "/admin/campus-services",
   "/(owner)/dashboard",
 ]);
 
@@ -478,6 +480,81 @@ export default function AdminDashboardScreen() {
                   ]}
                 >
                   Promote users & manage roles
+                </Text>
+              </View>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={20}
+              color={theme.colors.textSecondary}
+            />
+          </TouchableOpacity>
+        </View>
+
+        {/* Analytics & Services Section */}
+        <View style={styles.section}>
+          <ThemedText variant="h3" style={styles.sectionTitle}>
+            Analytics & Services
+          </ThemedText>
+
+          <TouchableOpacity
+            style={[
+              styles.actionCard,
+              { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
+            ]}
+            onPress={() => navigateTo("/admin/platform-analytics")}
+          >
+            <View style={styles.actionLeft}>
+              <View style={[styles.actionIcon, { backgroundColor: "#E8F5E9" }]}>
+                <Ionicons name="analytics" size={24} color="#4CAF50" />
+              </View>
+              <View>
+                <Text
+                  style={[styles.actionTitle, { color: theme.colors.text }]}
+                >
+                  Platform Analytics
+                </Text>
+                <Text
+                  style={[
+                    styles.actionSubtitle,
+                    { color: theme.colors.textSecondary },
+                  ]}
+                >
+                  View total sales across all stores
+                </Text>
+              </View>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={20}
+              color={theme.colors.textSecondary}
+            />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.actionCard,
+              { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
+            ]}
+            onPress={() => navigateTo("/admin/campus-services")}
+          >
+            <View style={styles.actionLeft}>
+              <View style={[styles.actionIcon, { backgroundColor: "#E8EAF6" }]}>
+                <Ionicons name="storefront" size={24} color="#3F51B5" />
+              </View>
+              <View>
+                <Text
+                  style={[styles.actionTitle, { color: theme.colors.text }]}
+                >
+                  Campus Services
+                </Text>
+                <Text
+                  style={[
+                    styles.actionSubtitle,
+                    { color: theme.colors.textSecondary },
+                  ]}
+                >
+                  Manage printing, souvenir shops, etc.
                 </Text>
               </View>
             </View>

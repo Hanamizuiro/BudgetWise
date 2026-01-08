@@ -427,32 +427,48 @@ const calculateOfflineHourlySales = async (
 };
 
 /**
- * Get top selling items for a specific date
+ * Get top selling items for a specific date or overall
  * Only returns items with quantity > 1 (multiple orders)
  */
 export const getTopSellers = async (
   diningSpotId: string,
-  date: string,
-  limit: number = 10
+  limit: number = 10,
+  date?: string
 ): Promise<TopSellerItem[]> => {
   try {
     if (isOnline()) {
-      const { data, error } = await supabase
+      let query = supabase
         .from("top_selling_items")
         .select("*")
         .eq("dining_spot_id", diningSpotId)
-        .eq("sale_date", date)
-        .gt("total_quantity", 1) // Only items with more than 1 order
+        .gt("total_quantity", 1); // Only items with more than 1 order
+
+      if (date) {
+        query = query.eq("sale_date", date);
+      }
+
+      const { data, error } = await query
         .order("total_quantity", { ascending: false })
         .limit(limit);
 
       if (!error && data) {
-        return data.map((row) => ({
-          menuItemId: row.menu_item_id,
-          menuItemName: row.menu_item_name,
-          totalQuantity: row.total_quantity,
-          totalRevenue: parseFloat(row.total_revenue) || 0,
-        }));
+        // Aggregate by item name if no specific date
+        const itemMap = new Map<string, TopSellerItem>();
+        for (const row of data) {
+          const key = row.menu_item_name;
+          const existing = itemMap.get(key) || {
+            menuItemId: row.menu_item_id,
+            menuItemName: row.menu_item_name,
+            totalQuantity: 0,
+            totalRevenue: 0,
+          };
+          existing.totalQuantity += row.total_quantity;
+          existing.totalRevenue += parseFloat(row.total_revenue) || 0;
+          itemMap.set(key, existing);
+        }
+        return Array.from(itemMap.values())
+          .sort((a, b) => b.totalQuantity - a.totalQuantity)
+          .slice(0, limit);
       }
     }
 
@@ -470,15 +486,17 @@ export const getTopSellers = async (
  */
 const calculateOfflineTopSellers = async (
   diningSpotId: string,
-  date: string,
+  date: string | undefined,
   limit: number
 ): Promise<TopSellerItem[]> => {
   const offlineSales = await getOfflineSales(diningSpotId);
-  const todaySales = offlineSales.filter((s) => s.soldAt.startsWith(date));
+  const filteredSales = date
+    ? offlineSales.filter((s) => s.soldAt.startsWith(date))
+    : offlineSales;
 
   const itemMap = new Map<string, TopSellerItem>();
 
-  for (const sale of todaySales) {
+  for (const sale of filteredSales) {
     for (const item of sale.items) {
       const key = item.menuItemName;
       const existing = itemMap.get(key) || {
@@ -595,7 +613,7 @@ export const getSalesReport = async (
     await Promise.all([
       getDailySummary(diningSpotId, date),
       getHourlySales(diningSpotId, date),
-      getTopSellers(diningSpotId, date),
+      getTopSellers(diningSpotId, 10, date),
       getTransactions(diningSpotId, date),
     ]);
 
@@ -648,6 +666,93 @@ export const getSalesHistory = async (
     }
   } catch (error) {
     logger.error("[Sales] Error getting sales history:", error);
+  }
+
+  return summaries;
+};
+
+/**
+ * Get sales data for a specific date range
+ * Used for analytics and reporting
+ */
+export const getSalesByDateRange = async (
+  diningSpotId: string,
+  startDate: string,
+  endDate: string
+): Promise<DailySummary[]> => {
+  const summaries: DailySummary[] = [];
+
+  try {
+    if (isOnline()) {
+      const { data, error } = await supabase
+        .from("daily_sales_summary")
+        .select("*")
+        .eq("dining_spot_id", diningSpotId)
+        .gte("sale_date", startDate)
+        .lte("sale_date", endDate)
+        .order("sale_date", { ascending: true });
+
+      if (!error && data) {
+        for (const row of data) {
+          summaries.push({
+            date: row.sale_date,
+            totalTransactions: row.total_transactions,
+            totalRevenue: parseFloat(row.total_revenue) || 0,
+            totalItemsSold: row.total_items_sold,
+            averageOrderValue: parseFloat(row.average_order_value) || 0,
+          });
+        }
+      }
+    }
+
+    // Also include offline sales within the date range
+    const offlineSales = await getOfflineSales(diningSpotId);
+    const offlineInRange = offlineSales.filter((s) => {
+      const saleDate = s.soldAt.split("T")[0];
+      return saleDate >= startDate && saleDate <= endDate && !s.synced;
+    });
+
+    // Group offline sales by date and merge
+    const offlineByDate = new Map<string, DailySummary>();
+    for (const sale of offlineInRange) {
+      const date = sale.soldAt.split("T")[0];
+      const existing = offlineByDate.get(date) || {
+        date,
+        totalTransactions: 0,
+        totalRevenue: 0,
+        totalItemsSold: 0,
+        averageOrderValue: 0,
+      };
+      existing.totalTransactions++;
+      existing.totalRevenue += sale.totalAmount;
+      existing.totalItemsSold += sale.itemsCount;
+      offlineByDate.set(date, existing);
+    }
+
+    // Merge offline into summaries
+    for (const [date, offlineSummary] of offlineByDate) {
+      const existingIndex = summaries.findIndex((s) => s.date === date);
+      if (existingIndex >= 0) {
+        summaries[existingIndex].totalTransactions +=
+          offlineSummary.totalTransactions;
+        summaries[existingIndex].totalRevenue += offlineSummary.totalRevenue;
+        summaries[existingIndex].totalItemsSold +=
+          offlineSummary.totalItemsSold;
+      } else {
+        summaries.push(offlineSummary);
+      }
+    }
+
+    // Recalculate averages and sort
+    for (const summary of summaries) {
+      if (summary.totalTransactions > 0) {
+        summary.averageOrderValue =
+          summary.totalRevenue / summary.totalTransactions;
+      }
+    }
+    summaries.sort((a, b) => a.date.localeCompare(b.date));
+  } catch (error) {
+    logger.error("[Sales] Error getting sales by date range:", error);
   }
 
   return summaries;

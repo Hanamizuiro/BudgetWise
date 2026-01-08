@@ -154,6 +154,38 @@ export const createReview = async (
 };
 
 /**
+ * Update review photo URLs after upload
+ */
+export const updateReviewPhotoUrls = async (
+  reviewId: string,
+  photoUrls: string[]
+): Promise<{ success: boolean; error?: string }> => {
+  const offlineError = checkOnline("update review photos");
+  if (offlineError) return offlineError;
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { success: false, error: "User not authenticated" };
+  }
+
+  const { error } = await supabase
+    .from("reviews")
+    .update({ photo_urls: photoUrls })
+    .eq("id", reviewId)
+    .eq("user_id", user.id);
+
+  if (error) {
+    logger.error("[Reviews] Error updating photo URLs:", error);
+    return { success: false, error: error.message };
+  }
+
+  return { success: true };
+};
+
+/**
  * Update existing review
  * Note: Rating stats are automatically updated by database trigger
  */

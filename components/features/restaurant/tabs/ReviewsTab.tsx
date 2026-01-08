@@ -124,10 +124,10 @@ export default function ReviewsTab({
 
   const handleDeleteReview = async (reviewId: string) => {
     showAlert({
-      title: "Delete Review",
-      message: "Are you sure you want to delete this review?",
+      title: "Delete Your Review?",
+      message: "This will permanently remove your review and rating. This action cannot be undone.",
       buttons: [
-        { text: "Cancel", style: "cancel" },
+        { text: "Keep", style: "cancel" },
         {
           text: "Delete",
           style: "destructive",
@@ -135,16 +135,16 @@ export default function ReviewsTab({
             try {
               await deleteReview(reviewId);
               showAlert({
-                title: "Success",
-                message: "Review deleted successfully",
+                title: "Review Deleted",
+                message: "Your review has been removed.",
                 buttons: [{ text: "OK" }],
               });
               fetchReviews();
             } catch (error) {
               logger.error("[ReviewsTab] Error deleting review:", error);
               showAlert({
-                title: "Error",
-                message: "Failed to delete review. Please try again.",
+                title: "Couldn't Delete Review",
+                message: "Something went wrong. Please check your connection and try again.",
                 buttons: [{ text: "OK" }],
               });
             }
@@ -276,6 +276,25 @@ export default function ReviewsTab({
           >
             {item.comment}
           </Text>
+        )}
+
+        {/* Photo Gallery */}
+        {item.photo_urls && item.photo_urls.length > 0 && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.photoGallery}
+            contentContainerStyle={styles.photoGalleryContent}
+          >
+            {item.photo_urls.map((photoUrl, index) => (
+              <Image
+                key={index}
+                source={{ uri: photoUrl }}
+                style={styles.reviewPhoto}
+                resizeMode="cover"
+              />
+            ))}
+          </ScrollView>
         )}
       </View>
     );
@@ -492,6 +511,20 @@ const styles = StyleSheet.create({
   reviewComment: {
     fontSize: 14,
     lineHeight: 20,
+  },
+  photoGallery: {
+    marginTop: 12,
+    marginHorizontal: -16,
+  },
+  photoGalleryContent: {
+    paddingHorizontal: 16,
+    gap: 8,
+  },
+  reviewPhoto: {
+    width: 120,
+    height: 90,
+    borderRadius: 8,
+    backgroundColor: "#f0f0f0",
   },
   emptyContainer: {
     alignItems: "center",

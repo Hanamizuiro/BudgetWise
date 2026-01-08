@@ -166,7 +166,7 @@ export default function RestaurantDetailScreen({
             if (onLocateOnMap) {
                 onLocateOnMap();
             } else {
-                navigateToTab('map');
+                navigateToTab('/(tabs)/map');
             }
         };
 

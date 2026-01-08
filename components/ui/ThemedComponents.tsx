@@ -1142,8 +1142,8 @@ export function ThemedProgress({
 // ============================================================================
 
 interface ThemedSkeletonProps {
-  width?: number | string;
-  height?: number | string;
+  width?: number | `${number}%`;
+  height?: number | `${number}%`;
   variant?: "text" | "circular" | "rectangular" | "rounded";
   style?: ViewStyle;
 }

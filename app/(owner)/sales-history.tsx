@@ -252,11 +252,11 @@ export default function SalesHistoryScreen() {
       .flatMap((tx) =>
         tx.items.map((item) => {
           rowNumber++;
-          const itemTotal = (item.price || 0) * item.quantity;
+          const itemTotal = (item.unitPrice || 0) * item.quantity;
           return `<tr>
             <td class="text-center">${rowNumber}</td>
             <td>${item.menuItemName}</td>
-            <td class="text-right">₱${(item.price || 0).toFixed(2)}</td>
+            <td class="text-right">₱${(item.unitPrice || 0).toFixed(2)}</td>
             <td class="text-center">${item.quantity}</td>
             <td class="text-right">₱${itemTotal.toFixed(2)}</td>
           </tr>`;

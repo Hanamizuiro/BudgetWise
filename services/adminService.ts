@@ -19,7 +19,7 @@ const requireOnline = (operation: string) => {
 // Admin User Types
 // ============================================================================
 
-export type AdminRole = "super_admin" | "admin" | "moderator";
+export type AdminRole = "super_admin";
 
 export type AdminUser = {
   id: string;
@@ -30,7 +30,7 @@ export type AdminUser = {
     can_approve_submissions: boolean;
     can_edit_dining_spots: boolean;
     can_delete_content: boolean;
-    can_manage_admins?: boolean;
+    can_manage_admins: boolean;
   };
   created_at: string;
   updated_at: string;
@@ -921,18 +921,18 @@ export const getAllUsersWithAdminStatus = async (): Promise<
 // Promote a user to admin using RPC function (bypasses RLS)
 export const promoteUserToAdmin = async (
   userId: string,
-  role: AdminRole = "admin"
+  role: AdminRole = "super_admin"
 ): Promise<{ success: boolean; error?: string }> => {
   try {
     requireOnline("promote user to admin");
 
-    // Define permissions based on role
+    // All admins are super_admin with full permissions
     const permissions = {
       can_approve_owners: true,
       can_approve_submissions: true,
       can_edit_dining_spots: true,
-      can_delete_content: role === "super_admin" || role === "admin",
-      can_manage_admins: role === "super_admin",
+      can_delete_content: true,
+      can_manage_admins: true,
     };
 
     // Use RPC function to bypass RLS
@@ -1013,20 +1013,21 @@ export const removeAdminPrivileges = async (
 };
 
 // Update admin role using RPC function (bypasses RLS)
+// Note: With simplified role system, this just ensures super_admin permissions
 export const updateAdminRole = async (
   userId: string,
-  newRole: AdminRole
+  newRole: AdminRole = "super_admin"
 ): Promise<{ success: boolean; error?: string }> => {
   try {
     requireOnline("update admin role");
 
-    // Define permissions based on role
+    // All admins are super_admin with full permissions
     const permissions = {
       can_approve_owners: true,
       can_approve_submissions: true,
       can_edit_dining_spots: true,
-      can_delete_content: newRole === "super_admin" || newRole === "admin",
-      can_manage_admins: newRole === "super_admin",
+      can_delete_content: true,
+      can_manage_admins: true,
     };
 
     // Use RPC function to bypass RLS
@@ -1058,6 +1059,426 @@ export const updateAdminRole = async (
     return { success: true };
   } catch (error) {
     logger.error("[Admin] Unexpected error updating admin role:", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Unknown error",
+    };
+  }
+};
+
+// ============================================================================
+// Platform-Wide Sales Analytics (Admin Only)
+// ============================================================================
+
+export type PlatformSalesOverview = {
+  totalRevenue: number;
+  totalTransactions: number;
+  totalItemsSold: number;
+  averageOrderValue: number;
+  activeStores: number;
+  periodStart: string;
+  periodEnd: string;
+};
+
+export type TopPerformingSpot = {
+  id: string;
+  name: string;
+  totalRevenue: number;
+  totalTransactions: number;
+  averageOrderValue: number;
+  image_url: string | null;
+};
+
+export type PlatformGrowthData = {
+  date: string;
+  revenue: number;
+  transactions: number;
+};
+
+/**
+ * Get platform-wide sales overview for all stores
+ */
+export const getPlatformSalesOverview = async (
+  startDate: string,
+  endDate: string
+): Promise<PlatformSalesOverview | null> => {
+  try {
+    requireOnline("fetch platform sales overview");
+
+    // Get aggregated sales data across all stores
+    const { data, error } = await supabase
+      .from("sales_transactions")
+      .select("total_amount, items_count")
+      .gte("created_at", startDate)
+      .lte("created_at", endDate);
+
+    if (error) {
+      logger.error("[Admin] Error fetching platform sales:", error);
+      return null;
+    }
+
+    if (!data || data.length === 0) {
+      return {
+        totalRevenue: 0,
+        totalTransactions: 0,
+        totalItemsSold: 0,
+        averageOrderValue: 0,
+        activeStores: 0,
+        periodStart: startDate,
+        periodEnd: endDate,
+      };
+    }
+
+    const totalRevenue = data.reduce(
+      (sum, t) => sum + (parseFloat(t.total_amount) || 0),
+      0
+    );
+    const totalTransactions = data.length;
+    const totalItemsSold = data.reduce(
+      (sum, t) => sum + (t.items_count || 0),
+      0
+    );
+    const averageOrderValue =
+      totalTransactions > 0 ? totalRevenue / totalTransactions : 0;
+
+    // Get count of stores with sales in this period
+    const { data: storesData } = await supabase
+      .from("sales_transactions")
+      .select("dining_spot_id")
+      .gte("created_at", startDate)
+      .lte("created_at", endDate);
+
+    const activeStores = storesData
+      ? new Set(storesData.map((s) => s.dining_spot_id)).size
+      : 0;
+
+    return {
+      totalRevenue,
+      totalTransactions,
+      totalItemsSold,
+      averageOrderValue,
+      activeStores,
+      periodStart: startDate,
+      periodEnd: endDate,
+    };
+  } catch (error) {
+    logger.error("[Admin] Error in getPlatformSalesOverview:", error);
+    return null;
+  }
+};
+
+/**
+ * Get top performing spots by revenue
+ */
+export const getTopPerformingSpots = async (
+  startDate: string,
+  endDate: string,
+  limit: number = 10
+): Promise<TopPerformingSpot[]> => {
+  try {
+    requireOnline("fetch top performing spots");
+
+    // Get sales grouped by dining spot
+    const { data: salesData, error: salesError } = await supabase
+      .from("sales_transactions")
+      .select("dining_spot_id, total_amount")
+      .gte("created_at", startDate)
+      .lte("created_at", endDate);
+
+    if (salesError) {
+      logger.error("[Admin] Error fetching sales for top spots:", salesError);
+      return [];
+    }
+
+    if (!salesData || salesData.length === 0) {
+      return [];
+    }
+
+    // Aggregate by dining spot
+    const spotStats = new Map<
+      string,
+      { revenue: number; transactions: number }
+    >();
+
+    for (const sale of salesData) {
+      const existing = spotStats.get(sale.dining_spot_id) || {
+        revenue: 0,
+        transactions: 0,
+      };
+      existing.revenue += parseFloat(sale.total_amount) || 0;
+      existing.transactions += 1;
+      spotStats.set(sale.dining_spot_id, existing);
+    }
+
+    // Get spot details
+    const spotIds = Array.from(spotStats.keys());
+    const { data: spotsData, error: spotsError } = await supabase
+      .from("dining_spots")
+      .select("id, name, image_url")
+      .in("id", spotIds);
+
+    if (spotsError) {
+      logger.error("[Admin] Error fetching spot details:", spotsError);
+      return [];
+    }
+
+    // Combine and sort
+    const results: TopPerformingSpot[] = (spotsData || [])
+      .map((spot) => {
+        const stats = spotStats.get(spot.id)!;
+        return {
+          id: spot.id,
+          name: spot.name,
+          totalRevenue: stats.revenue,
+          totalTransactions: stats.transactions,
+          averageOrderValue:
+            stats.transactions > 0 ? stats.revenue / stats.transactions : 0,
+          image_url: spot.image_url,
+        };
+      })
+      .sort((a, b) => b.totalRevenue - a.totalRevenue)
+      .slice(0, limit);
+
+    return results;
+  } catch (error) {
+    logger.error("[Admin] Error in getTopPerformingSpots:", error);
+    return [];
+  }
+};
+
+/**
+ * Get daily platform growth data for charts
+ */
+export const getPlatformGrowthData = async (
+  startDate: string,
+  endDate: string
+): Promise<PlatformGrowthData[]> => {
+  try {
+    requireOnline("fetch platform growth data");
+
+    const { data, error } = await supabase
+      .from("sales_transactions")
+      .select("created_at, total_amount")
+      .gte("created_at", startDate)
+      .lte("created_at", endDate)
+      .order("created_at", { ascending: true });
+
+    if (error) {
+      logger.error("[Admin] Error fetching growth data:", error);
+      return [];
+    }
+
+    if (!data || data.length === 0) {
+      return [];
+    }
+
+    // Group by date
+    const dailyData = new Map<string, { revenue: number; transactions: number }>();
+
+    for (const sale of data) {
+      const date = new Date(sale.created_at).toISOString().split("T")[0];
+      const existing = dailyData.get(date) || { revenue: 0, transactions: 0 };
+      existing.revenue += parseFloat(sale.total_amount) || 0;
+      existing.transactions += 1;
+      dailyData.set(date, existing);
+    }
+
+    // Convert to array
+    return Array.from(dailyData.entries()).map(([date, stats]) => ({
+      date,
+      revenue: stats.revenue,
+      transactions: stats.transactions,
+    }));
+  } catch (error) {
+    logger.error("[Admin] Error in getPlatformGrowthData:", error);
+    return [];
+  }
+};
+
+// ============================================================================
+// Campus Services Management
+// ============================================================================
+
+import { CampusServiceCategory, SpotType } from "@/types";
+
+export type CampusServiceSpot = {
+  id: string;
+  name: string;
+  description: string | null;
+  address: string | null;
+  latitude: number;
+  longitude: number;
+  service_category: CampusServiceCategory;
+  image_url: string | null;
+  phone: string | null;
+  hours: string | null;
+  is_visible: boolean;
+  average_rating: number;
+  total_reviews: number;
+  created_at: string;
+};
+
+export const SERVICE_CATEGORY_LABELS: Record<CampusServiceCategory, string> = {
+  printing: "Printing & Photocopy",
+  souvenir: "Souvenir Shop",
+  laundry: "Laundry Services",
+  school_supplies: "School Supplies",
+  services: "General Services",
+  other: "Other",
+};
+
+/**
+ * Get all campus service spots
+ */
+export const getCampusServices = async (): Promise<CampusServiceSpot[]> => {
+  try {
+    const { data, error } = await supabase
+      .from("dining_spots")
+      .select(
+        `
+        id, name, description, address, latitude, longitude,
+        service_category, image_url, phone, hours, is_visible,
+        average_rating, total_reviews, created_at
+      `
+      )
+      .eq("spot_type", "campus_service")
+      .order("name", { ascending: true });
+
+    if (error) {
+      logger.error("[Admin] Error fetching campus services:", error);
+      return [];
+    }
+
+    return (data || []) as CampusServiceSpot[];
+  } catch (error) {
+    logger.error("[Admin] Error in getCampusServices:", error);
+    return [];
+  }
+};
+
+/**
+ * Create a new campus service spot
+ */
+export const createCampusService = async (
+  service: Omit<CampusServiceSpot, "id" | "average_rating" | "total_reviews" | "created_at">
+): Promise<{ success: boolean; id?: string; error?: string }> => {
+  try {
+    requireOnline("create campus service");
+
+    const { data, error } = await supabase
+      .from("dining_spots")
+      .insert({
+        name: service.name,
+        description: service.description,
+        address: service.address,
+        latitude: service.latitude,
+        longitude: service.longitude,
+        spot_type: "campus_service" as SpotType,
+        service_category: service.service_category,
+        image_url: service.image_url,
+        phone: service.phone,
+        hours: service.hours,
+        is_visible: service.is_visible,
+        // Default values for required fields
+        price_range: 1,
+        average_rating: 0,
+        total_reviews: 0,
+      })
+      .select("id")
+      .single();
+
+    if (error) {
+      logger.error("[Admin] Error creating campus service:", error);
+      return { success: false, error: error.message };
+    }
+
+    logger.info("[Admin] Campus service created:", {
+      id: data.id,
+      name: service.name,
+      category: service.service_category,
+    });
+
+    return { success: true, id: data.id };
+  } catch (error) {
+    logger.error("[Admin] Error in createCampusService:", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Unknown error",
+    };
+  }
+};
+
+/**
+ * Update a campus service spot
+ */
+export const updateCampusService = async (
+  id: string,
+  updates: Partial<Omit<CampusServiceSpot, "id" | "average_rating" | "total_reviews" | "created_at">>
+): Promise<{ success: boolean; error?: string }> => {
+  try {
+    requireOnline("update campus service");
+
+    const { error } = await supabase
+      .from("dining_spots")
+      .update({
+        ...updates,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", id)
+      .eq("spot_type", "campus_service");
+
+    if (error) {
+      logger.error("[Admin] Error updating campus service:", error);
+      return { success: false, error: error.message };
+    }
+
+    logger.info("[Admin] Campus service updated:", { id, updates });
+
+    return { success: true };
+  } catch (error) {
+    logger.error("[Admin] Error in updateCampusService:", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Unknown error",
+    };
+  }
+};
+
+/**
+ * Delete a campus service spot
+ */
+export const deleteCampusService = async (
+  id: string
+): Promise<{ success: boolean; error?: string }> => {
+  try {
+    requireOnline("delete campus service");
+
+    // Get the service name for logging
+    const { data: service } = await supabase
+      .from("dining_spots")
+      .select("name")
+      .eq("id", id)
+      .single();
+
+    const { error } = await supabase
+      .from("dining_spots")
+      .delete()
+      .eq("id", id)
+      .eq("spot_type", "campus_service");
+
+    if (error) {
+      logger.error("[Admin] Error deleting campus service:", error);
+      return { success: false, error: error.message };
+    }
+
+    logger.info("[Admin] Campus service deleted:", {
+      id,
+      name: service?.name,
+    });
+
+    return { success: true };
+  } catch (error) {
+    logger.error("[Admin] Error in deleteCampusService:", error);
     return {
       success: false,
       error: error instanceof Error ? error.message : "Unknown error",

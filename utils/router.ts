@@ -52,7 +52,9 @@ export type AppRoute =
   | "/admin/pending-owners"
   | "/admin/all-owners"
   | "/admin/audit-logs"
-  | "/admin/manage-admins";
+  | "/admin/manage-admins"
+  | "/admin/platform-analytics"
+  | "/admin/campus-services";
 
 // Define valid tab routes (for direct tab navigation)
 export type TabRoute =

@@ -421,7 +421,7 @@ export const searchByBudget = async (
 
     if (!menuItems) return [];
 
-    for (const item of menuItems as MenuItemWithSection[]) {
+    for (const item of menuItems as unknown as MenuItemWithSection[]) {
       const section = item.menu_sections;
       const restaurant = section?.dining_spots;
       if (!restaurant) continue;
@@ -680,7 +680,7 @@ export const searchWithMenuItems = async (
     const { data: menuItems, error: menuError } = await menuQuery;
 
     if (!menuError && menuItems) {
-      for (const item of menuItems as MenuItemWithSection[]) {
+      for (const item of menuItems as unknown as MenuItemWithSection[]) {
         const section = item.menu_sections;
         const restaurant = section?.dining_spots;
         if (!restaurant) continue;
@@ -1272,6 +1272,8 @@ export const updateDiningSpot = async (
       | "food_category"
       | "image_url"
       | "logo_image"
+      | "latitude"
+      | "longitude"
     >
   >
 ): Promise<{ success: boolean; error?: string }> => {

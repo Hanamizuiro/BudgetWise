@@ -1,8 +1,16 @@
 import { useTheme } from "@/contexts/ThemeContext";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
-import { Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { ThemedText } from "./ThemedComponents";
+import {
+  Dimensions,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import Animated, { FadeIn, FadeOut, ZoomIn, ZoomOut } from "react-native-reanimated";
 
 export interface AlertButton {
   text: string;
@@ -44,104 +52,106 @@ export default function CustomAlert({
     titleText: string
   ): keyof typeof Ionicons.glyphMap => {
     const lowerTitle = titleText.toLowerCase();
-    if (lowerTitle.includes("success")) return "checkmark-circle";
+    if (lowerTitle.includes("success") || lowerTitle.includes("welcome")) return "checkmark-circle";
     if (lowerTitle.includes("error") || lowerTitle.includes("failed"))
       return "close-circle";
     if (lowerTitle.includes("warning")) return "warning";
-    if (lowerTitle.includes("access denied")) return "lock-closed";
+    if (lowerTitle.includes("access denied") || lowerTitle.includes("sign in")) return "lock-closed";
     if (lowerTitle.includes("coming soon")) return "time";
+    if (lowerTitle.includes("delete") || lowerTitle.includes("remove")) return "trash-outline";
+    if (lowerTitle.includes("confirm")) return "help-circle-outline";
     return "information-circle";
   };
 
   const getIconColorForTitle = (titleText: string): string => {
     const lowerTitle = titleText.toLowerCase();
-    if (lowerTitle.includes("success")) return theme.colors.success;
+    if (lowerTitle.includes("success") || lowerTitle.includes("welcome")) return "#10B981";
     if (lowerTitle.includes("error") || lowerTitle.includes("failed"))
-      return theme.colors.error;
-    if (lowerTitle.includes("warning")) return theme.colors.warning;
-    if (lowerTitle.includes("access denied")) return theme.colors.purple;
+      return "#EF4444";
+    if (lowerTitle.includes("warning")) return "#F59E0B";
+    if (lowerTitle.includes("delete") || lowerTitle.includes("remove")) return "#EF4444";
     return theme.colors.primary;
   };
 
   const displayIcon = icon || getIconForTitle(title);
   const displayIconColor = iconColor || getIconColorForTitle(title);
 
+  // Sort buttons: cancel first (left), action buttons after
+  const sortedButtons = [...buttons].sort((a, b) => {
+    if (a.style === "cancel") return -1;
+    if (b.style === "cancel") return 1;
+    return 0;
+  });
+
   return (
     <Modal
       visible={visible}
       transparent
-      animationType="fade"
+      animationType="none"
       onRequestClose={onClose}
       statusBarTranslucent
     >
-      <TouchableOpacity
+      <Animated.View
+        entering={FadeIn.duration(200)}
+        exiting={FadeOut.duration(150)}
         style={styles.overlay}
-        activeOpacity={1}
-        onPress={onClose}
       >
-        <TouchableOpacity
-          activeOpacity={1}
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        
+        <Animated.View
+          entering={ZoomIn.duration(200).springify().damping(15)}
+          exiting={ZoomOut.duration(150)}
           style={[
             styles.alertContainer,
             { backgroundColor: theme.colors.surface },
           ]}
-          onPress={(e) => e.stopPropagation()}
         >
           {/* Icon */}
           <View
             style={[
               styles.iconContainer,
-              { backgroundColor: displayIconColor + "20" },
+              { backgroundColor: displayIconColor + "15" },
             ]}
           >
-            <Ionicons name={displayIcon} size={48} color={displayIconColor} />
+            <Ionicons name={displayIcon} size={28} color={displayIconColor} />
           </View>
 
           {/* Title */}
-          <ThemedText variant="h3" weight="bold" style={styles.title}>
+          <Text style={[styles.title, { color: theme.colors.text }]}>
             {title}
-          </ThemedText>
+          </Text>
 
           {/* Message */}
           {message && (
-            <ThemedText
-              variant="body"
-              style={StyleSheet.flatten([
-                styles.message,
-                { color: theme.colors.textSecondary },
-              ])}
-            >
+            <Text style={[styles.message, { color: theme.colors.textSecondary }]}>
               {message}
-            </ThemedText>
+            </Text>
           )}
 
           {/* Buttons */}
           <View style={styles.buttonsContainer}>
-            {buttons.map((button, index) => {
+            {sortedButtons.map((button, index) => {
               const isDestructive = button.style === "destructive";
               const isCancel = button.style === "cancel";
 
               return (
-                <TouchableOpacity
+                <Pressable
                   key={index}
-                  style={[
+                  style={({ pressed }) => [
                     styles.button,
-                    isDestructive && { backgroundColor: theme.colors.error },
                     isCancel && [
                       styles.cancelButton,
                       { borderColor: theme.colors.border },
                     ],
-                    buttons.length === 1 && styles.singleButton,
-                    {
-                      backgroundColor: isCancel
-                        ? "transparent"
-                        : isDestructive
-                        ? theme.colors.error
+                    !isCancel && {
+                      backgroundColor: isDestructive
+                        ? "#EF4444"
                         : theme.colors.primary,
                     },
+                    sortedButtons.length === 1 && styles.singleButton,
+                    pressed && styles.buttonPressed,
                   ]}
                   onPress={() => handleButtonPress(button)}
-                  activeOpacity={0.7}
                 >
                   <Text
                     style={[
@@ -154,12 +164,12 @@ export default function CustomAlert({
                   >
                     {button.text}
                   </Text>
-                </TouchableOpacity>
+                </Pressable>
               );
             })}
           </View>
-        </TouchableOpacity>
-      </TouchableOpacity>
+        </Animated.View>
+      </Animated.View>
     </Modal>
   );
 }
@@ -167,39 +177,49 @@ export default function CustomAlert({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
+    backgroundColor: "rgba(0, 0, 0, 0.4)",
     justifyContent: "center",
     alignItems: "center",
-    padding: 20,
+    padding: 24,
   },
   alertContainer: {
     width: "100%",
-    maxWidth: 340,
-    borderRadius: 20,
+    maxWidth: 320,
+    borderRadius: 16,
     padding: 24,
     alignItems: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
-    elevation: 8,
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.25,
+        shadowRadius: 24,
+      },
+      android: {
+        elevation: 12,
+      },
+    }),
   },
   iconContainer: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     justifyContent: "center",
     alignItems: "center",
     marginBottom: 16,
   },
   title: {
+    fontSize: 18,
+    fontWeight: "700",
     textAlign: "center",
     marginBottom: 8,
+    letterSpacing: -0.3,
   },
   message: {
+    fontSize: 15,
     textAlign: "center",
-    marginBottom: 24,
     lineHeight: 22,
+    marginBottom: 24,
   },
   buttonsContainer: {
     flexDirection: "row",
@@ -209,24 +229,24 @@ const styles = StyleSheet.create({
   button: {
     flex: 1,
     paddingVertical: 14,
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-    minHeight: 48,
   },
   singleButton: {
     flex: 1,
-  },
-  destructiveButton: {
-    // Color set dynamically via theme.colors.error
   },
   cancelButton: {
     backgroundColor: "transparent",
     borderWidth: 1.5,
   },
+  buttonPressed: {
+    opacity: 0.8,
+    transform: [{ scale: 0.98 }],
+  },
   buttonText: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: "600",
   },
 });

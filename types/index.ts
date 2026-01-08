@@ -4,6 +4,24 @@
  */
 
 /**
+ * Spot type classification
+ * - dining: Food establishments (restaurants, cafeterias, food stalls)
+ * - campus_service: Non-food establishments (printing, souvenir shops, etc.)
+ */
+export type SpotType = "dining" | "campus_service";
+
+/**
+ * Campus service categories for non-food spots
+ */
+export type CampusServiceCategory =
+  | "printing"
+  | "souvenir"
+  | "laundry"
+  | "school_supplies"
+  | "services"
+  | "other";
+
+/**
  * DiningSpot represents a restaurant or dining location in the app
  * Maps to the dining_spots table in Supabase
  */
@@ -23,6 +41,12 @@ export type DiningSpot = {
   /** Geographic coordinates */
   longitude: number;
   latitude: number;
+
+  /** Spot type: 'dining' for food, 'campus_service' for utilities */
+  spot_type: SpotType;
+
+  /** Category for campus services (null for dining spots) */
+  service_category: CampusServiceCategory | null;
 
   /** Price range indicator (1-4 scale: $, $$, $$$, $$$$) */
   price_range: number;
@@ -66,6 +90,9 @@ export type DiningSpot = {
   /** Timestamps */
   created_at: string;
   updated_at: string;
+
+  /** Visibility flag - controls if spot is shown to users */
+  is_visible?: boolean;
 };
 
 /**
@@ -98,6 +125,7 @@ export type Review = {
   title: string | null;
   comment: string | null;
   visit_date: string | null;
+  photo_urls: string[] | null; // URLs of review photos
   created_at: string;
   updated_at: string;
   user?: {

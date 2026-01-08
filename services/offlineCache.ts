@@ -1,15 +1,15 @@
-import { logger } from '@/utils/logger';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { MenuCategory, MenuItem } from './menuService';
-import { DiningSpot } from './restaurantService';
+import { logger } from "@/utils/logger";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { MenuCategory, MenuItem } from "./menuService";
+import { DiningSpot } from "./restaurantService";
 
 // Cache keys
 const CACHE_KEYS = {
-  DINING_SPOTS: '@budgetwise_cache_dining_spots',
-  FAVORITES: '@budgetwise_cache_favorites',
-  MENU: '@budgetwise_cache_menu_',
-  RECOMMENDATIONS: '@budgetwise_cache_recommendations',
-  LAST_SYNC: '@budgetwise_last_sync',
+  DINING_SPOTS: "@budgetwise_cache_dining_spots",
+  FAVORITES: "@budgetwise_cache_favorites",
+  MENU: "@budgetwise_cache_menu_",
+  RECOMMENDATIONS: "@budgetwise_cache_recommendations",
+  LAST_SYNC: "@budgetwise_last_sync",
 };
 
 // Cache expiration times (in milliseconds)
@@ -25,7 +25,7 @@ interface CachedData<T> {
   version: string; // For cache invalidation
 }
 
-const CACHE_VERSION = '1.0.0';
+const CACHE_VERSION = "1.0.0";
 
 // ============================================================================
 // Generic Cache Functions
@@ -51,10 +51,7 @@ async function saveToCache<T>(key: string, data: T): Promise<void> {
 /**
  * Get data from cache if not expired
  */
-async function getFromCache<T>(
-  key: string,
-  maxAge: number
-): Promise<T | null> {
+async function getFromCache<T>(key: string, maxAge: number): Promise<T | null> {
   try {
     const cached = await AsyncStorage.getItem(key);
     if (!cached) return null;
@@ -143,7 +140,9 @@ export async function getCachedMenu(
 // Recommendations Cache
 // ============================================================================
 
-export async function cacheRecommendations(recommendations: DiningSpot[]): Promise<void> {
+export async function cacheRecommendations(
+  recommendations: DiningSpot[]
+): Promise<void> {
   await saveToCache(CACHE_KEYS.RECOMMENDATIONS, recommendations);
 }
 
@@ -157,9 +156,9 @@ export async function getCachedRecommendations(): Promise<DiningSpot[] | null> {
 export async function clearRecommendationsCache(): Promise<void> {
   try {
     await AsyncStorage.removeItem(CACHE_KEYS.RECOMMENDATIONS);
-    logger.log('[Cache] Recommendations cache cleared');
+    logger.log("[Cache] Recommendations cache cleared");
   } catch (error) {
-    logger.error('[Cache] Error clearing recommendations cache:', error);
+    logger.error("[Cache] Error clearing recommendations cache:", error);
   }
 }
 
@@ -170,9 +169,9 @@ export async function clearRecommendationsCache(): Promise<void> {
 export async function clearDiningSpotsCache(): Promise<void> {
   try {
     await AsyncStorage.removeItem(CACHE_KEYS.DINING_SPOTS);
-    logger.log('[Cache] Dining spots cache cleared');
+    logger.log("[Cache] Dining spots cache cleared");
   } catch (error) {
-    logger.error('[Cache] Error clearing dining spots cache:', error);
+    logger.error("[Cache] Error clearing dining spots cache:", error);
   }
 }
 
@@ -185,7 +184,10 @@ export async function clearMenuCache(restaurantId: string): Promise<void> {
     await AsyncStorage.removeItem(CACHE_KEYS.MENU + restaurantId);
     logger.log(`[Cache] Menu cache cleared for restaurant ${restaurantId}`);
   } catch (error) {
-    logger.error(`[Cache] Error clearing menu cache for restaurant ${restaurantId}:`, error);
+    logger.error(
+      `[Cache] Error clearing menu cache for restaurant ${restaurantId}:`,
+      error
+    );
   }
 }
 
@@ -197,15 +199,15 @@ export async function clearAllMenuCaches(): Promise<void> {
   try {
     const keys = await AsyncStorage.getAllKeys();
     const menuKeys = keys.filter((key) => key.startsWith(CACHE_KEYS.MENU));
-    
+
     if (menuKeys.length > 0) {
       await AsyncStorage.multiRemove(menuKeys);
       logger.log(`[Cache] Cleared ${menuKeys.length} menu cache entries`);
     } else {
-      logger.log('[Cache] No menu cache entries to clear');
+      logger.log("[Cache] No menu cache entries to clear");
     }
   } catch (error) {
-    logger.error('[Cache] Error clearing all menu caches:', error);
+    logger.error("[Cache] Error clearing all menu caches:", error);
   }
 }
 
@@ -213,11 +215,16 @@ export async function clearAllMenuCaches(): Promise<void> {
 // Favorites Cache (User-specific)
 // ============================================================================
 
-export async function cacheFavorites(userId: string, favorites: any[]): Promise<void> {
+export async function cacheFavorites(
+  userId: string,
+  favorites: any[]
+): Promise<void> {
   await saveToCache(`${CACHE_KEYS.FAVORITES}_${userId}`, favorites);
 }
 
-export async function getCachedFavorites(userId: string): Promise<any[] | null> {
+export async function getCachedFavorites(
+  userId: string
+): Promise<any[] | null> {
   // Favorites don't expire - always show from cache
   return await getFromCache(`${CACHE_KEYS.FAVORITES}_${userId}`, Infinity);
 }
@@ -230,7 +237,7 @@ export async function updateLastSyncTime(): Promise<void> {
   try {
     await AsyncStorage.setItem(CACHE_KEYS.LAST_SYNC, Date.now().toString());
   } catch (error) {
-    logger.error('[Cache] Error updating last sync time:', error);
+    logger.error("[Cache] Error updating last sync time:", error);
   }
 }
 
@@ -239,7 +246,7 @@ export async function getLastSyncTime(): Promise<number | null> {
     const lastSync = await AsyncStorage.getItem(CACHE_KEYS.LAST_SYNC);
     return lastSync ? parseInt(lastSync, 10) : null;
   } catch (error) {
-    logger.error('[Cache] Error getting last sync time:', error);
+    logger.error("[Cache] Error getting last sync time:", error);
     return null;
   }
 }
@@ -256,23 +263,25 @@ export async function clearAllCaches(): Promise<void> {
   try {
     const keys = await AsyncStorage.getAllKeys();
     const cacheKeys = keys.filter((key) =>
-      key.startsWith('@budgetwise_cache_')
+      key.startsWith("@budgetwise_cache_")
     );
-    
+
     if (cacheKeys.length === 0) {
-      logger.log('[Cache] No cache entries to clear');
+      logger.log("[Cache] No cache entries to clear");
       return;
     }
-    
+
     await AsyncStorage.multiRemove(cacheKeys);
     logger.log(`[Cache] Cleared ${cacheKeys.length} cache entries`);
   } catch (error) {
-    logger.error('[Cache] Error clearing all caches:', error);
+    logger.error("[Cache] Error clearing all caches:", error);
     // Try individual removal as fallback
     try {
       const keys = await AsyncStorage.getAllKeys();
-      const cacheKeys = keys.filter((key) => key.startsWith('@budgetwise_cache_'));
-      
+      const cacheKeys = keys.filter((key) =>
+        key.startsWith("@budgetwise_cache_")
+      );
+
       for (const key of cacheKeys) {
         try {
           await AsyncStorage.removeItem(key);
@@ -281,7 +290,7 @@ export async function clearAllCaches(): Promise<void> {
         }
       }
     } catch (fallbackError) {
-      logger.error('[Cache] Fallback cleanup also failed:', fallbackError);
+      logger.error("[Cache] Fallback cleanup also failed:", fallbackError);
     }
   }
 }
@@ -297,7 +306,7 @@ export async function getCacheStats(): Promise<{
   try {
     const keys = await AsyncStorage.getAllKeys();
     const cacheKeys = keys.filter((key) =>
-      key.startsWith('@budgetwise_cache_')
+      key.startsWith("@budgetwise_cache_")
     );
     const lastSync = await getLastSyncTime();
 
@@ -307,7 +316,7 @@ export async function getCacheStats(): Promise<{
       lastSync,
     };
   } catch (error) {
-    logger.error('[Cache] Error getting cache stats:', error);
+    logger.error("[Cache] Error getting cache stats:", error);
     return {
       totalKeys: 0,
       cacheKeys: [],
@@ -315,3 +324,327 @@ export async function getCacheStats(): Promise<{
     };
   }
 }
+
+// ============================================================================
+// Sync Queue - Offline-First Background Sync
+// ============================================================================
+
+const SYNC_QUEUE_KEY = "@budgetwise_sync_queue";
+const SYNC_PROCESSING_KEY = "@budgetwise_sync_processing";
+
+/**
+ * Sync operation types
+ */
+export type SyncOperationType =
+  | "CREATE_SALE"
+  | "UPDATE_SALE"
+  | "DELETE_SALE"
+  | "CREATE_REVIEW"
+  | "UPDATE_REVIEW"
+  | "DELETE_REVIEW"
+  | "UPDATE_MENU_ITEM"
+  | "UPDATE_RESTAURANT"
+  | "UPLOAD_IMAGE";
+
+/**
+ * Sync operation status
+ */
+export type SyncStatus = "pending" | "processing" | "failed" | "completed";
+
+/**
+ * Sync queue item
+ */
+export interface SyncQueueItem {
+  id: string;
+  operation: SyncOperationType;
+  data: unknown;
+  status: SyncStatus;
+  retryCount: number;
+  maxRetries: number;
+  createdAt: string;
+  lastAttemptAt?: string;
+  error?: string;
+  priority: number; // Higher = more urgent
+}
+
+/**
+ * SyncQueue class for managing offline operations
+ */
+export class SyncQueue {
+  private static instance: SyncQueue;
+  private isProcessing = false;
+  private listeners: ((items: SyncQueueItem[]) => void)[] = [];
+
+  private constructor() {}
+
+  /**
+   * Get singleton instance
+   */
+  static getInstance(): SyncQueue {
+    if (!SyncQueue.instance) {
+      SyncQueue.instance = new SyncQueue();
+    }
+    return SyncQueue.instance;
+  }
+
+  /**
+   * Generate unique ID for queue items
+   */
+  private generateId(): string {
+    return `sync_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+  }
+
+  /**
+   * Get all items from the queue
+   */
+  async getQueue(): Promise<SyncQueueItem[]> {
+    try {
+      const data = await AsyncStorage.getItem(SYNC_QUEUE_KEY);
+      return data ? JSON.parse(data) : [];
+    } catch (error) {
+      logger.error("[SyncQueue] Error reading queue:", error);
+      return [];
+    }
+  }
+
+  /**
+   * Save queue to storage
+   */
+  private async saveQueue(items: SyncQueueItem[]): Promise<void> {
+    try {
+      await AsyncStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(items));
+      this.notifyListeners(items);
+    } catch (error) {
+      logger.error("[SyncQueue] Error saving queue:", error);
+    }
+  }
+
+  /**
+   * Add item to sync queue
+   */
+  async enqueue(
+    operation: SyncOperationType,
+    data: unknown,
+    options: { priority?: number; maxRetries?: number } = {}
+  ): Promise<string> {
+    const { priority = 1, maxRetries = 3 } = options;
+
+    const item: SyncQueueItem = {
+      id: this.generateId(),
+      operation,
+      data,
+      status: "pending",
+      retryCount: 0,
+      maxRetries,
+      createdAt: new Date().toISOString(),
+      priority,
+    };
+
+    const queue = await this.getQueue();
+    queue.push(item);
+
+    // Sort by priority (higher first) and then by creation time
+    queue.sort((a, b) => {
+      if (b.priority !== a.priority) return b.priority - a.priority;
+      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+    });
+
+    await this.saveQueue(queue);
+    logger.info(`[SyncQueue] Enqueued ${operation}: ${item.id}`);
+
+    return item.id;
+  }
+
+  /**
+   * Remove item from queue
+   */
+  async dequeue(itemId: string): Promise<void> {
+    const queue = await this.getQueue();
+    const filtered = queue.filter((item) => item.id !== itemId);
+    await this.saveQueue(filtered);
+    logger.info(`[SyncQueue] Dequeued: ${itemId}`);
+  }
+
+  /**
+   * Update item status
+   */
+  async updateStatus(
+    itemId: string,
+    status: SyncStatus,
+    error?: string
+  ): Promise<void> {
+    const queue = await this.getQueue();
+    const itemIndex = queue.findIndex((item) => item.id === itemId);
+
+    if (itemIndex >= 0) {
+      queue[itemIndex].status = status;
+      queue[itemIndex].lastAttemptAt = new Date().toISOString();
+      if (error) {
+        queue[itemIndex].error = error;
+      }
+      if (status === "failed") {
+        queue[itemIndex].retryCount++;
+      }
+      await this.saveQueue(queue);
+    }
+  }
+
+  /**
+   * Get pending items count
+   */
+  async getPendingCount(): Promise<number> {
+    const queue = await this.getQueue();
+    return queue.filter(
+      (item) => item.status === "pending" || item.status === "failed"
+    ).length;
+  }
+
+  /**
+   * Process the sync queue
+   * @param syncHandler Function to handle each sync operation
+   */
+  async processQueue(
+    syncHandler: (item: SyncQueueItem) => Promise<boolean>
+  ): Promise<{ processed: number; failed: number }> {
+    if (this.isProcessing) {
+      logger.log("[SyncQueue] Already processing, skipping");
+      return { processed: 0, failed: 0 };
+    }
+
+    this.isProcessing = true;
+    await AsyncStorage.setItem(SYNC_PROCESSING_KEY, "true");
+
+    let processed = 0;
+    let failed = 0;
+
+    try {
+      const queue = await this.getQueue();
+      const pendingItems = queue.filter(
+        (item) =>
+          item.status === "pending" ||
+          (item.status === "failed" && item.retryCount < item.maxRetries)
+      );
+
+      logger.info(`[SyncQueue] Processing ${pendingItems.length} items`);
+
+      for (const item of pendingItems) {
+        await this.updateStatus(item.id, "processing");
+
+        try {
+          const success = await syncHandler(item);
+
+          if (success) {
+            await this.dequeue(item.id);
+            processed++;
+            logger.info(`[SyncQueue] Successfully synced: ${item.id}`);
+          } else {
+            await this.updateStatus(
+              item.id,
+              "failed",
+              "Sync handler returned false"
+            );
+            failed++;
+          }
+        } catch (error) {
+          const errorMessage =
+            error instanceof Error ? error.message : "Unknown error";
+          await this.updateStatus(item.id, "failed", errorMessage);
+          failed++;
+          logger.error(`[SyncQueue] Failed to sync ${item.id}:`, error);
+        }
+      }
+
+      // Clean up items that have exceeded max retries
+      const currentQueue = await this.getQueue();
+      const cleanedQueue = currentQueue.filter((item) => {
+        if (item.status === "failed" && item.retryCount >= item.maxRetries) {
+          logger.warn(
+            `[SyncQueue] Removing permanently failed item: ${item.id}`
+          );
+          return false;
+        }
+        return true;
+      });
+      await this.saveQueue(cleanedQueue);
+    } finally {
+      this.isProcessing = false;
+      await AsyncStorage.setItem(SYNC_PROCESSING_KEY, "false");
+    }
+
+    logger.info(`[SyncQueue] Processed: ${processed}, Failed: ${failed}`);
+    return { processed, failed };
+  }
+
+  /**
+   * Check if queue is being processed
+   */
+  async isCurrentlyProcessing(): Promise<boolean> {
+    try {
+      const processing = await AsyncStorage.getItem(SYNC_PROCESSING_KEY);
+      return processing === "true";
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Subscribe to queue changes
+   */
+  subscribe(listener: (items: SyncQueueItem[]) => void): () => void {
+    this.listeners.push(listener);
+    return () => {
+      this.listeners = this.listeners.filter((l) => l !== listener);
+    };
+  }
+
+  /**
+   * Notify listeners of queue changes
+   */
+  private notifyListeners(items: SyncQueueItem[]): void {
+    this.listeners.forEach((listener) => listener(items));
+  }
+
+  /**
+   * Clear the entire queue (use with caution)
+   */
+  async clearQueue(): Promise<void> {
+    await AsyncStorage.removeItem(SYNC_QUEUE_KEY);
+    this.notifyListeners([]);
+    logger.info("[SyncQueue] Queue cleared");
+  }
+
+  /**
+   * Get queue statistics
+   */
+  async getStats(): Promise<{
+    total: number;
+    pending: number;
+    processing: number;
+    failed: number;
+    byOperation: Record<string, number>;
+  }> {
+    const queue = await this.getQueue();
+
+    const stats = {
+      total: queue.length,
+      pending: 0,
+      processing: 0,
+      failed: 0,
+      byOperation: {} as Record<string, number>,
+    };
+
+    for (const item of queue) {
+      if (item.status === "pending") stats.pending++;
+      if (item.status === "processing") stats.processing++;
+      if (item.status === "failed") stats.failed++;
+
+      stats.byOperation[item.operation] =
+        (stats.byOperation[item.operation] || 0) + 1;
+    }
+
+    return stats;
+  }
+}
+
+// Export singleton instance
+export const syncQueue = SyncQueue.getInstance();

@@ -314,8 +314,8 @@ export default function MenuManagementScreen() {
           description: sanitizedDesc,
         });
         showAlert({
-          title: "Success",
-          message: "Section updated successfully",
+          title: "Section Updated ✓",
+          message: `"${sanitizedName}" has been updated.`,
           buttons: [{ text: "OK" }],
         });
       } else {
@@ -327,8 +327,8 @@ export default function MenuManagementScreen() {
           menu.length
         );
         showAlert({
-          title: "Success",
-          message: "Section created successfully",
+          title: "Section Created ✓",
+          message: `"${sanitizedName}" has been added to your menu.`,
           buttons: [{ text: "OK" }],
         });
       }
@@ -338,8 +338,8 @@ export default function MenuManagementScreen() {
     } catch (error) {
       logger.error("[MenuManagement] Error saving section:", error);
       showAlert({
-        title: "Error",
-        message: "An error occurred while saving section",
+        title: "Couldn't Save Section",
+        message: "Something went wrong while saving. Please check your connection and try again.",
         buttons: [{ text: "OK" }],
       });
     }
@@ -347,10 +347,10 @@ export default function MenuManagementScreen() {
 
   const handleDeleteSection = (section: MenuCategoryWithItems) => {
     showAlert({
-      title: "Delete Section",
-      message: `Are you sure you want to delete "${section.name}"? All items in this section will also be deleted.`,
+      title: "Delete Section?",
+      message: `This will permanently remove "${section.name}" and all ${section.items?.length || 0} items in it. This cannot be undone.`,
       buttons: [
-        { text: "Cancel", style: "cancel" },
+        { text: "Keep", style: "cancel" },
         {
           text: "Delete",
           style: "destructive",
@@ -358,16 +358,16 @@ export default function MenuManagementScreen() {
             try {
               await deleteMenuCategory(section.id);
               showAlert({
-                title: "Success",
-                message: "Section deleted successfully",
+                title: "Section Deleted",
+                message: `"${section.name}" and all its items have been removed.`,
                 buttons: [{ text: "OK" }],
               });
               if (selectedRestaurant) loadMenu(selectedRestaurant);
             } catch (error) {
               logger.error("[MenuManagement] Error deleting section:", error);
               showAlert({
-                title: "Error",
-                message: "Failed to delete section",
+                title: "Couldn't Delete Section",
+                message: "Something went wrong. Please try again.",
                 buttons: [{ text: "OK" }],
               });
             }
@@ -521,9 +521,9 @@ export default function MenuManagementScreen() {
     } catch (error) {
       logger.error("[MenuManagement] Error fetching nutrition:", error);
       showAlert({
-        title: "Error",
+        title: "Couldn't Fetch Nutrition",
         message:
-          "Failed to fetch nutrition data. Please try again or enter calories manually.",
+          "We couldn't get nutrition data right now. Please try again or enter the values manually.",
         buttons: [{ text: "OK" }],
       });
     } finally {
@@ -566,8 +566,8 @@ export default function MenuManagementScreen() {
         error
       );
       showAlert({
-        title: "Error",
-        message: "Failed to fetch nutrition data.",
+        title: "Couldn't Fetch Nutrition",
+        message: "We couldn't get nutrition data right now. Please try again later.",
         buttons: [{ text: "OK" }],
       });
     } finally {
@@ -701,8 +701,8 @@ export default function MenuManagementScreen() {
           is_available: itemForm.is_available,
         });
         showAlert({
-          title: "Success",
-          message: "Item updated successfully",
+          title: "Item Updated ✓",
+          message: `"${sanitizedName}" has been updated.`,
           buttons: [{ text: "OK" }],
         });
       } else {
@@ -741,8 +741,8 @@ export default function MenuManagementScreen() {
           display_order: selectedSectionForItem.items.length,
         });
         showAlert({
-          title: "Success",
-          message: "Item created successfully",
+          title: "Item Added ✓",
+          message: `"${sanitizedName}" has been added to the menu.`,
           buttons: [{ text: "OK" }],
         });
       }
@@ -752,8 +752,8 @@ export default function MenuManagementScreen() {
     } catch (error) {
       logger.error("[MenuManagement] Error saving item:", error);
       showAlert({
-        title: "Error",
-        message: "An error occurred while saving item",
+        title: "Couldn't Save Item",
+        message: "Something went wrong while saving. Please check your connection and try again.",
         buttons: [{ text: "OK" }],
       });
     }
@@ -761,10 +761,10 @@ export default function MenuManagementScreen() {
 
   const handleDeleteItem = (item: any) => {
     showAlert({
-      title: "Delete Item",
-      message: `Are you sure you want to delete "${item.name}"?`,
+      title: "Delete Menu Item?",
+      message: `This will permanently remove "${item.name}" from your menu. This cannot be undone.`,
       buttons: [
-        { text: "Cancel", style: "cancel" },
+        { text: "Keep", style: "cancel" },
         {
           text: "Delete",
           style: "destructive",
@@ -772,16 +772,16 @@ export default function MenuManagementScreen() {
             try {
               await deleteMenuItem(item.id);
               showAlert({
-                title: "Success",
-                message: "Item deleted successfully",
+                title: "Item Deleted",
+                message: `"${item.name}" has been removed from the menu.`,
                 buttons: [{ text: "OK" }],
               });
               if (selectedRestaurant) loadMenu(selectedRestaurant);
             } catch (error) {
               logger.error("[MenuManagement] Error deleting item:", error);
               showAlert({
-                title: "Error",
-                message: "Failed to delete item",
+                title: "Couldn't Delete Item",
+                message: "Something went wrong. Please try again.",
                 buttons: [{ text: "OK" }],
               });
             }

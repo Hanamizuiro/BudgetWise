@@ -108,23 +108,13 @@ export default function SubmitSpotScreen() {
 
     if (result.success) {
       haptics.success();
-      showAlert({
-        title: "Registration Successful",
-        message: "You can now submit dining spots!",
-        buttons: [
-          {
-            text: "OK",
-            onPress: () => {
-              loadData();
-            },
-          },
-        ],
-      });
+      // Go directly to the form without showing a modal
+      await loadData();
     } else {
       haptics.error();
       showAlert({
         title: "Registration Failed",
-        message: result.error || "Failed to register. Please try again.",
+        message: result.error || "We couldn't complete your registration. Please check your connection and try again.",
         buttons: [{ text: "OK" }],
       });
     }
@@ -134,9 +124,9 @@ export default function SubmitSpotScreen() {
     if (!spotName || !address || !latitude || !longitude) {
       haptics.warning();
       showAlert({
-        title: "Missing Information",
+        title: "Required Fields Missing",
         message:
-          "Please fill in all required fields (name, address, coordinates)",
+          "Please fill in the store name, address, and location coordinates before submitting.",
         buttons: [{ text: "OK" }],
       });
       return;
@@ -147,8 +137,8 @@ export default function SubmitSpotScreen() {
     if (isNaN(lat) || isNaN(lng)) {
       haptics.warning();
       showAlert({
-        title: "Invalid Coordinates",
-        message: "Please enter valid latitude and longitude values",
+        title: "Invalid Location",
+        message: "The latitude and longitude values don't look right. Use the map pin or enter valid coordinates.",
         buttons: [{ text: "OK" }],
       });
       return;
@@ -178,9 +168,9 @@ export default function SubmitSpotScreen() {
     if (result.success) {
       haptics.success();
       showAlert({
-        title: "Submission Successful",
+        title: "Submitted! 🎉",
         message:
-          "Your dining spot has been submitted for admin approval. You will be notified once it's reviewed.",
+          "Your dining spot has been submitted for review. We'll notify you once an admin approves it.",
         buttons: [
           {
             text: "OK",
@@ -204,7 +194,7 @@ export default function SubmitSpotScreen() {
       haptics.error();
       showAlert({
         title: "Submission Failed",
-        message: result.error || "Failed to submit. Please try again.",
+        message: result.error || "We couldn't submit your dining spot. Please check your connection and try again.",
         buttons: [{ text: "OK" }],
       });
     }

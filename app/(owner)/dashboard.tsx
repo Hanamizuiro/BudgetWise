@@ -1,8 +1,17 @@
+import PriceHistoryCharts from "@/components/features/dashboard/PriceHistoryCharts";
+import { SalesAnalytics } from "@/components/features/dashboard/SalesAnalytics";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
+import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { deleteDiningSpot } from "@/services/adminService";
+import {
+  Collaborator,
+  generateInviteCode,
+  getCollaborators,
+  removeCollaborator,
+} from "@/services/collaboratorService";
 import { getRestaurantFavoritesCount } from "@/services/favoritesService";
 import {
   getPriceHistory,
@@ -65,6 +74,7 @@ export default function OwnerDashboardScreen() {
   const params = useLocalSearchParams<{ adminMode?: string }>();
   const isAdminMode = params.adminMode === "true";
   const { showAlert, AlertComponent } = useCustomAlert();
+  const { showToast } = useToast();
 
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -77,6 +87,12 @@ export default function OwnerDashboardScreen() {
   const [togglingVisibility, setTogglingVisibility] = useState(false);
   const [restaurantStats, setRestaurantStats] =
     useState<RestaurantStats | null>(null);
+  
+  // Collaborator state
+  const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
+  const [inviteCode, setInviteCode] = useState<string | null>(null);
+  const [loadingCollaborators, setLoadingCollaborators] = useState(false);
+  const [generatingCode, setGeneratingCode] = useState(false);
 
   // Bottom sheet for price history
   const bottomSheetRef = useRef<BottomSheet>(null);
@@ -136,6 +152,10 @@ export default function OwnerDashboardScreen() {
             totalReviews: reviewStats.total_reviews,
             favoritesCount: favCount,
           });
+          
+          // Load collaborators
+          const collabs = await getCollaborators(restaurantId);
+          setCollaborators(collabs);
         }
 
         setIsLoading(false);
@@ -230,10 +250,9 @@ export default function OwnerDashboardScreen() {
     const restaurantId = getRestaurantId(selectedRestaurant);
     if (!restaurantId) {
       haptics.warning();
-      showAlert({
-        title: "No Restaurant Selected",
+      showToast({
         message: "Please select a restaurant first",
-        buttons: [{ text: "OK" }],
+        type: "warning",
       });
       return;
     }
@@ -249,19 +268,15 @@ export default function OwnerDashboardScreen() {
     if (success) {
       setIsVisible(newVisibility);
       haptics.success();
-      showAlert({
-        title: "Success",
-        message: `Restaurant ${
-          newVisibility ? "shown" : "hidden"
-        } successfully. Changes will sync across all devices.`,
-        buttons: [{ text: "OK" }],
+      showToast({
+        message: `Restaurant ${newVisibility ? "shown" : "hidden"} successfully`,
+        type: "success",
       });
     } else {
       haptics.error();
-      showAlert({
-        title: "Error",
+      showToast({
         message: error || "Failed to update visibility",
-        buttons: [{ text: "OK" }],
+        type: "error",
       });
     }
 
@@ -273,8 +288,8 @@ export default function OwnerDashboardScreen() {
     if (!restaurantId) return;
 
     showAlert({
-      title: "Delete Store",
-      message: `Are you sure you want to delete "${selectedRestaurant?.name}"? This action cannot be undone and all associated data (menu, reviews, sales) will be permanently removed.`,
+      title: "Delete Store?",
+      message: `This will permanently delete "${selectedRestaurant?.name}" and all associated data.`,
       buttons: [
         { text: "Cancel", style: "cancel" },
         {
@@ -285,17 +300,77 @@ export default function OwnerDashboardScreen() {
             const success = await deleteDiningSpot(restaurantId);
             if (success) {
               haptics.success();
-              showAlert({
-                title: "Store Deleted",
-                message: "Your store has been permanently deleted.",
-                buttons: [{ text: "OK", onPress: () => router.back() }],
+              showToast({
+                message: `"${selectedRestaurant?.name}" has been permanently deleted`,
+                type: "success",
+              });
+              router.back();
+            } else {
+              haptics.error();
+              showToast({
+                message: "Couldn't delete store. Please try again.",
+                type: "error",
+              });
+            }
+          },
+        },
+      ],
+    });
+  };
+
+  // Collaborator handlers
+  const handleGenerateInviteCode = async () => {
+    const restaurantId = getRestaurantId(selectedRestaurant);
+    if (!restaurantId) return;
+
+    setGeneratingCode(true);
+    const result = await generateInviteCode(restaurantId);
+    setGeneratingCode(false);
+
+    if (result.success && result.invite_code) {
+      setInviteCode(result.invite_code);
+      haptics.success();
+      showAlert({
+        title: "Invite Code Ready! 🎉",
+        message: `Share this code with your team member:\n\n${result.invite_code}\n\nThey can join by going to Settings → Join Store.`,
+        buttons: [{ text: "Copy & Close" }],
+      });
+    } else {
+      haptics.error();
+      showToast({
+        message: result.error || "Couldn't generate invite code. Please try again.",
+        type: "error",
+      });
+    }
+  };
+
+  const handleRemoveCollaborator = (collab: Collaborator) => {
+    const restaurantId = getRestaurantId(selectedRestaurant);
+    if (!restaurantId) return;
+
+    const helperName = collab.user_name || collab.user_email || "This team member";
+    showAlert({
+      title: "Remove Team Member?",
+      message: `${helperName} will no longer be able to access or manage this store. They can be re-invited later if needed.`,
+      buttons: [
+        { text: "Keep", style: "cancel" },
+        {
+          text: "Remove",
+          style: "destructive",
+          onPress: async () => {
+            const result = await removeCollaborator(collab.id, restaurantId);
+            if (result.success) {
+              haptics.success();
+              setCollaborators(prev => prev.filter(c => c.id !== collab.id));
+              showToast({
+                message: `${helperName} has been removed from the team`,
+                type: "success",
               });
             } else {
               haptics.error();
-              showAlert({
-                title: "Error",
-                message: "Failed to delete store. Please try again.",
-                buttons: [{ text: "OK" }],
+              showToast({
+                message: result.error || "Couldn't remove team member. Please try again.",
+                type: "error",
               });
             }
           },
@@ -313,10 +388,9 @@ export default function OwnerDashboardScreen() {
     const restaurantId = getRestaurantId(selectedRestaurant);
     if (!restaurantId) {
       haptics.warning();
-      showAlert({
-        title: "No Restaurant Selected",
+      showToast({
         message: "Please select a restaurant first",
-        buttons: [{ text: "OK" }],
+        type: "warning",
       });
       return;
     }
@@ -328,10 +402,9 @@ export default function OwnerDashboardScreen() {
 
     if (history.length === 0) {
       haptics.warning();
-      showAlert({
-        title: "No Price Changes",
-        message: "No price changes have been recorded for this restaurant yet.",
-        buttons: [{ text: "OK" }],
+      showToast({
+        message: "No price changes recorded yet. Changes will appear when you update item prices.",
+        type: "info",
       });
     } else {
       bottomSheetRef.current?.expand();
@@ -358,10 +431,9 @@ export default function OwnerDashboardScreen() {
             UTI: "com.adobe.pdf",
           });
         } else {
-          showAlert({
-            title: "PDF Saved",
-            message: `Report saved to: ${uri}`,
-            buttons: [{ text: "OK" }],
+          showToast({
+            message: "PDF saved successfully",
+            type: "success",
           });
         }
       }
@@ -369,10 +441,9 @@ export default function OwnerDashboardScreen() {
     } catch (error) {
       logger.error("[OwnerDashboard] Error exporting:", error);
       haptics.error();
-      showAlert({
-        title: "Export Failed",
-        message: "Failed to export price history. Please try again.",
-        buttons: [{ text: "OK" }],
+      showToast({
+        message: "Failed to export. Please try again.",
+        type: "error",
       });
     }
   };
@@ -480,6 +551,163 @@ export default function OwnerDashboardScreen() {
       `;
       })
       .join("");
+
+    // Generate SVG line graphs for each menu item showing price trends over time
+    const generateLineGraphs = () => {
+      const graphs: string[] = [];
+      const colors = ["#4F46E5", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6", "#EC4899", "#06B6D4", "#84CC16"];
+      
+      // Get all items with multiple changes for trend visualization
+      const itemsWithHistory = Object.values(itemChanges)
+        .filter(item => item.changes.length >= 1)
+        .slice(0, 8); // Limit to 8 items for readability
+
+      if (itemsWithHistory.length === 0) return "";
+
+      // SVG dimensions
+      const svgWidth = 700;
+      const svgHeight = 300;
+      const padding = { top: 30, right: 100, bottom: 50, left: 60 };
+      const chartWidth = svgWidth - padding.left - padding.right;
+      const chartHeight = svgHeight - padding.top - padding.bottom;
+
+      // Find global min/max for price scale
+      let allPrices: number[] = [];
+      let allDates: Date[] = [];
+      itemsWithHistory.forEach(item => {
+        // Add initial price point
+        allPrices.push(item.oldestPrice);
+        allDates.push(new Date(item.oldestDate));
+        item.changes.forEach(change => {
+          allPrices.push(change.new_price);
+          allDates.push(new Date(change.changed_at));
+        });
+      });
+
+      const minPrice = Math.min(...allPrices) * 0.9;
+      const maxPrice = Math.max(...allPrices) * 1.1;
+      const minDate = Math.min(...allDates.map(d => d.getTime()));
+      const maxDate = Math.max(...allDates.map(d => d.getTime()));
+      const dateRange = maxDate - minDate || 1;
+
+      // Helper functions
+      const scaleY = (price: number) => 
+        padding.top + chartHeight - ((price - minPrice) / (maxPrice - minPrice)) * chartHeight;
+      const scaleX = (date: Date) => 
+        padding.left + ((date.getTime() - minDate) / dateRange) * chartWidth;
+
+      // Generate grid lines and axis labels
+      const yAxisLabels: string[] = [];
+      const gridLines: string[] = [];
+      const numYTicks = 5;
+      for (let i = 0; i <= numYTicks; i++) {
+        const price = minPrice + ((maxPrice - minPrice) * i) / numYTicks;
+        const y = scaleY(price);
+        yAxisLabels.push(`<text x="${padding.left - 8}" y="${y + 4}" text-anchor="end" font-size="9" fill="#6B7280">₱${price.toFixed(0)}</text>`);
+        gridLines.push(`<line x1="${padding.left}" y1="${y}" x2="${svgWidth - padding.right}" y2="${y}" stroke="#E5E7EB" stroke-dasharray="3,3"/>`);
+      }
+
+      // X-axis date labels
+      const xAxisLabels: string[] = [];
+      const numXTicks = Math.min(6, Math.ceil(dateRange / (24 * 60 * 60 * 1000)));
+      for (let i = 0; i <= numXTicks; i++) {
+        const timestamp = minDate + (dateRange * i) / numXTicks;
+        const date = new Date(timestamp);
+        const x = scaleX(date);
+        const dateStr = date.toLocaleDateString("en-PH", { month: "short", day: "numeric" });
+        xAxisLabels.push(`<text x="${x}" y="${svgHeight - padding.bottom + 20}" text-anchor="middle" font-size="9" fill="#6B7280">${dateStr}</text>`);
+      }
+
+      // Generate lines for each item
+      const lines: string[] = [];
+      const legends: string[] = [];
+      
+      itemsWithHistory.forEach((item, idx) => {
+        const color = colors[idx % colors.length];
+        const shortName = item.name.length > 12 ? item.name.substring(0, 12) + "..." : item.name;
+        
+        // Build price history points sorted by date
+        const pricePoints: { date: Date; price: number }[] = [];
+        
+        // Sort changes by date
+        const sortedChanges = [...item.changes].sort(
+          (a, b) => new Date(a.changed_at).getTime() - new Date(b.changed_at).getTime()
+        );
+        
+        // Add initial point (old_price from first change)
+        if (sortedChanges.length > 0) {
+          pricePoints.push({
+            date: new Date(sortedChanges[0].changed_at),
+            price: sortedChanges[0].old_price
+          });
+        }
+        
+        // Add all change points
+        sortedChanges.forEach(change => {
+          pricePoints.push({
+            date: new Date(change.changed_at),
+            price: change.new_price
+          });
+        });
+
+        // Create path
+        if (pricePoints.length >= 1) {
+          const pathPoints = pricePoints.map((p, i) => {
+            const x = scaleX(p.date);
+            const y = scaleY(p.price);
+            return i === 0 ? `M ${x} ${y}` : `L ${x} ${y}`;
+          }).join(" ");
+          
+          lines.push(`<path d="${pathPoints}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`);
+          
+          // Add dots at each data point
+          pricePoints.forEach(p => {
+            const x = scaleX(p.date);
+            const y = scaleY(p.price);
+            lines.push(`<circle cx="${x}" cy="${y}" r="4" fill="${color}" stroke="white" stroke-width="1.5"/>`);
+          });
+        }
+
+        // Legend
+        const legendY = padding.top + idx * 20;
+        legends.push(`
+          <rect x="${svgWidth - padding.right + 10}" y="${legendY}" width="12" height="12" fill="${color}" rx="2"/>
+          <text x="${svgWidth - padding.right + 28}" y="${legendY + 10}" font-size="9" fill="#374151">${shortName}</text>
+        `);
+      });
+
+      return `
+        <div class="line-chart-section">
+          <div class="chart-title">Price Trend Over Time</div>
+          <svg width="${svgWidth}" height="${svgHeight}" viewBox="0 0 ${svgWidth} ${svgHeight}">
+            <!-- Grid lines -->
+            ${gridLines.join("")}
+            
+            <!-- Axes -->
+            <line x1="${padding.left}" y1="${padding.top}" x2="${padding.left}" y2="${svgHeight - padding.bottom}" stroke="#9CA3AF" stroke-width="1"/>
+            <line x1="${padding.left}" y1="${svgHeight - padding.bottom}" x2="${svgWidth - padding.right}" y2="${svgHeight - padding.bottom}" stroke="#9CA3AF" stroke-width="1"/>
+            
+            <!-- Y-axis labels -->
+            ${yAxisLabels.join("")}
+            
+            <!-- X-axis labels -->
+            ${xAxisLabels.join("")}
+            
+            <!-- Axis titles -->
+            <text x="${padding.left - 40}" y="${svgHeight / 2}" transform="rotate(-90, ${padding.left - 40}, ${svgHeight / 2})" text-anchor="middle" font-size="10" fill="#374151" font-weight="600">Price (₱)</text>
+            <text x="${padding.left + chartWidth / 2}" y="${svgHeight - 8}" text-anchor="middle" font-size="10" fill="#374151" font-weight="600">Date</text>
+            
+            <!-- Data lines -->
+            ${lines.join("")}
+            
+            <!-- Legend -->
+            ${legends.join("")}
+          </svg>
+        </div>
+      `;
+    };
+
+    const lineGraphHtml = generateLineGraphs();
 
     // Generate table rows
     let rowNum = 0;
@@ -607,6 +835,15 @@ export default function OwnerDashboardScreen() {
             background: #f8f9fa;
             border-radius: 8px;
             border: 1px solid #e5e7eb;
+          }
+          
+          .line-chart-section {
+            margin: 25px 0;
+            padding: 20px;
+            background: #ffffff;
+            border-radius: 8px;
+            border: 1px solid #e5e7eb;
+            page-break-inside: avoid;
           }
           
           .chart-title {
@@ -739,6 +976,8 @@ export default function OwnerDashboardScreen() {
         `
             : ""
         }
+        
+        ${lineGraphHtml}
         
         <table>
           <thead>
@@ -1230,6 +1469,110 @@ export default function OwnerDashboardScreen() {
           )}
         </View>
 
+        {/* Collaborators Section - Only for owners */}
+        {!isAdminMode && selectedRestaurant && (
+          <View style={[styles.card, { backgroundColor: colors.surface }]}>
+            <View style={styles.collaboratorHeader}>
+              <ThemedText
+                variant="body"
+                weight="semiBold"
+                style={styles.sectionLabel}
+              >
+                Team Members
+              </ThemedText>
+              <TouchableOpacity
+                style={[styles.inviteButton, { backgroundColor: colors.primary }]}
+                onPress={handleGenerateInviteCode}
+                disabled={generatingCode}
+              >
+                {generatingCode ? (
+                  <ActivityIndicator size="small" color="white" />
+                ) : (
+                  <>
+                    <Ionicons name="person-add" size={16} color="white" />
+                    <Text style={styles.inviteButtonText}>Invite</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </View>
+
+            {inviteCode && (
+              <View style={[styles.inviteCodeBox, { backgroundColor: colors.background }]}>
+                <View style={{ flex: 1 }}>
+                  <ThemedText variant="small" color="secondary">
+                    Latest Invite Code
+                  </ThemedText>
+                  <ThemedText variant="h4" weight="bold" style={{ letterSpacing: 2 }}>
+                    {inviteCode}
+                  </ThemedText>
+                </View>
+                <TouchableOpacity
+                  onPress={() => {
+                    // Copy to clipboard would go here
+                    haptics.light();
+                    showToast({
+                      message: `Code: ${inviteCode}`,
+                      type: "info",
+                      action: {
+                        label: "Share",
+                        onPress: () => {
+                          // Share functionality
+                        },
+                      },
+                    });
+                  }}
+                >
+                  <Ionicons name="copy-outline" size={24} color={colors.primary} />
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {collaborators.length === 0 ? (
+              <View style={styles.emptyCollaborators}>
+                <Ionicons name="people-outline" size={40} color={colors.textSecondary} />
+                <ThemedText variant="small" color="secondary" style={{ marginTop: 8, textAlign: "center" }}>
+                  No collaborators yet.{"\n"}Invite someone to help manage your store.
+                </ThemedText>
+              </View>
+            ) : (
+              <View style={styles.collaboratorsList}>
+                {collaborators.map((collab) => (
+                  <View key={collab.id} style={[styles.collaboratorItem, { borderColor: colors.border }]}>
+                    <View style={[styles.collaboratorAvatar, { backgroundColor: colors.primary }]}>
+                      <Text style={{ color: "white", fontWeight: "600" }}>
+                        {(collab.user_name || collab.user_email || "?")[0].toUpperCase()}
+                      </Text>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <ThemedText variant="body" weight="semiBold">
+                        {collab.user_name || "Collaborator"}
+                      </ThemedText>
+                      {collab.user_email && (
+                        <ThemedText variant="small" color="secondary">
+                          {collab.user_email}
+                        </ThemedText>
+                      )}
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => handleRemoveCollaborator(collab)}
+                      style={styles.removeCollaboratorBtn}
+                    >
+                      <Ionicons name="close-circle" size={24} color="#F44336" />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
+        )}
+
+        {/* Sales Analytics */}
+        {selectedRestaurant && (
+          <View style={[styles.card, { backgroundColor: colors.surface }]}>
+            <SalesAnalytics diningSpotId={getRestaurantId(selectedRestaurant) || ""} />
+          </View>
+        )}
+
         {/* Restaurant Stats */}
         <View style={[styles.card, { backgroundColor: colors.surface }]}>
           <ThemedText
@@ -1319,7 +1662,15 @@ export default function OwnerDashboardScreen() {
               </ThemedText>
             </View>
           ) : (
-            priceHistory.map((record) => (
+            <>
+              {/* Interactive Charts Section */}
+              <PriceHistoryCharts priceHistory={priceHistory} />
+              
+              {/* Price History List */}
+              <ThemedText variant="body" weight="semiBold" style={styles.historyListTitle}>
+                Change History
+              </ThemedText>
+              {priceHistory.map((record) => (
               <View
                 key={record.id}
                 style={[
@@ -1389,7 +1740,8 @@ export default function OwnerDashboardScreen() {
                   {record.changed_by_email && ` • ${record.changed_by_email}`}
                 </ThemedText>
               </View>
-            ))
+            ))}
+            </>
           )}
         </BottomSheetScrollView>
       </BottomSheet>
@@ -1522,6 +1874,13 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   timestamp: { marginTop: 4 },
+  historyListTitle: {
+    marginTop: 8,
+    marginBottom: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: "#E5E7EB",
+  },
   visibilityContainer: {
     flexDirection: "row",
     alignItems: "center",
@@ -1558,5 +1917,56 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     borderRadius: 12,
     borderWidth: 1,
+  },
+  // Collaborator styles
+  collaboratorHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 16,
+  },
+  inviteButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  inviteButtonText: {
+    color: "white",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  inviteCodeBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 12,
+    borderRadius: 8,
+    marginBottom: 16,
+  },
+  emptyCollaborators: {
+    alignItems: "center",
+    paddingVertical: 24,
+  },
+  collaboratorsList: {
+    gap: 8,
+  },
+  collaboratorItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+  },
+  collaboratorAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 12,
+  },
+  removeCollaboratorBtn: {
+    padding: 4,
   },
 });

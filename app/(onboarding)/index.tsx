@@ -23,7 +23,7 @@ const ONBOARDING_DATA = [
   {
     id: "1",
     icon: "map-outline" as const,
-    title: "Discover Nearby Restaurants",
+    title: "Discover Nearby Stores",
     description:
       "Find amazing food or stores around you with our interactive map.",
   },
@@ -31,14 +31,14 @@ const ONBOARDING_DATA = [
     id: "2",
     icon: "wallet-outline" as const,
     title: "Stay Within Budget",
-    description: "Look up food within your budget by . ",
+    description: "Look up food within your budget by inputting your money. ",
   },
   {
     id: "3",
     icon: "star-outline" as const,
     title: "Save Your Favorites",
     description:
-      "Review restaurants, save your favorites, and share your experiences with the community. Your perfect dining guide awaits!",
+      "Review stores, save your favorites, and share your experiences.",
   },
 ];
 

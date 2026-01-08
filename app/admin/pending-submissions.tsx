@@ -49,8 +49,8 @@ export default function PendingSubmissionsScreen() {
     } catch (error) {
       logger.error("[PendingSubmissions] Error loading submissions:", error);
       showAlert({
-        title: "Error",
-        message: "Failed to load pending submissions",
+        title: "Couldn't Load Submissions",
+        message: "Unable to fetch pending submissions. Please check your connection and try again.",
         buttons: [{ text: "OK" }],
       });
     } finally {
@@ -72,8 +72,8 @@ export default function PendingSubmissionsScreen() {
     if (!user?.id) return;
 
     showAlert({
-      title: "Approve Submission",
-      message: `Are you sure you want to approve "${submission.name}"? This will create a new eatery.`,
+      title: "Approve Submission?",
+      message: `This will make "${submission.name}" live on BudgetWise. The owner will be notified.`,
       buttons: [
         { text: "Cancel", style: "cancel" },
         {
@@ -88,23 +88,23 @@ export default function PendingSubmissionsScreen() {
               );
               if (diningSpotId) {
                 showAlert({
-                  title: "Success",
-                  message: "Eatery submission approved successfully!",
+                  title: "Approved! 🎉",
+                  message: `"${submission.name}" is now live on BudgetWise. The owner has been notified.`,
                   buttons: [{ text: "OK" }],
                 });
                 loadSubmissions(); // Reload list
               } else {
                 showAlert({
-                  title: "Error",
-                  message: "Failed to approve submission. Please try again.",
+                  title: "Approval Failed",
+                  message: "We couldn't approve this submission right now. Please try again in a moment.",
                   buttons: [{ text: "OK" }],
                 });
               }
             } catch (error) {
               logger.error("[PendingSubmissions] Error approving:", error);
               showAlert({
-                title: "Error",
-                message: "An unexpected error occurred",
+                title: "Something Went Wrong",
+                message: "An unexpected error occurred. Please try again or contact support if this continues.",
                 buttons: [{ text: "OK" }],
               });
             } finally {
@@ -125,8 +125,8 @@ export default function PendingSubmissionsScreen() {
   const handleRejectConfirm = async () => {
     if (!selectedSubmission || !rejectionReason.trim()) {
       showAlert({
-        title: "Error",
-        message: "Please provide a rejection reason",
+        title: "Reason Required",
+        message: "Please explain why this submission is being rejected so the owner can make improvements.",
         buttons: [{ text: "OK" }],
       });
       return;
@@ -140,8 +140,8 @@ export default function PendingSubmissionsScreen() {
       );
       if (success) {
         showAlert({
-          title: "Success",
-          message: "Restaurant submission rejected",
+          title: "Submission Rejected",
+          message: `"${selectedSubmission.name}" has been rejected. The owner will be notified with your feedback.`,
           buttons: [{ text: "OK" }],
         });
         setShowRejectModal(false);
@@ -149,16 +149,16 @@ export default function PendingSubmissionsScreen() {
         loadSubmissions(); // Reload list
       } else {
         showAlert({
-          title: "Error",
-          message: "Failed to reject submission. Please try again.",
+          title: "Rejection Failed",
+          message: "We couldn't reject this submission right now. Please try again.",
           buttons: [{ text: "OK" }],
         });
       }
     } catch (error) {
       logger.error("[PendingSubmissions] Error rejecting:", error);
       showAlert({
-        title: "Error",
-        message: "An unexpected error occurred",
+        title: "Something Went Wrong",
+        message: "An unexpected error occurred. Please try again.",
         buttons: [{ text: "OK" }],
       });
     } finally {

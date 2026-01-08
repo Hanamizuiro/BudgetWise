@@ -83,8 +83,8 @@ export default function VariantManager({
     // Validation
     if (!variantForm.name.trim()) {
       showAlert({
-        title: "Error",
-        message: "Variant name is required",
+        title: "Name Required",
+        message: "Please enter a name for this variant (e.g., 'Small', 'Medium', 'Large').",
       });
       return;
     }
@@ -92,8 +92,8 @@ export default function VariantManager({
     const price = parseFloat(variantForm.price);
     if (isNaN(price) || price < 0) {
       showAlert({
-        title: "Error",
-        message: "Please enter a valid price",
+        title: "Invalid Price",
+        message: "Please enter a valid price of ₱0 or more.",
       });
       return;
     }
@@ -110,8 +110,8 @@ export default function VariantManager({
           is_default: variantForm.isDefault,
         });
         showAlert({
-          title: "Success",
-          message: "Variant updated successfully",
+          title: "Variant Updated ✓",
+          message: `Changes to "${variantForm.name}" have been saved.`,
         });
       } else {
         // Create new variant
@@ -123,8 +123,8 @@ export default function VariantManager({
           sort_order: localVariants.length,
         });
         showAlert({
-          title: "Success",
-          message: "Variant added successfully",
+          title: "Variant Added ✓",
+          message: `"${variantForm.name}" has been added to the menu item.`,
         });
       }
 
@@ -135,8 +135,8 @@ export default function VariantManager({
     } catch (error) {
       logger.error("[VariantManager] Error saving variant:", error);
       showAlert({
-        title: "Error",
-        message: "Failed to save variant. Please try again.",
+        title: "Couldn't Save Variant",
+        message: "Something went wrong while saving. Please check your connection and try again.",
       });
     } finally {
       setIsSaving(false);
@@ -145,8 +145,8 @@ export default function VariantManager({
 
   const handleDeleteVariant = (variant: MenuItemVariant) => {
     showAlert({
-      title: "Delete Variant",
-      message: `Are you sure you want to delete "${variant.name}"?`,
+      title: "Delete Variant?",
+      message: `Are you sure you want to remove "${variant.name}"? This action cannot be undone.`,
       buttons: [
         { text: "Cancel", style: "cancel" },
         {
@@ -156,15 +156,15 @@ export default function VariantManager({
             try {
               await deleteMenuItemVariant(variant.id);
               showAlert({
-                title: "Success",
-                message: "Variant deleted successfully",
+                title: "Variant Removed",
+                message: `"${variant.name}" has been removed from this item.`,
               });
               onVariantsChange();
             } catch (error) {
               logger.error("[VariantManager] Error deleting variant:", error);
               showAlert({
-                title: "Error",
-                message: "Failed to delete variant",
+                title: "Couldn't Delete",
+                message: "Something went wrong while deleting the variant. Please try again.",
               });
             }
           },
@@ -177,15 +177,15 @@ export default function VariantManager({
     try {
       await setDefaultVariant(variant.id);
       showAlert({
-        title: "Success",
-        message: `"${variant.name}" is now the default variant`,
+        title: "Default Changed",
+        message: `"${variant.name}" is now shown as the default option for customers.`,
       });
       onVariantsChange();
     } catch (error) {
       logger.error("[VariantManager] Error setting default variant:", error);
       showAlert({
-        title: "Error",
-        message: "Failed to set default variant",
+        title: "Couldn't Change Default",
+        message: "Something went wrong. Please try again.",
       });
     }
   };

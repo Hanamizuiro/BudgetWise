@@ -1,0 +1,1241 @@
+import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { ThemedText } from "@/components/ui/ThemedComponents";
+import { useToast } from "@/components/ui/Toast";
+import { useAuth } from "@/contexts/AuthContext";
+import { useTheme } from "@/contexts/ThemeContext";
+import {
+  CampusServiceSpot,
+  checkIsAdmin,
+  createCampusService,
+  deleteCampusService,
+  getCampusServices,
+  SERVICE_CATEGORY_LABELS,
+  updateCampusService,
+} from "@/services/adminService";
+import { supabase } from "@/services/supabase";
+import { CampusServiceCategory } from "@/types";
+import { compressImage } from "@/utils/imageCompression";
+import { logger } from "@/utils/logger";
+import { Ionicons } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
+import * as Location from "expo-location";
+import { useRouter } from "expo-router";
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+
+type FormData = {
+  name: string;
+  description: string;
+  address: string;
+  latitude: string;
+  longitude: string;
+  service_category: CampusServiceCategory;
+  phone: string;
+  hours: string;
+  image_url: string;
+  is_visible: boolean;
+};
+
+const INITIAL_FORM: FormData = {
+  name: "",
+  description: "",
+  address: "",
+  latitude: "",
+  longitude: "",
+  service_category: "other",
+  phone: "",
+  hours: "",
+  image_url: "",
+  is_visible: true,
+};
+
+const CATEGORY_ICONS: Record<CampusServiceCategory, keyof typeof Ionicons.glyphMap> = {
+  printing: "print",
+  souvenir: "gift",
+  laundry: "shirt",
+  school_supplies: "pencil",
+  services: "construct",
+  other: "ellipsis-horizontal",
+};
+
+export default function CampusServicesScreen() {
+  const { theme } = useTheme();
+  const { user } = useAuth();
+  const router = useRouter();
+  const { showAlert, AlertComponent } = useCustomAlert();
+  const { showToast } = useToast();
+
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [services, setServices] = useState<CampusServiceSpot[]>([]);
+  const [modalVisible, setModalVisible] = useState(false);
+  const [editingService, setEditingService] = useState<CampusServiceSpot | null>(null);
+  const [formData, setFormData] = useState<FormData>(INITIAL_FORM);
+  const [isSaving, setIsSaving] = useState(false);
+  const [categoryPickerVisible, setCategoryPickerVisible] = useState(false);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [localImageUri, setLocalImageUri] = useState<string | null>(null);
+
+  const checkAdminAccess = useCallback(async () => {
+    if (!user) {
+      showAlert({
+        title: "Access Denied",
+        message: "Please log in to access this page",
+        buttons: [{ text: "OK", onPress: () => router.back() }],
+      });
+      return;
+    }
+
+    const adminStatus = await checkIsAdmin(user.id);
+    setIsAdmin(adminStatus);
+
+    if (!adminStatus) {
+      showAlert({
+        title: "Access Denied",
+        message: "You do not have admin privileges",
+        buttons: [{ text: "OK", onPress: () => router.back() }],
+      });
+      return;
+    }
+
+    await loadServices();
+    setIsLoading(false);
+  }, [user, router, showAlert]);
+
+  useEffect(() => {
+    checkAdminAccess();
+  }, [checkAdminAccess]);
+
+  const loadServices = async () => {
+    const data = await getCampusServices();
+    setServices(data);
+    setIsRefreshing(false);
+  };
+
+  const handleRefresh = () => {
+    setIsRefreshing(true);
+    loadServices();
+  };
+
+  const openAddModal = () => {
+    setEditingService(null);
+    setFormData(INITIAL_FORM);
+    setModalVisible(true);
+  };
+
+  const openEditModal = (service: CampusServiceSpot) => {
+    setEditingService(service);
+    setFormData({
+      name: service.name,
+      description: service.description || "",
+      address: service.address || "",
+      latitude: service.latitude.toString(),
+      longitude: service.longitude.toString(),
+      service_category: service.service_category,
+      phone: service.phone || "",
+      hours: service.hours || "",
+      image_url: service.image_url || "",
+      is_visible: service.is_visible,
+    });
+    setLocalImageUri(null);
+    setModalVisible(true);
+  };
+
+  const closeModal = () => {
+    setModalVisible(false);
+    setEditingService(null);
+    setFormData(INITIAL_FORM);
+    setLocalImageUri(null);
+  };
+
+  const pickImage = async () => {
+    try {
+      const permissionResult =
+        await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (!permissionResult.granted) {
+        showToast({
+          message: "Allow photo access in settings to add images",
+          type: "error",
+        });
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [16, 9],
+        quality: 0.8,
+      });
+
+      if (!result.canceled && result.assets[0]) {
+        setIsUploadingImage(true);
+        try {
+          // Compress the image
+          const compressedUri = await compressImage(result.assets[0].uri, {
+            maxWidth: 1200,
+            maxHeight: 800,
+            quality: 0.8,
+          });
+          setLocalImageUri(compressedUri);
+          showToast({ message: "Image selected", type: "success" });
+        } catch (error) {
+          logger.error("[CampusServices] Error compressing image:", error);
+          // Use original if compression fails
+          setLocalImageUri(result.assets[0].uri);
+        } finally {
+          setIsUploadingImage(false);
+        }
+      }
+    } catch (error) {
+      logger.error("[CampusServices] Error picking image:", error);
+      setIsUploadingImage(false);
+      showToast({
+        message: "Couldn't load that image. Please try another one.",
+        type: "error",
+      });
+    }
+  };
+
+  const uploadImageToStorage = async (serviceId: string): Promise<string | null> => {
+    if (!localImageUri) return formData.image_url || null;
+
+    try {
+      const response = await fetch(localImageUri);
+      const blob = await response.blob();
+      const arrayBuffer = await new Response(blob).arrayBuffer();
+
+      const fileName = `campus-services/${serviceId}/${Date.now()}.jpg`;
+
+      const { error: uploadError } = await supabase.storage
+        .from("dining-spot-images")
+        .upload(fileName, arrayBuffer, {
+          contentType: "image/jpeg",
+          upsert: true,
+        });
+
+      if (uploadError) {
+        logger.error("[CampusServices] Upload error:", uploadError);
+        return formData.image_url || null;
+      }
+
+      const { data: urlData } = supabase.storage
+        .from("dining-spot-images")
+        .getPublicUrl(fileName);
+
+      return urlData.publicUrl;
+    } catch (error) {
+      logger.error("[CampusServices] Error uploading image:", error);
+      return formData.image_url || null;
+    }
+  };
+
+  const removeImage = () => {
+    setLocalImageUri(null);
+    setFormData({ ...formData, image_url: "" });
+  };
+
+  const getCurrentLocation = async () => {
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        showToast({ message: "Location permission denied", type: "error" });
+        return;
+      }
+
+      const location = await Location.getCurrentPositionAsync({});
+      setFormData({
+        ...formData,
+        latitude: location.coords.latitude.toString(),
+        longitude: location.coords.longitude.toString(),
+      });
+      showToast({ message: "Location updated", type: "success" });
+    } catch (error) {
+      showToast({ message: "Failed to get location", type: "error" });
+    }
+  };
+
+  const handleSave = async () => {
+    // Validation
+    if (!formData.name.trim()) {
+      showToast({ message: "Name is required", type: "error" });
+      return;
+    }
+
+    if (!formData.latitude || !formData.longitude) {
+      showToast({ message: "Location coordinates are required", type: "error" });
+      return;
+    }
+
+    const lat = parseFloat(formData.latitude);
+    const lng = parseFloat(formData.longitude);
+
+    if (isNaN(lat) || isNaN(lng)) {
+      showToast({ message: "Invalid coordinates", type: "error" });
+      return;
+    }
+
+    setIsSaving(true);
+
+    try {
+      // First, create/update with temporary image_url if needed
+      let imageUrl = formData.image_url.trim() || null;
+
+      // If editing, use existing ID; if creating, we'll upload after creation
+      if (editingService && localImageUri) {
+        // Upload image for existing service
+        imageUrl = await uploadImageToStorage(editingService.id);
+      }
+
+      const serviceData = {
+        name: formData.name.trim(),
+        description: formData.description.trim() || null,
+        address: formData.address.trim() || null,
+        latitude: lat,
+        longitude: lng,
+        service_category: formData.service_category,
+        phone: formData.phone.trim() || null,
+        hours: formData.hours.trim() || null,
+        image_url: imageUrl,
+        is_visible: formData.is_visible,
+      };
+
+      let result;
+
+      if (editingService) {
+        result = await updateCampusService(editingService.id, serviceData);
+      } else {
+        result = await createCampusService(serviceData);
+        
+        // If we created a new service and have a local image, upload it now
+        if (result.success && result.id && localImageUri) {
+          const uploadedUrl = await uploadImageToStorage(result.id);
+          if (uploadedUrl) {
+            // Update the service with the uploaded image URL
+            await updateCampusService(result.id, { image_url: uploadedUrl });
+          }
+        }
+      }
+
+      if (result.success) {
+        showToast({
+          message: editingService
+            ? "Service updated successfully"
+            : "Service created successfully",
+          type: "success",
+        });
+        closeModal();
+        loadServices();
+      } else {
+        showToast({ message: result.error || "Failed to save service", type: "error" });
+      }
+    } catch (error) {
+      showToast({ message: "An error occurred", type: "error" });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDelete = (service: CampusServiceSpot) => {
+    Alert.alert(
+      "Delete Service",
+      `Are you sure you want to delete "${service.name}"? This action cannot be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            const result = await deleteCampusService(service.id);
+            if (result.success) {
+              showToast({ message: "Service deleted", type: "success" });
+              loadServices();
+            } else {
+              showToast({ message: result.error || "Failed to delete", type: "error" });
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  if (isLoading) {
+    return (
+      <View
+        style={[
+          styles.loadingContainer,
+          { backgroundColor: theme.colors.background },
+        ]}
+      >
+        {AlertComponent}
+        <ActivityIndicator size="large" color={theme.colors.primary} />
+        <Text style={[styles.loadingText, { color: theme.colors.text }]}>
+          Loading...
+        </Text>
+      </View>
+    );
+  }
+
+  if (!isAdmin) {
+    return <>{AlertComponent}</>;
+  }
+
+  return (
+    <View
+      style={[styles.container, { backgroundColor: theme.colors.background }]}
+    >
+      {AlertComponent}
+
+      {/* Header */}
+      <View
+        style={[
+          styles.header,
+          {
+            backgroundColor: theme.colors.surface,
+            borderBottomColor: theme.colors.border,
+          },
+        ]}
+      >
+        <TouchableOpacity
+          onPress={() => router.back()}
+          style={styles.backButton}
+        >
+          <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
+        </TouchableOpacity>
+        <View style={styles.headerContent}>
+          <ThemedText variant="h2" style={styles.headerTitle}>
+            Campus Services
+          </ThemedText>
+          <ThemedText
+            variant="caption"
+            style={{ color: theme.colors.textSecondary }}
+          >
+            Manage Non-Food Spots
+          </ThemedText>
+        </View>
+        <TouchableOpacity onPress={openAddModal} style={styles.addButton}>
+          <Ionicons name="add" size={24} color={theme.colors.primary} />
+        </TouchableOpacity>
+      </View>
+
+      {/* Services List */}
+      <ScrollView
+        style={styles.scrollView}
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={handleRefresh}
+            colors={[theme.colors.primary]}
+            tintColor={theme.colors.primary}
+          />
+        }
+      >
+        {services.length === 0 ? (
+          <View style={styles.emptyState}>
+            <Ionicons
+              name="storefront-outline"
+              size={64}
+              color={theme.colors.textSecondary}
+            />
+            <ThemedText
+              variant="body"
+              style={{ color: theme.colors.textSecondary, marginTop: 16 }}
+            >
+              No campus services yet
+            </ThemedText>
+            <TouchableOpacity
+              style={[
+                styles.emptyButton,
+                { backgroundColor: theme.colors.primary },
+              ]}
+              onPress={openAddModal}
+            >
+              <Text style={styles.emptyButtonText}>Add First Service</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          services.map((service) => (
+            <TouchableOpacity
+              key={service.id}
+              style={[
+                styles.serviceCard,
+                {
+                  backgroundColor: theme.colors.surface,
+                  ...theme.shadows.sm,
+                  opacity: service.is_visible ? 1 : 0.6,
+                },
+              ]}
+              onPress={() => openEditModal(service)}
+            >
+              <View style={styles.serviceContent}>
+                {service.image_url ? (
+                  <Image
+                    source={{ uri: service.image_url }}
+                    style={styles.serviceImage}
+                  />
+                ) : (
+                  <View
+                    style={[
+                      styles.servicePlaceholder,
+                      { backgroundColor: theme.colors.primaryPale },
+                    ]}
+                  >
+                    <Ionicons
+                      name={CATEGORY_ICONS[service.service_category]}
+                      size={24}
+                      color={theme.colors.primary}
+                    />
+                  </View>
+                )}
+
+                <View style={styles.serviceInfo}>
+                  <Text
+                    style={[styles.serviceName, { color: theme.colors.text }]}
+                    numberOfLines={1}
+                  >
+                    {service.name}
+                  </Text>
+                  <View style={styles.categoryBadge}>
+                    <Ionicons
+                      name={CATEGORY_ICONS[service.service_category]}
+                      size={12}
+                      color={theme.colors.primary}
+                    />
+                    <Text
+                      style={[
+                        styles.categoryText,
+                        { color: theme.colors.primary },
+                      ]}
+                    >
+                      {SERVICE_CATEGORY_LABELS[service.service_category]}
+                    </Text>
+                  </View>
+                  {service.address && (
+                    <Text
+                      style={[
+                        styles.serviceAddress,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {service.address}
+                    </Text>
+                  )}
+                  <View style={styles.serviceStats}>
+                    <Ionicons
+                      name="star"
+                      size={12}
+                      color="#FFC107"
+                    />
+                    <Text
+                      style={[
+                        styles.statsText,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      {service.average_rating.toFixed(1)} ({service.total_reviews} reviews)
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.serviceActions}>
+                  {!service.is_visible && (
+                    <View
+                      style={[
+                        styles.hiddenBadge,
+                        { backgroundColor: theme.colors.warning },
+                      ]}
+                    >
+                      <Text style={styles.hiddenText}>Hidden</Text>
+                    </View>
+                  )}
+                  <TouchableOpacity
+                    onPress={() => handleDelete(service)}
+                    style={styles.deleteButton}
+                  >
+                    <Ionicons name="trash-outline" size={20} color="#F44336" />
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </TouchableOpacity>
+          ))
+        )}
+
+        <View style={{ height: 100 }} />
+      </ScrollView>
+
+      {/* Add/Edit Modal */}
+      <Modal
+        visible={modalVisible}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={closeModal}
+      >
+        <KeyboardAvoidingView
+          style={[
+            styles.modalContainer,
+            { backgroundColor: theme.colors.background },
+          ]}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          {/* Modal Header */}
+          <View
+            style={[
+              styles.modalHeader,
+              {
+                backgroundColor: theme.colors.surface,
+                borderBottomColor: theme.colors.border,
+              },
+            ]}
+          >
+            <TouchableOpacity onPress={closeModal}>
+              <Text style={{ color: theme.colors.primary, fontSize: 16 }}>
+                Cancel
+              </Text>
+            </TouchableOpacity>
+            <ThemedText variant="h3">
+              {editingService ? "Edit Service" : "Add Service"}
+            </ThemedText>
+            <TouchableOpacity onPress={handleSave} disabled={isSaving}>
+              {isSaving ? (
+                <ActivityIndicator size="small" color={theme.colors.primary} />
+              ) : (
+                <Text
+                  style={{ color: theme.colors.primary, fontSize: 16, fontWeight: "600" }}
+                >
+                  Save
+                </Text>
+              )}
+            </TouchableOpacity>
+          </View>
+
+          {/* Modal Form */}
+          <ScrollView style={styles.modalContent}>
+            {/* Name */}
+            <View style={styles.formGroup}>
+              <Text style={[styles.label, { color: theme.colors.text }]}>
+                Name *
+              </Text>
+              <TextInput
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    color: theme.colors.text,
+                    borderColor: theme.colors.border,
+                  },
+                ]}
+                value={formData.name}
+                onChangeText={(text) => setFormData({ ...formData, name: text })}
+                placeholder="Service name"
+                placeholderTextColor={theme.colors.textSecondary}
+              />
+            </View>
+
+            {/* Category */}
+            <View style={styles.formGroup}>
+              <Text style={[styles.label, { color: theme.colors.text }]}>
+                Category *
+              </Text>
+              <TouchableOpacity
+                style={[
+                  styles.pickerButton,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    borderColor: theme.colors.border,
+                  },
+                ]}
+                onPress={() => setCategoryPickerVisible(true)}
+              >
+                <Ionicons
+                  name={CATEGORY_ICONS[formData.service_category]}
+                  size={20}
+                  color={theme.colors.primary}
+                />
+                <Text style={[styles.pickerText, { color: theme.colors.text }]}>
+                  {SERVICE_CATEGORY_LABELS[formData.service_category]}
+                </Text>
+                <Ionicons
+                  name="chevron-down"
+                  size={20}
+                  color={theme.colors.textSecondary}
+                />
+              </TouchableOpacity>
+            </View>
+
+            {/* Description */}
+            <View style={styles.formGroup}>
+              <Text style={[styles.label, { color: theme.colors.text }]}>
+                Description
+              </Text>
+              <TextInput
+                style={[
+                  styles.input,
+                  styles.textArea,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    color: theme.colors.text,
+                    borderColor: theme.colors.border,
+                  },
+                ]}
+                value={formData.description}
+                onChangeText={(text) =>
+                  setFormData({ ...formData, description: text })
+                }
+                placeholder="Brief description"
+                placeholderTextColor={theme.colors.textSecondary}
+                multiline
+                numberOfLines={3}
+              />
+            </View>
+
+            {/* Address */}
+            <View style={styles.formGroup}>
+              <Text style={[styles.label, { color: theme.colors.text }]}>
+                Address
+              </Text>
+              <TextInput
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    color: theme.colors.text,
+                    borderColor: theme.colors.border,
+                  },
+                ]}
+                value={formData.address}
+                onChangeText={(text) =>
+                  setFormData({ ...formData, address: text })
+                }
+                placeholder="Physical address"
+                placeholderTextColor={theme.colors.textSecondary}
+              />
+            </View>
+
+            {/* Location */}
+            <View style={styles.formGroup}>
+              <View style={styles.labelRow}>
+                <Text style={[styles.label, { color: theme.colors.text }]}>
+                  Location Coordinates *
+                </Text>
+                <TouchableOpacity
+                  onPress={getCurrentLocation}
+                  style={styles.locationButton}
+                >
+                  <Ionicons name="locate" size={16} color={theme.colors.primary} />
+                  <Text style={{ color: theme.colors.primary, marginLeft: 4 }}>
+                    Use Current
+                  </Text>
+                </TouchableOpacity>
+              </View>
+              <View style={styles.coordRow}>
+                <TextInput
+                  style={[
+                    styles.input,
+                    styles.coordInput,
+                    {
+                      backgroundColor: theme.colors.surface,
+                      color: theme.colors.text,
+                      borderColor: theme.colors.border,
+                    },
+                  ]}
+                  value={formData.latitude}
+                  onChangeText={(text) =>
+                    setFormData({ ...formData, latitude: text })
+                  }
+                  placeholder="Latitude"
+                  placeholderTextColor={theme.colors.textSecondary}
+                  keyboardType="numeric"
+                />
+                <TextInput
+                  style={[
+                    styles.input,
+                    styles.coordInput,
+                    {
+                      backgroundColor: theme.colors.surface,
+                      color: theme.colors.text,
+                      borderColor: theme.colors.border,
+                    },
+                  ]}
+                  value={formData.longitude}
+                  onChangeText={(text) =>
+                    setFormData({ ...formData, longitude: text })
+                  }
+                  placeholder="Longitude"
+                  placeholderTextColor={theme.colors.textSecondary}
+                  keyboardType="numeric"
+                />
+              </View>
+            </View>
+
+            {/* Phone */}
+            <View style={styles.formGroup}>
+              <Text style={[styles.label, { color: theme.colors.text }]}>
+                Phone
+              </Text>
+              <TextInput
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    color: theme.colors.text,
+                    borderColor: theme.colors.border,
+                  },
+                ]}
+                value={formData.phone}
+                onChangeText={(text) =>
+                  setFormData({ ...formData, phone: text })
+                }
+                placeholder="Contact number"
+                placeholderTextColor={theme.colors.textSecondary}
+                keyboardType="phone-pad"
+              />
+            </View>
+
+            {/* Hours */}
+            <View style={styles.formGroup}>
+              <Text style={[styles.label, { color: theme.colors.text }]}>
+                Operating Hours
+              </Text>
+              <TextInput
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    color: theme.colors.text,
+                    borderColor: theme.colors.border,
+                  },
+                ]}
+                value={formData.hours}
+                onChangeText={(text) =>
+                  setFormData({ ...formData, hours: text })
+                }
+                placeholder="e.g., Mon-Fri 8AM-5PM"
+                placeholderTextColor={theme.colors.textSecondary}
+              />
+            </View>
+
+            {/* Image Section */}
+            <View style={styles.formGroup}>
+              <Text style={[styles.label, { color: theme.colors.text }]}>
+                Service Image
+              </Text>
+              
+              {/* Image Preview */}
+              {(localImageUri || formData.image_url) && (
+                <View style={styles.imagePreviewContainer}>
+                  <Image
+                    source={{ uri: localImageUri || formData.image_url }}
+                    style={styles.imagePreview}
+                    resizeMode="cover"
+                  />
+                  <TouchableOpacity
+                    style={styles.removeImageButton}
+                    onPress={removeImage}
+                  >
+                    <Ionicons name="close-circle" size={28} color="#F44336" />
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {/* Upload/URL Options */}
+              <View style={styles.imageOptionsRow}>
+                <TouchableOpacity
+                  style={[
+                    styles.imageOptionButton,
+                    { backgroundColor: theme.colors.primary },
+                  ]}
+                  onPress={pickImage}
+                  disabled={isUploadingImage}
+                >
+                  {isUploadingImage ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <>
+                      <Ionicons name="image" size={18} color="#FFFFFF" />
+                      <Text style={styles.imageOptionText}>Upload Image</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              </View>
+
+              {/* Or enter URL */}
+              <Text style={[styles.orText, { color: theme.colors.textSecondary }]}>
+                Or enter image URL:
+              </Text>
+              <TextInput
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    color: theme.colors.text,
+                    borderColor: theme.colors.border,
+                  },
+                ]}
+                value={formData.image_url}
+                onChangeText={(text) => {
+                  setFormData({ ...formData, image_url: text });
+                  if (text) setLocalImageUri(null); // Clear local image if URL is entered
+                }}
+                placeholder="https://..."
+                placeholderTextColor={theme.colors.textSecondary}
+                autoCapitalize="none"
+                keyboardType="url"
+              />
+            </View>
+
+            {/* Visibility Toggle */}
+            <View style={styles.formGroup}>
+              <View style={styles.toggleRow}>
+                <View>
+                  <Text style={[styles.label, { color: theme.colors.text }]}>
+                    Visible to Users
+                  </Text>
+                  <Text
+                    style={[
+                      styles.toggleHint,
+                      { color: theme.colors.textSecondary },
+                    ]}
+                  >
+                    Show this service on the map
+                  </Text>
+                </View>
+                <Switch
+                  value={formData.is_visible}
+                  onValueChange={(value) =>
+                    setFormData({ ...formData, is_visible: value })
+                  }
+                  trackColor={{
+                    false: theme.colors.border,
+                    true: theme.colors.primary,
+                  }}
+                />
+              </View>
+            </View>
+
+            <View style={{ height: 100 }} />
+          </ScrollView>
+        </KeyboardAvoidingView>
+
+        {/* Category Picker Modal */}
+        <Modal
+          visible={categoryPickerVisible}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setCategoryPickerVisible(false)}
+        >
+          <TouchableOpacity
+            style={styles.pickerOverlay}
+            activeOpacity={1}
+            onPress={() => setCategoryPickerVisible(false)}
+          >
+            <View
+              style={[
+                styles.pickerModal,
+                { backgroundColor: theme.colors.surface },
+              ]}
+            >
+              <Text
+                style={[styles.pickerTitle, { color: theme.colors.text }]}
+              >
+                Select Category
+              </Text>
+              {(Object.keys(SERVICE_CATEGORY_LABELS) as CampusServiceCategory[]).map(
+                (category) => (
+                  <TouchableOpacity
+                    key={category}
+                    style={[
+                      styles.pickerOption,
+                      formData.service_category === category && {
+                        backgroundColor: theme.colors.primaryPale,
+                      },
+                    ]}
+                    onPress={() => {
+                      setFormData({ ...formData, service_category: category });
+                      setCategoryPickerVisible(false);
+                    }}
+                  >
+                    <Ionicons
+                      name={CATEGORY_ICONS[category]}
+                      size={20}
+                      color={theme.colors.primary}
+                    />
+                    <Text
+                      style={[
+                        styles.pickerOptionText,
+                        { color: theme.colors.text },
+                      ]}
+                    >
+                      {SERVICE_CATEGORY_LABELS[category]}
+                    </Text>
+                    {formData.service_category === category && (
+                      <Ionicons
+                        name="checkmark"
+                        size={20}
+                        color={theme.colors.primary}
+                      />
+                    )}
+                  </TouchableOpacity>
+                )
+              )}
+            </View>
+          </TouchableOpacity>
+        </Modal>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  loadingText: {
+    marginTop: 16,
+    fontSize: 16,
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingTop: 50,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  headerContent: {
+    flex: 1,
+    alignItems: "center",
+  },
+  headerTitle: {
+    fontWeight: "700",
+  },
+  addButton: {
+    width: 40,
+    height: 40,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: 16,
+  },
+  emptyState: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingTop: 100,
+  },
+  emptyButton: {
+    marginTop: 24,
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: 8,
+  },
+  emptyButtonText: {
+    color: "#FFFFFF",
+    fontWeight: "600",
+  },
+  serviceCard: {
+    borderRadius: 12,
+    marginBottom: 12,
+    overflow: "hidden",
+  },
+  serviceContent: {
+    flexDirection: "row",
+    padding: 12,
+    alignItems: "center",
+  },
+  serviceImage: {
+    width: 60,
+    height: 60,
+    borderRadius: 8,
+  },
+  servicePlaceholder: {
+    width: 60,
+    height: 60,
+    borderRadius: 8,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  serviceInfo: {
+    flex: 1,
+    marginLeft: 12,
+  },
+  serviceName: {
+    fontSize: 16,
+    fontWeight: "600",
+    marginBottom: 4,
+  },
+  categoryBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    marginBottom: 4,
+  },
+  categoryText: {
+    fontSize: 12,
+    fontWeight: "500",
+  },
+  serviceAddress: {
+    fontSize: 12,
+    marginBottom: 4,
+  },
+  serviceStats: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  statsText: {
+    fontSize: 11,
+  },
+  serviceActions: {
+    alignItems: "flex-end",
+    gap: 8,
+  },
+  hiddenBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  hiddenText: {
+    color: "#FFFFFF",
+    fontSize: 10,
+    fontWeight: "600",
+  },
+  deleteButton: {
+    padding: 8,
+  },
+  modalContainer: {
+    flex: 1,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+  },
+  modalContent: {
+    flex: 1,
+    padding: 16,
+  },
+  formGroup: {
+    marginBottom: 20,
+  },
+  label: {
+    fontSize: 14,
+    fontWeight: "600",
+    marginBottom: 8,
+  },
+  labelRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  locationButton: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  input: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    fontSize: 16,
+  },
+  textArea: {
+    height: 80,
+    textAlignVertical: "top",
+  },
+  coordRow: {
+    flexDirection: "row",
+    gap: 12,
+  },
+  coordInput: {
+    flex: 1,
+  },
+  pickerButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    gap: 8,
+  },
+  pickerText: {
+    flex: 1,
+    fontSize: 16,
+  },
+  toggleRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  toggleHint: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  pickerOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 32,
+  },
+  pickerModal: {
+    width: "100%",
+    borderRadius: 12,
+    padding: 16,
+  },
+  pickerTitle: {
+    fontSize: 18,
+    fontWeight: "600",
+    marginBottom: 16,
+    textAlign: "center",
+  },
+  pickerOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 12,
+    borderRadius: 8,
+    gap: 12,
+  },
+  pickerOptionText: {
+    flex: 1,
+    fontSize: 16,
+  },
+});

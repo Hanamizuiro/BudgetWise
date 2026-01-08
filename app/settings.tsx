@@ -5,6 +5,7 @@ import {
   ThemedSwitch,
   ThemedText,
 } from "@/components/ui/ThemedComponents";
+import { useToast } from "@/components/ui/Toast";
 import { APP_INFO } from "@/constants/config";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -13,6 +14,11 @@ import {
   getCurrentUser,
   reauthenticateWithPassword,
 } from "@/services/authService";
+import {
+  acceptInvite,
+  getMyCollaborations,
+  leaveCollaboration,
+} from "@/services/collaboratorService";
 import { getOwnerStatus } from "@/services/spotSubmissionService";
 import { logger } from "@/utils/logger";
 import { safePush } from "@/utils/router";
@@ -36,9 +42,16 @@ export default function SettingsScreen() {
   const router = useRouter();
   const colors = theme.colors;
   const { showAlert, AlertComponent } = useCustomAlert();
+  const { showToast } = useToast();
 
   // Owner status
   const [isOwner, setIsOwner] = useState(false);
+  
+  // Collaboration status
+  const [collaborations, setCollaborations] = useState<{ id: string; name: string; owner_name: string }[]>([]);
+  const [joinModalVisible, setJoinModalVisible] = useState(false);
+  const [inviteCode, setInviteCode] = useState("");
+  const [isJoining, setIsJoining] = useState(false);
 
   // Password confirmation modal state
   const [deleteModalVisible, setDeleteModalVisible] = useState(false);
@@ -51,6 +64,10 @@ export default function SettingsScreen() {
     try {
       const status = await getOwnerStatus(user.id);
       setIsOwner(status !== null);
+      
+      // Also check collaborations
+      const collabs = await getMyCollaborations();
+      setCollaborations(collabs);
     } catch (error) {
       logger.error("[Settings] Error checking owner status:", error);
     }
@@ -66,10 +83,10 @@ export default function SettingsScreen() {
   };
 
   const handleHelpSupport = () => {
-    showAlert({
-      title: "Help & Support",
-      message: "Need help? Here are some resources:\n\n• Contact: Vinci Perez",
-      buttons: [{ text: "OK" }],
+    showToast({
+      message: "Need help? Contact: Vinci Perez",
+      type: "info",
+      duration: 4000,
     });
   };
 
@@ -77,8 +94,8 @@ export default function SettingsScreen() {
     showAlert({
       title: "About BudgetWise",
       message:
-        "Version 1.0.0\n\nBudget Wise helps you discover and explore the best eateries within your budget.\n\n© 2025\nAll rights reserved.",
-      buttons: [{ text: "OK" }],
+        `Version ${APP_INFO.VERSION}\n\nBudget Wise helps you discover and explore the best eateries within your budget.\n\n© 2025 All rights reserved.`,
+      buttons: [{ text: "Got it" }],
     });
   };
 
@@ -86,8 +103,8 @@ export default function SettingsScreen() {
     showAlert({
       title: "Privacy Policy",
       message:
-        "Your privacy is important to us. We collect and use your data to provide a better experience.\n\nData we collect:\n• Email address\n• Profile information\n• Reviews and ratings\n",
-      buttons: [{ text: "OK" }],
+        "Your privacy is important to us. We collect and use your data to provide a better experience.\n\nData we collect:\n• Email address\n• Profile information\n• Reviews and ratings",
+      buttons: [{ text: "Got it" }],
     });
   };
 
@@ -95,20 +112,81 @@ export default function SettingsScreen() {
     showAlert({
       title: "Terms of Service",
       message:
-        "By using BudgetWise, you agree to:\n\n• Use the app responsibly\n• Provide accurate information\n• Respect other users\n• Not post offensive content\n\nWe reserve the right to remove content that violates these terms.",
-      buttons: [{ text: "OK" }],
+        "By using BudgetWise, you agree to:\n\n• Use the app responsibly\n• Provide accurate information\n• Respect other users\n• Not post offensive content",
+      buttons: [{ text: "Got it" }],
+    });
+  };
+
+  const handleJoinStore = async () => {
+    const code = inviteCode.trim().toUpperCase();
+    if (!code || code.length !== 8) {
+      showToast({
+        message: "Enter an 8-character code from the store owner",
+        type: "error",
+      });
+      return;
+    }
+
+    setIsJoining(true);
+    const result = await acceptInvite(code);
+    setIsJoining(false);
+
+    if (result.success) {
+      setJoinModalVisible(false);
+      setInviteCode("");
+      showToast({
+        message: `Welcome! You can now help manage ${result.restaurant_name} 🎉`,
+        type: "success",
+      });
+      // Refresh collaborations
+      const collabs = await getMyCollaborations();
+      setCollaborations(collabs);
+    } else {
+      showToast({
+        message: result.error || "Invalid or expired code. Please check with the store owner.",
+        type: "error",
+      });
+    }
+  };
+
+  const handleLeaveCollaboration = (collab: { id: string; name: string }) => {
+    showAlert({
+      title: "Leave This Store?",
+      message: `You'll no longer be able to manage "${collab.name}". The store owner can re-invite you if needed.`,
+      buttons: [
+        { text: "Stay", style: "cancel" },
+        {
+          text: "Leave",
+          style: "destructive",
+          onPress: async () => {
+            const result = await leaveCollaboration(collab.id);
+            if (result.success) {
+              setCollaborations(prev => prev.filter(c => c.id !== collab.id));
+              showToast({
+                message: `You've left "${collab.name}"`,
+                type: "success",
+              });
+            } else {
+              showToast({
+                message: result.error || "Couldn't leave store. Please try again.",
+                type: "error",
+              });
+            }
+          },
+        },
+      ],
     });
   };
 
   const handleDeleteAccount = () => {
     showAlert({
-      title: "Delete Account",
+      title: "Delete Account?",
       message:
-        "Are you sure you want to delete your account? This action cannot be undone.\n\nAll your data including:\n• Profile information\n• Reviews and ratings\n• Favorites\n\nwill be permanently deleted.",
+        "This will permanently delete your account and all your data including reviews, favorites, and profile information.",
       buttons: [
         { text: "Cancel", style: "cancel" },
         {
-          text: "Continue",
+          text: "Delete",
           style: "destructive",
           onPress: () => {
             setDeleteModalVisible(true);
@@ -120,10 +198,9 @@ export default function SettingsScreen() {
 
   const handleConfirmDelete = async () => {
     if (!password.trim()) {
-      showAlert({
-        title: "Error",
-        message: "Please enter your password to confirm deletion.",
-        buttons: [{ text: "OK" }],
+      showToast({
+        message: "Please enter your password to confirm",
+        type: "error",
       });
       return;
     }
@@ -134,10 +211,9 @@ export default function SettingsScreen() {
       // Get current user
       const user = await getCurrentUser();
       if (!user || !user.email) {
-        showAlert({
-          title: "Error",
+        showToast({
           message: "Unable to verify user. Please try again.",
-          buttons: [{ text: "OK" }],
+          type: "error",
         });
         setIsDeleting(false);
         return;
@@ -150,10 +226,9 @@ export default function SettingsScreen() {
       );
 
       if (!success) {
-        showAlert({
-          title: "Incorrect Password",
-          message: "The password you entered is incorrect. Please try again.",
-          buttons: [{ text: "OK" }],
+        showToast({
+          message: "Incorrect password. Please try again.",
+          type: "error",
         });
         setIsDeleting(false);
         setPassword("");
@@ -164,10 +239,9 @@ export default function SettingsScreen() {
       const { error: deleteError } = await deleteUserAccount(user.id);
 
       if (deleteError) {
-        showAlert({
-          title: "Error",
-          message: "Failed to delete account. Please try again later.",
-          buttons: [{ text: "OK" }],
+        showToast({
+          message: "Failed to delete account. Please try again.",
+          type: "error",
         });
         setIsDeleting(false);
         return;
@@ -192,10 +266,9 @@ export default function SettingsScreen() {
       });
     } catch (err) {
       logger.error("[Settings] Error deleting account:", err);
-      showAlert({
-        title: "Error",
-        message: "An unexpected error occurred. Please try again.",
-        buttons: [{ text: "OK" }],
+      showToast({
+        message: "An unexpected error occurred",
+        type: "error",
       });
       setIsDeleting(false);
     }
@@ -484,6 +557,107 @@ export default function SettingsScreen() {
           </Animated.View>
         )}
 
+        {/* Collaboration Section - Join or view stores you're helping */}
+        <Animated.View
+          entering={FadeInDown.delay(275).springify()}
+          style={styles.section}
+        >
+          <ThemedText
+            variant="small"
+            weight="semiBold"
+            color="secondary"
+            style={styles.sectionTitle}
+          >
+            COLLABORATION
+          </ThemedText>
+          <ThemedCard variant="default" style={styles.card}>
+            <TouchableOpacity
+              style={styles.settingRow}
+              onPress={() => setJoinModalVisible(true)}
+            >
+              <View style={styles.settingLeft}>
+                <View
+                  style={[
+                    styles.iconCircle,
+                    { backgroundColor: colors.primaryPale || "#E3F2FD" },
+                  ]}
+                >
+                  <Ionicons
+                    name="person-add-outline"
+                    size={20}
+                    color={colors.primary}
+                  />
+                </View>
+                <View style={styles.settingContent}>
+                  <ThemedText variant="body" weight="medium">
+                    Join a Store
+                  </ThemedText>
+                  <ThemedText variant="small" color="secondary">
+                    Enter invite code to collaborate
+                  </ThemedText>
+                </View>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={20}
+                color={colors.textSecondary}
+              />
+            </TouchableOpacity>
+
+            {collaborations.length > 0 && (
+              <>
+                <View style={[styles.divider, { backgroundColor: colors.border }]} />
+                <View style={styles.collaborationsHeader}>
+                  <ThemedText variant="small" color="secondary">
+                    Stores you're helping:
+                  </ThemedText>
+                </View>
+                {collaborations.map((collab, index) => (
+                  <React.Fragment key={collab.id}>
+                    {index > 0 && (
+                      <View style={[styles.divider, { backgroundColor: colors.border }]} />
+                    )}
+                    <View style={styles.settingRow}>
+                      <View style={styles.settingLeft}>
+                        <View
+                          style={[
+                            styles.iconCircle,
+                            { backgroundColor: colors.successBackground },
+                          ]}
+                        >
+                          <Ionicons
+                            name="storefront-outline"
+                            size={20}
+                            color={colors.success}
+                          />
+                        </View>
+                        <View style={styles.settingContent}>
+                          <ThemedText variant="body" weight="medium">
+                            {collab.name}
+                          </ThemedText>
+                          <ThemedText variant="small" color="secondary">
+                            Owner: {collab.owner_name}
+                          </ThemedText>
+                        </View>
+                      </View>
+                      <TouchableOpacity
+                        onPress={() => handleLeaveCollaboration(collab)}
+                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                      >
+                        <Ionicons
+                          name="exit-outline"
+                          size={20}
+                          color={colors.error}
+                        />
+                      </TouchableOpacity>
+                    </View>
+                  </React.Fragment>
+                ))}
+              </>
+            )}
+          </ThemedCard>
+        </Animated.View>
+
         {/* Support Section */}
         <Animated.View
           entering={FadeInDown.delay(300).springify()}
@@ -732,6 +906,100 @@ export default function SettingsScreen() {
         </View>
       </ScrollView>
 
+      {/* Join Store Modal */}
+      <Modal
+        visible={joinModalVisible}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setJoinModalVisible(false)}
+      >
+        <SafeAreaView
+          style={[
+            styles.modalContainer,
+            { backgroundColor: colors.background },
+          ]}
+        >
+          <View
+            style={[styles.modalHeader, { borderBottomColor: colors.border }]}
+          >
+            <ThemedText variant="h3" weight="bold">
+              Join a Store
+            </ThemedText>
+            <TouchableOpacity
+              onPress={() => {
+                setJoinModalVisible(false);
+                setInviteCode("");
+              }}
+              disabled={isJoining}
+            >
+              <Ionicons name="close" size={28} color={colors.text} />
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.modalContent}>
+            <View style={[styles.infoBox, { backgroundColor: colors.primaryPale || "#E3F2FD" }]}>
+              <Ionicons name="information-circle" size={32} color={colors.primary} />
+              <Text style={[styles.infoTitle, { color: colors.primary }]}>
+                Collaborate on a Store
+              </Text>
+              <ThemedText
+                variant="small"
+                color="secondary"
+                style={styles.warningText}
+              >
+                Enter the 8-character invite code shared by the store owner to start collaborating.
+              </ThemedText>
+            </View>
+
+            <View style={styles.inputGroup}>
+              <ThemedText
+                variant="body"
+                weight="medium"
+                style={styles.inputLabel}
+              >
+                Invite Code
+              </ThemedText>
+              <ThemedInput
+                value={inviteCode}
+                onChangeText={(text) => setInviteCode(text.toUpperCase())}
+                placeholder="Enter 8-character code"
+                autoCapitalize="characters"
+                autoCorrect={false}
+                maxLength={8}
+                editable={!isJoining}
+                style={{ letterSpacing: 4, textAlign: "center", fontSize: 18 }}
+              />
+            </View>
+
+            <TouchableOpacity
+              style={[
+                styles.joinButton,
+                { backgroundColor: isJoining ? "#BDBDBD" : colors.primary },
+              ]}
+              onPress={handleJoinStore}
+              disabled={isJoining}
+            >
+              <Text style={styles.deleteButtonText}>
+                {isJoining ? "Joining..." : "Join Store"}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.cancelButton, { borderColor: colors.border }]}
+              onPress={() => {
+                setJoinModalVisible(false);
+                setInviteCode("");
+              }}
+              disabled={isJoining}
+            >
+              <ThemedText variant="body" weight="medium" color="secondary">
+                Cancel
+              </ThemedText>
+            </TouchableOpacity>
+          </View>
+        </SafeAreaView>
+      </Modal>
+
       {/* Password Confirmation Modal */}
       <Modal
         visible={deleteModalVisible}
@@ -957,5 +1225,31 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
+  },
+  // Collaboration styles
+  collaborationsHeader: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 4,
+  },
+  infoBox: {
+    padding: 20,
+    borderRadius: 12,
+    alignItems: "center",
+    marginBottom: 32,
+  },
+  infoTitle: {
+    marginTop: 12,
+    marginBottom: 8,
+    textAlign: "center",
+    fontSize: 16,
+    fontWeight: "600",
+  },
+  joinButton: {
+    height: 52,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 12,
   },
 });
