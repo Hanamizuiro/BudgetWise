@@ -1273,7 +1273,10 @@ export const getPlatformGrowthData = async (
     }
 
     // Group by date
-    const dailyData = new Map<string, { revenue: number; transactions: number }>();
+    const dailyData = new Map<
+      string,
+      { revenue: number; transactions: number }
+    >();
 
     for (const sale of data) {
       const date = new Date(sale.created_at).toISOString().split("T")[0];
@@ -1360,7 +1363,10 @@ export const getCampusServices = async (): Promise<CampusServiceSpot[]> => {
  * Create a new campus service spot
  */
 export const createCampusService = async (
-  service: Omit<CampusServiceSpot, "id" | "average_rating" | "total_reviews" | "created_at">
+  service: Omit<
+    CampusServiceSpot,
+    "id" | "average_rating" | "total_reviews" | "created_at"
+  >
 ): Promise<{ success: boolean; id?: string; error?: string }> => {
   try {
     requireOnline("create campus service");
@@ -1413,7 +1419,12 @@ export const createCampusService = async (
  */
 export const updateCampusService = async (
   id: string,
-  updates: Partial<Omit<CampusServiceSpot, "id" | "average_rating" | "total_reviews" | "created_at">>
+  updates: Partial<
+    Omit<
+      CampusServiceSpot,
+      "id" | "average_rating" | "total_reviews" | "created_at"
+    >
+  >
 ): Promise<{ success: boolean; error?: string }> => {
   try {
     requireOnline("update campus service");

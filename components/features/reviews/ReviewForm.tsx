@@ -253,7 +253,8 @@ export default function ReviewForm({
         }
 
         showToast({
-          message: "Thanks for your review! It helps others discover great food.",
+          message:
+            "Thanks for your review! It helps others discover great food.",
           type: "success",
         });
       }

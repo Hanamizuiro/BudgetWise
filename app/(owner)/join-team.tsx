@@ -177,16 +177,19 @@ export default function JoinTeamScreen() {
               style={[
                 styles.joinButton,
                 {
-                  backgroundColor: inviteCode.length === 8
-                    ? theme.colors.primary
-                    : theme.colors.border,
+                  backgroundColor:
+                    inviteCode.length === 8
+                      ? theme.colors.primary
+                      : theme.colors.border,
                 },
               ]}
               onPress={handleJoin}
               disabled={inviteCode.length !== 8 || isJoining}
               accessibilityRole="button"
               accessibilityLabel="Join team"
-              accessibilityState={{ disabled: inviteCode.length !== 8 || isJoining }}
+              accessibilityState={{
+                disabled: inviteCode.length !== 8 || isJoining,
+              }}
             >
               {isJoining ? (
                 <ActivityIndicator size="small" color="#FFFFFF" />

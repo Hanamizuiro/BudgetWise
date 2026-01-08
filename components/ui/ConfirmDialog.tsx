@@ -15,7 +15,12 @@ import {
   Text,
   View,
 } from "react-native";
-import Animated, { FadeIn, FadeOut, ZoomIn, ZoomOut } from "react-native-reanimated";
+import Animated, {
+  FadeIn,
+  FadeOut,
+  ZoomIn,
+  ZoomOut,
+} from "react-native-reanimated";
 
 // ============================================================================
 // Types
@@ -108,7 +113,7 @@ export default function ConfirmDialog({
         style={styles.overlay}
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        
+
         <Animated.View
           entering={ZoomIn.duration(200).springify().damping(15)}
           exiting={ZoomOut.duration(150)}
@@ -118,7 +123,9 @@ export default function ConfirmDialog({
           ]}
         >
           {/* Icon */}
-          <View style={[styles.iconContainer, { backgroundColor: config.iconBg }]}>
+          <View
+            style={[styles.iconContainer, { backgroundColor: config.iconBg }]}
+          >
             <Ionicons
               name={config.icon as any}
               size={28}
@@ -133,7 +140,9 @@ export default function ConfirmDialog({
 
           {/* Message */}
           {message && (
-            <Text style={[styles.message, { color: theme.colors.textSecondary }]}>
+            <Text
+              style={[styles.message, { color: theme.colors.textSecondary }]}
+            >
               {message}
             </Text>
           )}

@@ -64,7 +64,10 @@ const INITIAL_FORM: FormData = {
   is_visible: true,
 };
 
-const CATEGORY_ICONS: Record<CampusServiceCategory, keyof typeof Ionicons.glyphMap> = {
+const CATEGORY_ICONS: Record<
+  CampusServiceCategory,
+  keyof typeof Ionicons.glyphMap
+> = {
   printing: "print",
   souvenir: "gift",
   laundry: "shirt",
@@ -85,7 +88,8 @@ export default function CampusServicesScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [services, setServices] = useState<CampusServiceSpot[]>([]);
   const [modalVisible, setModalVisible] = useState(false);
-  const [editingService, setEditingService] = useState<CampusServiceSpot | null>(null);
+  const [editingService, setEditingService] =
+    useState<CampusServiceSpot | null>(null);
   const [formData, setFormData] = useState<FormData>(INITIAL_FORM);
   const [isSaving, setIsSaving] = useState(false);
   const [categoryPickerVisible, setCategoryPickerVisible] = useState(false);
@@ -213,7 +217,9 @@ export default function CampusServicesScreen() {
     }
   };
 
-  const uploadImageToStorage = async (serviceId: string): Promise<string | null> => {
+  const uploadImageToStorage = async (
+    serviceId: string
+  ): Promise<string | null> => {
     if (!localImageUri) return formData.image_url || null;
 
     try {
@@ -279,7 +285,10 @@ export default function CampusServicesScreen() {
     }
 
     if (!formData.latitude || !formData.longitude) {
-      showToast({ message: "Location coordinates are required", type: "error" });
+      showToast({
+        message: "Location coordinates are required",
+        type: "error",
+      });
       return;
     }
 
@@ -322,7 +331,7 @@ export default function CampusServicesScreen() {
         result = await updateCampusService(editingService.id, serviceData);
       } else {
         result = await createCampusService(serviceData);
-        
+
         // If we created a new service and have a local image, upload it now
         if (result.success && result.id && localImageUri) {
           const uploadedUrl = await uploadImageToStorage(result.id);
@@ -343,7 +352,10 @@ export default function CampusServicesScreen() {
         closeModal();
         loadServices();
       } else {
-        showToast({ message: result.error || "Failed to save service", type: "error" });
+        showToast({
+          message: result.error || "Failed to save service",
+          type: "error",
+        });
       }
     } catch (error) {
       showToast({ message: "An error occurred", type: "error" });
@@ -367,7 +379,10 @@ export default function CampusServicesScreen() {
               showToast({ message: "Service deleted", type: "success" });
               loadServices();
             } else {
-              showToast({ message: result.error || "Failed to delete", type: "error" });
+              showToast({
+                message: result.error || "Failed to delete",
+                type: "error",
+              });
             }
           },
         },
@@ -539,18 +554,15 @@ export default function CampusServicesScreen() {
                     </Text>
                   )}
                   <View style={styles.serviceStats}>
-                    <Ionicons
-                      name="star"
-                      size={12}
-                      color="#FFC107"
-                    />
+                    <Ionicons name="star" size={12} color="#FFC107" />
                     <Text
                       style={[
                         styles.statsText,
                         { color: theme.colors.textSecondary },
                       ]}
                     >
-                      {service.average_rating.toFixed(1)} ({service.total_reviews} reviews)
+                      {service.average_rating.toFixed(1)} (
+                      {service.total_reviews} reviews)
                     </Text>
                   </View>
                 </View>
@@ -618,7 +630,11 @@ export default function CampusServicesScreen() {
                 <ActivityIndicator size="small" color={theme.colors.primary} />
               ) : (
                 <Text
-                  style={{ color: theme.colors.primary, fontSize: 16, fontWeight: "600" }}
+                  style={{
+                    color: theme.colors.primary,
+                    fontSize: 16,
+                    fontWeight: "600",
+                  }}
                 >
                   Save
                 </Text>
@@ -643,7 +659,9 @@ export default function CampusServicesScreen() {
                   },
                 ]}
                 value={formData.name}
-                onChangeText={(text) => setFormData({ ...formData, name: text })}
+                onChangeText={(text) =>
+                  setFormData({ ...formData, name: text })
+                }
                 placeholder="Service name"
                 placeholderTextColor={theme.colors.textSecondary}
               />
@@ -739,7 +757,11 @@ export default function CampusServicesScreen() {
                   onPress={getCurrentLocation}
                   style={styles.locationButton}
                 >
-                  <Ionicons name="locate" size={16} color={theme.colors.primary} />
+                  <Ionicons
+                    name="locate"
+                    size={16}
+                    color={theme.colors.primary}
+                  />
                   <Text style={{ color: theme.colors.primary, marginLeft: 4 }}>
                     Use Current
                   </Text>
@@ -837,7 +859,7 @@ export default function CampusServicesScreen() {
               <Text style={[styles.label, { color: theme.colors.text }]}>
                 Service Image
               </Text>
-              
+
               {/* Image Preview */}
               {(localImageUri || formData.image_url) && (
                 <View style={styles.imagePreviewContainer}>
@@ -877,7 +899,9 @@ export default function CampusServicesScreen() {
               </View>
 
               {/* Or enter URL */}
-              <Text style={[styles.orText, { color: theme.colors.textSecondary }]}>
+              <Text
+                style={[styles.orText, { color: theme.colors.textSecondary }]}
+              >
                 Or enter image URL:
               </Text>
               <TextInput
@@ -952,49 +976,47 @@ export default function CampusServicesScreen() {
                 { backgroundColor: theme.colors.surface },
               ]}
             >
-              <Text
-                style={[styles.pickerTitle, { color: theme.colors.text }]}
-              >
+              <Text style={[styles.pickerTitle, { color: theme.colors.text }]}>
                 Select Category
               </Text>
-              {(Object.keys(SERVICE_CATEGORY_LABELS) as CampusServiceCategory[]).map(
-                (category) => (
-                  <TouchableOpacity
-                    key={category}
+              {(
+                Object.keys(SERVICE_CATEGORY_LABELS) as CampusServiceCategory[]
+              ).map((category) => (
+                <TouchableOpacity
+                  key={category}
+                  style={[
+                    styles.pickerOption,
+                    formData.service_category === category && {
+                      backgroundColor: theme.colors.primaryPale,
+                    },
+                  ]}
+                  onPress={() => {
+                    setFormData({ ...formData, service_category: category });
+                    setCategoryPickerVisible(false);
+                  }}
+                >
+                  <Ionicons
+                    name={CATEGORY_ICONS[category]}
+                    size={20}
+                    color={theme.colors.primary}
+                  />
+                  <Text
                     style={[
-                      styles.pickerOption,
-                      formData.service_category === category && {
-                        backgroundColor: theme.colors.primaryPale,
-                      },
+                      styles.pickerOptionText,
+                      { color: theme.colors.text },
                     ]}
-                    onPress={() => {
-                      setFormData({ ...formData, service_category: category });
-                      setCategoryPickerVisible(false);
-                    }}
                   >
+                    {SERVICE_CATEGORY_LABELS[category]}
+                  </Text>
+                  {formData.service_category === category && (
                     <Ionicons
-                      name={CATEGORY_ICONS[category]}
+                      name="checkmark"
                       size={20}
                       color={theme.colors.primary}
                     />
-                    <Text
-                      style={[
-                        styles.pickerOptionText,
-                        { color: theme.colors.text },
-                      ]}
-                    >
-                      {SERVICE_CATEGORY_LABELS[category]}
-                    </Text>
-                    {formData.service_category === category && (
-                      <Ionicons
-                        name="checkmark"
-                        size={20}
-                        color={theme.colors.primary}
-                      />
-                    )}
-                  </TouchableOpacity>
-                )
-              )}
+                  )}
+                </TouchableOpacity>
+              ))}
             </View>
           </TouchableOpacity>
         </Modal>

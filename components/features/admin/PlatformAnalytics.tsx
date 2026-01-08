@@ -188,9 +188,7 @@ export default function PlatformAnalytics() {
                 styles.dateRangeText,
                 {
                   color:
-                    dateRange === option.value
-                      ? "#FFFFFF"
-                      : theme.colors.text,
+                    dateRange === option.value ? "#FFFFFF" : theme.colors.text,
                 },
               ]}
             >
@@ -213,7 +211,9 @@ export default function PlatformAnalytics() {
               { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
             ]}
           >
-            <View style={[styles.iconContainer, { backgroundColor: "#E8F5E9" }]}>
+            <View
+              style={[styles.iconContainer, { backgroundColor: "#E8F5E9" }]}
+            >
               <Ionicons name="cash" size={24} color="#4CAF50" />
             </View>
             <Text style={[styles.statValue, { color: theme.colors.text }]}>
@@ -232,7 +232,9 @@ export default function PlatformAnalytics() {
               { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
             ]}
           >
-            <View style={[styles.iconContainer, { backgroundColor: "#E3F2FD" }]}>
+            <View
+              style={[styles.iconContainer, { backgroundColor: "#E3F2FD" }]}
+            >
               <Ionicons name="receipt" size={24} color="#2196F3" />
             </View>
             <Text style={[styles.statValue, { color: theme.colors.text }]}>
@@ -251,7 +253,9 @@ export default function PlatformAnalytics() {
               { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
             ]}
           >
-            <View style={[styles.iconContainer, { backgroundColor: "#FFF3E0" }]}>
+            <View
+              style={[styles.iconContainer, { backgroundColor: "#FFF3E0" }]}
+            >
               <Ionicons name="cart" size={24} color="#FF9800" />
             </View>
             <Text style={[styles.statValue, { color: theme.colors.text }]}>
@@ -270,7 +274,9 @@ export default function PlatformAnalytics() {
               { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
             ]}
           >
-            <View style={[styles.iconContainer, { backgroundColor: "#FCE4EC" }]}>
+            <View
+              style={[styles.iconContainer, { backgroundColor: "#FCE4EC" }]}
+            >
               <Ionicons name="trending-up" size={24} color="#E91E63" />
             </View>
             <Text style={[styles.statValue, { color: theme.colors.text }]}>
@@ -409,10 +415,10 @@ export default function PlatformAnalytics() {
                         index === 0
                           ? "#FFD700"
                           : index === 1
-                          ? "#C0C0C0"
-                          : index === 2
-                          ? "#CD7F32"
-                          : theme.colors.textSecondary,
+                            ? "#C0C0C0"
+                            : index === 2
+                              ? "#CD7F32"
+                              : theme.colors.textSecondary,
                     },
                   ]}
                 >

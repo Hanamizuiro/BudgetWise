@@ -50,7 +50,8 @@ export default function PendingSubmissionsScreen() {
       logger.error("[PendingSubmissions] Error loading submissions:", error);
       showAlert({
         title: "Couldn't Load Submissions",
-        message: "Unable to fetch pending submissions. Please check your connection and try again.",
+        message:
+          "Unable to fetch pending submissions. Please check your connection and try again.",
         buttons: [{ text: "OK" }],
       });
     } finally {
@@ -96,7 +97,8 @@ export default function PendingSubmissionsScreen() {
               } else {
                 showAlert({
                   title: "Approval Failed",
-                  message: "We couldn't approve this submission right now. Please try again in a moment.",
+                  message:
+                    "We couldn't approve this submission right now. Please try again in a moment.",
                   buttons: [{ text: "OK" }],
                 });
               }
@@ -104,7 +106,8 @@ export default function PendingSubmissionsScreen() {
               logger.error("[PendingSubmissions] Error approving:", error);
               showAlert({
                 title: "Something Went Wrong",
-                message: "An unexpected error occurred. Please try again or contact support if this continues.",
+                message:
+                  "An unexpected error occurred. Please try again or contact support if this continues.",
                 buttons: [{ text: "OK" }],
               });
             } finally {
@@ -126,7 +129,8 @@ export default function PendingSubmissionsScreen() {
     if (!selectedSubmission || !rejectionReason.trim()) {
       showAlert({
         title: "Reason Required",
-        message: "Please explain why this submission is being rejected so the owner can make improvements.",
+        message:
+          "Please explain why this submission is being rejected so the owner can make improvements.",
         buttons: [{ text: "OK" }],
       });
       return;
@@ -150,7 +154,8 @@ export default function PendingSubmissionsScreen() {
       } else {
         showAlert({
           title: "Rejection Failed",
-          message: "We couldn't reject this submission right now. Please try again.",
+          message:
+            "We couldn't reject this submission right now. Please try again.",
           buttons: [{ text: "OK" }],
         });
       }

@@ -84,7 +84,8 @@ export default function VariantManager({
     if (!variantForm.name.trim()) {
       showAlert({
         title: "Name Required",
-        message: "Please enter a name for this variant (e.g., 'Small', 'Medium', 'Large').",
+        message:
+          "Please enter a name for this variant (e.g., 'Small', 'Medium', 'Large').",
       });
       return;
     }
@@ -136,7 +137,8 @@ export default function VariantManager({
       logger.error("[VariantManager] Error saving variant:", error);
       showAlert({
         title: "Couldn't Save Variant",
-        message: "Something went wrong while saving. Please check your connection and try again.",
+        message:
+          "Something went wrong while saving. Please check your connection and try again.",
       });
     } finally {
       setIsSaving(false);
@@ -164,7 +166,8 @@ export default function VariantManager({
               logger.error("[VariantManager] Error deleting variant:", error);
               showAlert({
                 title: "Couldn't Delete",
-                message: "Something went wrong while deleting the variant. Please try again.",
+                message:
+                  "Something went wrong while deleting the variant. Please try again.",
               });
             }
           },

@@ -46,9 +46,11 @@ export default function SettingsScreen() {
 
   // Owner status
   const [isOwner, setIsOwner] = useState(false);
-  
+
   // Collaboration status
-  const [collaborations, setCollaborations] = useState<{ id: string; name: string; owner_name: string }[]>([]);
+  const [collaborations, setCollaborations] = useState<
+    { id: string; name: string; owner_name: string }[]
+  >([]);
   const [joinModalVisible, setJoinModalVisible] = useState(false);
   const [inviteCode, setInviteCode] = useState("");
   const [isJoining, setIsJoining] = useState(false);
@@ -64,7 +66,7 @@ export default function SettingsScreen() {
     try {
       const status = await getOwnerStatus(user.id);
       setIsOwner(status !== null);
-      
+
       // Also check collaborations
       const collabs = await getMyCollaborations();
       setCollaborations(collabs);
@@ -93,8 +95,7 @@ export default function SettingsScreen() {
   const handleAbout = () => {
     showAlert({
       title: "About BudgetWise",
-      message:
-        `Version ${APP_INFO.VERSION}\n\nBudget Wise helps you discover and explore the best eateries within your budget.\n\n© 2025 All rights reserved.`,
+      message: `Version ${APP_INFO.VERSION}\n\nBudget Wise helps you discover and explore the best eateries within your budget.\n\n© 2025 All rights reserved.`,
       buttons: [{ text: "Got it" }],
     });
   };
@@ -143,7 +144,9 @@ export default function SettingsScreen() {
       setCollaborations(collabs);
     } else {
       showToast({
-        message: result.error || "Invalid or expired code. Please check with the store owner.",
+        message:
+          result.error ||
+          "Invalid or expired code. Please check with the store owner.",
         type: "error",
       });
     }
@@ -161,14 +164,17 @@ export default function SettingsScreen() {
           onPress: async () => {
             const result = await leaveCollaboration(collab.id);
             if (result.success) {
-              setCollaborations(prev => prev.filter(c => c.id !== collab.id));
+              setCollaborations((prev) =>
+                prev.filter((c) => c.id !== collab.id)
+              );
               showToast({
                 message: `You've left "${collab.name}"`,
                 type: "success",
               });
             } else {
               showToast({
-                message: result.error || "Couldn't leave store. Please try again.",
+                message:
+                  result.error || "Couldn't leave store. Please try again.",
                 type: "error",
               });
             }
@@ -606,7 +612,9 @@ export default function SettingsScreen() {
 
             {collaborations.length > 0 && (
               <>
-                <View style={[styles.divider, { backgroundColor: colors.border }]} />
+                <View
+                  style={[styles.divider, { backgroundColor: colors.border }]}
+                />
                 <View style={styles.collaborationsHeader}>
                   <ThemedText variant="small" color="secondary">
                     Stores you're helping:
@@ -615,7 +623,12 @@ export default function SettingsScreen() {
                 {collaborations.map((collab, index) => (
                   <React.Fragment key={collab.id}>
                     {index > 0 && (
-                      <View style={[styles.divider, { backgroundColor: colors.border }]} />
+                      <View
+                        style={[
+                          styles.divider,
+                          { backgroundColor: colors.border },
+                        ]}
+                      />
                     )}
                     <View style={styles.settingRow}>
                       <View style={styles.settingLeft}>
@@ -937,8 +950,17 @@ export default function SettingsScreen() {
           </View>
 
           <View style={styles.modalContent}>
-            <View style={[styles.infoBox, { backgroundColor: colors.primaryPale || "#E3F2FD" }]}>
-              <Ionicons name="information-circle" size={32} color={colors.primary} />
+            <View
+              style={[
+                styles.infoBox,
+                { backgroundColor: colors.primaryPale || "#E3F2FD" },
+              ]}
+            >
+              <Ionicons
+                name="information-circle"
+                size={32}
+                color={colors.primary}
+              />
               <Text style={[styles.infoTitle, { color: colors.primary }]}>
                 Collaborate on a Store
               </Text>
@@ -947,7 +969,8 @@ export default function SettingsScreen() {
                 color="secondary"
                 style={styles.warningText}
               >
-                Enter the 8-character invite code shared by the store owner to start collaborating.
+                Enter the 8-character invite code shared by the store owner to
+                start collaborating.
               </ThemedText>
             </View>
 

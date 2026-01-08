@@ -241,7 +241,10 @@ export const LocationTuning: React.FC<LocationTuningProps> = ({
       });
     } catch (error) {
       console.error("Error getting location:", error);
-      Alert.alert("Couldn't Get Location", "We weren't able to find your current location. Make sure GPS is enabled and try again, or drag the pin manually on the map.");
+      Alert.alert(
+        "Couldn't Get Location",
+        "We weren't able to find your current location. Make sure GPS is enabled and try again, or drag the pin manually on the map."
+      );
     } finally {
       setIsLoading(false);
     }

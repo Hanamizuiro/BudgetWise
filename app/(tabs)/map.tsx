@@ -1258,7 +1258,9 @@ const MapScreen: React.FC = () => {
             <Ionicons
               name={showCampusServices ? "storefront" : "storefront-outline"}
               size={24}
-              color={showCampusServices ? "#3F51B5" : theme.colors.textSecondary}
+              color={
+                showCampusServices ? "#3F51B5" : theme.colors.textSecondary
+              }
             />
           </Pressable>
         </View>

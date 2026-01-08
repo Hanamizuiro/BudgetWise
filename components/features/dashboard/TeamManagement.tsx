@@ -86,12 +86,17 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
       );
       loadData();
     } else {
-      Alert.alert("Couldn't Create Invite", result.error || "Something went wrong while creating the invite code. Please try again.");
+      Alert.alert(
+        "Couldn't Create Invite",
+        result.error ||
+          "Something went wrong while creating the invite code. Please try again."
+      );
     }
   };
 
   const handleRemoveCollaborator = async (collab: Collaborator) => {
-    const helperName = collab.user_name || collab.user_email || "this team member";
+    const helperName =
+      collab.user_name || collab.user_email || "this team member";
     Alert.alert(
       "Remove Team Member?",
       `${helperName} will no longer be able to access or manage this store. They can be re-invited later if needed.`,
@@ -107,7 +112,11 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
               loadData();
               onUpdate?.();
             } else {
-              Alert.alert("Couldn't Remove", result.error || "Something went wrong. Please check your connection and try again.");
+              Alert.alert(
+                "Couldn't Remove",
+                result.error ||
+                  "Something went wrong. Please check your connection and try again."
+              );
             }
           },
         },
@@ -167,7 +176,12 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
           ]}
         >
           <View style={{ flex: 1 }}>
-            <Text style={[styles.inviteCodeLabel, { color: theme.colors.textSecondary }]}>
+            <Text
+              style={[
+                styles.inviteCodeLabel,
+                { color: theme.colors.textSecondary },
+              ]}
+            >
               Latest Invite Code
             </Text>
             <Text style={[styles.inviteCode, { color: theme.colors.text }]}>
@@ -183,7 +197,11 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
             }}
             accessibilityLabel="Share invite code"
           >
-            <Ionicons name="share-outline" size={24} color={theme.colors.primary} />
+            <Ionicons
+              name="share-outline"
+              size={24}
+              color={theme.colors.primary}
+            />
           </Pressable>
         </View>
       )}
@@ -205,7 +223,12 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
               <Text style={[styles.memberName, { color: theme.colors.text }]}>
                 You (Owner)
               </Text>
-              <Text style={[styles.memberRole, { color: theme.colors.textSecondary }]}>
+              <Text
+                style={[
+                  styles.memberRole,
+                  { color: theme.colors.textSecondary },
+                ]}
+              >
                 Full access
               </Text>
             </View>
@@ -220,8 +243,11 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
               size={48}
               color={theme.colors.textSecondary}
             />
-            <Text style={[styles.emptyText, { color: theme.colors.textSecondary }]}>
-              No team members yet.{"\n"}Invite someone to help manage your store.
+            <Text
+              style={[styles.emptyText, { color: theme.colors.textSecondary }]}
+            >
+              No team members yet.{"\n"}Invite someone to help manage your
+              store.
             </Text>
           </View>
         ) : (
@@ -235,14 +261,28 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
             >
               <View style={styles.memberInfo}>
                 <View style={[styles.roleIcon, { backgroundColor: "#E3F2FD" }]}>
-                  <Ionicons name="person" size={20} color={theme.colors.primary} />
+                  <Ionicons
+                    name="person"
+                    size={20}
+                    color={theme.colors.primary}
+                  />
                 </View>
                 <View style={styles.memberDetails}>
-                  <Text style={[styles.memberName, { color: theme.colors.text }]}>
+                  <Text
+                    style={[styles.memberName, { color: theme.colors.text }]}
+                  >
                     {collab.user_name || collab.user_email || "Collaborator"}
                   </Text>
-                  <Text style={[styles.memberRole, { color: theme.colors.textSecondary }]}>
-                    Helper • Joined {collab.accepted_at ? new Date(collab.accepted_at).toLocaleDateString() : ""}
+                  <Text
+                    style={[
+                      styles.memberRole,
+                      { color: theme.colors.textSecondary },
+                    ]}
+                  >
+                    Helper • Joined{" "}
+                    {collab.accepted_at
+                      ? new Date(collab.accepted_at).toLocaleDateString()
+                      : ""}
                   </Text>
                 </View>
               </View>

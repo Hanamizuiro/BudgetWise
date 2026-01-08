@@ -2,7 +2,6 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import {
-  Dimensions,
   Modal,
   Platform,
   Pressable,
@@ -10,7 +9,12 @@ import {
   Text,
   View,
 } from "react-native";
-import Animated, { FadeIn, FadeOut, ZoomIn, ZoomOut } from "react-native-reanimated";
+import Animated, {
+  FadeIn,
+  FadeOut,
+  ZoomIn,
+  ZoomOut,
+} from "react-native-reanimated";
 
 export interface AlertButton {
   text: string;
@@ -52,24 +56,29 @@ export default function CustomAlert({
     titleText: string
   ): keyof typeof Ionicons.glyphMap => {
     const lowerTitle = titleText.toLowerCase();
-    if (lowerTitle.includes("success") || lowerTitle.includes("welcome")) return "checkmark-circle";
+    if (lowerTitle.includes("success") || lowerTitle.includes("welcome"))
+      return "checkmark-circle";
     if (lowerTitle.includes("error") || lowerTitle.includes("failed"))
       return "close-circle";
     if (lowerTitle.includes("warning")) return "warning";
-    if (lowerTitle.includes("access denied") || lowerTitle.includes("sign in")) return "lock-closed";
+    if (lowerTitle.includes("access denied") || lowerTitle.includes("sign in"))
+      return "lock-closed";
     if (lowerTitle.includes("coming soon")) return "time";
-    if (lowerTitle.includes("delete") || lowerTitle.includes("remove")) return "trash-outline";
+    if (lowerTitle.includes("delete") || lowerTitle.includes("remove"))
+      return "trash-outline";
     if (lowerTitle.includes("confirm")) return "help-circle-outline";
     return "information-circle";
   };
 
   const getIconColorForTitle = (titleText: string): string => {
     const lowerTitle = titleText.toLowerCase();
-    if (lowerTitle.includes("success") || lowerTitle.includes("welcome")) return "#10B981";
+    if (lowerTitle.includes("success") || lowerTitle.includes("welcome"))
+      return "#10B981";
     if (lowerTitle.includes("error") || lowerTitle.includes("failed"))
       return "#EF4444";
     if (lowerTitle.includes("warning")) return "#F59E0B";
-    if (lowerTitle.includes("delete") || lowerTitle.includes("remove")) return "#EF4444";
+    if (lowerTitle.includes("delete") || lowerTitle.includes("remove"))
+      return "#EF4444";
     return theme.colors.primary;
   };
 
@@ -97,7 +106,7 @@ export default function CustomAlert({
         style={styles.overlay}
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        
+
         <Animated.View
           entering={ZoomIn.duration(200).springify().damping(15)}
           exiting={ZoomOut.duration(150)}
@@ -123,7 +132,9 @@ export default function CustomAlert({
 
           {/* Message */}
           {message && (
-            <Text style={[styles.message, { color: theme.colors.textSecondary }]}>
+            <Text
+              style={[styles.message, { color: theme.colors.textSecondary }]}
+            >
               {message}
             </Text>
           )}

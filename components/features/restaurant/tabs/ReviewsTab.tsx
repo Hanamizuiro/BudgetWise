@@ -125,7 +125,8 @@ export default function ReviewsTab({
   const handleDeleteReview = async (reviewId: string) => {
     showAlert({
       title: "Delete Your Review?",
-      message: "This will permanently remove your review and rating. This action cannot be undone.",
+      message:
+        "This will permanently remove your review and rating. This action cannot be undone.",
       buttons: [
         { text: "Keep", style: "cancel" },
         {
@@ -144,7 +145,8 @@ export default function ReviewsTab({
               logger.error("[ReviewsTab] Error deleting review:", error);
               showAlert({
                 title: "Couldn't Delete Review",
-                message: "Something went wrong. Please check your connection and try again.",
+                message:
+                  "Something went wrong. Please check your connection and try again.",
                 buttons: [{ text: "OK" }],
               });
             }

@@ -339,7 +339,8 @@ export default function MenuManagementScreen() {
       logger.error("[MenuManagement] Error saving section:", error);
       showAlert({
         title: "Couldn't Save Section",
-        message: "Something went wrong while saving. Please check your connection and try again.",
+        message:
+          "Something went wrong while saving. Please check your connection and try again.",
         buttons: [{ text: "OK" }],
       });
     }
@@ -567,7 +568,8 @@ export default function MenuManagementScreen() {
       );
       showAlert({
         title: "Couldn't Fetch Nutrition",
-        message: "We couldn't get nutrition data right now. Please try again later.",
+        message:
+          "We couldn't get nutrition data right now. Please try again later.",
         buttons: [{ text: "OK" }],
       });
     } finally {
@@ -753,7 +755,8 @@ export default function MenuManagementScreen() {
       logger.error("[MenuManagement] Error saving item:", error);
       showAlert({
         title: "Couldn't Save Item",
-        message: "Something went wrong while saving. Please check your connection and try again.",
+        message:
+          "Something went wrong while saving. Please check your connection and try again.",
         buttons: [{ text: "OK" }],
       });
     }

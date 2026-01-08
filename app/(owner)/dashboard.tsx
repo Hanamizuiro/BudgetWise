@@ -87,7 +87,7 @@ export default function OwnerDashboardScreen() {
   const [togglingVisibility, setTogglingVisibility] = useState(false);
   const [restaurantStats, setRestaurantStats] =
     useState<RestaurantStats | null>(null);
-  
+
   // Collaborator state
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
   const [inviteCode, setInviteCode] = useState<string | null>(null);
@@ -152,7 +152,7 @@ export default function OwnerDashboardScreen() {
             totalReviews: reviewStats.total_reviews,
             favoritesCount: favCount,
           });
-          
+
           // Load collaborators
           const collabs = await getCollaborators(restaurantId);
           setCollaborators(collabs);
@@ -338,7 +338,8 @@ export default function OwnerDashboardScreen() {
     } else {
       haptics.error();
       showToast({
-        message: result.error || "Couldn't generate invite code. Please try again.",
+        message:
+          result.error || "Couldn't generate invite code. Please try again.",
         type: "error",
       });
     }
@@ -348,7 +349,8 @@ export default function OwnerDashboardScreen() {
     const restaurantId = getRestaurantId(selectedRestaurant);
     if (!restaurantId) return;
 
-    const helperName = collab.user_name || collab.user_email || "This team member";
+    const helperName =
+      collab.user_name || collab.user_email || "This team member";
     showAlert({
       title: "Remove Team Member?",
       message: `${helperName} will no longer be able to access or manage this store. They can be re-invited later if needed.`,
@@ -361,7 +363,9 @@ export default function OwnerDashboardScreen() {
             const result = await removeCollaborator(collab.id, restaurantId);
             if (result.success) {
               haptics.success();
-              setCollaborators(prev => prev.filter(c => c.id !== collab.id));
+              setCollaborators((prev) =>
+                prev.filter((c) => c.id !== collab.id)
+              );
               showToast({
                 message: `${helperName} has been removed from the team`,
                 type: "success",
@@ -369,7 +373,9 @@ export default function OwnerDashboardScreen() {
             } else {
               haptics.error();
               showToast({
-                message: result.error || "Couldn't remove team member. Please try again.",
+                message:
+                  result.error ||
+                  "Couldn't remove team member. Please try again.",
                 type: "error",
               });
             }
@@ -403,7 +409,8 @@ export default function OwnerDashboardScreen() {
     if (history.length === 0) {
       haptics.warning();
       showToast({
-        message: "No price changes recorded yet. Changes will appear when you update item prices.",
+        message:
+          "No price changes recorded yet. Changes will appear when you update item prices.",
         type: "info",
       });
     } else {
@@ -555,11 +562,20 @@ export default function OwnerDashboardScreen() {
     // Generate SVG line graphs for each menu item showing price trends over time
     const generateLineGraphs = () => {
       const graphs: string[] = [];
-      const colors = ["#4F46E5", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6", "#EC4899", "#06B6D4", "#84CC16"];
-      
+      const colors = [
+        "#4F46E5",
+        "#10B981",
+        "#F59E0B",
+        "#EF4444",
+        "#8B5CF6",
+        "#EC4899",
+        "#06B6D4",
+        "#84CC16",
+      ];
+
       // Get all items with multiple changes for trend visualization
       const itemsWithHistory = Object.values(itemChanges)
-        .filter(item => item.changes.length >= 1)
+        .filter((item) => item.changes.length >= 1)
         .slice(0, 8); // Limit to 8 items for readability
 
       if (itemsWithHistory.length === 0) return "";
@@ -574,11 +590,11 @@ export default function OwnerDashboardScreen() {
       // Find global min/max for price scale
       let allPrices: number[] = [];
       let allDates: Date[] = [];
-      itemsWithHistory.forEach(item => {
+      itemsWithHistory.forEach((item) => {
         // Add initial price point
         allPrices.push(item.oldestPrice);
         allDates.push(new Date(item.oldestDate));
-        item.changes.forEach(change => {
+        item.changes.forEach((change) => {
           allPrices.push(change.new_price);
           allDates.push(new Date(change.changed_at));
         });
@@ -586,14 +602,16 @@ export default function OwnerDashboardScreen() {
 
       const minPrice = Math.min(...allPrices) * 0.9;
       const maxPrice = Math.max(...allPrices) * 1.1;
-      const minDate = Math.min(...allDates.map(d => d.getTime()));
-      const maxDate = Math.max(...allDates.map(d => d.getTime()));
+      const minDate = Math.min(...allDates.map((d) => d.getTime()));
+      const maxDate = Math.max(...allDates.map((d) => d.getTime()));
       const dateRange = maxDate - minDate || 1;
 
       // Helper functions
-      const scaleY = (price: number) => 
-        padding.top + chartHeight - ((price - minPrice) / (maxPrice - minPrice)) * chartHeight;
-      const scaleX = (date: Date) => 
+      const scaleY = (price: number) =>
+        padding.top +
+        chartHeight -
+        ((price - minPrice) / (maxPrice - minPrice)) * chartHeight;
+      const scaleX = (date: Date) =>
         padding.left + ((date.getTime() - minDate) / dateRange) * chartWidth;
 
       // Generate grid lines and axis labels
@@ -603,68 +621,90 @@ export default function OwnerDashboardScreen() {
       for (let i = 0; i <= numYTicks; i++) {
         const price = minPrice + ((maxPrice - minPrice) * i) / numYTicks;
         const y = scaleY(price);
-        yAxisLabels.push(`<text x="${padding.left - 8}" y="${y + 4}" text-anchor="end" font-size="9" fill="#6B7280">₱${price.toFixed(0)}</text>`);
-        gridLines.push(`<line x1="${padding.left}" y1="${y}" x2="${svgWidth - padding.right}" y2="${y}" stroke="#E5E7EB" stroke-dasharray="3,3"/>`);
+        yAxisLabels.push(
+          `<text x="${padding.left - 8}" y="${y + 4}" text-anchor="end" font-size="9" fill="#6B7280">₱${price.toFixed(0)}</text>`
+        );
+        gridLines.push(
+          `<line x1="${padding.left}" y1="${y}" x2="${svgWidth - padding.right}" y2="${y}" stroke="#E5E7EB" stroke-dasharray="3,3"/>`
+        );
       }
 
       // X-axis date labels
       const xAxisLabels: string[] = [];
-      const numXTicks = Math.min(6, Math.ceil(dateRange / (24 * 60 * 60 * 1000)));
+      const numXTicks = Math.min(
+        6,
+        Math.ceil(dateRange / (24 * 60 * 60 * 1000))
+      );
       for (let i = 0; i <= numXTicks; i++) {
         const timestamp = minDate + (dateRange * i) / numXTicks;
         const date = new Date(timestamp);
         const x = scaleX(date);
-        const dateStr = date.toLocaleDateString("en-PH", { month: "short", day: "numeric" });
-        xAxisLabels.push(`<text x="${x}" y="${svgHeight - padding.bottom + 20}" text-anchor="middle" font-size="9" fill="#6B7280">${dateStr}</text>`);
+        const dateStr = date.toLocaleDateString("en-PH", {
+          month: "short",
+          day: "numeric",
+        });
+        xAxisLabels.push(
+          `<text x="${x}" y="${svgHeight - padding.bottom + 20}" text-anchor="middle" font-size="9" fill="#6B7280">${dateStr}</text>`
+        );
       }
 
       // Generate lines for each item
       const lines: string[] = [];
       const legends: string[] = [];
-      
+
       itemsWithHistory.forEach((item, idx) => {
         const color = colors[idx % colors.length];
-        const shortName = item.name.length > 12 ? item.name.substring(0, 12) + "..." : item.name;
-        
+        const shortName =
+          item.name.length > 12
+            ? item.name.substring(0, 12) + "..."
+            : item.name;
+
         // Build price history points sorted by date
         const pricePoints: { date: Date; price: number }[] = [];
-        
+
         // Sort changes by date
         const sortedChanges = [...item.changes].sort(
-          (a, b) => new Date(a.changed_at).getTime() - new Date(b.changed_at).getTime()
+          (a, b) =>
+            new Date(a.changed_at).getTime() - new Date(b.changed_at).getTime()
         );
-        
+
         // Add initial point (old_price from first change)
         if (sortedChanges.length > 0) {
           pricePoints.push({
             date: new Date(sortedChanges[0].changed_at),
-            price: sortedChanges[0].old_price
+            price: sortedChanges[0].old_price,
           });
         }
-        
+
         // Add all change points
-        sortedChanges.forEach(change => {
+        sortedChanges.forEach((change) => {
           pricePoints.push({
             date: new Date(change.changed_at),
-            price: change.new_price
+            price: change.new_price,
           });
         });
 
         // Create path
         if (pricePoints.length >= 1) {
-          const pathPoints = pricePoints.map((p, i) => {
-            const x = scaleX(p.date);
-            const y = scaleY(p.price);
-            return i === 0 ? `M ${x} ${y}` : `L ${x} ${y}`;
-          }).join(" ");
-          
-          lines.push(`<path d="${pathPoints}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`);
-          
+          const pathPoints = pricePoints
+            .map((p, i) => {
+              const x = scaleX(p.date);
+              const y = scaleY(p.price);
+              return i === 0 ? `M ${x} ${y}` : `L ${x} ${y}`;
+            })
+            .join(" ");
+
+          lines.push(
+            `<path d="${pathPoints}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`
+          );
+
           // Add dots at each data point
-          pricePoints.forEach(p => {
+          pricePoints.forEach((p) => {
             const x = scaleX(p.date);
             const y = scaleY(p.price);
-            lines.push(`<circle cx="${x}" cy="${y}" r="4" fill="${color}" stroke="white" stroke-width="1.5"/>`);
+            lines.push(
+              `<circle cx="${x}" cy="${y}" r="4" fill="${color}" stroke="white" stroke-width="1.5"/>`
+            );
           });
         }
 
@@ -1481,7 +1521,10 @@ export default function OwnerDashboardScreen() {
                 Team Members
               </ThemedText>
               <TouchableOpacity
-                style={[styles.inviteButton, { backgroundColor: colors.primary }]}
+                style={[
+                  styles.inviteButton,
+                  { backgroundColor: colors.primary },
+                ]}
                 onPress={handleGenerateInviteCode}
                 disabled={generatingCode}
               >
@@ -1497,12 +1540,21 @@ export default function OwnerDashboardScreen() {
             </View>
 
             {inviteCode && (
-              <View style={[styles.inviteCodeBox, { backgroundColor: colors.background }]}>
+              <View
+                style={[
+                  styles.inviteCodeBox,
+                  { backgroundColor: colors.background },
+                ]}
+              >
                 <View style={{ flex: 1 }}>
                   <ThemedText variant="small" color="secondary">
                     Latest Invite Code
                   </ThemedText>
-                  <ThemedText variant="h4" weight="bold" style={{ letterSpacing: 2 }}>
+                  <ThemedText
+                    variant="h4"
+                    weight="bold"
+                    style={{ letterSpacing: 2 }}
+                  >
                     {inviteCode}
                   </ThemedText>
                 </View>
@@ -1522,25 +1574,51 @@ export default function OwnerDashboardScreen() {
                     });
                   }}
                 >
-                  <Ionicons name="copy-outline" size={24} color={colors.primary} />
+                  <Ionicons
+                    name="copy-outline"
+                    size={24}
+                    color={colors.primary}
+                  />
                 </TouchableOpacity>
               </View>
             )}
 
             {collaborators.length === 0 ? (
               <View style={styles.emptyCollaborators}>
-                <Ionicons name="people-outline" size={40} color={colors.textSecondary} />
-                <ThemedText variant="small" color="secondary" style={{ marginTop: 8, textAlign: "center" }}>
-                  No collaborators yet.{"\n"}Invite someone to help manage your store.
+                <Ionicons
+                  name="people-outline"
+                  size={40}
+                  color={colors.textSecondary}
+                />
+                <ThemedText
+                  variant="small"
+                  color="secondary"
+                  style={{ marginTop: 8, textAlign: "center" }}
+                >
+                  No collaborators yet.{"\n"}Invite someone to help manage your
+                  store.
                 </ThemedText>
               </View>
             ) : (
               <View style={styles.collaboratorsList}>
                 {collaborators.map((collab) => (
-                  <View key={collab.id} style={[styles.collaboratorItem, { borderColor: colors.border }]}>
-                    <View style={[styles.collaboratorAvatar, { backgroundColor: colors.primary }]}>
+                  <View
+                    key={collab.id}
+                    style={[
+                      styles.collaboratorItem,
+                      { borderColor: colors.border },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.collaboratorAvatar,
+                        { backgroundColor: colors.primary },
+                      ]}
+                    >
                       <Text style={{ color: "white", fontWeight: "600" }}>
-                        {(collab.user_name || collab.user_email || "?")[0].toUpperCase()}
+                        {(collab.user_name ||
+                          collab.user_email ||
+                          "?")[0].toUpperCase()}
                       </Text>
                     </View>
                     <View style={{ flex: 1 }}>
@@ -1569,7 +1647,9 @@ export default function OwnerDashboardScreen() {
         {/* Sales Analytics */}
         {selectedRestaurant && (
           <View style={[styles.card, { backgroundColor: colors.surface }]}>
-            <SalesAnalytics diningSpotId={getRestaurantId(selectedRestaurant) || ""} />
+            <SalesAnalytics
+              diningSpotId={getRestaurantId(selectedRestaurant) || ""}
+            />
           </View>
         )}
 
@@ -1665,82 +1745,86 @@ export default function OwnerDashboardScreen() {
             <>
               {/* Interactive Charts Section */}
               <PriceHistoryCharts priceHistory={priceHistory} />
-              
+
               {/* Price History List */}
-              <ThemedText variant="body" weight="semiBold" style={styles.historyListTitle}>
+              <ThemedText
+                variant="body"
+                weight="semiBold"
+                style={styles.historyListTitle}
+              >
                 Change History
               </ThemedText>
               {priceHistory.map((record) => (
-              <View
-                key={record.id}
-                style={[
-                  styles.historyCard,
-                  { backgroundColor: colors.background },
-                ]}
-              >
-                <View style={styles.historyHeader}>
-                  <ThemedText
-                    variant="body"
-                    weight="semiBold"
-                    style={styles.itemName}
-                  >
-                    {record.menu_item_name}
-                  </ThemedText>
-                  <View
-                    style={[
-                      styles.changeBadge,
-                      {
-                        backgroundColor:
-                          record.price_change >= 0 ? "#FFEBEE" : "#E8F5E9",
-                      },
-                    ]}
-                  >
-                    <Ionicons
-                      name={
-                        record.price_change >= 0
-                          ? "trending-up"
-                          : "trending-down"
-                      }
-                      size={14}
-                      color={record.price_change >= 0 ? "#D32F2F" : "#4CAF50"}
-                    />
-                    <Text
+                <View
+                  key={record.id}
+                  style={[
+                    styles.historyCard,
+                    { backgroundColor: colors.background },
+                  ]}
+                >
+                  <View style={styles.historyHeader}>
+                    <ThemedText
+                      variant="body"
+                      weight="semiBold"
+                      style={styles.itemName}
+                    >
+                      {record.menu_item_name}
+                    </ThemedText>
+                    <View
                       style={[
-                        styles.changeText,
+                        styles.changeBadge,
                         {
-                          color:
-                            record.price_change >= 0 ? "#D32F2F" : "#4CAF50",
+                          backgroundColor:
+                            record.price_change >= 0 ? "#FFEBEE" : "#E8F5E9",
                         },
                       ]}
                     >
-                      {record.price_change >= 0 ? "+" : ""}
-                      {record.price_change_percent.toFixed(1)}%
-                    </Text>
+                      <Ionicons
+                        name={
+                          record.price_change >= 0
+                            ? "trending-up"
+                            : "trending-down"
+                        }
+                        size={14}
+                        color={record.price_change >= 0 ? "#D32F2F" : "#4CAF50"}
+                      />
+                      <Text
+                        style={[
+                          styles.changeText,
+                          {
+                            color:
+                              record.price_change >= 0 ? "#D32F2F" : "#4CAF50",
+                          },
+                        ]}
+                      >
+                        {record.price_change >= 0 ? "+" : ""}
+                        {record.price_change_percent.toFixed(1)}%
+                      </Text>
+                    </View>
                   </View>
-                </View>
-                <View style={styles.priceRow}>
-                  <ThemedText variant="small" color="secondary">
-                    ₱{record.old_price.toFixed(2)}
+                  <View style={styles.priceRow}>
+                    <ThemedText variant="small" color="secondary">
+                      ₱{record.old_price.toFixed(2)}
+                    </ThemedText>
+                    <Ionicons
+                      name="arrow-forward"
+                      size={14}
+                      color={colors.textSecondary}
+                    />
+                    <ThemedText variant="body" weight="semiBold">
+                      ₱{record.new_price.toFixed(2)}
+                    </ThemedText>
+                  </View>
+                  <ThemedText
+                    variant="small"
+                    color="secondary"
+                    style={styles.timestamp}
+                  >
+                    {new Date(record.changed_at).toLocaleString()}
+                    {record.changed_by_email && ` • ${record.changed_by_email}`}
                   </ThemedText>
-                  <Ionicons
-                    name="arrow-forward"
-                    size={14}
-                    color={colors.textSecondary}
-                  />
-                  <ThemedText variant="body" weight="semiBold">
-                    ₱{record.new_price.toFixed(2)}
-                  </ThemedText>
                 </View>
-                <ThemedText
-                  variant="small"
-                  color="secondary"
-                  style={styles.timestamp}
-                >
-                  {new Date(record.changed_at).toLocaleString()}
-                  {record.changed_by_email && ` • ${record.changed_by_email}`}
-                </ThemedText>
-              </View>
-            ))}
+              ))}
             </>
           )}
         </BottomSheetScrollView>

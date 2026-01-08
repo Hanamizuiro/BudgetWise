@@ -190,7 +190,9 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({
 }) => {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const insets = useSafeAreaInsets();
-  const timeoutRefs = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const timeoutRefs = useRef<Map<string, ReturnType<typeof setTimeout>>>(
+    new Map()
+  );
 
   const hideToast = useCallback((id: string) => {
     const timeout = timeoutRefs.current.get(id);
@@ -238,7 +240,11 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({
         pointerEvents="box-none"
       >
         {toasts.map((toast) => (
-          <ToastItemComponent key={toast.id} toast={toast} onDismiss={hideToast} />
+          <ToastItemComponent
+            key={toast.id}
+            toast={toast}
+            onDismiss={hideToast}
+          />
         ))}
       </View>
     </ToastContext.Provider>

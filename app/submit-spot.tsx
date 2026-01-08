@@ -114,7 +114,9 @@ export default function SubmitSpotScreen() {
       haptics.error();
       showAlert({
         title: "Registration Failed",
-        message: result.error || "We couldn't complete your registration. Please check your connection and try again.",
+        message:
+          result.error ||
+          "We couldn't complete your registration. Please check your connection and try again.",
         buttons: [{ text: "OK" }],
       });
     }
@@ -138,7 +140,8 @@ export default function SubmitSpotScreen() {
       haptics.warning();
       showAlert({
         title: "Invalid Location",
-        message: "The latitude and longitude values don't look right. Use the map pin or enter valid coordinates.",
+        message:
+          "The latitude and longitude values don't look right. Use the map pin or enter valid coordinates.",
         buttons: [{ text: "OK" }],
       });
       return;
@@ -194,7 +197,9 @@ export default function SubmitSpotScreen() {
       haptics.error();
       showAlert({
         title: "Submission Failed",
-        message: result.error || "We couldn't submit your dining spot. Please check your connection and try again.",
+        message:
+          result.error ||
+          "We couldn't submit your dining spot. Please check your connection and try again.",
         buttons: [{ text: "OK" }],
       });
     }

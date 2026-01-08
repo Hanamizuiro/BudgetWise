@@ -3,7 +3,7 @@
  * Provides GeoJSON conversion and affordability calculations for Mapbox clustering
  */
 
-import { DiningSpot, SpotType, CampusServiceCategory } from "@/types";
+import { CampusServiceCategory, DiningSpot, SpotType } from "@/types";
 
 /**
  * GeoJSON Feature for a dining spot marker
@@ -232,7 +232,9 @@ export const heatmapConfig = {
  * Get color for campus service category
  * Used for differentiating service types on the map
  */
-export const getServiceCategoryColor = (category: CampusServiceCategory | null): string => {
+export const getServiceCategoryColor = (
+  category: CampusServiceCategory | null
+): string => {
   switch (category) {
     case "printing":
       return "#2196F3"; // Blue

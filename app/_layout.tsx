@@ -212,7 +212,8 @@ function RootLayoutNav() {
             logger.error("[Deep Link] CSRF validation failed");
             showAlert({
               title: "Security Check Failed",
-              message: "We detected a potential security issue with this login attempt. Please try signing in again from the app.",
+              message:
+                "We detected a potential security issue with this login attempt. Please try signing in again from the app.",
               buttons: [{ text: "OK" }],
             });
             await AsyncStorage.removeItem("oauth_state");
@@ -233,7 +234,8 @@ function RootLayoutNav() {
               logger.error("[Deep Link] Session error:", error);
               showAlert({
                 title: "Sign In Failed",
-                message: "We couldn't complete your sign in. Please try again or use a different sign-in method.",
+                message:
+                  "We couldn't complete your sign in. Please try again or use a different sign-in method.",
                 buttons: [{ text: "OK" }],
               });
             } else if (data?.session) {
@@ -255,7 +257,8 @@ function RootLayoutNav() {
           logger.error("[Deep Link] Error:", error);
           showAlert({
             title: "Something Went Wrong",
-            message: "We hit a snag while signing you in. Please try logging in manually from the sign-in screen.",
+            message:
+              "We hit a snag while signing you in. Please try logging in manually from the sign-in screen.",
             buttons: [{ text: "OK" }],
           });
         }
