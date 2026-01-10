@@ -116,7 +116,7 @@ try {
 const BSU_COORDINATES = [
   LOCATION.BSU_COORDINATES.longitude,
   LOCATION.BSU_COORDINATES.latitude,
-]; // [longitude, latitude]
+];
 
 const MapScreen: React.FC = () => {
   const { theme } = useTheme();
@@ -124,13 +124,11 @@ const MapScreen: React.FC = () => {
   const { request: focusRequest, clearRequest } = useMapFocus();
   const { showAlert, AlertComponent } = useCustomAlert();
 
-  // State management with TypeScript types
   const [diningSpots, setDiningSpots] = useState<DiningSpot[]>([]);
   const [selectedSpot, setSelectedSpot] = useState<DiningSpot | null>(null);
-  const [budget, setBudget] = useState<string>(""); // Budget input string for search bar
-  const [maxBudget, setMaxBudget] = useState<number | undefined>(undefined); // Actual peso amount for filtering (e.g., 50, 100, 200)
+  const [budget, setBudget] = useState<string>("");
+  const [maxBudget, setMaxBudget] = useState<number | undefined>(undefined);
 
-  // Debounce budget input to prevent excessive API calls (Performance Optimization)
   const debouncedBudget = useDebounce(budget, TIMING.DEBOUNCE_DELAY);
 
   const [userLocation, setUserLocation] = useState<{
@@ -155,51 +153,36 @@ const MapScreen: React.FC = () => {
   const [totalRouteDuration, setTotalRouteDuration] = useState<number>(0);
   const [totalRouteDistance, setTotalRouteDistance] = useState<number>(0);
   const [isMapReady, setIsMapReady] = useState(false);
-  // Track offline mode for potential UI indicators
   const [, setIsOfflineMode] = useState(!isOnline());
-  // Heatmap toggle for affordability visualization
   const [showHeatmap] = useState(false);
-  // Campus services toggle to show/hide non-food spots
   const [showCampusServices] = useState(true);
 
-  // Real-time sync refs
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
-
-  // Track if component is mounted to prevent memory leaks
   const isMountedRef = useRef(true);
-
-  // Use ref for fetchSpots to avoid recreating subscriptions when fetchSpots changes
   const fetchSpotsRef = useRef<() => Promise<void>>(() => Promise.resolve());
-
-  // Use ref for userLocation to avoid triggering fetchSpots on every location update
   const userLocationRef = useRef<{ latitude: number; longitude: number }>({
     latitude: BSU_COORDINATES[1],
     longitude: BSU_COORDINATES[0],
   });
 
-  // Bottom sheet setup
   const sheetRef = useRef<BottomSheet>(null);
   const cameraRef = useRef<any>(null);
   const snapPoints = useMemo(() => ["25%", "50%", "90%"], []);
 
-  // Filter spots based on campus services toggle, then convert to GeoJSON
   const filteredSpots = useMemo(() => {
     if (showCampusServices) {
-      return diningSpots; // Show all spots
+      return diningSpots;
     }
-    // Filter out campus services, show only dining spots
     return diningSpots.filter(
       (spot) => !spot.spot_type || spot.spot_type === "dining"
     );
   }, [diningSpots, showCampusServices]);
 
-  // Convert filtered dining spots to GeoJSON for clustering
   const spotsGeoJSON = useMemo(
     () => convertToGeoJSON(filteredSpots),
     [filteredSpots]
   );
 
-  // Lookup map for quick spot retrieval when cluster marker is tapped
   const spotsById = useMemo(() => {
     const map = new Map<string, DiningSpot>();
     diningSpots.forEach((spot) => map.set(spot.id, spot));
@@ -542,29 +525,22 @@ const MapScreen: React.FC = () => {
   }, []); // Empty deps - subscriptions created once, use ref for latest callback
 
   // **OPTIMIZED: Ultra-responsive marker press handler**
-  // Uses requestAnimationFrame and batched updates for instant feedback
   const handleMarkerPress = useCallback(
     (spot: DiningSpot, menuItemId?: string) => {
-      // Immediate haptic feedback (non-blocking)
       haptics.light();
 
-      // Store menu item ID if provided (for deep linking)
       if (menuItemId) {
         (spot as any)._highlightedMenuItemId = menuItemId;
       }
 
       logger.log("[Map] Marker pressed:", spot.name);
 
-      // Set selected spot and open bottom sheet immediately
-      // Removed requestAnimationFrame wrapper for better Android compatibility
       setSelectedSpot(spot);
 
-      // Use setTimeout to ensure state update is processed before snapToIndex
       setTimeout(() => {
         sheetRef.current?.snapToIndex(0);
       }, 0);
 
-      // Camera animation with reduced duration for snappier feel
       safeSetCamera({
         centerCoordinate: [spot.longitude, spot.latitude],
         zoomLevel: 17,
@@ -587,17 +563,13 @@ const MapScreen: React.FC = () => {
 
       const [longitude, latitude] = geometry.coordinates;
 
-      // Check if this is a cluster or individual point
       if (properties?.cluster === true) {
-        // It's a cluster - zoom in to expand it
         haptics.light();
         logger.log("[Map] Cluster pressed, expanding:", {
           pointCount: properties.point_count,
           coordinates: [longitude, latitude],
         });
 
-        // Zoom in to expand the cluster
-        // Use expansion zoom if available, otherwise zoom in by 2 levels
         const currentZoom = cameraRef.current?.state?.zoom || 15;
         const newZoom = Math.min(currentZoom + 2, 18);
 
@@ -607,7 +579,6 @@ const MapScreen: React.FC = () => {
           animationDuration: 500,
         });
       } else {
-        // It's an individual point - show the restaurant details
         const spotId = properties?.id;
         if (spotId) {
           const spot = spotsById.get(spotId);
@@ -622,20 +593,16 @@ const MapScreen: React.FC = () => {
     [safeSetCamera, spotsById, handleMarkerPress]
   );
 
-  // **CHANGE 2: A handler to sync state when the user manually closes the sheet**
   const handleSheetClose = useCallback(() => {
     setSelectedSpot(null);
-    // Don't clear route when sheet closes - keep it visible for reference
   }, []);
 
   // Handle spot updates from child components (when reviews are added/updated)
   const handleSpotUpdate = useCallback((updatedSpot: DiningSpot) => {
-    // Update in the main list
     setDiningSpots((prevSpots) =>
       prevSpots.map((spot) => (spot.id === updatedSpot.id ? updatedSpot : spot))
     );
 
-    // Update selected spot if it matches
     setSelectedSpot((prevSpot) =>
       prevSpot?.id === updatedSpot.id ? updatedSpot : prevSpot
     );
@@ -648,7 +615,7 @@ const MapScreen: React.FC = () => {
 
     safeSetCamera({
       centerCoordinate: [userLocation.longitude, userLocation.latitude],
-      zoomLevel: 19, // Close zoom like Google Maps navigation
+      zoomLevel: 19,
       pitch: 60,
       heading: 0,
       animationDuration: 750,
@@ -665,7 +632,6 @@ const MapScreen: React.FC = () => {
         return;
       }
 
-      // Validate destination coordinates first
       logger.log("[Directions] Destination spot object:", {
         id: destinationSpot.id,
         name: destinationSpot.name,
@@ -688,7 +654,6 @@ const MapScreen: React.FC = () => {
         return;
       }
 
-      // Get fresh location from device to avoid using stale BSU coordinates
       let currentLocation = userLocation;
       try {
         const { status } = await Location.requestForegroundPermissionsAsync();
@@ -711,7 +676,6 @@ const MapScreen: React.FC = () => {
             latitude: freshLocation.coords.latitude,
             longitude: freshLocation.coords.longitude,
           };
-          // Update state with fresh location
           setUserLocation(currentLocation);
           userLocationRef.current = currentLocation;
           logger.log(
@@ -724,7 +688,6 @@ const MapScreen: React.FC = () => {
           "[Directions] Could not get fresh location, using cached:",
           locationError
         );
-        // Fall back to cached location if fresh location fails
       }
 
       if (!currentLocation) {
@@ -749,7 +712,6 @@ const MapScreen: React.FC = () => {
       try {
         const origin = `${currentLocation.longitude},${currentLocation.latitude}`;
         const destination = `${destinationSpot.longitude},${destinationSpot.latitude}`;
-        // Use Constants.expoConfig to get token (same as module initialization)
         const accessToken =
           Constants.expoConfig?.extra?.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN ||
           mapboxToken;
@@ -760,7 +722,6 @@ const MapScreen: React.FC = () => {
           `(length: ${accessToken?.length})`
         );
 
-        // Enhanced Mapbox Directions API with voice instructions and banner instructions
         const url = `https://api.mapbox.com/directions/v5/mapbox/walking/${origin};${destination}?geometries=geojson&overview=full&steps=true&banner_instructions=true&voice_instructions=true&annotations=distance,duration,speed&alternatives=false&access_token=${accessToken}`;
 
         logger.log(
@@ -798,52 +759,46 @@ const MapScreen: React.FC = () => {
             geometry: route.geometry,
           };
 
-          // Store route steps for turn-by-turn navigation
           setRouteSteps(route.legs[0].steps || []);
           setCurrentStepIndex(0);
 
-          // Store total route distance and duration for accurate progress tracking
           setTotalRouteDistance(route.distance);
           setTotalRouteDuration(route.duration);
           setDistanceToDestination(route.distance);
           setEstimatedTimeRemaining(route.duration);
 
-          // Store both full route and initial display route
           setFullRouteGeometry(route.geometry);
           setRouteGeoJSON(routeFeature);
           setIsNavigating(true);
 
-          // Close the bottom sheet when navigation starts
           sheetRef.current?.close();
 
           // Smoothly transition to navigation view with consistent two-step animation
-          // Use currentLocation (fresh device location) instead of userLocation state
           if (isMapReady) {
-            // Step 1: Reset camera to a neutral overview position (fast, 300ms)
+            // Step 1: Reset camera to a neutral overview position
             // This ensures we always start from the same state for consistency
             safeSetCamera({
               centerCoordinate: [
                 currentLocation.longitude,
                 currentLocation.latitude,
               ],
-              zoomLevel: 14, // Overview level
+              zoomLevel: 14,
               pitch: 0,
               heading: 0,
-              animationDuration: 300, // Quick reset
+              animationDuration: 300,
             });
 
             // Step 2: Smoothly zoom into navigation view (after reset completes)
-            // Capture currentLocation in closure to use correct value
             const navLocation = currentLocation;
             setTimeout(() => {
               safeSetCamera({
                 centerCoordinate: [navLocation.longitude, navLocation.latitude],
-                zoomLevel: 18.5, // Close zoom like Google Maps navigation
+                zoomLevel: 18.5,
                 pitch: 60,
                 heading: 0,
-                animationDuration: 1200, // Smooth zoom in
+                animationDuration: 1200,
               });
-            }, 350); // Start after reset animation completes
+            }, 350);
           }
         } else {
           logger.error("[Directions] No routes returned by API", {
@@ -939,7 +894,6 @@ const MapScreen: React.FC = () => {
 
   // End navigation mode
   const handleEndNavigation = useCallback(() => {
-    // Clear route and navigation UI first
     setRouteGeoJSON(null);
     setFullRouteGeometry(null);
     setRouteSteps([]);
@@ -957,9 +911,6 @@ const MapScreen: React.FC = () => {
       animationDuration: 1000,
     });
 
-    // CRITICAL FIX: Delay setting isNavigating to false
-    // This prevents MapView styleURL from changing immediately
-    // which causes markers to unmount/disappear
     setTimeout(() => {
       setIsNavigating(false);
     }, 100);

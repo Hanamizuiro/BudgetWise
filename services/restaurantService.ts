@@ -209,21 +209,16 @@ export const calculateDistance = (
 
 // Updated function to filter by actual budget amount with sorting options
 export const getDiningSpots = async (
-  maxBudget?: number, // Actual peso amount (e.g., 10, 50, 100)
+  maxBudget?: number,
   sortBy: SortOption = "none",
   userLocation?: { latitude: number; longitude: number }
 ): Promise<DiningSpot[]> => {
   let query = supabase.from("dining_spots").select("*");
 
-  // Only show visible restaurants to users (respects "Hidden From Users" toggle)
   query = query.eq("is_visible", true);
 
-  // Filter by actual budget amount - show restaurants with menu items <= budget
   if (maxBudget && maxBudget > 0) {
-    // Show restaurants where the minimum price is <= user's budget
-    // This means they can afford at least one item
     query = query.lte("min_price", maxBudget);
-    // Ensure min_price is not null
     query = query.not("min_price", "is", null);
   }
 
@@ -431,7 +426,6 @@ export const searchByBudget = async (
       let distance: number | undefined;
       let distanceText: string | undefined;
 
-      // Calculate distance
       if (userLocation) {
         distance = calculateDistance(
           userLocation.latitude,
@@ -445,7 +439,6 @@ export const searchByBudget = async (
             ? `${Math.round(distance * 1000)}m away`
             : `${distance.toFixed(1)}km away`;
 
-        // Distance-based scoring
         if (distance < 1) {
           relevanceScore += 25;
         } else if (distance < 3) {
@@ -547,7 +540,6 @@ export const searchWithMenuItems = async (
   if (!queryLower) return [];
 
   try {
-    // Search restaurants
     let restaurantQuery = supabase.from("dining_spots").select("*");
     if (maxBudget) {
       restaurantQuery = restaurantQuery.lte("min_price", maxBudget);
@@ -561,9 +553,8 @@ export const searchWithMenuItems = async (
         const matchReasons: string[] = [];
         let distance: number | undefined;
         let distanceText: string | undefined;
-        let hasTextMatch = false; // Track if there's an actual text match
+        let hasTextMatch = false;
 
-        // Calculate distance first (for display, not scoring yet)
         if (userLocation) {
           distance = calculateDistance(
             userLocation.latitude,

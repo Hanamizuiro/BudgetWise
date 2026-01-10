@@ -83,7 +83,6 @@ export const createReview = async (
   comment?: string,
   visitDate?: string
 ): Promise<{ success: boolean; error?: string; reviewId?: string }> => {
-  // Check network connectivity first
   const offlineError = checkOnline("submit review");
   if (offlineError) return offlineError;
 
@@ -95,17 +94,14 @@ export const createReview = async (
     return { success: false, error: "User not authenticated" };
   }
 
-  // Validate rating
   if (rating < 1 || rating > 5) {
     return { success: false, error: "Rating must be between 1 and 5" };
   }
 
-  // Validate title length
   if (title && title.length > 100) {
     return { success: false, error: "Title must be 100 characters or less" };
   }
 
-  // Validate comment length
   if (comment && comment.length > LIMITS.MAX_REVIEW_LENGTH) {
     return {
       success: false,
@@ -113,13 +109,11 @@ export const createReview = async (
     };
   }
 
-  // Check for profanity in title
   const titleProfanityError = validateNoProfanity(title || "", "Title");
   if (titleProfanityError) {
     return { success: false, error: titleProfanityError };
   }
 
-  // Check for profanity in comment
   const commentProfanityError = validateNoProfanity(comment || "", "Review");
   if (commentProfanityError) {
     return { success: false, error: commentProfanityError };
@@ -139,7 +133,6 @@ export const createReview = async (
     .single();
 
   if (error) {
-    // Check if user already reviewed this restaurant
     if (error.code === "23505") {
       return {
         success: false,
@@ -215,13 +208,11 @@ export const updateReview = async (
 
   logger.log("[Reviews] User authenticated:", user.id);
 
-  // Validate rating if provided
   if (updates.rating && (updates.rating < 1 || updates.rating > 5)) {
     logger.error("[Reviews] Invalid rating:", updates.rating);
     return { success: false, error: "Rating must be between 1 and 5" };
   }
 
-  // Check for profanity in title
   if (updates.title) {
     const titleProfanityError = validateNoProfanity(updates.title, "Title");
     if (titleProfanityError) {
@@ -229,7 +220,6 @@ export const updateReview = async (
     }
   }
 
-  // Check for profanity in comment
   if (updates.comment) {
     const commentProfanityError = validateNoProfanity(
       updates.comment,
@@ -245,7 +235,7 @@ export const updateReview = async (
     .from("reviews")
     .update(updates)
     .eq("id", reviewId)
-    .eq("user_id", user.id) // Ensure user owns this review
+    .eq("user_id", user.id)
     .select();
 
   if (error) {
@@ -264,7 +254,6 @@ export const updateReview = async (
 export const deleteReview = async (
   reviewId: string
 ): Promise<{ success: boolean; error?: string }> => {
-  // Check network connectivity first
   const offlineError = checkOnline("delete review");
   if (offlineError) return offlineError;
 
@@ -280,7 +269,7 @@ export const deleteReview = async (
     .from("reviews")
     .delete()
     .eq("id", reviewId)
-    .eq("user_id", user.id); // Ensure user owns this review
+    .eq("user_id", user.id);
 
   if (error) {
     logger.error("[Reviews] Error deleting review:", error);
