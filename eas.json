@@ -14,10 +14,7 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk",
-        "gradleCommand": ":app:assembleRelease",
-        "env": {
-          "GRADLE_OPTS": "-Dorg.gradle.internal.http.socketTimeout=180000 -Dorg.gradle.internal.http.connectionTimeout=180000"
-        }
+        "gradleCommand": ":app:assembleRelease"
       },
       "ios": {
         "distribution": "internal"
