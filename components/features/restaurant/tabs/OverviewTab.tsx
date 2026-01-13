@@ -4,13 +4,13 @@ import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import {
-  Image,
-  Linking,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    Image,
+    Linking,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 
 interface OverviewTabProps {
@@ -50,47 +50,48 @@ export default function OverviewTab({
   // For regular context, use ScrollView
   const content = (
     <View>
-      {/* Restaurant Image - Only show in BottomSheet context */}
-      {useBottomSheet && (
+      {/* Restaurant Image - Only show in BottomSheet context and if image exists */}
+      {useBottomSheet && spot.image_url && (
         <Image
           source={{
-            uri:
-              spot.image_url ||
-              "https://via.placeholder.com/400x200?text=No+Image",
+            uri: spot.image_url,
           }}
           style={styles.image}
         />
       )}
 
-      {/* Price Range Section */}
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Ionicons
-            name="cash-outline"
-            size={24}
-            color={theme.colors.primary}
-          />
-          <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>
-            Price Range
-          </Text>
+      {/* Price Range Section - Only for dining spots */}
+      {spot.spot_type !== "campus_service" && (
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Ionicons
+              name="cash-outline"
+              size={24}
+              color={theme.colors.primary}
+            />
+            <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>
+              Price Range
+            </Text>
+          </View>
+          <View style={styles.priceContainer}>
+            <Text style={[styles.priceValue, { color: theme.colors.primary }]}>
+              {getPriceRangeDisplay(spot)}
+            </Text>
+            {spot.min_price && spot.max_price && (
+              <Text
+                style={[
+                  styles.priceSubtext,
+                  { color: theme.colors.textSecondary },
+                ]}
+              ></Text>
+            )}
+          </View>
         </View>
-        <View style={styles.priceContainer}>
-          <Text style={[styles.priceValue, { color: theme.colors.primary }]}>
-            {getPriceRangeDisplay(spot)}
-          </Text>
-          {spot.min_price && spot.max_price && (
-            <Text
-              style={[
-                styles.priceSubtext,
-                { color: theme.colors.textSecondary },
-              ]}
-            ></Text>
-          )}
-        </View>
-      </View>
+      )}
 
-      {/* Food Category Section */}
-      {spot.food_category &&
+      {/* Food Category Section - Only for dining spots */}
+      {spot.spot_type !== "campus_service" &&
+        spot.food_category &&
         (() => {
           const categories = spot.food_category
             .split(",")
@@ -134,8 +135,54 @@ export default function OverviewTab({
           );
         })()}
 
-      {/* Rating Section */}
-      {spot.average_rating !== undefined && spot.average_rating > 0 && (
+      {/* Service Category Section - Only for campus services */}
+      {spot.spot_type === "campus_service" &&
+        spot.service_category &&
+        (() => {
+          const categories = spot.service_category
+            .split(",")
+            .map((c) => c.trim())
+            .filter(Boolean);
+          return (
+            <View style={styles.section}>
+              <View style={styles.sectionHeader}>
+                <Ionicons
+                  name="briefcase-outline"
+                  size={24}
+                  color={theme.colors.warning}
+                />
+                <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>
+                  Service {categories.length > 1 ? "Types" : "Type"}
+                </Text>
+              </View>
+              <View style={styles.categoryChipsContainer}>
+                {categories.map((category, index) => (
+                  <View
+                    key={index}
+                    style={[
+                      styles.categoryChip,
+                      { backgroundColor: theme.colors.primary + "20" },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.categoryChipText,
+                        { color: theme.colors.primary },
+                      ]}
+                    >
+                      {category.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          );
+        })()}
+
+      {/* Rating Section - Only for dining spots */}
+      {spot.spot_type !== "campus_service" &&
+        spot.average_rating !== undefined &&
+        spot.average_rating > 0 && (
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Ionicons name="star" size={24} color="#FFC107" />

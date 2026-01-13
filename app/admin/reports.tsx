@@ -29,6 +29,7 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type FilterType = "all" | ReportTargetType;
 
@@ -37,6 +38,7 @@ export default function ReportsScreen() {
   const { user } = useAuth();
   const router = useRouter();
   const { showAlert, AlertComponent } = useCustomAlert();
+  const insets = useSafeAreaInsets();
 
   const [isAdmin, setIsAdmin] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -286,7 +288,7 @@ export default function ReportsScreen() {
       {AlertComponent}
 
       {/* Header */}
-      <View style={[styles.header, { borderBottomColor: theme.colors.border }]}>
+      <View style={[styles.header, { borderBottomColor: theme.colors.border, paddingTop: insets.top + 16 }]}>
         <TouchableOpacity
           onPress={() => router.back()}
           style={styles.backButton}
@@ -819,7 +821,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 20,
-    paddingTop: 60,
     paddingBottom: 16,
     borderBottomWidth: 1,
   },

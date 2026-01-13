@@ -780,7 +780,18 @@ export const deleteTransaction = async (
       return { success: true };
     }
 
-    // Delete from server
+    // First delete transaction items (child records)
+    const { error: itemsError } = await supabase
+      .from("transaction_items")
+      .delete()
+      .eq("transaction_id", transactionId);
+
+    if (itemsError) {
+      logger.error("[Sales] Error deleting transaction items:", itemsError);
+      // Continue anyway - the parent delete might still work due to CASCADE
+    }
+
+    // Delete the main transaction from server
     const { error } = await supabase
       .from("sales_transactions")
       .delete()

@@ -83,17 +83,21 @@ const FavoritesScreen: React.FC = () => {
       return null;
     }
 
+    const isCampusService = restaurant.spot_type === "campus_service";
+    const showPriceBadge = !isCampusService;
+    const showRating = restaurant.average_rating > 0;
+
     // Swipe actions for removing favorite
     const rightActions: SwipeAction[] = [
       {
-        icon: \"trash-outline\",
-        color: \"#FF4444\",
+        icon: "trash-outline",
+        backgroundColor: "#FF4444",
         onPress: () => handleRemoveFavorite(restaurant.id),
       },
     ];
 
     return (
-      <SwipeableRow rightActions={rightActions} swipeThreshold={80}>
+      <SwipeableRow rightActions={rightActions}>
         <TouchableOpacity
           style={[
             styles.card,
@@ -105,17 +109,17 @@ const FavoritesScreen: React.FC = () => {
           ]}
           onPress={() => handleCardPress(restaurant)}
           activeOpacity={0.8}
-          accessibilityRole=\"button\"
-          accessibilityLabel={`${restaurant.name}${restaurant.average_rating ? `, rated ${restaurant.average_rating.toFixed(1)} stars` : \"\"}, saved to favorites`}
-          accessibilityHint=\"Double tap to view restaurant details. Swipe left to remove.\"
+          accessibilityRole="button"
+          accessibilityLabel={`${restaurant.name}${restaurant.average_rating ? `, rated ${restaurant.average_rating.toFixed(1)} stars` : ""}, saved to favorites`}
+          accessibilityHint="Double tap to view restaurant details. Swipe left to remove."
         >
           {/* Image with gradient overlay */}
           <View style={styles.imageContainer}>
             <OptimizedImage
-              source={restaurant.image_url || \"https://via.placeholder.com/400x200\"}
+              source={restaurant.image_url || "https://via.placeholder.com/400x200"}
               style={styles.cardImage}
-              contentFit=\"cover\"
-              fallbackIcon=\"restaurant-outline\"
+              contentFit="cover"
+              fallbackIcon="restaurant-outline"
               recyclingKey={restaurant.id}
             />
             {/* Favorite button overlay - tap to remove */}
@@ -130,10 +134,10 @@ const FavoritesScreen: React.FC = () => {
                 handleRemoveFavorite(restaurant.id);
               }}
               activeOpacity={0.7}
-              accessibilityRole=\"button\"
+              accessibilityRole="button"
               accessibilityLabel={`Remove ${restaurant.name} from favorites`}
             >
-              <Ionicons name=\"heart\" size={20} color=\"#FF4444\" />
+              <Ionicons name="heart" size={20} color="#FF4444" />
             </TouchableOpacity>
           </View>
 
@@ -147,40 +151,47 @@ const FavoritesScreen: React.FC = () => {
           </Text>
 
           {/* Info Row */}
-          <View style={styles.infoRow}>
-            {/* Price Badge */}
-            <View
-              style={[
-                styles.priceBadge,
-                { backgroundColor: theme.colors.primary },
-              ]}
-            >
-              <Ionicons name="cash-outline" size={14} color="#FFFFFF" />
-              <Text style={styles.priceBadgeText}>
-                {formatPriceRange(restaurant)}
-              </Text>
-            </View>
-
-            {/* Rating */}
-            {restaurant.average_rating > 0 && (
-              <View style={styles.ratingBadge}>
-                <Ionicons name="star" size={14} color="#FFC107" />
-                <Text
-                  style={[styles.ratingBadgeText, { color: theme.colors.text }]}
-                >
-                  {restaurant.average_rating.toFixed(1)}
-                </Text>
-                <Text
+          {(showPriceBadge || showRating) && (
+            <View style={styles.infoRow}>
+              {/* Price Badge */}
+              {showPriceBadge && (
+                <View
                   style={[
-                    styles.reviewCount,
-                    { color: theme.colors.textSecondary },
+                    styles.priceBadge,
+                    { backgroundColor: theme.colors.primary },
                   ]}
                 >
-                  ({restaurant.total_reviews})
-                </Text>
-              </View>
-            )}
-          </View>
+                  <Ionicons name="cash-outline" size={14} color="#FFFFFF" />
+                  <Text style={styles.priceBadgeText}>
+                    {formatPriceRange(restaurant)}
+                  </Text>
+                </View>
+              )}
+
+              {/* Rating */}
+              {showRating && (
+                <View style={styles.ratingBadge}>
+                  <Ionicons name="star" size={14} color="#FFC107" />
+                  <Text
+                    style={[
+                      styles.ratingBadgeText,
+                      { color: theme.colors.text },
+                    ]}
+                  >
+                    {restaurant.average_rating.toFixed(1)}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.reviewCount,
+                      { color: theme.colors.textSecondary },
+                    ]}
+                  >
+                    ({restaurant.total_reviews})
+                  </Text>
+                </View>
+              )}
+            </View>
+          )}
 
           {/* Description */}
           {restaurant.description && (
@@ -215,6 +226,7 @@ const FavoritesScreen: React.FC = () => {
           )}
         </View>
       </TouchableOpacity>
+      </SwipeableRow>
     );
   };
 
@@ -222,9 +234,11 @@ const FavoritesScreen: React.FC = () => {
     <EmptyState
       icon="heart-outline"
       title="No Favorites Yet"
-      message="Start exploring and tap the heart icon to save your favorite dining spots"
-      actionLabel="Explore Dining Spots"
-      onAction={() => navigateToTab("/(tabs)/explore")}
+      description="Start exploring and tap the heart icon to save your favorite food spots"
+      action={{
+        label: "Explore Food Spots",
+        onPress: () => navigateToTab("/(tabs)/map"),
+      }}
     />
   );
 
@@ -289,8 +303,8 @@ const FavoritesScreen: React.FC = () => {
             ]}
           >
             {totalCount > 0
-              ? `${totalCount} saved dining spots`
-              : "Saved dining spots"}
+              ? `${totalCount} saved food spots`
+              : "Saved food spots"}
           </Text>
         </View>
         <View

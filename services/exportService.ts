@@ -536,14 +536,14 @@ export const generateSalesSummaryText = (
   const avgOrder = totalTransactions > 0 ? totalRevenue / totalTransactions : 0;
 
   const lines = [
-    `📊 Sales Summary${restaurantName ? ` - ${restaurantName}` : ""}`,
+    `Sales Summary${restaurantName ? ` - ${restaurantName}` : ""}`,
     "",
-    dateRange ? `📅 Period: ${dateRange.start} to ${dateRange.end}` : "",
+    dateRange ? `Period: ${dateRange.start} to ${dateRange.end}` : "",
     "",
-    `💰 Total Revenue: ₱${totalRevenue.toLocaleString("en-PH", { minimumFractionDigits: 2 })}`,
-    `🧾 Transactions: ${totalTransactions}`,
-    `📦 Items Sold: ${totalItems}`,
-    `💵 Avg Order: ₱${avgOrder.toLocaleString("en-PH", { minimumFractionDigits: 2 })}`,
+    `Total Revenue: ₱${totalRevenue.toLocaleString("en-PH", { minimumFractionDigits: 2 })}`,
+    `Transactions: ${totalTransactions}`,
+    `Items Sold: ${totalItems}`,
+    `Avg Order: ₱${avgOrder.toLocaleString("en-PH", { minimumFractionDigits: 2 })}`,
     "",
     `Generated via BudgetWise`,
   ];

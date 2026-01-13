@@ -91,6 +91,30 @@ export async function savePreferences(
   categories: string[]
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    // First, ensure we have a valid session by checking and refreshing if needed
+    const { data: { session } } = await supabase.auth.getSession();
+    
+    if (!session) {
+      // Try to recover the session - this can happen if the token was stored but not loaded
+      logger.log('[PreferencesService] No session, checking if we can recover...');
+      
+      // Force a session refresh attempt
+      const { error: refreshError } = await supabase.auth.refreshSession();
+      
+      if (refreshError) {
+        // Check if it's actually a missing session vs an error
+        if (refreshError.message?.includes('session missing') || 
+            refreshError.name === 'AuthSessionMissingError') {
+          logger.warn('[PreferencesService] No session available - user may need to re-authenticate');
+          // Continue anyway - RLS will handle the rejection if truly not authenticated
+        } else {
+          logger.error('[PreferencesService] Session refresh error:', refreshError);
+        }
+      }
+    }
+
+    logger.log('[PreferencesService] Saving preferences for user:', userId);
+    
     const { error } = await supabase
       .from('user_preferences')
       .upsert({

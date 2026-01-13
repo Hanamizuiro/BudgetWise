@@ -1,25 +1,26 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
-import { ThemedText } from "@/components/ui/ThemedComponents";
+import { ThemedSwitch, ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import {
-  checkIsAdmin,
-  DashboardStats,
-  getDashboardStats,
+    checkIsAdmin,
+    DashboardStats,
+    getDashboardStats,
 } from "@/services/adminService";
+import { getSetting, setSetting } from "@/services/appSettings";
 import { getReportStats } from "@/services/reportService";
 import { AppRoute, safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
 import { Href, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 
 const IMPLEMENTED_ADMIN_ROUTES = new Set<AppRoute>([
@@ -32,6 +33,7 @@ const IMPLEMENTED_ADMIN_ROUTES = new Set<AppRoute>([
   "/admin/campus-services",
   "/admin/reports",
   "/admin/review-moderation",
+  "/admin/support-messages",
   "/(owner)/dashboard",
 ]);
 
@@ -51,16 +53,24 @@ export default function AdminDashboardScreen() {
     pending: number;
     underReview: number;
   } | null>(null);
+  const [allowReviewImages, setAllowReviewImages] = useState(true);
 
   const loadStats = useCallback(async () => {
-    const [dashboardStats, reportsData] = await Promise.all([
+    const [dashboardStats, reportsData, reviewImagesSetting] = await Promise.all([
       getDashboardStats(),
       getReportStats(),
+      getSetting("allowReviewImages"),
     ]);
     setStats(dashboardStats);
     setReportStats(reportsData);
+    setAllowReviewImages(reviewImagesSetting);
     setIsRefreshing(false);
   }, []);
+
+  const handleToggleReviewImages = async (value: boolean) => {
+    setAllowReviewImages(value);
+    await setSetting("allowReviewImages", value);
+  };
 
   const checkAdminAccess = useCallback(async () => {
     if (!user) {
@@ -376,6 +386,74 @@ export default function AdminDashboardScreen() {
                   ]}
                 >
                   Hide, edit, or delete reviews
+                </Text>
+              </View>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={20}
+              color={theme.colors.textSecondary}
+            />
+          </TouchableOpacity>
+
+          {/* Review Images Toggle */}
+          <View
+            style={[
+              styles.actionCard,
+              { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
+            ]}
+          >
+            <View style={styles.actionLeft}>
+              <View style={[styles.actionIcon, { backgroundColor: "#E8F5E9" }]}>
+                <Ionicons name="image" size={24} color="#4CAF50" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text
+                  style={[styles.actionTitle, { color: theme.colors.text }]}
+                >
+                  Review Images
+                </Text>
+                <Text
+                  style={[
+                    styles.actionSubtitle,
+                    { color: theme.colors.textSecondary },
+                  ]}
+                >
+                  Allow users to upload photos in reviews
+                </Text>
+              </View>
+            </View>
+            <ThemedSwitch
+              value={allowReviewImages}
+              onValueChange={handleToggleReviewImages}
+            />
+          </View>
+
+          {/* Support Messages */}
+          <TouchableOpacity
+            style={[
+              styles.actionCard,
+              { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
+            ]}
+            onPress={() => navigateTo("/admin/support-messages")}
+          >
+            <View style={styles.actionLeft}>
+              <View style={[styles.actionIcon, { backgroundColor: "#E3F2FD" }]}>
+                <Ionicons name="mail" size={24} color="#2196F3" />
+              </View>
+              <View>
+                <Text
+                  style={[styles.actionTitle, { color: theme.colors.text }]}
+                >
+                  Support Messages
+                </Text>
+                <Text
+                  style={[
+                    styles.actionSubtitle,
+                    { color: theme.colors.textSecondary },
+                  ]}
+                >
+                  View user feedback & questions
                 </Text>
               </View>
             </View>

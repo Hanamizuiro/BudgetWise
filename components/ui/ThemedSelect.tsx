@@ -164,7 +164,7 @@ export function ThemedSelect({
                             styles.optionItem,
                             {
                                 backgroundColor: selected
-                                    ? theme.colors.primaryPale
+                                    ? theme.colors.backgroundSecondary
                                     : 'transparent',
                                 opacity: item.disabled ? 0.5 : 1,
                             },

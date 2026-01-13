@@ -103,7 +103,7 @@ export const uploadAvatar = async (
 
 export const pickAndUploadAvatar = async (
   userId: string
-): Promise<{ url: string | null; error: Error | null }> => {
+): Promise<{ url: string | null; error: Error | null; cancelled?: boolean }> => {
   try {
     const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
 
@@ -115,14 +115,15 @@ export const pickAndUploadAvatar = async (
     }
 
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ['images'],
       allowsEditing: true,
       aspect: [1, 1],
       quality: 0.8,
     });
 
     if (result.canceled) {
-      return { url: null, error: new Error('Image selection canceled') };
+      // Return cancelled flag instead of error for user-initiated cancellation
+      return { url: null, error: null, cancelled: true };
     }
 
     const imageUri = result.assets[0].uri;

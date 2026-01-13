@@ -183,9 +183,9 @@ export default function ChangePasswordScreen() {
                     </View>
 
                     <View style={styles.content}>
-                        <View style={[styles.infoCard, { backgroundColor: colors.primaryLight }]}>
-                            <Ionicons name="information-circle" size={24} color={colors.primary} />
-                            <ThemedText variant="small" style={styles.infoText}>
+                        <View style={[styles.infoCard, { backgroundColor: colors.primary }]}>
+                            <Ionicons name="information-circle" size={24} color="#FFFFFF" />
+                            <ThemedText variant="small" style={[styles.infoText, { color: "#FFFFFF" }]}>
                                 For your security, please enter your current password and choose a strong new password.
                             </ThemedText>
                         </View>

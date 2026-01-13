@@ -10,31 +10,31 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { checkIsAdmin } from "@/services/adminService";
 import {
-  getRestaurantMenuOffline,
-  MenuCategoryWithItems,
-  MenuItem,
+    getRestaurantMenuOffline,
+    MenuCategoryWithItems,
+    MenuItem,
 } from "@/services/menuService";
 import {
-  isOnline,
-  subscribeToNetworkChanges,
+    isOnline,
+    subscribeToNetworkChanges,
 } from "@/services/networkDetector";
 import {
-  DiningSpot,
-  getDiningSpotById,
-  getOwnedRestaurants,
+    DiningSpot,
+    getDiningSpotById,
+    getOwnedRestaurants,
 } from "@/services/restaurantService";
 import {
-  DailySummary,
-  getOfflineSales,
-  getTodaySummary,
-  logSale,
-  SaleItem,
-  syncOfflineSales,
+    DailySummary,
+    getOfflineSales,
+    getTodaySummary,
+    logSale,
+    SaleItem,
+    syncOfflineSales,
 } from "@/services/salesService";
 import {
-  getOwnerStatus,
-  getUserSubmissions,
-  SpotSubmission,
+    getOwnerStatus,
+    getUserSubmissions,
+    SpotSubmission,
 } from "@/services/spotSubmissionService";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
@@ -44,15 +44,15 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
-  Dimensions,
-  FlatList,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Dimensions,
+    FlatList,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -564,7 +564,7 @@ export default function SalesLoggerScreen() {
         >
           <Ionicons name="arrow-back" size={24} color={colors.text} />
         </TouchableOpacity>
-        <View style={styles.headerCenter}>
+        <View style={styles.headerContent}>
           <ThemedText variant="h4" weight="bold">
             Sales Logger
           </ThemedText>
@@ -889,7 +889,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   backButton: { padding: 4 },
-  headerCenter: { flex: 1, marginLeft: 12 },
+  headerContent: { flex: 1, alignItems: "center" },
   headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
   networkIndicator: {
     width: 10,

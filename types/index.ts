@@ -46,8 +46,8 @@ export type DiningSpot = {
   /** Spot type: 'dining' for food, 'campus_service' for utilities */
   spot_type: SpotType;
 
-  /** Category for campus services (null for dining spots) */
-  service_category: CampusServiceCategory | null;
+  /** Category for campus services - comma-separated for multiple (null for dining spots) */
+  service_category: string | null;
 
   /** Price range indicator (1-4 scale: $, $$, $$$, $$$$) */
   price_range: number;
@@ -94,6 +94,9 @@ export type DiningSpot = {
 
   /** Visibility flag - controls if spot is shown to users */
   is_visible?: boolean;
+
+  /** Enable items/services list for campus services */
+  has_items_list?: boolean;
 };
 
 /**

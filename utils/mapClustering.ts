@@ -5,6 +5,27 @@
 
 import { CampusServiceCategory, DiningSpot, SpotType } from "@/types";
 
+const CAMPUS_SERVICE_CATEGORIES: readonly CampusServiceCategory[] = [
+  "printing",
+  "photocopy",
+  "souvenir",
+  "laundry",
+  "school_supplies",
+  "services",
+  "other",
+];
+
+const parsePrimaryServiceCategory = (
+  raw: string | null
+): CampusServiceCategory | null => {
+  if (!raw) return null;
+  const first = raw.split(",")[0]?.trim();
+  if (!first) return null;
+  return (CAMPUS_SERVICE_CATEGORIES as readonly string[]).includes(first)
+    ? (first as CampusServiceCategory)
+    : null;
+};
+
 /**
  * GeoJSON Feature for a dining spot marker
  */
@@ -87,20 +108,69 @@ export const getPriceTier = (
 export const convertToGeoJSON = (
   spots: DiningSpot[]
 ): DiningSpotsFeatureCollection => {
-  const features: DiningSpotFeature[] = spots
-    .filter(
-      (spot) =>
-        // Filter out spots with invalid coordinates
-        spot.latitude &&
-        spot.longitude &&
-        !isNaN(spot.latitude) &&
-        !isNaN(spot.longitude)
-    )
-    .map((spot) => ({
+  const validSpots = spots.filter(
+    (spot) =>
+      // Filter out spots with invalid coordinates
+      spot.latitude &&
+      spot.longitude &&
+      !isNaN(spot.latitude) &&
+      !isNaN(spot.longitude)
+  );
+
+  // De-collide markers that share (or nearly share) the same coordinate.
+  // This is a visual-only offset; the spot id remains the same.
+  const groupedByCoord = new Map<string, DiningSpot[]>();
+  for (const spot of validSpots) {
+    // 5 decimals ~= ~1.1m latitude precision; helps catch near-duplicates.
+    const key = `${spot.latitude.toFixed(5)},${spot.longitude.toFixed(5)}`;
+    const existing = groupedByCoord.get(key);
+    if (existing) {
+      existing.push(spot);
+    } else {
+      groupedByCoord.set(key, [spot]);
+    }
+  }
+
+  const offsetBySpotId = new Map<string, { lon: number; lat: number }>();
+  for (const [, group] of groupedByCoord) {
+    if (group.length <= 1) continue;
+
+    const sorted = [...group].sort((a, b) => a.id.localeCompare(b.id));
+    const baseLat = sorted[0].latitude as number;
+    const baseLon = sorted[0].longitude as number;
+
+    // Keep the first one at the true coordinate; fan out the rest.
+    for (let i = 1; i < sorted.length; i++) {
+      const idx = i - 1;
+      const pointsPerRing = 6;
+      const ring = Math.floor(idx / pointsPerRing);
+      const posInRing = idx % pointsPerRing;
+      const angle = (posInRing / pointsPerRing) * Math.PI * 2;
+      const radiusMeters = 8 + ring * 6; // small, readable separation
+
+      const dx = Math.cos(angle) * radiusMeters; // meters east/west
+      const dy = Math.sin(angle) * radiusMeters; // meters north/south
+
+      const metersPerDegLat = 111_320;
+      const metersPerDegLon =
+        111_320 * Math.cos((baseLat * Math.PI) / 180) || 111_320;
+
+      const lat = baseLat + dy / metersPerDegLat;
+      const lon = baseLon + dx / metersPerDegLon;
+      offsetBySpotId.set(sorted[i].id, { lon, lat });
+    }
+  }
+
+  const features: DiningSpotFeature[] = validSpots.map((spot) => {
+    const offset = offsetBySpotId.get(spot.id);
+    const lon = offset?.lon ?? (spot.longitude as number);
+    const lat = offset?.lat ?? (spot.latitude as number);
+
+    return {
       type: "Feature" as const,
       geometry: {
         type: "Point" as const,
-        coordinates: [spot.longitude, spot.latitude],
+        coordinates: [lon, lat],
       },
       properties: {
         id: spot.id,
@@ -114,9 +184,13 @@ export const convertToGeoJSON = (
         affordabilityScore: calculateAffordabilityScore(spot.min_price),
         priceTier: getPriceTier(spot.min_price, spot.price_range),
         spotType: spot.spot_type || "dining",
-        serviceCategory: spot.service_category || null,
+        serviceCategory:
+          spot.spot_type === "campus_service"
+            ? parsePrimaryServiceCategory(spot.service_category)
+            : null,
       },
-    }));
+    };
+  });
 
   return {
     type: "FeatureCollection",

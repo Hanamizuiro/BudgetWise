@@ -1,0 +1,819 @@
+import { useTheme } from "@/contexts/ThemeContext";
+import {
+    createServiceItem,
+    deleteServiceItem,
+    getServiceItems,
+    ServiceItem,
+    updateServiceItem,
+} from "@/services/adminService";
+import { logger } from "@/utils/logger";
+import { Ionicons } from "@expo/vector-icons";
+import React, { useCallback, useEffect, useState } from "react";
+import {
+    ActivityIndicator,
+    Alert,
+    Modal,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
+} from "react-native";
+
+interface ServiceItemsTabProps {
+  diningSpotId: string;
+  useBottomSheet?: boolean;
+  isAdmin?: boolean;
+  highlightedItemId?: string;
+}
+
+type ItemFormData = {
+  name: string;
+  description: string;
+  price: string;
+  category: string;
+  is_available: boolean;
+};
+
+const INITIAL_ITEM_FORM: ItemFormData = {
+  name: "",
+  description: "",
+  price: "",
+  category: "",
+  is_available: true,
+};
+
+export default function ServiceItemsTab({
+  diningSpotId,
+  useBottomSheet = true,
+  isAdmin = false,
+  highlightedItemId,
+}: ServiceItemsTabProps) {
+  const { theme } = useTheme();
+  const [items, setItems] = useState<ServiceItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [modalVisible, setModalVisible] = useState(false);
+  const [editingItem, setEditingItem] = useState<ServiceItem | null>(null);
+  const [formData, setFormData] = useState<ItemFormData>(INITIAL_ITEM_FORM);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const [highlightedItem, setHighlightedItem] = useState<string | null>(
+    highlightedItemId || null
+  );
+  const scrollViewRef = React.useRef<ScrollView>(null);
+  const itemRefsMap = React.useRef<Record<string, any>>({});
+  const highlightTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
+
+  const loadItems = useCallback(async () => {
+    setIsLoading(true);
+    const data = await getServiceItems(diningSpotId);
+    setItems(data);
+    setIsLoading(false);
+  }, [diningSpotId]);
+
+  useEffect(() => {
+    loadItems();
+  }, [loadItems]);
+
+  // Auto-scroll to highlighted item after items load
+  useEffect(() => {
+    if (highlightedItemId && !isLoading && items.length > 0) {
+      const timer = setTimeout(() => {
+        const itemRef = itemRefsMap.current[highlightedItemId];
+        if (itemRef && scrollViewRef.current) {
+          itemRef.measureLayout(
+            scrollViewRef.current as any,
+            (_left: number, top: number) => {
+              scrollViewRef.current?.scrollTo({ y: top - 20, animated: true });
+            },
+            () =>
+              logger.warn(
+                "[ServiceItemsTab] Failed to measure highlighted item"
+              )
+          );
+        }
+
+        // Clear highlight after 2 seconds
+        highlightTimerRef.current = setTimeout(
+          () => setHighlightedItem(null),
+          2000
+        );
+      }, 300);
+
+      return () => {
+        clearTimeout(timer);
+        if (highlightTimerRef.current) {
+          clearTimeout(highlightTimerRef.current);
+          highlightTimerRef.current = null;
+        }
+      };
+    }
+  }, [highlightedItemId, isLoading, items]);
+
+  // Group items by category
+  const groupedItems = items.reduce(
+    (acc, item) => {
+      const category = item.category || "Other";
+      if (!acc[category]) {
+        acc[category] = [];
+      }
+      acc[category].push(item);
+      return acc;
+    },
+    {} as Record<string, ServiceItem[]>
+  );
+
+  const sortedCategories = Object.keys(groupedItems).sort((a, b) => {
+    if (a === "Other") return 1;
+    if (b === "Other") return -1;
+    return a.localeCompare(b);
+  });
+
+  const openAddModal = () => {
+    setEditingItem(null);
+    setFormData(INITIAL_ITEM_FORM);
+    setModalVisible(true);
+  };
+
+  const openEditModal = (item: ServiceItem) => {
+    setEditingItem(item);
+    setFormData({
+      name: item.name,
+      description: item.description || "",
+      price: item.price?.toString() || "",
+      category: item.category || "",
+      is_available: item.is_available,
+    });
+    setModalVisible(true);
+  };
+
+  const closeModal = () => {
+    setModalVisible(false);
+    setEditingItem(null);
+    setFormData(INITIAL_ITEM_FORM);
+  };
+
+  const handleSave = async () => {
+    if (!formData.name.trim()) {
+      Alert.alert("Error", "Name is required");
+      return;
+    }
+
+    setIsSaving(true);
+
+    try {
+      const itemData = {
+        dining_spot_id: diningSpotId,
+        name: formData.name.trim(),
+        description: formData.description.trim() || null,
+        price: formData.price ? parseFloat(formData.price) : null,
+        category: formData.category.trim() || null,
+        is_available: formData.is_available,
+        sort_order: editingItem?.sort_order || items.length,
+      };
+
+      let result;
+      if (editingItem) {
+        result = await updateServiceItem(editingItem.id, itemData);
+      } else {
+        result = await createServiceItem(itemData);
+      }
+
+      if (result.success) {
+        closeModal();
+        loadItems();
+      } else {
+        Alert.alert("Error", result.error || "Failed to save item");
+      }
+    } catch (error) {
+      logger.error("[ServiceItemsTab] Error saving item:", error);
+      Alert.alert("Error", "An unexpected error occurred");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDelete = (item: ServiceItem) => {
+    Alert.alert(
+      "Delete Item",
+      `Are you sure you want to delete "${item.name}"?`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            const result = await deleteServiceItem(item.id);
+            if (result.success) {
+              loadItems();
+            } else {
+              Alert.alert("Error", result.error || "Failed to delete item");
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const toggleAvailability = async (item: ServiceItem) => {
+    const result = await updateServiceItem(item.id, {
+      is_available: !item.is_available,
+    });
+    if (result.success) {
+      loadItems();
+    }
+  };
+
+  const renderHeader = () => (
+    <>
+      {!isAdmin && !isLoading && items.length === 0 && (
+        <View
+          style={[
+            styles.noticeCard,
+            {
+              backgroundColor: theme.colors.primary,
+              borderColor: theme.colors.primaryDark,
+            },
+          ]}
+        >
+          <Ionicons name="information-circle" size={24} color="#FFFFFF" />
+          <Text style={[styles.noticeText, { color: "#FFFFFF" }]}
+          >
+            Services list not available yet.
+          </Text>
+        </View>
+      )}
+    </>
+  );
+
+  const content = (
+    <View style={styles.container}>
+      {/* Header with Add Button (Admin only) */}
+      {isAdmin && (
+        <View style={styles.headerRow}>
+          <Text style={[styles.headerTitle, { color: theme.colors.text }]}>
+            Items & Services
+          </Text>
+          <TouchableOpacity
+            style={[styles.addButton, { backgroundColor: theme.colors.primary }]}
+            onPress={openAddModal}
+          >
+            <Ionicons name="add" size={20} color="#FFFFFF" />
+            <Text style={styles.addButtonText}>Add Item</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {isLoading ? (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={theme.colors.primary} />
+        </View>
+      ) : items.length === 0 ? (
+        <>
+          {renderHeader()}
+          {isAdmin && (
+            <View style={styles.emptyState}>
+              <Ionicons
+                name="list-outline"
+                size={48}
+                color={theme.colors.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.emptyText,
+                  { color: theme.colors.textSecondary },
+                ]}
+              >
+                No items listed yet
+              </Text>
+              <Text
+                style={[
+                  styles.emptyHint,
+                  { color: theme.colors.textSecondary },
+                ]}
+              >
+                Tap "Add Item" to add services or products
+              </Text>
+            </View>
+          )}
+        </>
+      ) : (
+        <>
+          {renderHeader()}
+          <View style={styles.itemsList}>
+          {sortedCategories.map((category) => (
+            <View key={category} style={styles.categorySection}>
+              <View style={styles.categoryHeader}>
+                <Ionicons
+                  name="pricetag-outline"
+                  size={20}
+                  color={theme.colors.primary}
+                />
+                <Text style={[styles.categoryName, { color: theme.colors.text }]}>
+                  {category}
+                </Text>
+              </View>
+
+              {groupedItems[category].map((item) => {
+                const isHighlighted = highlightedItem === item.id;
+
+                return (
+                  <TouchableOpacity
+                    key={item.id}
+                    ref={(ref) => {
+                      if (ref) {
+                        itemRefsMap.current[item.id] = ref;
+                      }
+                    }}
+                    style={[
+                      styles.itemCard,
+                      {
+                        backgroundColor: isHighlighted
+                          ? theme.colors.primary + "10"
+                          : theme.colors.surface,
+                        borderColor: isHighlighted
+                          ? theme.colors.primary
+                          : theme.colors.border,
+                        borderWidth: isHighlighted ? 2 : 1,
+                        opacity: item.is_available ? 1 : 0.6,
+                      },
+                    ]}
+                    onPress={() => isAdmin && openEditModal(item)}
+                    disabled={!isAdmin}
+                    activeOpacity={isAdmin ? 0.7 : 1}
+                  >
+                    <View style={styles.itemHeader}>
+                      <View style={styles.itemTitleRow}>
+                        <Text
+                          style={[styles.itemName, { color: theme.colors.text }]}
+                        >
+                          {item.name}
+                        </Text>
+                        {!item.is_available && (
+                          <View
+                            style={[
+                              styles.unavailableBadge,
+                              { backgroundColor: theme.colors.error + "20" },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.unavailableText,
+                                { color: theme.colors.error },
+                              ]}
+                            >
+                              Unavailable
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+
+                      {item.price !== null && (
+                        <Text
+                          style={[
+                            styles.itemPrice,
+                            { color: theme.colors.primary },
+                          ]}
+                        >
+                          ₱{item.price.toFixed(0)}
+                        </Text>
+                      )}
+                    </View>
+
+                    {item.description && (
+                      <Text
+                        style={[
+                          styles.itemDescription,
+                          { color: theme.colors.textSecondary },
+                        ]}
+                        numberOfLines={3}
+                      >
+                        {item.description}
+                      </Text>
+                    )}
+
+                    {isAdmin && (
+                      <View style={styles.itemActions}>
+                        <TouchableOpacity
+                          onPress={() => toggleAvailability(item)}
+                          style={styles.actionBtn}
+                        >
+                          <Ionicons
+                            name={
+                              item.is_available
+                                ? "eye-outline"
+                                : "eye-off-outline"
+                            }
+                            size={18}
+                            color={theme.colors.textSecondary}
+                          />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => handleDelete(item)}
+                          style={styles.actionBtn}
+                        >
+                          <Ionicons
+                            name="trash-outline"
+                            size={18}
+                            color={theme.colors.error}
+                          />
+                        </TouchableOpacity>
+                      </View>
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          ))}
+          </View>
+        </>
+      )}
+
+      {/* Add/Edit Modal */}
+      <Modal
+        visible={modalVisible}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={closeModal}
+      >
+        <View
+          style={[
+            styles.modalContainer,
+            { backgroundColor: theme.colors.background },
+          ]}
+        >
+          <View
+            style={[
+              styles.modalHeader,
+              {
+                backgroundColor: theme.colors.surface,
+                borderBottomColor: theme.colors.border,
+              },
+            ]}
+          >
+            <TouchableOpacity onPress={closeModal}>
+              <Text style={{ color: theme.colors.primary, fontSize: 16 }}>
+                Cancel
+              </Text>
+            </TouchableOpacity>
+            <Text style={[styles.modalTitle, { color: theme.colors.text }]}>
+              {editingItem ? "Edit Item" : "Add Item"}
+            </Text>
+            <TouchableOpacity onPress={handleSave} disabled={isSaving}>
+              {isSaving ? (
+                <ActivityIndicator size="small" color={theme.colors.primary} />
+              ) : (
+                <Text
+                  style={{
+                    color: theme.colors.primary,
+                    fontSize: 16,
+                    fontWeight: "600",
+                  }}
+                >
+                  Save
+                </Text>
+              )}
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView style={styles.modalContent}>
+            {/* Name */}
+            <View style={styles.formGroup}>
+              <Text style={[styles.label, { color: theme.colors.text }]}>
+                Name *
+              </Text>
+              <TextInput
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    color: theme.colors.text,
+                    borderColor: theme.colors.border,
+                  },
+                ]}
+                value={formData.name}
+                onChangeText={(text) =>
+                  setFormData({ ...formData, name: text })
+                }
+                placeholder="Item name"
+                placeholderTextColor={theme.colors.textSecondary}
+              />
+            </View>
+
+            {/* Category */}
+            <View style={styles.formGroup}>
+              <Text style={[styles.label, { color: theme.colors.text }]}>
+                Category
+              </Text>
+              <TextInput
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    color: theme.colors.text,
+                    borderColor: theme.colors.border,
+                  },
+                ]}
+                value={formData.category}
+                onChangeText={(text) =>
+                  setFormData({ ...formData, category: text })
+                }
+                placeholder="e.g., Printing, Binding, Products"
+                placeholderTextColor={theme.colors.textSecondary}
+              />
+            </View>
+
+            {/* Price */}
+            <View style={styles.formGroup}>
+              <Text style={[styles.label, { color: theme.colors.text }]}>
+                Price (₱)
+              </Text>
+              <TextInput
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    color: theme.colors.text,
+                    borderColor: theme.colors.border,
+                  },
+                ]}
+                value={formData.price}
+                onChangeText={(text) =>
+                  setFormData({ ...formData, price: text.replace(/[^0-9.]/g, "") })
+                }
+                placeholder="0.00"
+                placeholderTextColor={theme.colors.textSecondary}
+                keyboardType="decimal-pad"
+              />
+            </View>
+
+            {/* Description */}
+            <View style={styles.formGroup}>
+              <Text style={[styles.label, { color: theme.colors.text }]}>
+                Description
+              </Text>
+              <TextInput
+                style={[
+                  styles.input,
+                  styles.textArea,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    color: theme.colors.text,
+                    borderColor: theme.colors.border,
+                  },
+                ]}
+                value={formData.description}
+                onChangeText={(text) =>
+                  setFormData({ ...formData, description: text })
+                }
+                placeholder="Optional description"
+                placeholderTextColor={theme.colors.textSecondary}
+                multiline
+                numberOfLines={3}
+              />
+            </View>
+
+            {/* Available Toggle */}
+            <View style={styles.formGroup}>
+              <View style={styles.toggleRow}>
+                <Text style={[styles.label, { color: theme.colors.text }]}>
+                  Available
+                </Text>
+                <TouchableOpacity
+                  style={[
+                    styles.toggleButton,
+                    {
+                      backgroundColor: formData.is_available
+                        ? theme.colors.primary
+                        : theme.colors.border,
+                    },
+                  ]}
+                  onPress={() =>
+                    setFormData({
+                      ...formData,
+                      is_available: !formData.is_available,
+                    })
+                  }
+                >
+                  <Text style={styles.toggleButtonText}>
+                    {formData.is_available ? "Yes" : "No"}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </ScrollView>
+        </View>
+      </Modal>
+    </View>
+  );
+
+  if (useBottomSheet) {
+    return (
+      <ScrollView
+        ref={scrollViewRef}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+      >
+        {content}
+      </ScrollView>
+    );
+  }
+
+  return (
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.scrollContent}>
+      {content}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingVertical: 8,
+    paddingBottom: 120,
+  },
+  headerRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 16,
+  },
+  headerTitle: {
+    fontSize: 18,
+    fontWeight: "600",
+  },
+  addButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    gap: 4,
+  },
+  addButtonText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingVertical: 48,
+  },
+  emptyState: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingVertical: 48,
+  },
+  emptyText: {
+    fontSize: 16,
+    marginTop: 12,
+  },
+  emptyHint: {
+    fontSize: 14,
+    marginTop: 4,
+  },
+  noticeCard: {
+    flexDirection: "row",
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 20,
+    gap: 12,
+    alignItems: "flex-start",
+  },
+  noticeText: {
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  itemsList: {
+    paddingTop: 8,
+  },
+  categorySection: {
+    marginBottom: 24,
+  },
+  categoryHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 12,
+  },
+  categoryName: {
+    fontSize: 20,
+    fontWeight: "700",
+  },
+  itemCard: {
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+  },
+  itemHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    marginBottom: 8,
+  },
+  itemTitleRow: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginRight: 12,
+  },
+  itemName: {
+    fontSize: 16,
+    fontWeight: "600",
+    flex: 1,
+  },
+  itemDescription: {
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  unavailableBadge: {
+    alignSelf: "flex-start",
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  unavailableText: {
+    fontSize: 11,
+    fontWeight: "600",
+  },
+  itemPrice: {
+    fontSize: 18,
+    fontWeight: "700",
+  },
+  itemActions: {
+    flexDirection: "row",
+    marginTop: 12,
+    gap: 8,
+  },
+  actionBtn: {
+    padding: 4,
+  },
+  // Modal styles
+  modalContainer: {
+    flex: 1,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingTop: 50,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: "600",
+  },
+  modalContent: {
+    flex: 1,
+    padding: 16,
+  },
+  formGroup: {
+    marginBottom: 20,
+  },
+  label: {
+    fontSize: 14,
+    fontWeight: "600",
+    marginBottom: 8,
+  },
+  input: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    fontSize: 16,
+  },
+  textArea: {
+    height: 80,
+    textAlignVertical: "top",
+  },
+  toggleRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  toggleButton: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    minWidth: 60,
+    alignItems: "center",
+  },
+  toggleButtonText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+});

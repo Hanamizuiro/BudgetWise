@@ -50,12 +50,14 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function MenuManagementScreen() {
   const { theme } = useTheme();
   const router = useRouter();
   const params = useLocalSearchParams<{ ownerOnly?: string }>();
   const isOwnerOnly = params.ownerOnly === "true";
+  const insets = useSafeAreaInsets();
 
   const { showAlert, AlertComponent } = useCustomAlert();
   const [restaurants, setRestaurants] = useState<DiningSpot[]>([]);
@@ -835,6 +837,7 @@ export default function MenuManagementScreen() {
           {
             backgroundColor: theme.colors.surface,
             borderBottomColor: theme.colors.border,
+            paddingTop: insets.top + 16,
           },
         ]}
       >
@@ -2025,7 +2028,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 20,
-    paddingTop: 60,
     paddingBottom: 16,
     borderBottomWidth: 1,
   },

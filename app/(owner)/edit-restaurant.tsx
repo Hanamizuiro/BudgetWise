@@ -40,7 +40,7 @@ export default function EditRestaurantScreen() {
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [localImageUri, setLocalImageUri] = useState<string | null>(null);
 
-  // Form state matching admin structure
+  // Form state matching submit-spot structure
   const [formData, setFormData] = useState({
     name: "",
     description: "",
@@ -48,6 +48,7 @@ export default function EditRestaurantScreen() {
     food_category: "",
     phone: "",
     website: "",
+    hours: "",
     image_url: "",
     latitude: "",
     longitude: "",
@@ -68,6 +69,7 @@ export default function EditRestaurantScreen() {
           food_category: resto.food_category || "",
           phone: resto.phone || "",
           website: resto.website || "",
+          hours: resto.hours || "",
           image_url: resto.image_url || "",
           latitude: resto.latitude?.toString() || "",
           longitude: resto.longitude?.toString() || "",
@@ -103,7 +105,7 @@ export default function EditRestaurantScreen() {
       }
 
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [16, 9],
         quality: 0.8,
@@ -188,14 +190,39 @@ export default function EditRestaurantScreen() {
       return;
     }
 
+    if (!formData.address.trim()) {
+      showAlert({
+        title: "Validation Error",
+        message: "Address is required",
+        buttons: [{ text: "OK" }],
+      });
+      return;
+    }
+
+    if (!formData.latitude || !formData.longitude) {
+      showAlert({
+        title: "Validation Error",
+        message: "Location coordinates are required. Use the map picker or enter manually.",
+        buttons: [{ text: "OK" }],
+      });
+      return;
+    }
+
+    const lat = parseFloat(formData.latitude);
+    const lng = parseFloat(formData.longitude);
+    
+    if (isNaN(lat) || isNaN(lng)) {
+      showAlert({
+        title: "Invalid Location",
+        message: "Please enter valid latitude and longitude values",
+        buttons: [{ text: "OK" }],
+      });
+      return;
+    }
+
     setIsSaving(true);
 
     try {
-      const lat = formData.latitude ? parseFloat(formData.latitude) : undefined;
-      const lng = formData.longitude
-        ? parseFloat(formData.longitude)
-        : undefined;
-
       // Upload image if a local image was selected
       let imageUrl = formData.image_url.trim() || null;
       if (localImageUri) {
@@ -205,13 +232,14 @@ export default function EditRestaurantScreen() {
       const result = await updateDiningSpot(restaurant.id, {
         name: formData.name.trim(),
         description: formData.description.trim() || null,
-        address: formData.address.trim() || null,
+        address: formData.address.trim(),
         food_category: formData.food_category.trim() || null,
         phone: formData.phone.trim() || null,
         website: formData.website.trim() || null,
+        hours: formData.hours.trim() || null,
         image_url: imageUrl,
-        ...(lat && !isNaN(lat) ? { latitude: lat } : {}),
-        ...(lng && !isNaN(lng) ? { longitude: lng } : {}),
+        latitude: lat,
+        longitude: lng,
       });
 
       if (result.success) {
@@ -266,7 +294,7 @@ export default function EditRestaurantScreen() {
             },
           ]}
         >
-          <ThemedText variant="title">Edit Restaurant</ThemedText>
+          <ThemedText variant="title">Edit Information</ThemedText>
           <TouchableOpacity onPress={() => router.back()}>
             <Ionicons name="close" size={28} color={theme.colors.text} />
           </TouchableOpacity>
@@ -301,270 +329,328 @@ export default function EditRestaurantScreen() {
           },
         ]}
       >
-        <ThemedText variant="title">Edit Restaurant</ThemedText>
+        <ThemedText variant="title">Edit Information</ThemedText>
         <TouchableOpacity onPress={() => router.back()}>
           <Ionicons name="close" size={28} color={theme.colors.text} />
         </TouchableOpacity>
       </View>
 
-      {/* Form - matching admin structure */}
+      {/* Form - matching submit-spot structure */}
       <ScrollView
         style={styles.formScroll}
         contentContainerStyle={styles.formContent}
       >
-        <ThemedText variant="subtitle" style={styles.formLabel}>
-          Name *
-        </ThemedText>
-        <TextInput
-          style={[
-            styles.input,
-            {
-              backgroundColor: theme.colors.surface,
-              color: theme.colors.text,
-              borderColor: theme.colors.border,
-            },
-          ]}
-          value={formData.name}
-          onChangeText={(text) => setFormData({ ...formData, name: text })}
-          placeholder="Restaurant name"
-          placeholderTextColor={theme.colors.textSecondary}
-        />
-
-        <ThemedText variant="subtitle" style={styles.formLabel}>
-          Description
-        </ThemedText>
-        <TextInput
-          style={[
-            styles.input,
-            styles.textArea,
-            {
-              backgroundColor: theme.colors.surface,
-              color: theme.colors.text,
-              borderColor: theme.colors.border,
-            },
-          ]}
-          value={formData.description}
-          onChangeText={(text) =>
-            setFormData({ ...formData, description: text })
-          }
-          placeholder="Brief description"
-          placeholderTextColor={theme.colors.textSecondary}
-          multiline
-          numberOfLines={4}
-        />
-
-        <ThemedText variant="subtitle" style={styles.formLabel}>
-          Address
-        </ThemedText>
-        <TextInput
-          style={[
-            styles.input,
-            {
-              backgroundColor: theme.colors.surface,
-              color: theme.colors.text,
-              borderColor: theme.colors.border,
-            },
-          ]}
-          value={formData.address}
-          onChangeText={(text) => setFormData({ ...formData, address: text })}
-          placeholder="Full address"
-          placeholderTextColor={theme.colors.textSecondary}
-        />
-
-        <ThemedText variant="subtitle" style={styles.formLabel}>
-          Food Category
-        </ThemedText>
-        <TextInput
-          style={[
-            styles.input,
-            {
-              backgroundColor: theme.colors.surface,
-              color: theme.colors.text,
-              borderColor: theme.colors.border,
-            },
-          ]}
-          value={formData.food_category}
-          onChangeText={(text) =>
-            setFormData({ ...formData, food_category: text })
-          }
-          placeholder="Filipino, Fast Food, etc."
-          placeholderTextColor={theme.colors.textSecondary}
-        />
-        <Text
-          style={[styles.formHelperText, { color: theme.colors.textSecondary }]}
-        >
-          Separate multiple categories with commas (e.g., "Coffee, Snacks,
-          Desserts")
-        </Text>
-
-        <ThemedText variant="subtitle" style={styles.formLabel}>
-          Phone
-        </ThemedText>
-        <TextInput
-          style={[
-            styles.input,
-            {
-              backgroundColor: theme.colors.surface,
-              color: theme.colors.text,
-              borderColor: theme.colors.border,
-            },
-          ]}
-          value={formData.phone}
-          onChangeText={(text) => setFormData({ ...formData, phone: text })}
-          placeholder="+63 XXX XXXX XXX"
-          placeholderTextColor={theme.colors.textSecondary}
-          keyboardType="phone-pad"
-        />
-
-        <ThemedText variant="subtitle" style={styles.formLabel}>
-          Website
-        </ThemedText>
-        <TextInput
-          style={[
-            styles.input,
-            {
-              backgroundColor: theme.colors.surface,
-              color: theme.colors.text,
-              borderColor: theme.colors.border,
-            },
-          ]}
-          value={formData.website}
-          onChangeText={(text) => setFormData({ ...formData, website: text })}
-          placeholder="https://example.com"
-          placeholderTextColor={theme.colors.textSecondary}
-          keyboardType="url"
-          autoCapitalize="none"
-        />
-
-        <ThemedText variant="subtitle" style={styles.formLabel}>
-          Restaurant Image
-        </ThemedText>
-
-        {/* Image Preview */}
-        {(localImageUri || formData.image_url) && (
-          <View style={styles.imagePreviewContainer}>
-            <Image
-              source={{ uri: localImageUri || formData.image_url }}
-              style={styles.imagePreview}
-              resizeMode="cover"
-            />
-            <TouchableOpacity
-              style={styles.removeImageButton}
-              onPress={removeImage}
-            >
-              <Ionicons name="close-circle" size={28} color="#F44336" />
-            </TouchableOpacity>
+        {/* Basic Information Section */}
+        <View style={styles.formSection}>
+          <View style={styles.sectionHeader}>
+            <View style={[styles.sectionIcon, { backgroundColor: "#E8F5E9" }]}>
+              <Ionicons name="storefront" size={18} color="#4CAF50" />
+            </View>
+            <ThemedText variant="body" weight="bold">
+              Basic Information
+            </ThemedText>
           </View>
-        )}
 
-        {/* Upload Button */}
-        <TouchableOpacity
-          style={[
-            styles.uploadButton,
-            { backgroundColor: theme.colors.primary },
-          ]}
-          onPress={pickImage}
-          disabled={isUploadingImage}
-        >
-          {isUploadingImage ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
-          ) : (
-            <>
-              <Ionicons name="image" size={18} color="#FFFFFF" />
-              <Text style={styles.uploadButtonText}>Upload Image</Text>
-            </>
+          <ThemedText variant="subtitle" style={styles.formLabel}>
+            Name *
+          </ThemedText>
+          <TextInput
+            style={[
+              styles.input,
+              {
+                backgroundColor: theme.colors.surface,
+                color: theme.colors.text,
+                borderColor: theme.colors.border,
+              },
+            ]}
+            value={formData.name}
+            onChangeText={(text) => setFormData({ ...formData, name: text })}
+            placeholder="Restaurant name"
+            placeholderTextColor={theme.colors.textSecondary}
+          />
+
+          <ThemedText variant="subtitle" style={styles.formLabel}>
+            Description
+          </ThemedText>
+          <TextInput
+            style={[
+              styles.input,
+              styles.textArea,
+              {
+                backgroundColor: theme.colors.surface,
+                color: theme.colors.text,
+                borderColor: theme.colors.border,
+              },
+            ]}
+            value={formData.description}
+            onChangeText={(text) =>
+              setFormData({ ...formData, description: text })
+            }
+            placeholder="Tell students about your food..."
+            placeholderTextColor={theme.colors.textSecondary}
+            multiline
+            numberOfLines={4}
+          />
+
+          <ThemedText variant="subtitle" style={styles.formLabel}>
+            Food Category
+          </ThemedText>
+          <TextInput
+            style={[
+              styles.input,
+              {
+                backgroundColor: theme.colors.surface,
+                color: theme.colors.text,
+                borderColor: theme.colors.border,
+              },
+            ]}
+            value={formData.food_category}
+            onChangeText={(text) =>
+              setFormData({ ...formData, food_category: text })
+            }
+            placeholder="e.g., Filipino, Chinese, Japanese, Street Food"
+            placeholderTextColor={theme.colors.textSecondary}
+          />
+          <Text
+            style={[styles.formHelperText, { color: theme.colors.textSecondary }]}
+          >
+            Separate multiple categories with commas
+          </Text>
+        </View>
+
+        {/* Location Section */}
+        <View style={styles.formSection}>
+          <View style={styles.sectionHeader}>
+            <View style={[styles.sectionIcon, { backgroundColor: "#E3F2FD" }]}>
+              <Ionicons name="location" size={18} color="#2196F3" />
+            </View>
+            <ThemedText variant="body" weight="bold">
+              Location
+            </ThemedText>
+          </View>
+
+          <ThemedText variant="subtitle" style={styles.formLabel}>
+            Address *
+          </ThemedText>
+          <TextInput
+            style={[
+              styles.input,
+              {
+                backgroundColor: theme.colors.surface,
+                color: theme.colors.text,
+                borderColor: theme.colors.border,
+              },
+            ]}
+            value={formData.address}
+            onChangeText={(text) => setFormData({ ...formData, address: text })}
+            placeholder="Complete address of your store"
+            placeholderTextColor={theme.colors.textSecondary}
+          />
+
+          <View style={styles.coordRow}>
+            <View style={styles.coordInput}>
+              <ThemedText variant="subtitle" style={styles.formLabel}>
+                Latitude *
+              </ThemedText>
+              <TextInput
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    color: theme.colors.text,
+                    borderColor: theme.colors.border,
+                  },
+                ]}
+                value={formData.latitude}
+                onChangeText={(text) =>
+                  setFormData({ ...formData, latitude: text })
+                }
+                placeholder="14.8578"
+                placeholderTextColor={theme.colors.textSecondary}
+                keyboardType="decimal-pad"
+              />
+            </View>
+            <View style={styles.coordInput}>
+              <ThemedText variant="subtitle" style={styles.formLabel}>
+                Longitude *
+              </ThemedText>
+              <TextInput
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    color: theme.colors.text,
+                    borderColor: theme.colors.border,
+                  },
+                ]}
+                value={formData.longitude}
+                onChangeText={(text) =>
+                  setFormData({ ...formData, longitude: text })
+                }
+                placeholder="120.8136"
+                placeholderTextColor={theme.colors.textSecondary}
+                keyboardType="decimal-pad"
+              />
+            </View>
+          </View>
+
+          <LocationPickerButton
+            onLocationPicked={(lat, lng) =>
+              setFormData({ ...formData, latitude: lat, longitude: lng })
+            }
+            currentLatitude={formData.latitude}
+            currentLongitude={formData.longitude}
+          />
+        </View>
+
+        {/* Contact & Hours Section */}
+        <View style={styles.formSection}>
+          <View style={styles.sectionHeader}>
+            <View style={[styles.sectionIcon, { backgroundColor: "#FFF3E0" }]}>
+              <Ionicons name="call" size={18} color="#FF9800" />
+            </View>
+            <ThemedText variant="body" weight="bold">
+              Contact & Hours
+            </ThemedText>
+          </View>
+
+          <ThemedText variant="subtitle" style={styles.formLabel}>
+            Phone Number
+          </ThemedText>
+          <TextInput
+            style={[
+              styles.input,
+              {
+                backgroundColor: theme.colors.surface,
+                color: theme.colors.text,
+                borderColor: theme.colors.border,
+              },
+            ]}
+            value={formData.phone}
+            onChangeText={(text) => setFormData({ ...formData, phone: text })}
+            placeholder="e.g., 0917-123-4567"
+            placeholderTextColor={theme.colors.textSecondary}
+            keyboardType="phone-pad"
+          />
+
+          <ThemedText variant="subtitle" style={styles.formLabel}>
+            Website
+          </ThemedText>
+          <TextInput
+            style={[
+              styles.input,
+              {
+                backgroundColor: theme.colors.surface,
+                color: theme.colors.text,
+                borderColor: theme.colors.border,
+              },
+            ]}
+            value={formData.website}
+            onChangeText={(text) => setFormData({ ...formData, website: text })}
+            placeholder="https://yourstore.com"
+            placeholderTextColor={theme.colors.textSecondary}
+            keyboardType="url"
+            autoCapitalize="none"
+          />
+
+          <ThemedText variant="subtitle" style={styles.formLabel}>
+            Operating Hours
+          </ThemedText>
+          <TextInput
+            style={[
+              styles.input,
+              {
+                backgroundColor: theme.colors.surface,
+                color: theme.colors.text,
+                borderColor: theme.colors.border,
+              },
+            ]}
+            value={formData.hours}
+            onChangeText={(text) => setFormData({ ...formData, hours: text })}
+            placeholder="e.g., Mon-Sat 7AM-8PM, Sun Closed"
+            placeholderTextColor={theme.colors.textSecondary}
+          />
+        </View>
+
+        {/* Store Image Section */}
+        <View style={styles.formSection}>
+          <View style={styles.sectionHeader}>
+            <View style={[styles.sectionIcon, { backgroundColor: "#F3E5F5" }]}>
+              <Ionicons name="image" size={18} color="#9C27B0" />
+            </View>
+            <ThemedText variant="body" weight="bold">
+              Store Image
+            </ThemedText>
+          </View>
+
+          {/* Image Preview */}
+          {(localImageUri || formData.image_url) && (
+            <View style={styles.imagePreviewContainer}>
+              <Image
+                source={{ uri: localImageUri || formData.image_url }}
+                style={styles.imagePreview}
+                resizeMode="cover"
+              />
+              <TouchableOpacity
+                style={styles.removeImageButton}
+                onPress={removeImage}
+              >
+                <Ionicons name="close-circle" size={28} color="#F44336" />
+              </TouchableOpacity>
+            </View>
           )}
-        </TouchableOpacity>
 
-        {/* Or enter URL */}
-        <Text style={[styles.orText, { color: theme.colors.textSecondary }]}>
-          Or enter image URL:
-        </Text>
-        <TextInput
-          style={[
-            styles.input,
-            {
-              backgroundColor: theme.colors.surface,
-              color: theme.colors.text,
-              borderColor: theme.colors.border,
-            },
-          ]}
-          value={formData.image_url}
-          onChangeText={(text) => {
-            setFormData({ ...formData, image_url: text });
-            if (text) setLocalImageUri(null);
-          }}
-          placeholder="https://example.com/image.jpg"
-          placeholderTextColor={theme.colors.textSecondary}
-          keyboardType="url"
-          autoCapitalize="none"
-        />
+          {/* Upload Button */}
+          <TouchableOpacity
+            style={[
+              styles.uploadButton,
+              { backgroundColor: theme.colors.primary },
+            ]}
+            onPress={pickImage}
+            disabled={isUploadingImage}
+          >
+            {isUploadingImage ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <>
+                <Ionicons name="cloud-upload" size={20} color="#FFFFFF" />
+                <Text style={styles.uploadButtonText}>
+                  {localImageUri || formData.image_url ? "Change Image" : "Upload Image"}
+                </Text>
+              </>
+            )}
+          </TouchableOpacity>
 
-        <ThemedText variant="subtitle" style={styles.formLabel}>
-          Location Coordinates
-        </ThemedText>
-        <LocationPickerButton
-          onLocationPicked={(lat, lng) =>
-            setFormData({ ...formData, latitude: lat, longitude: lng })
-          }
-          currentLatitude={formData.latitude}
-          currentLongitude={formData.longitude}
-        />
-
-        {/* Manual coordinate inputs */}
-        <View style={styles.coordRow}>
-          <View style={styles.coordInput}>
-            <ThemedText
-              variant="small"
-              color="secondary"
-              style={styles.coordLabel}
-            >
-              Latitude
-            </ThemedText>
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  backgroundColor: theme.colors.surface,
-                  color: theme.colors.text,
-                  borderColor: theme.colors.border,
-                },
-              ]}
-              value={formData.latitude}
-              onChangeText={(text) =>
-                setFormData({ ...formData, latitude: text })
-              }
-              placeholder="e.g., 14.7568"
-              placeholderTextColor={theme.colors.textSecondary}
-              keyboardType="decimal-pad"
-            />
-          </View>
-          <View style={styles.coordInput}>
-            <ThemedText
-              variant="small"
-              color="secondary"
-              style={styles.coordLabel}
-            >
-              Longitude
-            </ThemedText>
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  backgroundColor: theme.colors.surface,
-                  color: theme.colors.text,
-                  borderColor: theme.colors.border,
-                },
-              ]}
-              value={formData.longitude}
-              onChangeText={(text) =>
-                setFormData({ ...formData, longitude: text })
-              }
-              placeholder="e.g., 121.0583"
-              placeholderTextColor={theme.colors.textSecondary}
-              keyboardType="decimal-pad"
-            />
-          </View>
+          {/* Or enter URL */}
+          <Text style={[styles.orText, { color: theme.colors.textSecondary }]}>
+            Or enter image URL:
+          </Text>
+          <TextInput
+            style={[
+              styles.input,
+              {
+                backgroundColor: theme.colors.surface,
+                color: theme.colors.text,
+                borderColor: theme.colors.border,
+              },
+            ]}
+            value={formData.image_url}
+            onChangeText={(text) => {
+              setFormData({ ...formData, image_url: text });
+              if (text) setLocalImageUri(null);
+            }}
+            placeholder="https://example.com/image.jpg"
+            placeholderTextColor={theme.colors.textSecondary}
+            keyboardType="url"
+            autoCapitalize="none"
+          />
+          <ThemedText
+            variant="small"
+            color="secondary"
+            style={{ textAlign: "center", marginTop: 8 }}
+          >
+            Add a photo of your store to attract more customers
+          </ThemedText>
         </View>
 
         <TouchableOpacity
@@ -618,9 +704,25 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingBottom: 40,
   },
+  formSection: {
+    marginBottom: 24,
+  },
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginBottom: 8,
+  },
+  sectionIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   formLabel: {
     marginBottom: 8,
-    marginTop: 16,
+    marginTop: 12,
   },
   formHelperText: {
     fontSize: 12,

@@ -1,0 +1,642 @@
+/**
+ * Support Messages Screen (Admin)
+ * View and manage user support requests
+ */
+
+import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { ThemedText } from "@/components/ui/ThemedComponents";
+import { useAuth } from "@/contexts/AuthContext";
+import { useTheme } from "@/contexts/ThemeContext";
+import { checkIsAdmin } from "@/services/adminService";
+import {
+    getAllSupportMessages,
+    SupportMessage,
+    updateSupportMessageStatus,
+} from "@/services/supportService";
+import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import React, { useCallback, useEffect, useState } from "react";
+import {
+    ActivityIndicator,
+    Modal,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+type FilterType = "all" | "pending" | "in_progress" | "resolved" | "closed";
+
+const STATUS_COLORS: Record<SupportMessage["status"], string> = {
+  pending: "#FF9800",
+  in_progress: "#2196F3",
+  resolved: "#4CAF50",
+  closed: "#9E9E9E",
+};
+
+const STATUS_LABELS: Record<SupportMessage["status"], string> = {
+  pending: "Pending",
+  in_progress: "In Progress",
+  resolved: "Resolved",
+  closed: "Closed",
+};
+
+const TYPE_ICONS: Record<string, string> = {
+  bug: "bug",
+  feedback: "chatbubble-ellipses",
+  question: "help-circle",
+};
+
+const TYPE_COLORS: Record<string, string> = {
+  bug: "#F44336",
+  feedback: "#9C27B0",
+  question: "#2196F3",
+};
+
+export default function SupportMessagesScreen() {
+  const { theme } = useTheme();
+  const { user } = useAuth();
+  const router = useRouter();
+  const { showAlert, AlertComponent } = useCustomAlert();
+
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [messages, setMessages] = useState<SupportMessage[]>([]);
+  const [totalMessages, setTotalMessages] = useState(0);
+  const [filter, setFilter] = useState<FilterType>("all");
+  const [selectedMessage, setSelectedMessage] = useState<SupportMessage | null>(null);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [adminNotes, setAdminNotes] = useState("");
+
+  const loadMessages = useCallback(async () => {
+    try {
+      const statusFilter = filter === "all" ? undefined : filter;
+      const result = await getAllSupportMessages({
+        status: statusFilter as SupportMessage["status"] | undefined,
+        pageSize: 50,
+      });
+      setMessages(result.data);
+      setTotalMessages(result.total);
+    } catch (error) {
+      console.error("Error loading messages:", error);
+    } finally {
+      setIsLoading(false);
+      setIsRefreshing(false);
+    }
+  }, [filter]);
+
+  const checkAdminAccess = useCallback(async () => {
+    if (!user) {
+      showAlert({
+        title: "Access Denied",
+        message: "Please log in to access this page",
+        buttons: [{ text: "OK", onPress: () => router.back() }],
+      });
+      return;
+    }
+
+    const adminStatus = await checkIsAdmin(user.id);
+    if (!adminStatus) {
+      showAlert({
+        title: "Access Denied",
+        message: "You don't have permission to access this page",
+        buttons: [{ text: "OK", onPress: () => router.back() }],
+      });
+      return;
+    }
+
+    setIsAdmin(true);
+    loadMessages();
+  }, [user, showAlert, router, loadMessages]);
+
+  useEffect(() => {
+    checkAdminAccess();
+  }, [checkAdminAccess]);
+
+  useEffect(() => {
+    if (isAdmin) {
+      loadMessages();
+    }
+  }, [filter, isAdmin, loadMessages]);
+
+  const handleRefresh = () => {
+    setIsRefreshing(true);
+    loadMessages();
+  };
+
+  const handleUpdateStatus = async (newStatus: SupportMessage["status"]) => {
+    if (!selectedMessage) return;
+
+    setIsProcessing(true);
+    try {
+      const result = await updateSupportMessageStatus(
+        selectedMessage.id,
+        newStatus,
+        adminNotes.trim() || undefined
+      );
+
+      if (result.success) {
+        showAlert({
+          title: "Success",
+          message: `Status updated to ${STATUS_LABELS[newStatus]}`,
+          buttons: [{ text: "OK" }],
+        });
+        setSelectedMessage(null);
+        setAdminNotes("");
+        loadMessages();
+      } else {
+        showAlert({
+          title: "Error",
+          message: result.error || "Failed to update status",
+          buttons: [{ text: "OK" }],
+        });
+      }
+    } catch (error) {
+      showAlert({
+        title: "Error",
+        message: "An unexpected error occurred",
+        buttons: [{ text: "OK" }],
+      });
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const formatDate = (dateString: string) => {
+    const date = new Date(dateString);
+    return date.toLocaleDateString("en-PH", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  };
+
+  if (isLoading) {
+    return (
+      <View
+        style={[styles.loadingContainer, { backgroundColor: theme.colors.background }]}
+      >
+        <ActivityIndicator size="large" color={theme.colors.primary} />
+        <ThemedText variant="body" color="secondary" style={{ marginTop: 16 }}>
+          Loading messages...
+        </ThemedText>
+      </View>
+    );
+  }
+
+  if (!isAdmin) {
+    return <>{AlertComponent}</>;
+  }
+
+  return (
+    <SafeAreaView
+      style={[styles.container, { backgroundColor: theme.colors.background }]}
+      edges={["top"]}
+    >
+      {AlertComponent}
+
+      {/* Header */}
+      <View style={[styles.header, { borderBottomColor: theme.colors.border }]}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+          <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
+        </TouchableOpacity>
+        <View style={styles.headerContent}>
+          <ThemedText variant="h4" weight="bold">
+            Support Messages
+          </ThemedText>
+          <ThemedText variant="small" color="secondary">
+            {totalMessages} total messages
+          </ThemedText>
+        </View>
+        <View style={{ width: 40 }} />
+      </View>
+
+      {/* Filter Tabs */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.filterContainer}
+        contentContainerStyle={styles.filterContent}
+      >
+        {(["all", "pending", "in_progress", "resolved", "closed"] as FilterType[]).map(
+          (filterOption) => (
+            <TouchableOpacity
+              key={filterOption}
+              style={[
+                styles.filterTab,
+                {
+                  backgroundColor:
+                    filter === filterOption ? theme.colors.primary : theme.colors.surface,
+                  borderColor: theme.colors.border,
+                },
+              ]}
+              onPress={() => setFilter(filterOption)}
+            >
+              <Text
+                style={[
+                  styles.filterText,
+                  { color: filter === filterOption ? "white" : theme.colors.text },
+                ]}
+              >
+                {filterOption === "all"
+                  ? "All"
+                  : filterOption === "in_progress"
+                  ? "In Progress"
+                  : filterOption.charAt(0).toUpperCase() + filterOption.slice(1)}
+              </Text>
+            </TouchableOpacity>
+          )
+        )}
+      </ScrollView>
+
+      {/* Messages List */}
+      <ScrollView
+        style={styles.messagesList}
+        contentContainerStyle={styles.messagesContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={handleRefresh}
+            tintColor={theme.colors.primary}
+          />
+        }
+      >
+        {messages.length === 0 ? (
+          <View style={styles.emptyState}>
+            <Ionicons name="mail-open-outline" size={64} color={theme.colors.textSecondary} />
+            <ThemedText variant="body" color="secondary" style={{ marginTop: 16 }}>
+              No messages found
+            </ThemedText>
+          </View>
+        ) : (
+          messages.map((message) => (
+            <TouchableOpacity
+              key={message.id}
+              style={[styles.messageCard, { backgroundColor: theme.colors.surface }]}
+              onPress={() => {
+                setSelectedMessage(message);
+                setAdminNotes(message.admin_notes || "");
+              }}
+            >
+              <View style={styles.messageHeader}>
+                <View style={styles.messageType}>
+                  <View
+                    style={[
+                      styles.typeIcon,
+                      { backgroundColor: `${TYPE_COLORS[message.message_type]}20` },
+                    ]}
+                  >
+                    <Ionicons
+                      name={TYPE_ICONS[message.message_type] as any}
+                      size={16}
+                      color={TYPE_COLORS[message.message_type]}
+                    />
+                  </View>
+                  <Text style={[styles.typeLabel, { color: TYPE_COLORS[message.message_type] }]}>
+                    {message.message_type.charAt(0).toUpperCase() + message.message_type.slice(1)}
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.statusBadge,
+                    { backgroundColor: `${STATUS_COLORS[message.status]}20` },
+                  ]}
+                >
+                  <Text style={[styles.statusText, { color: STATUS_COLORS[message.status] }]}>
+                    {STATUS_LABELS[message.status]}
+                  </Text>
+                </View>
+              </View>
+
+              {message.subject && (
+                <ThemedText variant="body" weight="semiBold" style={{ marginBottom: 4 }}>
+                  {message.subject}
+                </ThemedText>
+              )}
+
+              <ThemedText variant="small" color="secondary" numberOfLines={2}>
+                {message.message}
+              </ThemedText>
+
+              <View style={styles.messageFooter}>
+                <ThemedText variant="small" color="secondary">
+                  {message.user_email}
+                </ThemedText>
+                <ThemedText variant="small" color="secondary">
+                  {formatDate(message.created_at)}
+                </ThemedText>
+              </View>
+            </TouchableOpacity>
+          ))
+        )}
+      </ScrollView>
+
+      {/* Message Detail Modal */}
+      <Modal
+        visible={!!selectedMessage}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setSelectedMessage(null)}
+      >
+        <SafeAreaView
+          style={[styles.modalContainer, { backgroundColor: theme.colors.background }]}
+        >
+          {/* Modal Header */}
+          <View style={[styles.modalHeader, { borderBottomColor: theme.colors.border }]}>
+            <TouchableOpacity onPress={() => setSelectedMessage(null)}>
+              <Ionicons name="close" size={24} color={theme.colors.text} />
+            </TouchableOpacity>
+            <ThemedText variant="h4" weight="bold">
+              Message Details
+            </ThemedText>
+            <View style={{ width: 24 }} />
+          </View>
+
+          {selectedMessage && (
+            <ScrollView style={styles.modalContent}>
+              {/* Type & Status */}
+              <View style={styles.detailRow}>
+                <View style={styles.messageType}>
+                  <View
+                    style={[
+                      styles.typeIcon,
+                      { backgroundColor: `${TYPE_COLORS[selectedMessage.message_type]}20` },
+                    ]}
+                  >
+                    <Ionicons
+                      name={TYPE_ICONS[selectedMessage.message_type] as any}
+                      size={20}
+                      color={TYPE_COLORS[selectedMessage.message_type]}
+                    />
+                  </View>
+                  <Text
+                    style={[
+                      styles.typeLabel,
+                      { color: TYPE_COLORS[selectedMessage.message_type], fontSize: 16 },
+                    ]}
+                  >
+                    {selectedMessage.message_type.charAt(0).toUpperCase() +
+                      selectedMessage.message_type.slice(1)}
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.statusBadge,
+                    { backgroundColor: `${STATUS_COLORS[selectedMessage.status]}20` },
+                  ]}
+                >
+                  <Text
+                    style={[styles.statusText, { color: STATUS_COLORS[selectedMessage.status] }]}
+                  >
+                    {STATUS_LABELS[selectedMessage.status]}
+                  </Text>
+                </View>
+              </View>
+
+              {/* User Info */}
+              <View style={[styles.detailCard, { backgroundColor: theme.colors.surface }]}>
+                <Text style={[styles.detailLabel, { color: theme.colors.textSecondary }]}>
+                  From
+                </Text>
+                <ThemedText variant="body" weight="medium">
+                  {selectedMessage.user_email}
+                </ThemedText>
+                <Text style={[styles.detailLabel, { color: theme.colors.textSecondary, marginTop: 12 }]}>
+                  Submitted
+                </Text>
+                <ThemedText variant="body">
+                  {formatDate(selectedMessage.created_at)}
+                </ThemedText>
+                {selectedMessage.app_version && (
+                  <>
+                    <Text style={[styles.detailLabel, { color: theme.colors.textSecondary, marginTop: 12 }]}>
+                      App Version
+                    </Text>
+                    <ThemedText variant="body">{selectedMessage.app_version}</ThemedText>
+                  </>
+                )}
+              </View>
+
+              {/* Subject */}
+              {selectedMessage.subject && (
+                <View style={[styles.detailCard, { backgroundColor: theme.colors.surface }]}>
+                  <Text style={[styles.detailLabel, { color: theme.colors.textSecondary }]}>
+                    Subject
+                  </Text>
+                  <ThemedText variant="body" weight="semiBold">
+                    {selectedMessage.subject}
+                  </ThemedText>
+                </View>
+              )}
+
+              {/* Message */}
+              <View style={[styles.detailCard, { backgroundColor: theme.colors.surface }]}>
+                <Text style={[styles.detailLabel, { color: theme.colors.textSecondary }]}>
+                  Message
+                </Text>
+                <ThemedText variant="body">{selectedMessage.message}</ThemedText>
+              </View>
+
+              {/* Admin Notes */}
+              <View style={[styles.detailCard, { backgroundColor: theme.colors.surface }]}>
+                <Text style={[styles.detailLabel, { color: theme.colors.textSecondary }]}>
+                  Admin Notes
+                </Text>
+                <TextInput
+                  style={[
+                    styles.notesInput,
+                    {
+                      backgroundColor: theme.colors.background,
+                      color: theme.colors.text,
+                      borderColor: theme.colors.border,
+                    },
+                  ]}
+                  placeholder="Add notes about this message..."
+                  placeholderTextColor={theme.colors.textSecondary}
+                  value={adminNotes}
+                  onChangeText={setAdminNotes}
+                  multiline
+                  numberOfLines={3}
+                />
+              </View>
+
+              {/* Status Actions */}
+              <View style={[styles.detailCard, { backgroundColor: theme.colors.surface }]}>
+                <Text style={[styles.detailLabel, { color: theme.colors.textSecondary }]}>
+                  Update Status
+                </Text>
+                <View style={styles.statusActions}>
+                  {(["pending", "in_progress", "resolved", "closed"] as const).map((status) => (
+                    <TouchableOpacity
+                      key={status}
+                      style={[
+                        styles.statusButton,
+                        {
+                          backgroundColor:
+                            selectedMessage.status === status
+                              ? STATUS_COLORS[status]
+                              : `${STATUS_COLORS[status]}20`,
+                          borderColor: STATUS_COLORS[status],
+                        },
+                      ]}
+                      onPress={() => handleUpdateStatus(status)}
+                      disabled={isProcessing || selectedMessage.status === status}
+                    >
+                      {isProcessing ? (
+                        <ActivityIndicator size="small" color={STATUS_COLORS[status]} />
+                      ) : (
+                        <Text
+                          style={[
+                            styles.statusButtonText,
+                            {
+                              color:
+                                selectedMessage.status === status
+                                  ? "white"
+                                  : STATUS_COLORS[status],
+                            },
+                          ]}
+                        >
+                          {STATUS_LABELS[status]}
+                        </Text>
+                      )}
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            </ScrollView>
+          )}
+        </SafeAreaView>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+  },
+  backButton: { padding: 4 },
+  headerContent: { flex: 1, alignItems: "center" },
+  filterContainer: {
+    maxHeight: 50,
+    borderBottomWidth: 1,
+    borderBottomColor: "transparent",
+  },
+  filterContent: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    gap: 8,
+    flexDirection: "row",
+  },
+  filterTab: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  filterText: { fontSize: 13, fontWeight: "600" },
+  messagesList: { flex: 1 },
+  messagesContent: { padding: 16, gap: 12 },
+  emptyState: { alignItems: "center", paddingVertical: 60 },
+  messageCard: {
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+  },
+  messageHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  messageType: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  typeIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  typeLabel: { fontSize: 13, fontWeight: "600" },
+  statusBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  statusText: { fontSize: 12, fontWeight: "600" },
+  messageFooter: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(0,0,0,0.05)",
+  },
+  modalContainer: { flex: 1 },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+  },
+  modalContent: { flex: 1, padding: 16 },
+  detailRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 16,
+  },
+  detailCard: {
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+  },
+  detailLabel: {
+    fontSize: 12,
+    fontWeight: "600",
+    textTransform: "uppercase",
+    marginBottom: 4,
+  },
+  notesInput: {
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 12,
+    minHeight: 80,
+    textAlignVertical: "top",
+    marginTop: 8,
+  },
+  statusActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 8,
+  },
+  statusButton: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    minWidth: 100,
+    alignItems: "center",
+  },
+  statusButtonText: { fontSize: 13, fontWeight: "600" },
+});

@@ -1,23 +1,23 @@
 import { useSearch } from "@/contexts/SearchContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import {
-  DiningSpot,
-  searchByBudget,
-  SearchResult,
-  searchWithMenuItems,
+    DiningSpot,
+    searchByBudget,
+    SearchResult,
+    searchWithMenuItems,
 } from "@/services/restaurantService";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
-  Keyboard,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Keyboard,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
 
 interface SearchBarProps {
@@ -267,6 +267,17 @@ export default function SearchBar({
       if (restaurant) {
         // Pass menu item ID for deep linking
         onRestaurantSelect(restaurant, result.menuItem.id);
+      }
+    } else if (
+      result.type === "service_item" &&
+      result.serviceItem &&
+      onRestaurantSelect
+    ) {
+      const spot = allSpots.find((s) => s.id === result.serviceItem!.spotId);
+      if (spot) {
+        // Mutate a hint for the bottom sheet to auto-switch tabs
+        (spot as any)._highlightedServiceItemId = result.serviceItem.id;
+        onRestaurantSelect(spot);
       }
     }
 
@@ -559,7 +570,14 @@ export default function SearchBar({
           >
             {suggestions.map((result, index) => {
               const isRestaurant = result.type === "restaurant";
-              const item = isRestaurant ? result.restaurant : result.menuItem;
+              const isMenuItem = result.type === "menu_item";
+              const isServiceItem = result.type === "service_item";
+
+              const item = isRestaurant
+                ? result.restaurant
+                : isMenuItem
+                  ? result.menuItem
+                  : result.serviceItem;
               if (!item) return null;
 
               return (
@@ -584,17 +602,27 @@ export default function SearchBar({
                       {
                         backgroundColor: isRestaurant
                           ? theme.colors.primary + "15"
-                          : theme.colors.accent + "15",
+                          : isMenuItem
+                            ? theme.colors.accent + "15"
+                            : theme.colors.info + "15",
                       },
                     ]}
                   >
                     <Ionicons
-                      name={isRestaurant ? "storefront" : "fast-food"}
+                      name={
+                        isRestaurant
+                          ? "storefront"
+                          : isMenuItem
+                            ? "fast-food"
+                            : "cube-outline"
+                      }
                       size={18}
                       color={
                         isRestaurant
                           ? theme.colors.primary
-                          : theme.colors.accent
+                          : isMenuItem
+                            ? theme.colors.accent
+                            : theme.colors.info
                       }
                     />
                   </View>
@@ -610,7 +638,7 @@ export default function SearchBar({
                         {item.name}
                       </Text>
                     </View>
-                    {!isRestaurant && result.menuItem && (
+                    {isMenuItem && result.menuItem && (
                       <Text
                         style={[
                           styles.restaurantName,
@@ -621,8 +649,19 @@ export default function SearchBar({
                         at {result.menuItem.restaurantName}
                       </Text>
                     )}
+                    {isServiceItem && result.serviceItem && (
+                      <Text
+                        style={[
+                          styles.restaurantName,
+                          { color: theme.colors.textSecondary },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        at {result.serviceItem.spotName}
+                      </Text>
+                    )}
                     <View style={styles.suggestionMeta}>
-                      {!isRestaurant && result.menuItem && (
+                      {isMenuItem && result.menuItem && (
                         <Text
                           style={[
                             styles.priceText,
@@ -632,7 +671,17 @@ export default function SearchBar({
                           ₱{result.menuItem.price}
                         </Text>
                       )}
-                      {!isRestaurant && result.menuItem?.calories && (
+                      {isServiceItem && result.serviceItem && result.serviceItem.price !== null && (
+                        <Text
+                          style={[
+                            styles.priceText,
+                            { color: theme.colors.primary },
+                          ]}
+                        >
+                          ₱{result.serviceItem.price}
+                        </Text>
+                      )}
+                      {isMenuItem && result.menuItem?.calories && (
                         <Text
                           style={[
                             styles.calorieText,
@@ -642,7 +691,19 @@ export default function SearchBar({
                           {result.menuItem.calories} cal
                         </Text>
                       )}
-                      {isRestaurant && result.restaurant?.price_range_text && (
+                      {isServiceItem && result.serviceItem?.category && (
+                        <Text
+                          style={[
+                            styles.calorieText,
+                            { color: theme.colors.textSecondary },
+                          ]}
+                        >
+                          {result.serviceItem.category}
+                        </Text>
+                      )}
+                      {isRestaurant &&
+                        result.restaurant?.price_range_text &&
+                        result.restaurant?.spot_type !== "campus_service" && (
                         <Text
                           style={[
                             styles.priceRangeText,

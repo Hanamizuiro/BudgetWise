@@ -5,19 +5,19 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
-    hasCompletedPreferences,
-    hasSelectedPreferences,
+  hasCompletedPreferences,
+  hasSelectedPreferences,
 } from "@/services/preferencesService";
 import {
-    subscribeToDiningSpotsChanges,
-    subscribeToReviewsChanges,
-    unsubscribeChannel,
+  subscribeToDiningSpotsChanges,
+  subscribeToReviewsChanges,
+  unsubscribeChannel,
 } from "@/services/realtimeSync";
 import {
-    DiningSpot,
-    formatPriceRange,
-    getPersonalizedRecommendationsOffline,
-    getTopReviewedRestaurants,
+  DiningSpot,
+  formatPriceRange,
+  getPersonalizedRecommendationsOffline,
+  getTopReviewedRestaurants,
 } from "@/services/restaurantService";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
@@ -27,13 +27,13 @@ import { RealtimeChannel } from "@supabase/supabase-js";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-    FlatList,
-    Modal,
-    RefreshControl,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  FlatList,
+  Modal,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 
 /**
@@ -341,8 +341,8 @@ const RecommendedScreen: React.FC = () => {
         style={[styles.emptyDescription, { color: theme.colors.textSecondary }]}
       >
         {user
-          ? "Complete your preferences to discover personalized dining spots just for you"
-          : "Sign in to get personalized restaurant recommendations"}
+          ? "Complete your preferences to discover personalized food spots just for you"
+          : "Sign in to get personalized food spot recommendations"}
       </Text>
       {user ? (
         <TouchableOpacity

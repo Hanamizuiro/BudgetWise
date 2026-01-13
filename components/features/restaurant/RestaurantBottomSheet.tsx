@@ -1,6 +1,7 @@
 import MenuTab from '@/components/features/restaurant/tabs/MenuTab';
 import OverviewTab from '@/components/features/restaurant/tabs/OverviewTab';
 import ReviewsTab from '@/components/features/restaurant/tabs/ReviewsTab';
+import ServiceItemsTab from '@/components/features/restaurant/tabs/ServiceItemsTab';
 import ReviewForm from '@/components/features/reviews/ReviewForm';
 import { useFavorites } from '@/contexts/FavoritesContext';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -10,7 +11,7 @@ import { logger } from '@/utils/logger';
 import { Ionicons } from '@expo/vector-icons';
 import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import { RealtimeChannel } from '@supabase/supabase-js';
-import React, { memo, useEffect, useRef, useState } from 'react';
+import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 interface RestaurantBottomSheetProps {
@@ -21,7 +22,7 @@ interface RestaurantBottomSheetProps {
     onSpotUpdate?: (updatedSpot: DiningSpot) => void; // Callback to notify parent of updates
 }
 
-type TabType = 'overview' | 'menu' | 'reviews'; // 'discussion' commented out
+type TabType = 'overview' | 'menu' | 'reviews' | 'services'; // 'discussion' commented out
 
 function RestaurantBottomSheet({ 
     spot: initialSpot, 
@@ -38,6 +39,7 @@ function RestaurantBottomSheet({
     const [editingReview, setEditingReview] = useState<any>(null);
     const [spot, setSpot] = useState<DiningSpot | null>(initialSpot);
     const highlightedMenuItemId = (initialSpot as any)?._highlightedMenuItemId;
+    const highlightedServiceItemId = (initialSpot as any)?._highlightedServiceItemId;
 
     // Auto-switch to menu tab if menu item is highlighted
     useEffect(() => {
@@ -45,6 +47,13 @@ function RestaurantBottomSheet({
             setActiveTab('menu');
         }
     }, [highlightedMenuItemId]);
+
+    // Auto-switch to services tab if a campus service item is highlighted
+    useEffect(() => {
+        if (highlightedServiceItemId && (spot as any)?.spot_type === 'campus_service' && Boolean((spot as any)?.has_items_list)) {
+            setActiveTab('services');
+        }
+    }, [highlightedServiceItemId, spot]);
     
     // Real-time sync refs
     const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
@@ -174,12 +183,41 @@ function RestaurantBottomSheet({
     };
 
     // Reordered: Overview, Menu, Reviews (Discussion commented out - no functionality yet)
-    const tabs: { id: TabType; label: string; icon: string }[] = [
-        { id: 'overview', label: 'Overview', icon: 'information-circle-outline' },
-        { id: 'menu', label: 'Menu', icon: 'restaurant-outline' },
-        { id: 'reviews', label: 'Reviews', icon: 'star-outline' },
-        // { id: 'discussion', label: 'Discussion', icon: 'chatbubbles-outline' },
-    ];
+    const allTabs: { id: TabType; label: string; icon: string }[] = useMemo(
+        () => [
+            { id: 'overview', label: 'Overview', icon: 'information-circle-outline' },
+            { id: 'menu', label: 'Menu', icon: 'restaurant-outline' },
+            { id: 'reviews', label: 'Reviews', icon: 'star-outline' },
+            // { id: 'discussion', label: 'Discussion', icon: 'chatbubbles-outline' },
+        ],
+        []
+    );
+
+    // Filter tabs based on spot type
+    // Campus services: show overview + services tab (if has_items_list is true)
+    // Dining spots: show all tabs
+    const tabs = useMemo(() => {
+        if (spot.spot_type === 'campus_service') {
+            const hasItemsList = Boolean((spot as any).has_items_list);
+            return [
+                { id: 'overview' as TabType, label: 'Overview', icon: 'information-circle-outline' },
+                ...(hasItemsList
+                    ? [{ id: 'services' as TabType, label: 'Services', icon: 'list-outline' }]
+                    : []),
+            ];
+        }
+
+        return allTabs;
+    }, [spot.spot_type, (spot as any).has_items_list, allTabs]);
+
+    // If the current active tab isn't available for this spot (e.g. Services disabled),
+    // force-switch back to Overview so the services content can't remain visible.
+    useEffect(() => {
+        const isActiveTabValid = tabs.some((t) => t.id === activeTab);
+        if (!isActiveTabValid) {
+            setActiveTab('overview');
+        }
+    }, [tabs, activeTab]);
 
     return (
         <>
@@ -293,6 +331,14 @@ function RestaurantBottomSheet({
                         <ReviewsTab
                             restaurantId={spot.id}
                             onWriteReview={handleWriteReview}
+                        />
+                    )}
+                    {activeTab === 'services' && (
+                        <ServiceItemsTab
+                            diningSpotId={spot.id}
+                            useBottomSheet={true}
+                            isAdmin={false}
+                            highlightedItemId={highlightedServiceItemId}
                         />
                     )}
                     {/* Discussion tab commented out - no functionality yet */}

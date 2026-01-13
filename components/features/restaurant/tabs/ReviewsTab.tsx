@@ -209,13 +209,13 @@ export default function ReviewsTab({
                 style={[
                   styles.avatar,
                   styles.avatarPlaceholder,
-                  { backgroundColor: theme.colors.primaryLight },
+                  { backgroundColor: theme.colors.primary },
                 ]}
               >
                 <Ionicons
                   name="person"
                   size={20}
-                  color={theme.colors.primary}
+                  color="#FFFFFF"
                 />
               </View>
             )}
@@ -315,9 +315,16 @@ export default function ReviewsTab({
     <EmptyState
       icon="chatbox-outline"
       title="No reviews yet"
-      message="Be the first to share your experience!"
-      actionLabel={user ? "Write a Review" : undefined}
-      onAction={user ? () => onWriteReview() : undefined}
+      description="Be the first to share your experience!"
+      action={
+        user
+          ? {
+              label: "Write a Review",
+              onPress: () => onWriteReview(),
+              icon: "create-outline",
+            }
+          : undefined
+      }
     />
   );
 

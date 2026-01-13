@@ -1,6 +1,5 @@
 import CustomAlert, { AlertButton } from "@/components/ui/CustomAlert";
 import {
-  ThemedBadge,
   ThemedButton,
   ThemedText,
 } from "@/components/ui/ThemedComponents";
@@ -12,6 +11,7 @@ import {
   savePreferences,
 } from "@/services/preferencesService";
 import { getAvailableFoodCategories } from "@/services/restaurantService";
+import { supabase } from "@/services/supabase";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
@@ -78,7 +78,7 @@ export default function PreferencesScreen() {
   const router = useRouter();
   const navigation = useNavigation();
   const params = useLocalSearchParams();
-  const { user } = useAuth();
+  const { user, session } = useAuth();
   const isMountedRef = useRef(true);
 
   const isFirstTime = params.firstTime === "true";
@@ -127,6 +127,36 @@ export default function PreferencesScreen() {
     setAlertButtons(buttons);
     setAlertVisible(true);
   };
+
+  // Check for valid session on mount - redirect to login if no session
+  useEffect(() => {
+    // Use session from context first, then verify with Supabase
+    if (!session && isFirstTime) {
+      logger.warn("[Preferences] No session in context, checking Supabase...");
+      
+      const checkSession = async () => {
+        const { data: { session: supabaseSession } } = await supabase.auth.getSession();
+        
+        if (!supabaseSession) {
+          logger.warn("[Preferences] No valid session found, redirecting to login");
+          // Show alert and redirect
+          showAlert(
+            "Sign In Required",
+            "You need to sign in to set up your preferences. If you just registered, please check your email to verify your account first.",
+            [{
+              text: "Sign In",
+              onPress: async () => {
+                await supabase.auth.signOut();
+                router.replace("/(auth)/login");
+              }
+            }]
+          );
+        }
+      };
+      
+      checkSession();
+    }
+  }, [session, isFirstTime]);
 
   // Load existing preferences
   useEffect(() => {
@@ -339,10 +369,28 @@ export default function PreferencesScreen() {
         setSaving(false);
       }
 
-      // Show user-friendly error message
-      const errorMessage =
-        error?.message || "Could not save preferences. Please try again.";
-      showAlert("Error", errorMessage);
+      // Check if this is an auth/RLS error
+      const errorMessage = error?.message || "";
+      const isAuthError = errorMessage.includes("row-level security") ||
+                          errorMessage.includes("not authenticated") ||
+                          errorMessage.includes("session") ||
+                          error?.code === "42501";
+
+      if (isAuthError) {
+        showAlert(
+          "Session Expired",
+          "Please sign in again to continue.",
+          [{
+            text: "Sign In",
+            onPress: async () => {
+              await supabase.auth.signOut();
+              router.replace("/(auth)/login");
+            }
+          }]
+        );
+      } else {
+        showAlert("Error", errorMessage || "Could not save preferences. Please try again.");
+      }
     }
   };
 
@@ -409,9 +457,28 @@ export default function PreferencesScreen() {
         setSaving(false);
       }
 
-      const errorMessage =
-        error?.message || "Could not skip. Please try again.";
-      showAlert("Error", errorMessage);
+      // Check if this is an auth/RLS error
+      const errorMessage = error?.message || "";
+      const isAuthError = errorMessage.includes("row-level security") ||
+                          errorMessage.includes("not authenticated") ||
+                          errorMessage.includes("session") ||
+                          error?.code === "42501";
+
+      if (isAuthError) {
+        showAlert(
+          "Session Expired",
+          "Please sign in again to continue.",
+          [{
+            text: "Sign In",
+            onPress: async () => {
+              await supabase.auth.signOut();
+              router.replace("/(auth)/login");
+            }
+          }]
+        );
+      } else {
+        showAlert("Error", errorMessage || "Could not skip. Please try again.");
+      }
     }
   };
 
@@ -454,7 +521,7 @@ export default function PreferencesScreen() {
             <View style={styles.backButton} />
           )}
           <ThemedText variant="h3" weight="bold">
-            {isFirstTime ? "Choose Your Preferences" : "Edit Preferences"}
+            {isFirstTime ? "Choose Preferences" : "Edit Preferences"}
           </ThemedText>
           <View style={styles.backButton} />
         </View>
@@ -463,21 +530,6 @@ export default function PreferencesScreen() {
           style={styles.scroll}
           contentContainerStyle={styles.content}
         >
-          {/* Selection counter */}
-          {isFirstTime && selected.length > 0 && (
-            <Animated.View
-              entering={FadeIn.duration(300)}
-              style={[
-                styles.counter,
-                { backgroundColor: theme.colors.surface },
-              ]}
-            >
-              <ThemedBadge variant="success">
-                {selected.length} selected
-              </ThemedBadge>
-            </Animated.View>
-          )}
-
           {/* Description */}
           <ThemedText
             variant="body"
@@ -485,8 +537,8 @@ export default function PreferencesScreen() {
             style={styles.description}
           >
             {isFirstTime
-              ? "Choose cuisines you love to get personalized recommendations"
-              : "Update your favorite cuisines to improve your recommendations"}
+              ? "Choose your preferences you love to get personalized recommendations"
+              : "Update your favorite preferences to improve your recommendations"}
           </ThemedText>
 
           {/* Categories grid */}

@@ -1,8 +1,8 @@
 import { logger } from "@/utils/logger";
 import { isOnline } from "./networkDetector";
 import {
-  clearDiningSpotsCache,
-  clearRecommendationsCache,
+    clearDiningSpotsCache,
+    clearRecommendationsCache,
 } from "./offlineCache";
 import { supabase } from "./supabase";
 
@@ -798,6 +798,21 @@ export const updateDiningSpot = async (
 export const deleteDiningSpot = async (spotId: string): Promise<boolean> => {
   requireOnline("delete dining spot");
 
+  // First, get the owner_id from the dining spot so we can clean up related records
+  const { data: spot, error: fetchError } = await supabase
+    .from("dining_spots")
+    .select("owner_id")
+    .eq("id", spotId)
+    .single();
+
+  if (fetchError) {
+    logger.error("[Admin] Error fetching dining spot for deletion:", fetchError);
+    // Continue with deletion anyway
+  }
+
+  const ownerId = spot?.owner_id;
+
+  // Delete the dining spot
   const { error } = await supabase
     .from("dining_spots")
     .delete()
@@ -806,6 +821,33 @@ export const deleteDiningSpot = async (spotId: string): Promise<boolean> => {
   if (error) {
     logger.error("[Admin] Error deleting dining spot:", error);
     return false;
+  }
+
+  // Clean up related records so user can submit again
+  if (ownerId) {
+    // Delete the restaurant submission(s) linked to this owner
+    const { error: submissionError } = await supabase
+      .from("restaurant_submissions")
+      .delete()
+      .eq("owner_id", ownerId);
+
+    if (submissionError) {
+      logger.error("[Admin] Error deleting restaurant submissions:", submissionError);
+      // Don't fail the whole operation
+    }
+
+    // Delete the restaurant owner record so user can register again
+    const { error: ownerError } = await supabase
+      .from("restaurant_owners")
+      .delete()
+      .eq("id", ownerId);
+
+    if (ownerError) {
+      logger.error("[Admin] Error deleting restaurant owner:", ownerError);
+      // Don't fail the whole operation
+    }
+
+    logger.log("[Admin] Cleaned up owner and submission records for owner:", ownerId);
   }
 
   // Clear caches to force fresh data on next load
@@ -1311,11 +1353,12 @@ export type CampusServiceSpot = {
   address: string | null;
   latitude: number;
   longitude: number;
-  service_category: CampusServiceCategory;
+  service_category: string; // Can be comma-separated for multiple categories
   image_url: string | null;
   phone: string | null;
   hours: string | null;
   is_visible: boolean;
+  has_items_list: boolean; // Enable items/services list feature for future use
   average_rating: number;
   total_reviews: number;
   created_at: string;
@@ -1342,7 +1385,7 @@ export const getCampusServices = async (): Promise<CampusServiceSpot[]> => {
         `
         id, name, description, address, latitude, longitude,
         service_category, image_url, phone, hours, is_visible,
-        average_rating, total_reviews, created_at
+        has_items_list, average_rating, total_reviews, created_at
       `
       )
       .eq("spot_type", "campus_service")
@@ -1491,6 +1534,175 @@ export const deleteCampusService = async (
     return { success: true };
   } catch (error) {
     logger.error("[Admin] Error in deleteCampusService:", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Unknown error",
+    };
+  }
+};
+
+// ============================================================================
+// Service Items Management (for campus services)
+// ============================================================================
+
+export type ServiceItem = {
+  id: string;
+  dining_spot_id: string;
+  name: string;
+  description: string | null;
+  price: number | null;
+  category: string | null;
+  is_available: boolean;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+};
+
+/**
+ * Get all service items for a campus service spot
+ */
+export const getServiceItems = async (
+  diningSpotId: string
+): Promise<ServiceItem[]> => {
+  try {
+    const { data, error } = await supabase
+      .from("service_items")
+      .select("*")
+      .eq("dining_spot_id", diningSpotId)
+      .order("category", { ascending: true, nullsFirst: false })
+      .order("sort_order", { ascending: true })
+      .order("name", { ascending: true });
+
+    if (error) {
+      logger.error("[Admin] Error fetching service items:", error);
+      return [];
+    }
+
+    return (data || []) as ServiceItem[];
+  } catch (error) {
+    logger.error("[Admin] Error in getServiceItems:", error);
+    return [];
+  }
+};
+
+/**
+ * Create a new service item
+ */
+export const createServiceItem = async (
+  item: Omit<ServiceItem, "id" | "created_at" | "updated_at">
+): Promise<{ success: boolean; id?: string; error?: string }> => {
+  try {
+    requireOnline("create service item");
+
+    const { data, error } = await supabase
+      .from("service_items")
+      .insert(item)
+      .select("id")
+      .single();
+
+    if (error) {
+      logger.error("[Admin] Error creating service item:", error);
+      return { success: false, error: error.message };
+    }
+
+    logger.info("[Admin] Service item created:", { id: data.id, name: item.name });
+    return { success: true, id: data.id };
+  } catch (error) {
+    logger.error("[Admin] Error in createServiceItem:", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Unknown error",
+    };
+  }
+};
+
+/**
+ * Update a service item
+ */
+export const updateServiceItem = async (
+  id: string,
+  updates: Partial<Omit<ServiceItem, "id" | "dining_spot_id" | "created_at" | "updated_at">>
+): Promise<{ success: boolean; error?: string }> => {
+  try {
+    requireOnline("update service item");
+
+    const { error } = await supabase
+      .from("service_items")
+      .update(updates)
+      .eq("id", id);
+
+    if (error) {
+      logger.error("[Admin] Error updating service item:", error);
+      return { success: false, error: error.message };
+    }
+
+    logger.info("[Admin] Service item updated:", { id });
+    return { success: true };
+  } catch (error) {
+    logger.error("[Admin] Error in updateServiceItem:", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Unknown error",
+    };
+  }
+};
+
+/**
+ * Delete a service item
+ */
+export const deleteServiceItem = async (
+  id: string
+): Promise<{ success: boolean; error?: string }> => {
+  try {
+    requireOnline("delete service item");
+
+    const { error } = await supabase
+      .from("service_items")
+      .delete()
+      .eq("id", id);
+
+    if (error) {
+      logger.error("[Admin] Error deleting service item:", error);
+      return { success: false, error: error.message };
+    }
+
+    logger.info("[Admin] Service item deleted:", { id });
+    return { success: true };
+  } catch (error) {
+    logger.error("[Admin] Error in deleteServiceItem:", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Unknown error",
+    };
+  }
+};
+
+/**
+ * Bulk update service items order
+ */
+export const updateServiceItemsOrder = async (
+  items: { id: string; sort_order: number }[]
+): Promise<{ success: boolean; error?: string }> => {
+  try {
+    requireOnline("update service items order");
+
+    // Update each item's sort_order
+    for (const item of items) {
+      const { error } = await supabase
+        .from("service_items")
+        .update({ sort_order: item.sort_order })
+        .eq("id", item.id);
+
+      if (error) {
+        logger.error("[Admin] Error updating service item order:", error);
+        return { success: false, error: error.message };
+      }
+    }
+
+    logger.info("[Admin] Service items order updated:", { count: items.length });
+    return { success: true };
+  } catch (error) {
+    logger.error("[Admin] Error in updateServiceItemsOrder:", error);
     return {
       success: false,
       error: error instanceof Error ? error.message : "Unknown error",

@@ -133,8 +133,8 @@ function ToastItem({ toast, onDismiss }: ToastItemProps) {
 
     return (
         <Animated.View
-            entering={SlideInUp.springify().damping(20).stiffness(90)}
-            exiting={SlideOutUp.springify().damping(20).stiffness(90)}
+            entering={SlideInUp.duration(200)}
+            exiting={SlideOutUp.duration(150)}
             style={[
                 styles.toastContainer,
                 {

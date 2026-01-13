@@ -3,35 +3,37 @@ import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import {
-  AdminRole,
-  checkIsAdmin,
-  getAdminUser,
-  getAllUsersWithAdminStatus,
-  promoteUserToAdmin,
-  removeAdminPrivileges,
-  updateAdminRole,
-  UserWithAdminStatus,
+    AdminRole,
+    checkIsAdmin,
+    getAdminUser,
+    getAllUsersWithAdminStatus,
+    promoteUserToAdmin,
+    removeAdminPrivileges,
+    updateAdminRole,
+    UserWithAdminStatus,
 } from "@/services/adminService";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  FlatList,
-  Modal,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    FlatList,
+    Modal,
+    RefreshControl,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function ManageAdminsScreen() {
   const { theme } = useTheme();
   const { user } = useAuth();
   const router = useRouter();
   const { showAlert, AlertComponent } = useCustomAlert();
+  const insets = useSafeAreaInsets();
 
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -347,6 +349,7 @@ export default function ManageAdminsScreen() {
           {
             backgroundColor: theme.colors.surface,
             borderBottomColor: theme.colors.border,
+            paddingTop: insets.top + 16,
           },
         ]}
       >
@@ -556,7 +559,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 20,
-    paddingTop: 60,
     paddingBottom: 16,
     borderBottomWidth: 1,
   },

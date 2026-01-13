@@ -1,0 +1,835 @@
+import { ThemedText } from "@/components/ui/ThemedComponents";
+import { useTheme } from "@/contexts/ThemeContext";
+import {
+    createServiceItem,
+    deleteServiceItem,
+    getServiceItems,
+    ServiceItem,
+    updateServiceItem,
+} from "@/services/adminService";
+import { Ionicons } from "@expo/vector-icons";
+import { Stack, useLocalSearchParams } from "expo-router";
+import React, { useCallback, useEffect, useState } from "react";
+import {
+    ActivityIndicator,
+    Alert,
+    KeyboardAvoidingView,
+    Modal,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    Switch,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+interface Section {
+  name: string;
+  items: ServiceItem[];
+}
+
+interface ItemFormData {
+  name: string;
+  description: string;
+  price: string;
+  is_available: boolean;
+}
+
+interface SectionFormData {
+  name: string;
+}
+
+const INITIAL_ITEM_FORM: ItemFormData = {
+  name: "",
+  description: "",
+  price: "",
+  is_available: true,
+};
+
+const INITIAL_SECTION_FORM: SectionFormData = {
+  name: "",
+};
+
+export default function ServiceItemsScreen() {
+  const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ spotId: string; spotName: string }>();
+  const spotId = params.spotId;
+  const spotName = decodeURIComponent(params.spotName || "Service");
+
+  const [items, setItems] = useState<ServiceItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  
+  // Section modal state
+  const [sectionModalVisible, setSectionModalVisible] = useState(false);
+  const [editingSection, setEditingSection] = useState<string | null>(null);
+  const [sectionForm, setSectionForm] = useState<SectionFormData>(INITIAL_SECTION_FORM);
+  
+  // Item modal state
+  const [itemModalVisible, setItemModalVisible] = useState(false);
+  const [editingItem, setEditingItem] = useState<ServiceItem | null>(null);
+  const [selectedSection, setSelectedSection] = useState<string | null>(null);
+  const [itemForm, setItemForm] = useState<ItemFormData>(INITIAL_ITEM_FORM);
+  
+  const [isSaving, setIsSaving] = useState(false);
+
+  const fetchItems = useCallback(async () => {
+    if (!spotId) return;
+    setIsLoading(true);
+    try {
+      const data = await getServiceItems(spotId);
+      setItems(data);
+    } catch (error) {
+      console.error("Error fetching items:", error);
+      Alert.alert("Error", "Failed to load items");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [spotId]);
+
+  useEffect(() => {
+    fetchItems();
+  }, [fetchItems]);
+
+  // Group items by section (category)
+  const sections: Section[] = React.useMemo(() => {
+    const grouped = items.reduce((acc, item) => {
+      const sectionName = item.category || "Uncategorized";
+      if (!acc[sectionName]) {
+        acc[sectionName] = [];
+      }
+      acc[sectionName].push(item);
+      return acc;
+    }, {} as Record<string, ServiceItem[]>);
+
+    return Object.entries(grouped)
+      .sort(([a], [b]) => {
+        if (a === "Uncategorized") return 1;
+        if (b === "Uncategorized") return -1;
+        return a.localeCompare(b);
+      })
+      .map(([name, sectionItems]) => ({ name, items: sectionItems }));
+  }, [items]);
+
+  // Section handlers
+  const openAddSectionModal = () => {
+    setEditingSection(null);
+    setSectionForm(INITIAL_SECTION_FORM);
+    setSectionModalVisible(true);
+  };
+
+  const openEditSectionModal = (sectionName: string) => {
+    setEditingSection(sectionName);
+    setSectionForm({ name: sectionName });
+    setSectionModalVisible(true);
+  };
+
+  const closeSectionModal = () => {
+    setSectionModalVisible(false);
+    setEditingSection(null);
+    setSectionForm(INITIAL_SECTION_FORM);
+  };
+
+  const handleSaveSection = async () => {
+    if (!sectionForm.name.trim()) {
+      Alert.alert("Error", "Section name is required");
+      return;
+    }
+
+    if (editingSection) {
+      // Rename section - update all items in this section
+      setIsSaving(true);
+      try {
+        const itemsInSection = items.filter(i => i.category === editingSection);
+        for (const item of itemsInSection) {
+          await updateServiceItem(item.id, { category: sectionForm.name.trim() });
+        }
+        closeSectionModal();
+        fetchItems();
+      } catch (error) {
+        console.error("Error renaming section:", error);
+        Alert.alert("Error", "Failed to rename section");
+      } finally {
+        setIsSaving(false);
+      }
+    } else {
+      // Just close - the section will be created when an item is added to it
+      closeSectionModal();
+      // Open item modal with this section selected
+      setSelectedSection(sectionForm.name.trim());
+      setEditingItem(null);
+      setItemForm(INITIAL_ITEM_FORM);
+      setItemModalVisible(true);
+    }
+  };
+
+  const handleDeleteSection = (sectionName: string) => {
+    const itemsInSection = items.filter(i => i.category === sectionName);
+    Alert.alert(
+      "Delete Section",
+      `Are you sure you want to delete "${sectionName}" and all ${itemsInSection.length} item(s) in it?`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              for (const item of itemsInSection) {
+                await deleteServiceItem(item.id);
+              }
+              fetchItems();
+            } catch (error) {
+              console.error("Error deleting section:", error);
+              Alert.alert("Error", "Failed to delete section");
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  // Item handlers
+  const openAddItemModal = (sectionName: string) => {
+    setSelectedSection(sectionName);
+    setEditingItem(null);
+    setItemForm(INITIAL_ITEM_FORM);
+    setItemModalVisible(true);
+  };
+
+  const openEditItemModal = (item: ServiceItem) => {
+    setSelectedSection(item.category || "Uncategorized");
+    setEditingItem(item);
+    setItemForm({
+      name: item.name,
+      description: item.description || "",
+      price: item.price?.toString() || "",
+      is_available: item.is_available,
+    });
+    setItemModalVisible(true);
+  };
+
+  const closeItemModal = () => {
+    setItemModalVisible(false);
+    setEditingItem(null);
+    setSelectedSection(null);
+    setItemForm(INITIAL_ITEM_FORM);
+  };
+
+  const handleSaveItem = async () => {
+    if (!itemForm.name.trim()) {
+      Alert.alert("Error", "Item name is required");
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const itemData = {
+        dining_spot_id: spotId!,
+        name: itemForm.name.trim(),
+        description: itemForm.description.trim() || null,
+        price: itemForm.price ? parseFloat(itemForm.price) : null,
+        category: selectedSection || null,
+        is_available: itemForm.is_available,
+        sort_order: editingItem?.sort_order || items.length,
+      };
+
+      if (editingItem) {
+        await updateServiceItem(editingItem.id, itemData);
+      } else {
+        await createServiceItem(itemData);
+      }
+
+      closeItemModal();
+      fetchItems();
+    } catch (error) {
+      console.error("Error saving item:", error);
+      Alert.alert("Error", "Failed to save item");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDeleteItem = (item: ServiceItem) => {
+    Alert.alert(
+      "Delete Item",
+      `Are you sure you want to delete "${item.name}"?`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await deleteServiceItem(item.id);
+              fetchItems();
+            } catch (error) {
+              console.error("Error deleting item:", error);
+              Alert.alert("Error", "Failed to delete item");
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const toggleAvailability = async (item: ServiceItem) => {
+    try {
+      await updateServiceItem(item.id, { is_available: !item.is_available });
+      setItems((prev) =>
+        prev.map((i) =>
+          i.id === item.id ? { ...i, is_available: !i.is_available } : i
+        )
+      );
+    } catch (error) {
+      console.error("Error toggling availability:", error);
+      Alert.alert("Error", "Failed to update availability");
+    }
+  };
+
+  return (
+    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+      <Stack.Screen
+        options={{
+          title: "Manage Items",
+          headerBackTitle: "Back",
+        }}
+      />
+
+      {/* Header */}
+      <View
+        style={[
+          styles.header,
+          {
+            backgroundColor: theme.colors.surface,
+            borderBottomColor: theme.colors.border,
+            paddingTop: insets.top + 16,
+          },
+        ]}
+      >
+        <View style={styles.headerTop}>
+          <View style={{ flex: 1 }}>
+            <ThemedText variant="h3" numberOfLines={1}>
+              {spotName}
+            </ThemedText>
+            <ThemedText variant="caption" style={{ color: theme.colors.textSecondary }}>
+              {sections.length} section{sections.length !== 1 ? "s" : ""} • {items.length} item{items.length !== 1 ? "s" : ""}
+            </ThemedText>
+          </View>
+          <TouchableOpacity
+            style={[styles.addSectionButton, { backgroundColor: theme.colors.primary }]}
+            onPress={openAddSectionModal}
+          >
+            <Ionicons name="add" size={18} color="#FFFFFF" />
+            <Text style={styles.addSectionText}>Section</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {isLoading ? (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={theme.colors.primary} />
+        </View>
+      ) : (
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={styles.scrollContent}
+        >
+          {sections.length === 0 ? (
+            <View style={styles.emptyContainer}>
+              <Ionicons
+                name="folder-open-outline"
+                size={64}
+                color={theme.colors.textSecondary}
+              />
+              <ThemedText
+                variant="body"
+                style={{ color: theme.colors.textSecondary, marginTop: 16, textAlign: "center" }}
+              >
+                No sections yet
+              </ThemedText>
+              <ThemedText
+                variant="caption"
+                style={{ color: theme.colors.textSecondary, marginTop: 8, textAlign: "center" }}
+              >
+                Tap "+ Section" to create your first section
+              </ThemedText>
+            </View>
+          ) : (
+            sections.map((section) => (
+              <View
+                key={section.name}
+                style={[
+                  styles.sectionCard,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    ...theme.shadows.sm,
+                  },
+                ]}
+              >
+                {/* Section Header */}
+                <View style={styles.sectionHeader}>
+                  <View style={{ flex: 1 }}>
+                    <ThemedText variant="subtitle" style={{ fontWeight: "600" }}>
+                      {section.name}
+                    </ThemedText>
+                    <ThemedText variant="caption" style={{ color: theme.colors.textSecondary }}>
+                      {section.items.length} item{section.items.length !== 1 ? "s" : ""}
+                    </ThemedText>
+                  </View>
+                  <View style={styles.sectionActions}>
+                    <TouchableOpacity
+                      style={styles.iconButton}
+                      onPress={() => openAddItemModal(section.name)}
+                    >
+                      <Ionicons name="add-circle-outline" size={22} color={theme.colors.primary} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.iconButton}
+                      onPress={() => openEditSectionModal(section.name)}
+                    >
+                      <Ionicons name="create-outline" size={20} color={theme.colors.primary} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.iconButton}
+                      onPress={() => handleDeleteSection(section.name)}
+                    >
+                      <Ionicons name="trash-outline" size={20} color="#F44336" />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                {/* Items */}
+                {section.items.length === 0 ? (
+                  <View style={[styles.emptyItems, { borderTopColor: theme.colors.border }]}>
+                    <ThemedText variant="caption" style={{ color: theme.colors.textSecondary }}>
+                      No items in this section
+                    </ThemedText>
+                    <TouchableOpacity onPress={() => openAddItemModal(section.name)}>
+                      <ThemedText variant="caption" style={{ color: theme.colors.primary, marginTop: 4 }}>
+                        + Add item
+                      </ThemedText>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  section.items.map((item) => (
+                    <TouchableOpacity
+                      key={item.id}
+                      style={[
+                        styles.itemCard,
+                        {
+                          borderTopColor: theme.colors.border,
+                          opacity: item.is_available ? 1 : 0.6,
+                        },
+                      ]}
+                      onPress={() => openEditItemModal(item)}
+                    >
+                      <View style={styles.itemInfo}>
+                        <ThemedText variant="body" numberOfLines={1}>
+                          {item.name}
+                        </ThemedText>
+                        {item.description && (
+                          <ThemedText
+                            variant="caption"
+                            style={{ color: theme.colors.textSecondary }}
+                            numberOfLines={1}
+                          >
+                            {item.description}
+                          </ThemedText>
+                        )}
+                      </View>
+                      <View style={styles.itemRight}>
+                        {item.price != null && (
+                          <ThemedText
+                            variant="body"
+                            style={{ color: theme.colors.primary, fontWeight: "600", marginRight: 12 }}
+                          >
+                            ₱{item.price.toFixed(2)}
+                          </ThemedText>
+                        )}
+                        <Switch
+                          value={item.is_available}
+                          onValueChange={() => toggleAvailability(item)}
+                          trackColor={{
+                            false: theme.colors.border,
+                            true: theme.colors.primary + "80",
+                          }}
+                          thumbColor={
+                            item.is_available
+                              ? theme.colors.primary
+                              : theme.colors.textSecondary
+                          }
+                          style={{ transform: [{ scale: 0.8 }] }}
+                        />
+                      </View>
+                    </TouchableOpacity>
+                  ))
+                )}
+              </View>
+            ))
+          )}
+          <View style={{ height: 40 }} />
+        </ScrollView>
+      )}
+
+      {/* Section Modal */}
+      <Modal
+        visible={sectionModalVisible}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={closeSectionModal}
+      >
+        <KeyboardAvoidingView
+          style={[styles.modalContainer, { backgroundColor: theme.colors.background }]}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
+          <View
+            style={[
+              styles.modalHeader,
+              {
+                backgroundColor: theme.colors.surface,
+                borderBottomColor: theme.colors.border,
+                paddingTop: insets.top + 16,
+              },
+            ]}
+          >
+            <TouchableOpacity onPress={closeSectionModal}>
+              <ThemedText style={{ color: theme.colors.primary }}>Cancel</ThemedText>
+            </TouchableOpacity>
+            <ThemedText variant="h3">
+              {editingSection ? "Edit Section" : "Add Section"}
+            </ThemedText>
+            <TouchableOpacity onPress={handleSaveSection} disabled={isSaving}>
+              {isSaving ? (
+                <ActivityIndicator size="small" color={theme.colors.primary} />
+              ) : (
+                <ThemedText style={{ color: theme.colors.primary, fontWeight: "600" }}>
+                  {editingSection ? "Save" : "Next"}
+                </ThemedText>
+              )}
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView style={styles.modalContent}>
+            <View style={styles.inputGroup}>
+              <ThemedText variant="subtitle">Section Name *</ThemedText>
+              <TextInput
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    borderColor: theme.colors.border,
+                    color: theme.colors.text,
+                  },
+                ]}
+                value={sectionForm.name}
+                onChangeText={(text) => setSectionForm({ name: text })}
+                placeholder="e.g., Services, Products, Rentals"
+                placeholderTextColor={theme.colors.textSecondary}
+                autoFocus
+              />
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Item Modal */}
+      <Modal
+        visible={itemModalVisible}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={closeItemModal}
+      >
+        <KeyboardAvoidingView
+          style={[styles.modalContainer, { backgroundColor: theme.colors.background }]}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
+          <View
+            style={[
+              styles.modalHeader,
+              {
+                backgroundColor: theme.colors.surface,
+                borderBottomColor: theme.colors.border,
+                paddingTop: insets.top + 16,
+              },
+            ]}
+          >
+            <TouchableOpacity onPress={closeItemModal}>
+              <ThemedText style={{ color: theme.colors.primary }}>Cancel</ThemedText>
+            </TouchableOpacity>
+            <ThemedText variant="h3">
+              {editingItem ? "Edit Item" : "Add Item"}
+            </ThemedText>
+            <TouchableOpacity onPress={handleSaveItem} disabled={isSaving}>
+              {isSaving ? (
+                <ActivityIndicator size="small" color={theme.colors.primary} />
+              ) : (
+                <ThemedText style={{ color: theme.colors.primary, fontWeight: "600" }}>
+                  Save
+                </ThemedText>
+              )}
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView style={styles.modalContent}>
+            {/* Section indicator */}
+            <View style={[styles.sectionIndicator, { backgroundColor: theme.colors.primary }]}>
+              <Ionicons name="folder-outline" size={16} color="#FFFFFF" />
+              <ThemedText variant="caption" style={{ color: "#FFFFFF", marginLeft: 8 }}>
+                Adding to: {selectedSection}
+              </ThemedText>
+            </View>
+
+            {/* Name */}
+            <View style={styles.inputGroup}>
+              <ThemedText variant="subtitle">Name *</ThemedText>
+              <TextInput
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    borderColor: theme.colors.border,
+                    color: theme.colors.text,
+                  },
+                ]}
+                value={itemForm.name}
+                onChangeText={(text) => setItemForm({ ...itemForm, name: text })}
+                placeholder="Item name"
+                placeholderTextColor={theme.colors.textSecondary}
+              />
+            </View>
+
+            {/* Description */}
+            <View style={styles.inputGroup}>
+              <ThemedText variant="subtitle">Description</ThemedText>
+              <TextInput
+                style={[
+                  styles.input,
+                  styles.textArea,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    borderColor: theme.colors.border,
+                    color: theme.colors.text,
+                  },
+                ]}
+                value={itemForm.description}
+                onChangeText={(text) => setItemForm({ ...itemForm, description: text })}
+                placeholder="Optional description"
+                placeholderTextColor={theme.colors.textSecondary}
+                multiline
+                numberOfLines={3}
+              />
+            </View>
+
+            {/* Price */}
+            <View style={styles.inputGroup}>
+              <ThemedText variant="subtitle">Price</ThemedText>
+              <TextInput
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    borderColor: theme.colors.border,
+                    color: theme.colors.text,
+                  },
+                ]}
+                value={itemForm.price}
+                onChangeText={(text) => setItemForm({ ...itemForm, price: text })}
+                placeholder="0.00"
+                placeholderTextColor={theme.colors.textSecondary}
+                keyboardType="decimal-pad"
+              />
+            </View>
+
+            {/* Availability */}
+            <View style={styles.inputGroup}>
+              <View style={styles.switchRow}>
+                <View>
+                  <ThemedText variant="subtitle">Available</ThemedText>
+                  <ThemedText
+                    variant="caption"
+                    style={{ color: theme.colors.textSecondary }}
+                  >
+                    Show this item to users
+                  </ThemedText>
+                </View>
+                <Switch
+                  value={itemForm.is_available}
+                  onValueChange={(value) =>
+                    setItemForm({ ...itemForm, is_available: value })
+                  }
+                  trackColor={{
+                    false: theme.colors.border,
+                    true: theme.colors.primary + "80",
+                  }}
+                  thumbColor={
+                    itemForm.is_available
+                      ? theme.colors.primary
+                      : theme.colors.textSecondary
+                  }
+                />
+              </View>
+            </View>
+
+            {/* Delete button for editing */}
+            {editingItem && (
+              <TouchableOpacity
+                style={styles.deleteItemButton}
+                onPress={() => {
+                  closeItemModal();
+                  handleDeleteItem(editingItem);
+                }}
+              >
+                <Ionicons name="trash-outline" size={18} color="#F44336" />
+                <Text style={styles.deleteItemText}>Delete Item</Text>
+              </TouchableOpacity>
+            )}
+
+            <View style={{ height: 50 }} />
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  header: {
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+  },
+  headerTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  addSectionButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    gap: 4,
+  },
+  addSectionText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: 16,
+  },
+  emptyContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingTop: 100,
+    paddingHorizontal: 32,
+  },
+  sectionCard: {
+    borderRadius: 12,
+    marginBottom: 16,
+    overflow: "hidden",
+  },
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 16,
+  },
+  sectionActions: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  iconButton: {
+    padding: 8,
+  },
+  emptyItems: {
+    padding: 16,
+    alignItems: "center",
+    borderTopWidth: 1,
+  },
+  itemCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 12,
+    paddingLeft: 16,
+    borderTopWidth: 1,
+  },
+  itemInfo: {
+    flex: 1,
+  },
+  itemRight: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  modalContainer: {
+    flex: 1,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+  },
+  modalContent: {
+    flex: 1,
+    padding: 16,
+  },
+  sectionIndicator: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    marginBottom: 16,
+  },
+  inputGroup: {
+    marginBottom: 20,
+  },
+  input: {
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 16,
+    marginTop: 8,
+  },
+  textArea: {
+    height: 80,
+    textAlignVertical: "top",
+  },
+  switchRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  deleteItemButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 12,
+    marginTop: 16,
+    gap: 8,
+  },
+  deleteItemText: {
+    color: "#F44336",
+    fontSize: 16,
+    fontWeight: "500",
+  },
+});

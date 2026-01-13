@@ -3,14 +3,14 @@ import { FLATLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useState } from "react";
 import {
-  FlatList,
-  Image,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    FlatList,
+    Image,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
 
 interface DiscussionPost {
@@ -122,7 +122,7 @@ export default function DiscussionScreen() {
         <View
           style={[
             styles.categoryBadge,
-            { backgroundColor: theme.colors.primaryLight },
+            { backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.primary },
           ]}
         >
           <Text style={[styles.categoryText, { color: theme.colors.primary }]}>

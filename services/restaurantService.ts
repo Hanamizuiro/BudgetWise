@@ -322,7 +322,7 @@ export const getNearbyDiningSpots = async (
  * Enhanced search result type
  */
 export interface SearchResult {
-  type: "restaurant" | "menu_item";
+  type: "restaurant" | "menu_item" | "service_item";
   relevanceScore: number;
   distance?: number;
   distanceText?: string;
@@ -336,6 +336,16 @@ export interface SearchResult {
     is_popular: boolean;
     restaurantName: string;
     restaurantId: string;
+    matchReason: string;
+  };
+  serviceItem?: {
+    id: string;
+    name: string;
+    description: string | null;
+    price: number | null;
+    category: string | null;
+    spotName: string;
+    spotId: string;
     matchReason: string;
   };
 }
@@ -547,14 +557,116 @@ export const searchByBudget = async (
       });
     }
 
+    // Get campus service items within budget
+    const { data: serviceItems, error: serviceError } = await supabase
+      .from("service_items")
+      .select(
+        `
+          id,
+          name,
+          description,
+          price,
+          category,
+          dining_spot_id,
+          dining_spots!inner (
+            id,
+            name,
+            latitude,
+            longitude,
+            average_rating,
+            spot_type,
+            has_items_list
+          )
+        `
+      )
+      .eq("is_available", true)
+      .lte("price", budget)
+      .eq("dining_spots.spot_type", "campus_service")
+      .eq("dining_spots.has_items_list", true)
+      .order("price", { ascending: true });
+
+    if (serviceError) {
+      logger.error("[SearchByBudget] Error fetching service items:", serviceError);
+    }
+
+    if (serviceItems) {
+      for (const item of serviceItems as any[]) {
+        const spot = item.dining_spots;
+        if (!spot) continue;
+
+        let relevanceScore = 0;
+        const matchReasons: string[] = [];
+        let distance: number | undefined;
+        let distanceText: string | undefined;
+
+        if (userLocation) {
+          distance = calculateDistance(
+            userLocation.latitude,
+            userLocation.longitude,
+            spot.latitude,
+            spot.longitude
+          );
+
+          distanceText =
+            distance < 1
+              ? `${Math.round(distance * 1000)}m away`
+              : `${distance.toFixed(1)}km away`;
+
+          if (distance < 1) {
+            relevanceScore += 25;
+          } else if (distance < 3) {
+            relevanceScore += 15;
+          } else if (distance < 5) {
+            relevanceScore += 10;
+          }
+        }
+
+        // Value score - cheaper services get higher scores
+        const itemPrice = typeof item.price === "number" ? item.price : 0;
+        const priceRatio = itemPrice / budget;
+        if (priceRatio <= 0.3) {
+          relevanceScore += 30;
+        } else if (priceRatio <= 0.5) {
+          relevanceScore += 20;
+        } else if (priceRatio <= 0.7) {
+          relevanceScore += 10;
+        } else {
+          relevanceScore += 5;
+        }
+        matchReasons.push("Within budget");
+
+        // Rating boost from spot
+        if (spot.average_rating) {
+          relevanceScore += spot.average_rating * 3;
+        }
+
+        results.push({
+          type: "service_item",
+          relevanceScore,
+          distance,
+          distanceText,
+          serviceItem: {
+            id: item.id,
+            name: item.name,
+            description: item.description,
+            price: item.price ?? null,
+            category: item.category ?? null,
+            spotName: spot.name,
+            spotId: spot.id,
+            matchReason: matchReasons.join(" • "),
+          },
+        });
+      }
+    }
+
     // Sort by relevance score (descending), then by price (ascending for budget searches)
     results.sort((a, b) => {
       if (b.relevanceScore !== a.relevanceScore) {
         return b.relevanceScore - a.relevanceScore;
       }
       // For same relevance, cheaper items first
-      const priceA = a.menuItem?.price || Infinity;
-      const priceB = b.menuItem?.price || Infinity;
+      const priceA = a.menuItem?.price ?? a.serviceItem?.price ?? Infinity;
+      const priceB = b.menuItem?.price ?? b.serviceItem?.price ?? Infinity;
       return priceA - priceB;
     });
 
@@ -826,6 +938,134 @@ export const searchWithMenuItems = async (
       }
     }
 
+    // Search campus service items (service_items)
+    const { data: serviceItems, error: serviceError } = await supabase
+      .from("service_items")
+      .select(
+        `
+          id,
+          name,
+          description,
+          price,
+          category,
+          dining_spot_id,
+          dining_spots!inner (
+            id,
+            name,
+            latitude,
+            longitude,
+            average_rating,
+            spot_type,
+            has_items_list
+          )
+        `
+      )
+      .eq("is_available", true)
+      .eq("dining_spots.spot_type", "campus_service")
+      .eq("dining_spots.has_items_list", true);
+
+    if (!serviceError && serviceItems) {
+      for (const item of serviceItems as any[]) {
+        const spot = item.dining_spots;
+        if (!spot) continue;
+
+        // Budget filter (keep items with null price, or within budget)
+        if (
+          typeof maxBudget === "number" &&
+          maxBudget > 0 &&
+          typeof item.price === "number" &&
+          item.price > maxBudget
+        ) {
+          continue;
+        }
+
+        let relevanceScore = 0;
+        const matchReasons: string[] = [];
+        let distance: number | undefined;
+        let distanceText: string | undefined;
+        let hasTextMatch = false;
+
+        if (userLocation) {
+          distance = calculateDistance(
+            userLocation.latitude,
+            userLocation.longitude,
+            spot.latitude,
+            spot.longitude
+          );
+
+          distanceText =
+            distance < 1
+              ? `${Math.round(distance * 1000)}m away`
+              : `${distance.toFixed(1)}km away`;
+        }
+
+        const nameLower = String(item.name || "").toLowerCase();
+        if (nameLower === queryLower) {
+          relevanceScore += 80;
+          matchReasons.push("Exact service match");
+          hasTextMatch = true;
+        } else if (nameLower.includes(queryLower)) {
+          relevanceScore += 40;
+          matchReasons.push("Service match");
+          hasTextMatch = true;
+        } else if (
+          nameLower
+            .split(" ")
+            .some((word: string) => word.startsWith(queryLower))
+        ) {
+          relevanceScore += 25;
+          matchReasons.push("Service match");
+          hasTextMatch = true;
+        }
+
+        if (String(item.category || "").toLowerCase().includes(queryLower)) {
+          relevanceScore += 20;
+          matchReasons.push(`${item.category} section`);
+          hasTextMatch = true;
+        }
+
+        if (String(item.description || "").toLowerCase().includes(queryLower)) {
+          relevanceScore += 15;
+          matchReasons.push("In description");
+          hasTextMatch = true;
+        }
+
+        if (hasTextMatch) {
+          if (userLocation && distance !== undefined) {
+            if (distance < 1) {
+              relevanceScore += 10;
+              matchReasons.push("Nearby");
+            } else if (distance < 3) {
+              relevanceScore += 5;
+            }
+          }
+
+          if (spot.average_rating && spot.average_rating >= 4.0) {
+            relevanceScore += spot.average_rating * 2;
+          }
+        }
+
+        if (hasTextMatch && relevanceScore >= 15) {
+          results.push({
+            type: "service_item",
+            relevanceScore,
+            distance,
+            distanceText,
+            serviceItem: {
+              id: item.id,
+              name: item.name,
+              description: item.description ?? null,
+              price: item.price ?? null,
+              category: item.category ?? null,
+              spotName: spot.name,
+              spotId: spot.id,
+              matchReason: matchReasons.join(" • "),
+            },
+          });
+        }
+      }
+    }
+
     // Sort by relevance score (descending), then by distance (ascending)
     results.sort((a, b) => {
       if (b.relevanceScore !== a.relevanceScore) {
@@ -841,6 +1081,7 @@ export const searchWithMenuItems = async (
       total: results.length,
       restaurants: results.filter((r) => r.type === "restaurant").length,
       menuItems: results.filter((r) => r.type === "menu_item").length,
+      serviceItems: results.filter((r) => r.type === "service_item").length,
     });
 
     return results.slice(0, limit);

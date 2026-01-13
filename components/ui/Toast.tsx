@@ -124,8 +124,8 @@ const ToastItemComponent: React.FC<{
 
   return (
     <Animated.View
-      entering={SlideInUp.springify().damping(15)}
-      exiting={SlideOutUp.duration(200)}
+      entering={SlideInUp.duration(200)}
+      exiting={SlideOutUp.duration(150)}
       style={[animatedStyle]}
     >
       <Pressable

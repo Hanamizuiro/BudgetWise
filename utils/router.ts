@@ -56,7 +56,8 @@ export type AppRoute =
   | "/admin/platform-analytics"
   | "/admin/campus-services"
   | "/admin/reports"
-  | "/admin/review-moderation";
+  | "/admin/review-moderation"
+  | "/admin/support-messages";
 
 // Define valid tab routes (for direct tab navigation)
 export type TabRoute =

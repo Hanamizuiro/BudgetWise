@@ -1,14 +1,15 @@
 import MenuTab from "@/components/features/restaurant/tabs/MenuTab";
 import OverviewTab from "@/components/features/restaurant/tabs/OverviewTab";
 import ReviewsTab from "@/components/features/restaurant/tabs/ReviewsTab";
+import ServiceItemsTab from "@/components/features/restaurant/tabs/ServiceItemsTab";
 import ReviewForm from "@/components/features/reviews/ReviewForm";
 import { TIMING } from "@/constants/config";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { useMapFocus } from "@/contexts/MapFocusContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import {
-  subscribeToDiningSpotsChanges,
-  unsubscribeChannel,
+    subscribeToDiningSpotsChanges,
+    unsubscribeChannel,
 } from "@/services/realtimeSync";
 import { DiningSpot, getDiningSpotById } from "@/services/restaurantService";
 import { logger } from "@/utils/logger";
@@ -18,13 +19,13 @@ import { RealtimeChannel } from "@supabase/supabase-js";
 import { useRouter } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
-  Image,
-  Linking,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Image,
+    Linking,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -37,7 +38,7 @@ interface RestaurantDetailScreenProps {
   highlightedMenuItemId?: string; // Menu item to highlight
 }
 
-type TabType = "overview" | "menu" | "reviews";
+type TabType = "overview" | "menu" | "reviews" | "services";
 
 export default function RestaurantDetailScreen({
   spot: initialSpot,
@@ -246,11 +247,22 @@ export default function RestaurantDetailScreen({
     setReviewFormVisible(true);
   };
 
-  const tabs: { id: TabType; label: string; icon: string }[] = [
+  // Define all possible tabs
+  const allTabs: { id: TabType; label: string; icon: string }[] = [
     { id: "overview", label: "Overview", icon: "information-circle-outline" },
     { id: "menu", label: "Menu", icon: "restaurant-outline" },
     { id: "reviews", label: "Reviews", icon: "star-outline" },
   ];
+
+  // Filter tabs based on spot type
+  // Campus services: show overview + services tab (if has_items_list is true)
+  // Dining spots: show all tabs
+  const tabs = spot.spot_type === "campus_service" 
+    ? [
+        { id: "overview" as TabType, label: "Overview", icon: "information-circle-outline" },
+        ...((spot as any).has_items_list ? [{ id: "services" as TabType, label: "Services", icon: "list-outline" }] : []),
+      ]
+    : allTabs;
 
   const favorite = isFavorite(spot.id);
 
@@ -382,6 +394,13 @@ export default function RestaurantDetailScreen({
             onWriteReview={handleWriteReview}
             useBottomSheet={false}
             refreshTrigger={refreshKey}
+          />
+        )}
+        {activeTab === "services" && (
+          <ServiceItemsTab
+            diningSpotId={spot.id}
+            useBottomSheet={false}
+            isAdmin={false}
           />
         )}
       </View>

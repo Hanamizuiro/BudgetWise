@@ -118,7 +118,12 @@ export default function ProfileScreen() {
       setIsUpdating(true);
 
       // Use the pickAndUploadAvatar function from profileService
-      const { url, error } = await pickAndUploadAvatar(user.id);
+      const { url, error, cancelled } = await pickAndUploadAvatar(user.id);
+
+      // User cancelled - just return silently
+      if (cancelled) {
+        return;
+      }
 
       if (error) {
         showAlert({
@@ -436,6 +441,30 @@ export default function ProfileScreen() {
                 color={colors.textSecondary}
               />
             </TouchableOpacity>
+
+            {!hasApprovedSpot && (
+              <TouchableOpacity
+                style={styles.actionRow}
+                onPress={() => router.push("/(owner)/join-team")}
+              >
+                <View style={[styles.iconCircle, { backgroundColor: "#E0F7FA" }]}>
+                  <Ionicons name="people-outline" size={20} color="#00ACC1" />
+                </View>
+                <View style={styles.infoContent}>
+                  <ThemedText variant="body" weight="medium">
+                    Join a Store
+                  </ThemedText>
+                  <ThemedText variant="small" color="secondary">
+                    Collaborate with others
+                  </ThemedText>
+                </View>
+                <Ionicons
+                  name="chevron-forward"
+                  size={20}
+                  color={colors.textSecondary}
+                />
+              </TouchableOpacity>
+            )}
           </ThemedCard>
         </Animated.View>
 
@@ -477,12 +506,14 @@ const styles = StyleSheet.create({
   },
   avatarContainer: {
     position: "relative",
+    alignItems: "center",
+    justifyContent: "center",
     marginBottom: 16,
   },
   cameraButton: {
     position: "absolute",
-    bottom: 4,
-    right: 4,
+    bottom: 0,
+    right: -8,
     borderRadius: 20,
     padding: 8,
   },

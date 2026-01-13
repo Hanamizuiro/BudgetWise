@@ -9,22 +9,22 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { useDebounce } from "@/hooks/useDebounce";
 import { isOnline } from "@/services/networkDetector";
 import {
-    subscribeToDiningSpotsChanges,
-    subscribeToReviewsChanges,
-    unsubscribeChannel,
+  subscribeToDiningSpotsChanges,
+  subscribeToReviewsChanges,
+  unsubscribeChannel,
 } from "@/services/realtimeSync";
 import {
-    DiningSpot,
-    getDiningSpotsOffline,
+  DiningSpot,
+  getDiningSpotsOffline,
 } from "@/services/restaurantService";
 import { LineStringGeometry, RouteFeature, RouteStep } from "@/types";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import {
-    clusterCircleColor,
-    clusterCircleRadius,
-    convertToGeoJSON,
-    heatmapConfig,
+  clusterCircleColor,
+  clusterCircleRadius,
+  convertToGeoJSON,
+  heatmapConfig,
 } from "@/utils/mapClustering";
 import { Ionicons } from "@expo/vector-icons";
 import BottomSheet from "@gorhom/bottom-sheet";
@@ -32,11 +32,11 @@ import { RealtimeChannel } from "@supabase/supabase-js";
 import Constants from "expo-constants";
 import * as Location from "expo-location";
 import React, {
-    useCallback,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
 } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
@@ -204,6 +204,9 @@ const MapScreen: React.FC = () => {
     },
     [isMapReady]
   );
+
+  // Ref for Mapbox cluster expansion helpers
+  const diningSpotsSourceRef = useRef<any>(null);
 
   // Calculate distance between two coordinates (Haversine formula)
   const calculateDistance = useCallback(
@@ -579,7 +582,7 @@ const MapScreen: React.FC = () => {
       });
       setDiningSpots(spots);
     } catch (error) {
-      logger.error("[Map] Error fetching dining spots:", error);
+      logger.error("[Map] Error fetching food spots:", error);
       // On error, try to get cached data without filter
       const spots = await getDiningSpotsOffline(
         undefined,
@@ -608,7 +611,7 @@ const MapScreen: React.FC = () => {
     // Subscribe to dining spots changes - use ref to get latest fetchSpots
     const diningSpotsChannel = subscribeToDiningSpotsChanges((payload) => {
       logger.log(
-        "[Map] Dining spot changed, refreshing data:",
+        "[Map] Food spot changed, refreshing data:",
         payload.eventType
       );
       fetchSpotsRef.current();
@@ -634,7 +637,11 @@ const MapScreen: React.FC = () => {
 
   // **OPTIMIZED: Ultra-responsive marker press handler**
   const handleMarkerPress = useCallback(
-    (spot: DiningSpot, menuItemId?: string) => {
+    (
+      spot: DiningSpot,
+      menuItemId?: string,
+      pressedCoordinate?: { longitude: number; latitude: number }
+    ) => {
       haptics.light();
 
       if (menuItemId) {
@@ -650,7 +657,10 @@ const MapScreen: React.FC = () => {
       }, 0);
 
       safeSetCamera({
-        centerCoordinate: [spot.longitude, spot.latitude],
+        centerCoordinate: [
+          pressedCoordinate?.longitude ?? spot.longitude,
+          pressedCoordinate?.latitude ?? spot.latitude,
+        ],
         zoomLevel: 17,
         animationDuration: 300,
       });
@@ -678,8 +688,27 @@ const MapScreen: React.FC = () => {
           coordinates: [longitude, latitude],
         });
 
-        const currentZoom = cameraRef.current?.state?.zoom || 15;
-        const newZoom = Math.min(currentZoom + 2, 18);
+        // Use Mapbox's expansion zoom so clusters reliably break apart.
+        let newZoom: number | null = null;
+
+        try {
+          if (
+            diningSpotsSourceRef.current?.getClusterExpansionZoom
+          ) {
+            // NOTE: @rnmapbox/maps expects a GeoJSON Feature object here.
+            const expansionZoom =
+              await diningSpotsSourceRef.current.getClusterExpansionZoom(feature);
+            // Add a small bump so we actually expand beyond the computed threshold.
+            newZoom = Math.min(Number(expansionZoom ?? 0) + 0.75, 20);
+          }
+        } catch (error) {
+          logger.warn("[Map] Failed to get cluster expansion zoom:", error);
+        }
+
+        if (newZoom === null) {
+          const currentZoom = cameraRef.current?.state?.zoom || 15;
+          newZoom = Math.min(currentZoom + 2.5, 20);
+        }
 
         safeSetCamera({
           centerCoordinate: [longitude, latitude],
@@ -691,7 +720,7 @@ const MapScreen: React.FC = () => {
         if (spotId) {
           const spot = spotsById.get(spotId);
           if (spot) {
-            handleMarkerPress(spot);
+            handleMarkerPress(spot, undefined, { longitude, latitude });
           } else {
             logger.warn("[Map] Spot not found for id:", spotId);
           }
@@ -951,7 +980,7 @@ const MapScreen: React.FC = () => {
 
     if (diningSpots.length === 0) {
       logger.log(
-        "[Map] Focus request received, waiting for dining spots to load..."
+        "[Map] Focus request received, waiting for food spots to load..."
       );
       return;
     }
@@ -1148,10 +1177,11 @@ const MapScreen: React.FC = () => {
           {/* Clustered dining spot markers using Mapbox built-in clustering */}
           {isMapReady && spotsGeoJSON.features.length > 0 && ShapeSource && (
             <ShapeSource
+              ref={diningSpotsSourceRef}
               id="diningSpotsClustered"
               shape={spotsGeoJSON}
               cluster={true}
-              clusterRadius={60}
+              clusterRadius={70}
               clusterMaxZoomLevel={16}
               onPress={(e: { features: any[] | undefined }) => {
                 if (e.features && e.features.length > 0) {
@@ -1237,10 +1267,14 @@ const MapScreen: React.FC = () => {
                     "utility-icon",
                     "food-icon",
                   ],
+                  // Slightly larger so icons remain visible inside the marker circle
                   iconSize: 0.04,
+                  // Turn off overlapping icons (enable collision detection)
                   iconAllowOverlap: false,
                   iconIgnorePlacement: false,
-                  iconPadding: 2,
+                  // If icons are optional, Mapbox may drop them aggressively under collisions.
+                  iconOptional: false,
+                  symbolSortKey: ["-", 5, ["get", "averageRating"]],
                 }}
               />
             </ShapeSource>

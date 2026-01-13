@@ -3,5 +3,19 @@
     "source.fixAll": "explicit",
     "source.organizeImports": "explicit",
     "source.sortMembers": "explicit"
-  }
+  },
+  "typescript.tsserver.exclude": [
+    "**/node_modules/**",
+    "**/android/**",
+    "**/dist/**",
+    "**/.expo/**"
+  ],
+  "javascript.tsserver.exclude": [
+    "**/node_modules/**",
+    "**/android/**",
+    "**/dist/**",
+    "**/.expo/**"
+  ],
+  "typescript.tsserver.experimental.enableProjectDiagnostics": false,
+  "typescript.disableAutomaticTypeAcquisition": true
 }

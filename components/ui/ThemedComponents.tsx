@@ -5,27 +5,28 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import {
-  ActivityIndicator,
-  Text as RNText,
-  TextInput as RNTextInput,
-  TextInputProps as RNTextInputProps,
-  TextStyle,
-  TouchableOpacity,
-  TouchableOpacityProps,
-  View,
-  ViewStyle,
+    ActivityIndicator,
+    Text as RNText,
+    TextInput as RNTextInput,
+    TextInputProps as RNTextInputProps,
+    StyleProp,
+    TextStyle,
+    TouchableOpacity,
+    TouchableOpacityProps,
+    View,
+    ViewStyle,
 } from "react-native";
 import Animated, {
-  FadeIn,
-  FadeOut,
-  interpolate,
-  interpolateColor,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withSpring,
-  withTiming,
+    FadeIn,
+    FadeOut,
+    interpolate,
+    interpolateColor,
+    useAnimatedStyle,
+    useSharedValue,
+    withRepeat,
+    withSequence,
+    withSpring,
+    withTiming,
 } from "react-native-reanimated";
 
 // ============================================================================
@@ -34,7 +35,7 @@ import Animated, {
 
 interface ThemedTextProps {
   children: React.ReactNode;
-  style?: TextStyle;
+  style?: StyleProp<TextStyle>;
   variant?:
     | "h1"
     | "h2"
@@ -526,10 +527,10 @@ export function ThemedBadge({
   const { theme } = useTheme();
 
   const variantColors = {
-    success: { bg: theme.colors.primaryPale, text: theme.colors.primary },
-    error: { bg: "#FFEBEE", text: theme.colors.error },
-    warning: { bg: "#FFF3E0", text: theme.colors.warning },
-    info: { bg: "#E3F2FD", text: theme.colors.info },
+    success: { bg: theme.colors.successBackground, text: theme.colors.success },
+    error: { bg: theme.colors.errorBackground, text: theme.colors.error },
+    warning: { bg: theme.colors.warningBackground, text: theme.colors.warning },
+    info: { bg: theme.colors.infoBackground, text: theme.colors.info },
     neutral: {
       bg: theme.colors.backgroundSecondary,
       text: theme.colors.textSecondary,

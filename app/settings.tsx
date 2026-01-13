@@ -1,48 +1,38 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import {
-    ThemedCard,
-    ThemedInput,
-    ThemedSwitch,
-    ThemedText,
+  ThemedCard,
+  ThemedInput,
+  ThemedSwitch,
+  ThemedText,
 } from "@/components/ui/ThemedComponents";
 import { useToast } from "@/components/ui/Toast";
 import { APP_INFO } from "@/constants/config";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import {
-    getSetting,
-    setSetting,
-} from "@/services/appSettings";
-import {
-    deleteUserAccount,
-    getCurrentUser,
-    reauthenticateWithPassword,
+  deleteUserAccount,
+  getCurrentUser,
+  reauthenticateWithPassword,
 } from "@/services/authService";
 import {
-    BiometricCapabilities,
-    getBiometricCapabilities,
-    getBiometricTypeName,
-    isBiometricEnabled,
-    setBiometricEnabled,
-} from "@/services/biometricAuth";
-import {
-    acceptInvite,
-    getMyCollaborations,
-    leaveCollaboration,
+  acceptInvite,
+  getMyCollaborations,
+  leaveCollaboration,
 } from "@/services/collaboratorService";
 import { getOwnerStatus } from "@/services/spotSubmissionService";
+import { submitSupportMessage } from "@/services/supportService";
 import { logger } from "@/utils/logger";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-    Modal,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -58,15 +48,6 @@ export default function SettingsScreen() {
   // Owner status
   const [isOwner, setIsOwner] = useState(false);
 
-  // Biometric authentication
-  const [biometricCapabilities, setBiometricCapabilities] = useState<BiometricCapabilities | null>(null);
-  const [biometricEnabled, setBiometricEnabledState] = useState(false);
-  const [isTogglingBiometric, setIsTogglingBiometric] = useState(false);
-
-  // App settings
-  const [reviewImagesEnabled, setReviewImagesEnabled] = useState(true);
-  const [showGpsAccuracy, setShowGpsAccuracyState] = useState(true);
-
   // Collaboration status
   const [collaborations, setCollaborations] = useState<
     { id: string; name: string; owner_name: string }[]
@@ -79,6 +60,12 @@ export default function SettingsScreen() {
   const [deleteModalVisible, setDeleteModalVisible] = useState(false);
   const [password, setPassword] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // Help & Support modal state
+  const [helpModalVisible, setHelpModalVisible] = useState(false);
+  const [supportType, setSupportType] = useState<'bug' | 'feedback' | 'question'>('question');
+  const [supportSubject, setSupportSubject] = useState("");
+  const [supportMessage, setSupportMessage] = useState("");
 
   // Check owner status on mount
   const checkOwnerStatus = useCallback(async () => {
@@ -95,99 +82,9 @@ export default function SettingsScreen() {
     }
   }, [user]);
 
-  // Check biometric capabilities on mount
-  const checkBiometricCapabilities = useCallback(async () => {
-    try {
-      const capabilities = await getBiometricCapabilities();
-      setBiometricCapabilities(capabilities);
-      
-      if (capabilities.isAvailable) {
-        const enabled = await isBiometricEnabled();
-        setBiometricEnabledState(enabled);
-      }
-    } catch (error) {
-      logger.error("[Settings] Error checking biometric capabilities:", error);
-    }
-  }, []);
-
   useEffect(() => {
     checkOwnerStatus();
-    checkBiometricCapabilities();
-  }, [checkOwnerStatus, checkBiometricCapabilities]);
-
-  // Handle biometric toggle
-  const handleBiometricToggle = async (value: boolean) => {
-    if (isTogglingBiometric) return;
-    
-    setIsTogglingBiometric(true);
-    try {
-      const success = await setBiometricEnabled(value);
-      if (success) {
-        setBiometricEnabledState(value);
-        showToast({
-          message: value 
-            ? `${getBiometricTypeName(biometricCapabilities?.biometricTypes || [])} enabled` 
-            : 'Biometric login disabled',
-          type: 'success',
-        });
-      } else {
-        showToast({
-          message: 'Failed to update biometric settings',
-          type: 'error',
-        });
-      }
-    } catch (error) {
-      logger.error('[Settings] Error toggling biometric:', error);
-      showToast({
-        message: 'An error occurred',
-        type: 'error',
-      });
-    } finally {
-      setIsTogglingBiometric(false);
-    }
-  };
-
-  // Check app settings on mount
-  const checkAppSettings = useCallback(async () => {
-    try {
-      const imagesEnabled = await getSetting('allowReviewImages');
-      const gpsEnabled = await getSetting('showGpsAccuracy');
-      setReviewImagesEnabled(imagesEnabled);
-      setShowGpsAccuracyState(gpsEnabled);
-    } catch (error) {
-      logger.error("[Settings] Error checking app settings:", error);
-    }
-  }, []);
-
-  useEffect(() => {
-    checkOwnerStatus();
-    checkBiometricCapabilities();
-    checkAppSettings();
-  }, [checkOwnerStatus, checkBiometricCapabilities, checkAppSettings]);
-
-  // Handle review images toggle
-  const handleReviewImagesToggle = async (value: boolean) => {
-    const success = await setSetting('allowReviewImages', value);
-    if (success) {
-      setReviewImagesEnabled(value);
-      showToast({
-        message: value ? 'Review images enabled' : 'Review images disabled',
-        type: 'success',
-      });
-    }
-  };
-
-  // Handle GPS accuracy toggle
-  const handleGpsAccuracyToggle = async (value: boolean) => {
-    const success = await setSetting('showGpsAccuracy', value);
-    if (success) {
-      setShowGpsAccuracyState(value);
-      showToast({
-        message: value ? 'GPS accuracy shown' : 'GPS accuracy hidden',
-        type: 'success',
-      });
-    }
-  };
+  }, [checkOwnerStatus]);
 
   const handleChangePassword = () => {
     // Navigate to change password screen
@@ -195,11 +92,58 @@ export default function SettingsScreen() {
   };
 
   const handleHelpSupport = () => {
-    showToast({
-      message: "Need help? Contact: Vinci Perez",
-      type: "info",
-      duration: 4000,
-    });
+    setHelpModalVisible(true);
+  };
+
+  const handleSubmitSupport = async () => {
+    if (!supportMessage.trim()) {
+      showToast({
+        message: "Please enter a message",
+        type: "error",
+      });
+      return;
+    }
+
+    if (!user?.email) {
+      showToast({
+        message: "Please log in to send a support message",
+        type: "error",
+      });
+      return;
+    }
+
+    try {
+      const result = await submitSupportMessage({
+        messageType: supportType,
+        subject: supportSubject.trim() || undefined,
+        message: supportMessage.trim(),
+        userEmail: user.email,
+        userId: user.id,
+      });
+
+      if (result.success) {
+        // Reset form
+        setSupportSubject("");
+        setSupportMessage("");
+        setSupportType('question');
+        setHelpModalVisible(false);
+        showToast({
+          message: "Message sent! Our team will review it shortly.",
+          type: "success",
+        });
+      } else {
+        showToast({
+          message: result.error || "Failed to send message. Please try again.",
+          type: "error",
+        });
+      }
+    } catch (error) {
+      logger.error("[Settings] Error sending support message:", error);
+      showToast({
+        message: "Failed to send message. Please try again.",
+        type: "error",
+      });
+    }
   };
 
   const handleAbout = () => {
@@ -223,7 +167,7 @@ export default function SettingsScreen() {
     showAlert({
       title: "Terms of Service",
       message:
-        "By using BudgetWise, you agree to:\n\n• Use the app responsibly\n• Provide accurate information\n• Respect other users\n• Not post offensive content",
+        "By using BudgetWise, you agree to:\n\n• Use the app responsibly\n• Provide accurate information\n• Respect other users\n• Don't post offensive content",
       buttons: [{ text: "Got it" }],
     });
   };
@@ -503,201 +447,84 @@ export default function SettingsScreen() {
                 color={colors.textSecondary}
               />
             </TouchableOpacity>
-
-            {/* Biometric Authentication */}
-            {biometricCapabilities?.isAvailable && (
-              <>
-                <View
-                  style={[styles.divider, { backgroundColor: colors.border }]}
-                />
-                <View style={styles.settingRow}>
-                  <View style={styles.settingLeft}>
-                    <View
-                      style={[
-                        styles.iconCircle,
-                        { backgroundColor: colors.successBackground },
-                      ]}
-                    >
-                      <Ionicons
-                        name={biometricCapabilities.biometricTypes.includes('facial') ? 'scan-outline' : 'finger-print-outline'}
-                        size={20}
-                        color={colors.success}
-                      />
-                    </View>
-                    <View style={styles.settingContent}>
-                      <ThemedText variant="body" weight="medium">
-                        {getBiometricTypeName(biometricCapabilities.biometricTypes)}
-                      </ThemedText>
-                      <ThemedText variant="small" color="secondary">
-                        Quick & secure app unlock
-                      </ThemedText>
-                    </View>
-                  </View>
-                  <ThemedSwitch
-                    value={biometricEnabled}
-                    onValueChange={handleBiometricToggle}
-                    disabled={isTogglingBiometric}
-                  />
-                </View>
-              </>
-            )}
           </ThemedCard>
         </Animated.View>
 
-        {/* Content Settings Section */}
-        <Animated.View
-          entering={FadeInDown.delay(250).springify()}
-          style={styles.section}
-        >
-          <ThemedText
-            variant="small"
-            weight="semiBold"
-            color="secondary"
-            style={styles.sectionTitle}
+        {/* Collaboration Section - Join or view stores you're helping (only for non-owners) */}
+        {!isOwner && (
+          <Animated.View
+            entering={FadeInDown.delay(275).springify()}
+            style={styles.section}
           >
-            CONTENT
-          </ThemedText>
-          <ThemedCard variant="default" style={styles.card}>
-            {/* Review Images Toggle */}
-            <View style={styles.settingRow}>
-              <View style={styles.settingLeft}>
-                <View
-                  style={[
-                    styles.iconCircle,
-                    { backgroundColor: colors.primaryPale || "#E3F2FD" },
-                  ]}
-                >
-                  <Ionicons
-                    name="images-outline"
-                    size={20}
-                    color={colors.primary}
-                  />
-                </View>
-                <View style={styles.settingContent}>
-                  <ThemedText variant="body" weight="medium">
-                    Review Images
-                  </ThemedText>
-                  <ThemedText variant="small" color="secondary">
-                    Allow photo uploads in reviews
-                  </ThemedText>
-                </View>
-              </View>
-              <ThemedSwitch
-                value={reviewImagesEnabled}
-                onValueChange={handleReviewImagesToggle}
-              />
-            </View>
-
-            <View
-              style={[styles.divider, { backgroundColor: colors.border }]}
-            />
-
-            {/* GPS Accuracy Toggle */}
-            <View style={styles.settingRow}>
-              <View style={styles.settingLeft}>
-                <View
-                  style={[
-                    styles.iconCircle,
-                    { backgroundColor: colors.successBackground },
-                  ]}
-                >
-                  <Ionicons
-                    name="navigate-outline"
-                    size={20}
-                    color={colors.success}
-                  />
-                </View>
-                <View style={styles.settingContent}>
-                  <ThemedText variant="body" weight="medium">
-                    GPS Accuracy
-                  </ThemedText>
-                  <ThemedText variant="small" color="secondary">
-                    Show accuracy indicator on map
-                  </ThemedText>
-                </View>
-              </View>
-              <ThemedSwitch
-                value={showGpsAccuracy}
-                onValueChange={handleGpsAccuracyToggle}
-              />
-            </View>
-          </ThemedCard>
-        </Animated.View>
-
-        {/* Collaboration Section - Join or view stores you're helping */}
-        <Animated.View
-          entering={FadeInDown.delay(275).springify()}
-          style={styles.section}
-        >
-          <ThemedText
-            variant="small"
-            weight="semiBold"
-            color="secondary"
-            style={styles.sectionTitle}
-          >
-            COLLABORATION
-          </ThemedText>
-          <ThemedCard variant="default" style={styles.card}>
-            <TouchableOpacity
-              style={styles.settingRow}
-              onPress={() => setJoinModalVisible(true)}
+            <ThemedText
+              variant="small"
+              weight="semiBold"
+              color="secondary"
+              style={styles.sectionTitle}
             >
-              <View style={styles.settingLeft}>
-                <View
-                  style={[
-                    styles.iconCircle,
-                    { backgroundColor: colors.primaryPale || "#E3F2FD" },
-                  ]}
-                >
-                  <Ionicons
-                    name="person-add-outline"
-                    size={20}
-                    color={colors.primary}
-                  />
+              COLLABORATION
+            </ThemedText>
+            <ThemedCard variant="default" style={styles.card}>
+              <TouchableOpacity
+                style={styles.settingRow}
+                onPress={() => setJoinModalVisible(true)}
+              >
+                <View style={styles.settingLeft}>
+                  <View
+                    style={[
+                      styles.iconCircle,
+                      { backgroundColor: colors.primary },
+                    ]}
+                  >
+                    <Ionicons
+                      name="person-add-outline"
+                      size={20}
+                      color="#FFFFFF"
+                    />
+                  </View>
+                  <View style={styles.settingContent}>
+                    <ThemedText variant="body" weight="medium">
+                      Join a Store
+                    </ThemedText>
+                    <ThemedText variant="small" color="secondary">
+                      Enter invite code to collaborate
+                    </ThemedText>
+                  </View>
                 </View>
-                <View style={styles.settingContent}>
-                  <ThemedText variant="body" weight="medium">
-                    Join a Store
-                  </ThemedText>
-                  <ThemedText variant="small" color="secondary">
-                    Enter invite code to collaborate
-                  </ThemedText>
-                </View>
-              </View>
-              <Ionicons
-                name="chevron-forward"
-                size={20}
-                color={colors.textSecondary}
-              />
-            </TouchableOpacity>
-
-            {collaborations.length > 0 && (
-              <>
-                <View
-                  style={[styles.divider, { backgroundColor: colors.border }]}
+                <Ionicons
+                  name="chevron-forward"
+                  size={20}
+                  color={colors.textSecondary}
                 />
-                <View style={styles.collaborationsHeader}>
-                  <ThemedText variant="small" color="secondary">
-                    Stores you're helping:
-                  </ThemedText>
-                </View>
-                {collaborations.map((collab, index) => (
-                  <React.Fragment key={collab.id}>
-                    {index > 0 && (
-                      <View
-                        style={[
-                          styles.divider,
-                          { backgroundColor: colors.border },
-                        ]}
-                      />
-                    )}
-                    <View style={styles.settingRow}>
-                      <View style={styles.settingLeft}>
+              </TouchableOpacity>
+
+              {collaborations.length > 0 && (
+                <>
+                  <View
+                    style={[styles.divider, { backgroundColor: colors.border }]}
+                  />
+                  <View style={styles.collaborationsHeader}>
+                    <ThemedText variant="small" color="secondary">
+                      Stores you're helping:
+                    </ThemedText>
+                  </View>
+                  {collaborations.map((collab, index) => (
+                    <React.Fragment key={collab.id}>
+                      {index > 0 && (
                         <View
                           style={[
-                            styles.iconCircle,
-                            { backgroundColor: colors.successBackground },
+                            styles.divider,
+                            { backgroundColor: colors.border },
                           ]}
+                        />
+                      )}
+                      <View style={styles.settingRow}>
+                        <View style={styles.settingLeft}>
+                          <View
+                            style={[
+                              styles.iconCircle,
+                              { backgroundColor: colors.successBackground },
+                            ]}
                         >
                           <Ionicons
                             name="storefront-outline"
@@ -729,8 +556,9 @@ export default function SettingsScreen() {
                 ))}
               </>
             )}
-          </ThemedCard>
-        </Animated.View>
+            </ThemedCard>
+          </Animated.View>
+        )}
 
         {/* Support Section */}
         <Animated.View
@@ -1014,20 +842,20 @@ export default function SettingsScreen() {
             <View
               style={[
                 styles.infoBox,
-                { backgroundColor: colors.primaryPale || "#E3F2FD" },
+                { backgroundColor: colors.primary },
               ]}
             >
               <Ionicons
                 name="information-circle"
                 size={32}
-                color={colors.primary}
+                color="#FFFFFF"
               />
-              <Text style={[styles.infoTitle, { color: colors.primary }]}>
+              <Text style={[styles.infoTitle, { color: "#FFFFFF" }]}>
                 Collaborate on a Store
               </Text>
               <ThemedText
                 variant="small"
-                color="secondary"
+                color="inverse"
                 style={styles.warningText}
               >
                 Enter the 8-character invite code shared by the store owner to
@@ -1174,6 +1002,215 @@ export default function SettingsScreen() {
               </ThemedText>
             </TouchableOpacity>
           </View>
+        </SafeAreaView>
+      </Modal>
+
+      {/* Help & Support Modal */}
+      <Modal
+        visible={helpModalVisible}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setHelpModalVisible(false)}
+      >
+        <SafeAreaView
+          style={[
+            styles.modalContainer,
+            { backgroundColor: colors.background },
+          ]}
+        >
+          <View
+            style={[styles.modalHeader, { borderBottomColor: colors.border }]}
+          >
+            <ThemedText variant="h3" weight="bold">
+              Help & Support
+            </ThemedText>
+            <TouchableOpacity
+              onPress={() => {
+                setHelpModalVisible(false);
+                setSupportSubject("");
+                setSupportMessage("");
+                setSupportType('question');
+              }}
+            >
+              <Ionicons name="close" size={28} color={colors.text} />
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView style={styles.modalContent} showsVerticalScrollIndicator={false}>
+            <View
+              style={[
+                styles.infoBox,
+                { backgroundColor: colors.primary },
+              ]}
+            >
+              <Ionicons
+                name="mail"
+                size={32}
+                color="#FFFFFF"
+              />
+              <Text style={[styles.infoTitle, { color: "#FFFFFF" }]}>
+                Contact Us
+              </Text>
+              <ThemedText
+                variant="small"
+                color="inverse"
+                style={styles.warningText}
+              >
+                Report a bug, send feedback, or ask a question.
+              </ThemedText>
+            </View>
+
+            {/* Support Type Selection */}
+            <View style={styles.inputGroup}>
+              <ThemedText
+                variant="body"
+                weight="medium"
+                style={styles.inputLabel}
+              >
+                What can we help you with?
+              </ThemedText>
+              <View style={styles.supportTypeContainer}>
+                <TouchableOpacity
+                  style={[
+                    styles.supportTypeButton,
+                    { 
+                      backgroundColor: supportType === 'bug' ? colors.error : colors.surface,
+                      borderColor: supportType === 'bug' ? colors.error : colors.border,
+                    },
+                  ]}
+                  onPress={() => setSupportType('bug')}
+                >
+                  <Ionicons 
+                    name="bug" 
+                    size={20} 
+                    color={supportType === 'bug' ? '#FFF' : colors.text} 
+                  />
+                  <Text style={[
+                    styles.supportTypeText,
+                    { color: supportType === 'bug' ? '#FFF' : colors.text }
+                  ]}>
+                    Bug
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    styles.supportTypeButton,
+                    { 
+                      backgroundColor: supportType === 'feedback' ? colors.primary : colors.surface,
+                      borderColor: supportType === 'feedback' ? colors.primary : colors.border,
+                    },
+                  ]}
+                  onPress={() => setSupportType('feedback')}
+                >
+                  <Ionicons 
+                    name="chatbubble" 
+                    size={20} 
+                    color={supportType === 'feedback' ? '#FFF' : colors.text} 
+                  />
+                  <Text style={[
+                    styles.supportTypeText,
+                    { color: supportType === 'feedback' ? '#FFF' : colors.text }
+                  ]}>
+                    Feedback
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    styles.supportTypeButton,
+                    { 
+                      backgroundColor: supportType === 'question' ? colors.success : colors.surface,
+                      borderColor: supportType === 'question' ? colors.success : colors.border,
+                    },
+                  ]}
+                  onPress={() => setSupportType('question')}
+                >
+                  <Ionicons 
+                    name="help-circle" 
+                    size={20} 
+                    color={supportType === 'question' ? '#FFF' : colors.text} 
+                  />
+                  <Text style={[
+                    styles.supportTypeText,
+                    { color: supportType === 'question' ? '#FFF' : colors.text }
+                  ]}>
+                    Question
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* Subject */}
+            <View style={styles.inputGroup}>
+              <ThemedText
+                variant="body"
+                weight="medium"
+                style={styles.inputLabel}
+              >
+                Subject (optional)
+              </ThemedText>
+              <ThemedInput
+                value={supportSubject}
+                onChangeText={setSupportSubject}
+                placeholder="Brief description of your issue"
+                autoCapitalize="sentences"
+                autoCorrect={true}
+              />
+            </View>
+
+            {/* Message */}
+            <View style={styles.inputGroup}>
+              <ThemedText
+                variant="body"
+                weight="medium"
+                style={styles.inputLabel}
+              >
+                Message *
+              </ThemedText>
+              <ThemedInput
+                value={supportMessage}
+                onChangeText={setSupportMessage}
+                placeholder={
+                  supportType === 'bug' 
+                    ? "Please describe the bug and steps to reproduce it..."
+                    : supportType === 'feedback'
+                    ? "Share your thoughts or suggestions..."
+                    : "What would you like to know?"
+                }
+                multiline
+                numberOfLines={5}
+                style={{ minHeight: 120, textAlignVertical: 'top' }}
+              />
+            </View>
+
+            <TouchableOpacity
+              style={[
+                styles.joinButton,
+                { backgroundColor: colors.primary },
+              ]}
+              onPress={handleSubmitSupport}
+            >
+              <Ionicons name="send" size={18} color="#FFF" style={{ marginRight: 8 }} />
+              <Text style={styles.deleteButtonText}>
+                Send
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.cancelButton, { borderColor: colors.border, marginBottom: 40 }]}
+              onPress={() => {
+                setHelpModalVisible(false);
+                setSupportSubject("");
+                setSupportMessage("");
+                setSupportType('question');
+              }}
+            >
+              <ThemedText variant="body" weight="medium" color="secondary">
+                Cancel
+              </ThemedText>
+            </TouchableOpacity>
+          </ScrollView>
         </SafeAreaView>
       </Modal>
     </SafeAreaView>
@@ -1335,5 +1372,25 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 12,
+    flexDirection: "row",
+  },
+  supportTypeContainer: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 8,
+  },
+  supportTypeButton: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    gap: 6,
+  },
+  supportTypeText: {
+    fontSize: 13,
+    fontWeight: "500",
   },
 });

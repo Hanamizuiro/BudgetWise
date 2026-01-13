@@ -37,6 +37,7 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type FormData = {
   name: string;
@@ -44,11 +45,13 @@ type FormData = {
   address: string;
   latitude: string;
   longitude: string;
-  service_category: CampusServiceCategory;
+  service_categories: CampusServiceCategory[];
+  custom_category: string; // For "other" custom input
   phone: string;
   hours: string;
   image_url: string;
   is_visible: boolean;
+  has_items_list: boolean; // Enable items/services list feature
 };
 
 const INITIAL_FORM: FormData = {
@@ -57,11 +60,13 @@ const INITIAL_FORM: FormData = {
   address: "",
   latitude: "",
   longitude: "",
-  service_category: "other",
+  service_categories: [],
+  custom_category: "",
   phone: "",
   hours: "",
   image_url: "",
   is_visible: true,
+  has_items_list: false,
 };
 
 const CATEGORY_ICONS: Record<
@@ -77,12 +82,28 @@ const CATEGORY_ICONS: Record<
   other: "ellipsis-horizontal",
 };
 
+// Helper to get display text for service categories
+const getCategoryDisplayText = (categoryString: string): string => {
+  const categories = categoryString.split(',').map(c => c.trim()).filter(Boolean);
+  return categories.map(cat => {
+    const label = SERVICE_CATEGORY_LABELS[cat as CampusServiceCategory];
+    return label || cat.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  }).join(', ');
+};
+
+// Helper to get the first category icon
+const getFirstCategoryIcon = (categoryString: string): keyof typeof Ionicons.glyphMap => {
+  const firstCategory = categoryString.split(',')[0]?.trim() as CampusServiceCategory;
+  return CATEGORY_ICONS[firstCategory] || 'ellipsis-horizontal';
+};
+
 export default function CampusServicesScreen() {
   const { theme } = useTheme();
   const { user } = useAuth();
   const router = useRouter();
   const { showAlert, AlertComponent } = useCustomAlert();
   const { showToast } = useToast();
+  const insets = useSafeAreaInsets();
 
   const [isAdmin, setIsAdmin] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -93,7 +114,6 @@ export default function CampusServicesScreen() {
     useState<CampusServiceSpot | null>(null);
   const [formData, setFormData] = useState<FormData>(INITIAL_FORM);
   const [isSaving, setIsSaving] = useState(false);
-  const [categoryPickerVisible, setCategoryPickerVisible] = useState(false);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [localImageUri, setLocalImageUri] = useState<string | null>(null);
 
@@ -146,17 +166,28 @@ export default function CampusServicesScreen() {
 
   const openEditModal = (service: CampusServiceSpot) => {
     setEditingService(service);
+    // Parse comma-separated categories
+    const categories = service.service_category
+      ? service.service_category.split(',').map(c => c.trim()).filter(Boolean) as CampusServiceCategory[]
+      : [];
+    // Check if there's a custom category (not in predefined list)
+    const predefinedCategories: CampusServiceCategory[] = ['printing', 'photocopy', 'souvenir', 'laundry', 'school_supplies', 'services', 'other'];
+    const customCats = categories.filter(c => !predefinedCategories.includes(c));
+    const standardCats = categories.filter(c => predefinedCategories.includes(c));
+    
     setFormData({
       name: service.name,
       description: service.description || "",
       address: service.address || "",
       latitude: service.latitude.toString(),
       longitude: service.longitude.toString(),
-      service_category: service.service_category,
+      service_categories: standardCats.length > 0 ? standardCats : (customCats.length > 0 ? ['other'] : []),
+      custom_category: customCats.join(', '),
       phone: service.phone || "",
       hours: service.hours || "",
       image_url: service.image_url || "",
       is_visible: service.is_visible,
+      has_items_list: service.has_items_list ?? false,
     });
     setLocalImageUri(null);
     setModalVisible(true);
@@ -183,7 +214,7 @@ export default function CampusServicesScreen() {
       }
 
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [16, 9],
         quality: 0.8,
@@ -285,6 +316,11 @@ export default function CampusServicesScreen() {
       return;
     }
 
+    if (formData.service_categories.length === 0) {
+      showToast({ message: "Please select at least one category", type: "error" });
+      return;
+    }
+
     if (!formData.latitude || !formData.longitude) {
       showToast({
         message: "Location coordinates are required",
@@ -313,17 +349,29 @@ export default function CampusServicesScreen() {
         imageUrl = await uploadImageToStorage(editingService.id);
       }
 
+      // Build the service_category string
+      let categoryString: string;
+      if (formData.service_categories.includes('other') && formData.custom_category.trim()) {
+        // Replace 'other' with custom category, keep other selected categories
+        const nonOtherCategories = formData.service_categories.filter(c => c !== 'other');
+        const allCategories = [...nonOtherCategories, formData.custom_category.trim()];
+        categoryString = allCategories.join(', ');
+      } else {
+        categoryString = formData.service_categories.join(', ');
+      }
+
       const serviceData = {
         name: formData.name.trim(),
         description: formData.description.trim() || null,
         address: formData.address.trim() || null,
         latitude: lat,
         longitude: lng,
-        service_category: formData.service_category,
+        service_category: categoryString,
         phone: formData.phone.trim() || null,
         hours: formData.hours.trim() || null,
         image_url: imageUrl,
         is_visible: formData.is_visible,
+        has_items_list: formData.has_items_list,
       };
 
       let result;
@@ -510,13 +558,13 @@ export default function CampusServicesScreen() {
                   <View
                     style={[
                       styles.servicePlaceholder,
-                      { backgroundColor: theme.colors.primaryPale },
+                      { backgroundColor: theme.colors.primary },
                     ]}
                   >
                     <Ionicons
-                      name={CATEGORY_ICONS[service.service_category]}
+                      name={getFirstCategoryIcon(service.service_category)}
                       size={24}
-                      color={theme.colors.primary}
+                      color="#FFFFFF"
                     />
                   </View>
                 )}
@@ -530,7 +578,7 @@ export default function CampusServicesScreen() {
                   </Text>
                   <View style={styles.categoryBadge}>
                     <Ionicons
-                      name={CATEGORY_ICONS[service.service_category]}
+                      name={getFirstCategoryIcon(service.service_category)}
                       size={12}
                       color={theme.colors.primary}
                     />
@@ -539,8 +587,9 @@ export default function CampusServicesScreen() {
                         styles.categoryText,
                         { color: theme.colors.primary },
                       ]}
+                      numberOfLines={1}
                     >
-                      {SERVICE_CATEGORY_LABELS[service.service_category]}
+                      {getCategoryDisplayText(service.service_category)}
                     </Text>
                   </View>
                   {service.address && (
@@ -587,6 +636,28 @@ export default function CampusServicesScreen() {
                   </TouchableOpacity>
                 </View>
               </View>
+
+              {/* Manage Items Section */}
+              {service.has_items_list && (
+                <TouchableOpacity
+                  onPress={() => router.push(`/admin/service-items?spotId=${service.id}&spotName=${encodeURIComponent(service.name)}`)}
+                  style={[
+                    styles.manageItemsSection,
+                    {
+                      backgroundColor: theme.colors.primary,
+                      borderTopColor: theme.colors.border,
+                    },
+                  ]}
+                >
+                  <View style={styles.manageItemsContent}>
+                    <Ionicons name="cube-outline" size={20} color="#FFFFFF" />
+                    <Text style={[styles.manageItemsSectionText, { color: "#FFFFFF" }]}>
+                      Manage Items & Services
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={20} color="#FFFFFF" />
+                </TouchableOpacity>
+              )}
             </TouchableOpacity>
           ))
         )}
@@ -616,6 +687,7 @@ export default function CampusServicesScreen() {
               {
                 backgroundColor: theme.colors.surface,
                 borderBottomColor: theme.colors.border,
+                paddingTop: insets.top + 16,
               },
             ]}
           >
@@ -674,35 +746,82 @@ export default function CampusServicesScreen() {
               />
             </View>
 
-            {/* Category */}
+            {/* Category - Multi-select */}
             <View style={styles.formGroup}>
               <Text style={[styles.label, { color: theme.colors.text }]}>
-                Category *
+                Categories * (Select one or more)
               </Text>
-              <TouchableOpacity
-                style={[
-                  styles.pickerButton,
-                  {
-                    backgroundColor: theme.colors.surface,
-                    borderColor: theme.colors.border,
-                  },
-                ]}
-                onPress={() => setCategoryPickerVisible(true)}
-              >
-                <Ionicons
-                  name={CATEGORY_ICONS[formData.service_category]}
-                  size={20}
-                  color={theme.colors.primary}
-                />
-                <Text style={[styles.pickerText, { color: theme.colors.text }]}>
-                  {SERVICE_CATEGORY_LABELS[formData.service_category]}
-                </Text>
-                <Ionicons
-                  name="chevron-down"
-                  size={20}
-                  color={theme.colors.textSecondary}
-                />
-              </TouchableOpacity>
+              <View style={styles.categoryChipsContainer}>
+                {(
+                  Object.keys(SERVICE_CATEGORY_LABELS) as CampusServiceCategory[]
+                ).map((category) => {
+                  const isSelected = formData.service_categories.includes(category);
+                  return (
+                    <TouchableOpacity
+                      key={category}
+                      style={[
+                        styles.categoryChipSelect,
+                        {
+                          backgroundColor: isSelected
+                            ? theme.colors.primary
+                            : theme.colors.surface,
+                          borderColor: isSelected
+                            ? theme.colors.primary
+                            : theme.colors.border,
+                        },
+                      ]}
+                      onPress={() => {
+                        const newCategories = isSelected
+                          ? formData.service_categories.filter((c) => c !== category)
+                          : [...formData.service_categories, category];
+                        setFormData({ ...formData, service_categories: newCategories });
+                      }}
+                    >
+                      <Ionicons
+                        name={CATEGORY_ICONS[category]}
+                        size={16}
+                        color={isSelected ? '#FFFFFF' : theme.colors.primary}
+                      />
+                      <Text
+                        style={[
+                          styles.categoryChipText,
+                          { color: isSelected ? '#FFFFFF' : theme.colors.text },
+                        ]}
+                      >
+                        {SERVICE_CATEGORY_LABELS[category]}
+                      </Text>
+                      {isSelected && (
+                        <Ionicons name="checkmark" size={14} color="#FFFFFF" />
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              
+              {/* Custom "Other" input */}
+              {formData.service_categories.includes('other') && (
+                <View style={{ marginTop: 12 }}>
+                  <Text style={[styles.label, { color: theme.colors.textSecondary, fontSize: 12 }]}>
+                    Specify "Other" category:
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      {
+                        backgroundColor: theme.colors.surface,
+                        color: theme.colors.text,
+                        borderColor: theme.colors.border,
+                      },
+                    ]}
+                    value={formData.custom_category}
+                    onChangeText={(text) =>
+                      setFormData({ ...formData, custom_category: text })
+                    }
+                    placeholder="e.g., Bookbinding, Photography"
+                    placeholderTextColor={theme.colors.textSecondary}
+                  />
+                </View>
+              )}
             </View>
 
             {/* Description */}
@@ -961,71 +1080,37 @@ export default function CampusServicesScreen() {
               </View>
             </View>
 
-          </ScrollView>
-        </KeyboardAvoidingView>
-
-        {/* Category Picker Modal */}
-        <Modal
-          visible={categoryPickerVisible}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setCategoryPickerVisible(false)}
-        >
-          <TouchableOpacity
-            style={styles.pickerOverlay}
-            activeOpacity={1}
-            onPress={() => setCategoryPickerVisible(false)}
-          >
-            <View
-              style={[
-                styles.pickerModal,
-                { backgroundColor: theme.colors.surface },
-              ]}
-            >
-              <Text style={[styles.pickerTitle, { color: theme.colors.text }]}>
-                Select Category
-              </Text>
-              {(
-                Object.keys(SERVICE_CATEGORY_LABELS) as CampusServiceCategory[]
-              ).map((category) => (
-                <TouchableOpacity
-                  key={category}
-                  style={[
-                    styles.pickerOption,
-                    formData.service_category === category && {
-                      backgroundColor: theme.colors.primaryPale,
-                    },
-                  ]}
-                  onPress={() => {
-                    setFormData({ ...formData, service_category: category });
-                    setCategoryPickerVisible(false);
-                  }}
-                >
-                  <Ionicons
-                    name={CATEGORY_ICONS[category]}
-                    size={20}
-                    color={theme.colors.primary}
-                  />
+            {/* Items List Toggle */}
+            <View style={styles.formGroup}>
+              <View style={styles.toggleRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.label, { color: theme.colors.text }]}>
+                    Enable Items/Services List
+                  </Text>
                   <Text
                     style={[
-                      styles.pickerOptionText,
-                      { color: theme.colors.text },
+                      styles.toggleHint,
+                      { color: theme.colors.textSecondary },
                     ]}
                   >
-                    {SERVICE_CATEGORY_LABELS[category]}
+                    Allow adding a list of items or services offered (e.g., printing prices, products)
                   </Text>
-                  {formData.service_category === category && (
-                    <Ionicons
-                      name="checkmark"
-                      size={20}
-                      color={theme.colors.primary}
-                    />
-                  )}
-                </TouchableOpacity>
-              ))}
+                </View>
+                <Switch
+                  value={formData.has_items_list}
+                  onValueChange={(value) =>
+                    setFormData({ ...formData, has_items_list: value })
+                  }
+                  trackColor={{
+                    false: theme.colors.border,
+                    true: theme.colors.primary,
+                  }}
+                />
+              </View>
             </View>
-          </TouchableOpacity>
-        </Modal>
+
+          </ScrollView>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -1160,6 +1245,23 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: "600",
   },
+  manageItemsSection: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+  },
+  manageItemsContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  manageItemsSectionText: {
+    fontSize: 14,
+    fontWeight: "600",
+  },
   deleteButton: {
     padding: 8,
   },
@@ -1236,6 +1338,24 @@ const styles = StyleSheet.create({
   toggleHint: {
     fontSize: 12,
     marginTop: 2,
+  },
+  categoryChipsContainer: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  categoryChipSelect: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    gap: 6,
+  },
+  categoryChipText: {
+    fontSize: 13,
+    fontWeight: "500",
   },
   pickerOverlay: {
     flex: 1,

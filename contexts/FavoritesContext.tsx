@@ -127,7 +127,7 @@ export const FavoritesProvider = ({ children }: FavoritesProviderProps) => {
       
       if (payload.eventType === 'UPDATE' || payload.eventType === 'INSERT') {
         const updatedSpot = payload.new as DiningSpot;
-        logger.log('[Favorites] Dining spot updated, refreshing favorites list:', updatedSpot.id);
+        logger.log('[Favorites] Food spot updated, refreshing favorites list:', updatedSpot.id);
         
         // Update the dining_spots data in favorites
         setFavorites((prev) =>

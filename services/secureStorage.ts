@@ -38,21 +38,34 @@ const isSecureStoreAvailable = async (): Promise<boolean> => {
 /**
  * Secure Storage adapter for Supabase Auth
  * Implements the same interface as AsyncStorage but uses SecureStore when available
+ * 
+ * NOTE: Supabase JWT tokens can exceed SecureStore's 2048 char limit,
+ * so we always check both stores when retrieving values
  */
+
 export const SecureStorageAdapter = {
   /**
    * Get an item from secure storage
+   * Always checks both SecureStore and AsyncStorage to handle large values
    */
   getItem: async (key: string): Promise<string | null> => {
     try {
-      if (await isSecureStoreAvailable()) {
-        const value = await SecureStore.getItemAsync(key);
-        return value;
+      // Always try AsyncStorage first for large values (Supabase tokens are often > 2048 chars)
+      const asyncValue = await AsyncStorage.getItem(key);
+      if (asyncValue !== null) {
+        return asyncValue;
       }
-      return await AsyncStorage.getItem(key);
+      
+      // Then try SecureStore for smaller values
+      if (await isSecureStoreAvailable()) {
+        const secureValue = await SecureStore.getItemAsync(key);
+        return secureValue;
+      }
+      
+      return null;
     } catch (error) {
       logger.error('[SecureStorage] Error getting item:', key, error);
-      // Fallback to AsyncStorage on error
+      // Last resort fallback
       try {
         return await AsyncStorage.getItem(key);
       } catch {
@@ -63,19 +76,33 @@ export const SecureStorageAdapter = {
 
   /**
    * Set an item in secure storage
+   * Uses AsyncStorage for large values that exceed SecureStore limits
    */
   setItem: async (key: string, value: string): Promise<void> => {
     try {
-      if (await isSecureStoreAvailable()) {
-        // SecureStore has size limits - if value is too large, use AsyncStorage
-        if (value.length > SECURE_STORE_LIMIT) {
-          logger.warn('[SecureStorage] Value too large for SecureStore, using AsyncStorage:', key);
-          await AsyncStorage.setItem(key, value);
-          return;
+      // Supabase tokens are often > 2048 chars, so default to AsyncStorage
+      // This ensures consistent read/write behavior
+      if (value.length > SECURE_STORE_LIMIT) {
+        await AsyncStorage.setItem(key, value);
+        // Clean up any existing SecureStore entry for this key
+        if (await isSecureStoreAvailable()) {
+          try {
+            await SecureStore.deleteItemAsync(key);
+          } catch { /* ignore */ }
         }
-        await SecureStore.setItemAsync(key, value);
         return;
       }
+      
+      // For smaller values, prefer SecureStore if available
+      if (await isSecureStoreAvailable()) {
+        await SecureStore.setItemAsync(key, value);
+        // Clean up AsyncStorage entry
+        try {
+          await AsyncStorage.removeItem(key);
+        } catch { /* ignore */ }
+        return;
+      }
+      
       await AsyncStorage.setItem(key, value);
     } catch (error) {
       logger.error('[SecureStorage] Error setting item:', key, error);

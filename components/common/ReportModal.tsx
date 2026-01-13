@@ -13,24 +13,24 @@
 
 import { useTheme } from "@/contexts/ThemeContext";
 import {
-  getReportCategoriesForType,
-  REPORT_CATEGORIES,
-  ReportCategory,
-  ReportTargetType,
-  submitReport,
+    getReportCategoriesForType,
+    REPORT_CATEGORIES,
+    ReportCategory,
+    ReportTargetType,
+    submitReport,
 } from "@/services/reportService";
 import { haptics } from "@/utils/haptics";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useState } from "react";
 import {
-  ActivityIndicator,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Modal,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
 
 interface ReportModalProps {
@@ -161,7 +161,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                 styles.categoryOption,
                 {
                   backgroundColor: isSelected
-                    ? theme.colors.primaryLight
+                    ? theme.colors.primary
                     : theme.colors.surface,
                   borderColor: isSelected
                     ? theme.colors.primary
@@ -173,7 +173,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
             >
               <View style={styles.categoryContent}>
                 <Text
-                  style={[styles.categoryLabel, { color: theme.colors.text }]}
+                  style={[styles.categoryLabel, { color: isSelected ? "#FFFFFF" : theme.colors.text }]}
                 >
                   {config.label}
                 </Text>

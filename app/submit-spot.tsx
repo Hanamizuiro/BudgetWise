@@ -1,20 +1,20 @@
 import { LocationPickerButton } from "@/components/features/submission/LocationPickerButton";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import {
-  ThemedButton,
-  ThemedInput,
-  ThemedText,
+    ThemedButton,
+    ThemedInput,
+    ThemedText,
 } from "@/components/ui/ThemedComponents";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import {
-  getOwnerStatus,
-  getUserSubmissions,
-  registerAsOwner,
-  RestaurantOwner,
-  SpotSubmission,
-  submitDiningSpot,
+    getOwnerStatus,
+    getUserSubmissions,
+    registerAsOwner,
+    RestaurantOwner,
+    SpotSubmission,
+    submitDiningSpot,
 } from "@/services/spotSubmissionService";
 import { supabase } from "@/services/supabase";
 import { haptics } from "@/utils/haptics";
@@ -25,16 +25,16 @@ import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Image,
+    KeyboardAvoidingView,
+    Platform,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -115,7 +115,7 @@ export default function SubmitSpotScreen() {
       }
 
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [16, 9],
         quality: 0.8,
@@ -276,7 +276,7 @@ export default function SubmitSpotScreen() {
       showAlert({
         title: "Submitted! 🎉",
         message:
-          "Your dining spot has been submitted for review. We'll notify you once an admin approves it.",
+          "Your spot has been submitted for review. We'll notify you once an admin approves it.",
         buttons: [
           {
             text: "OK",
@@ -303,7 +303,7 @@ export default function SubmitSpotScreen() {
         title: "Submission Failed",
         message:
           result.error ||
-          "We couldn't submit your dining spot. Please check your connection and try again.",
+          "We couldn't submit your spot. Please check your connection and try again.",
         buttons: [{ text: "OK" }],
       });
     }

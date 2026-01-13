@@ -9,22 +9,22 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { checkIsAdmin } from "@/services/adminService";
 import {
-    DiningSpot,
-    getDiningSpotById,
-    getOwnedRestaurants,
+  DiningSpot,
+  getDiningSpotById,
+  getOwnedRestaurants,
 } from "@/services/restaurantService";
 import {
-    DailySummary,
-    deleteTransaction,
-    getSalesHistory,
-    getSalesReport,
-    Sale,
-    SalesReport,
+  DailySummary,
+  deleteTransaction,
+  getSalesHistory,
+  getSalesReport,
+  Sale,
+  SalesReport,
 } from "@/services/salesService";
 import {
-    getOwnerStatus,
-    getUserSubmissions,
-    SpotSubmission,
+  getOwnerStatus,
+  getUserSubmissions,
+  SpotSubmission,
 } from "@/services/spotSubmissionService";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
@@ -36,15 +36,15 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Sharing from "expo-sharing";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-    ActivityIndicator,
-    FlatList,
-    Platform,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  FlatList,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -250,8 +250,10 @@ export default function SalesHistoryScreen() {
     const restaurantId = getRestaurantId(restaurant);
     if (!restaurantId) return;
 
+    // Use the server id if available, otherwise use localId
     const transactionId = transaction.id || transaction.localId;
-    const isLocal = !transaction.id || transaction.localId.startsWith('local_');
+    // It's a local transaction if it hasn't been synced or has no server id
+    const isLocal = !transaction.synced || !transaction.id;
 
     showAlert({
       title: "Delete Transaction",
@@ -688,7 +690,7 @@ export default function SalesHistoryScreen() {
         >
           <Ionicons name="arrow-back" size={24} color={colors.text} />
         </TouchableOpacity>
-        <View style={styles.headerCenter}>
+        <View style={styles.headerContent}>
           <ThemedText variant="h4" weight="bold">
             Sales History
           </ThemedText>
@@ -871,13 +873,16 @@ export default function SalesHistoryScreen() {
               {/* Top sellers */}
               {selectedReport.topSellers.length > 0 && (
                 <View style={styles.detailSection}>
-                  <ThemedText
-                    variant="body"
-                    weight="semiBold"
-                    style={{ marginBottom: 8 }}
-                  >
-                    🏆 Top Sellers
-                  </ThemedText>
+                  <View style={styles.sectionHeader}>
+                    <Ionicons name="trophy" size={18} color="#FFB300" />
+                    <ThemedText
+                      variant="body"
+                      weight="semiBold"
+                      style={{ marginLeft: 6 }}
+                    >
+                      Top Sellers
+                    </ThemedText>
+                  </View>
                   {selectedReport.topSellers.slice(0, 5).map((item, index) => (
                     <View
                       key={item.menuItemName}
@@ -906,13 +911,16 @@ export default function SalesHistoryScreen() {
               {/* Transactions List - with delete option */}
               {selectedReport.transactions.length > 0 && (
                 <View style={styles.detailSection}>
-                  <ThemedText
-                    variant="body"
-                    weight="semiBold"
-                    style={{ marginBottom: 8 }}
-                  >
-                    📋 Transactions ({selectedReport.transactions.length})
-                  </ThemedText>
+                  <View style={styles.sectionHeader}>
+                    <Ionicons name="receipt" size={18} color={colors.primary} />
+                    <ThemedText
+                      variant="body"
+                      weight="semiBold"
+                      style={{ marginLeft: 6 }}
+                    >
+                      Transactions ({selectedReport.transactions.length})
+                    </ThemedText>
+                  </View>
                   {selectedReport.transactions.map((transaction, index) => {
                     const transactionId = transaction.id || transaction.localId;
                     const isDeleting = isDeletingTransaction === transactionId;
@@ -937,24 +945,26 @@ export default function SalesHistoryScreen() {
                               ₱{transaction.totalAmount.toFixed(2)}
                             </ThemedText>
                           </View>
-                          <ThemedText variant="small" color="secondary">
+                          <ThemedText variant="small" color="secondary" style={{ marginBottom: 4 }}>
                             {transaction.itemsCount} item{transaction.itemsCount !== 1 ? 's' : ''} • {new Date(transaction.soldAt).toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit' })}
                           </ThemedText>
-                          {transaction.items.slice(0, 3).map((item, itemIndex) => (
-                            <ThemedText 
-                              key={itemIndex} 
-                              variant="small" 
-                              color="secondary"
-                              style={{ marginLeft: 8 }}
-                            >
-                              • {item.menuItemName} x{item.quantity}
-                            </ThemedText>
-                          ))}
-                          {transaction.items.length > 3 && (
-                            <ThemedText variant="small" color="secondary" style={{ marginLeft: 8 }}>
-                              +{transaction.items.length - 3} more items
-                            </ThemedText>
-                          )}
+                          <View style={styles.transactionItems}>
+                            {transaction.items.slice(0, 3).map((item, itemIndex) => (
+                              <ThemedText 
+                                key={itemIndex} 
+                                variant="small" 
+                                color="secondary"
+                                style={styles.transactionItemText}
+                              >
+                                • {item.menuItemName} x{item.quantity}
+                              </ThemedText>
+                            ))}
+                            {transaction.items.length > 3 && (
+                              <ThemedText variant="small" color="secondary" style={styles.transactionItemText}>
+                                +{transaction.items.length - 3} more items
+                              </ThemedText>
+                            )}
+                          </View>
                         </View>
                         <TouchableOpacity
                           style={styles.deleteTransactionButton}
@@ -991,7 +1001,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   backButton: { padding: 4 },
-  headerCenter: { flex: 1, marginLeft: 12 },
+  headerContent: { flex: 1, alignItems: "center" },
   logButton: {
     width: 36,
     height: 36,
@@ -1087,6 +1097,11 @@ const styles = StyleSheet.create({
   loadingReport: { alignItems: "center", paddingVertical: 40 },
   detailContent: { flex: 1 },
   detailSection: { marginBottom: 16 },
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 8,
+  },
   topSellerItem: {
     flexDirection: "row",
     alignItems: "center",
@@ -1107,20 +1122,30 @@ const styles = StyleSheet.create({
   topSellerInfo: { flex: 1 },
   transactionItem: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     padding: 12,
     borderRadius: 8,
     marginBottom: 8,
   },
-  transactionInfo: { flex: 1 },
+  transactionInfo: { 
+    flex: 1,
+    marginRight: 8,
+  },
   transactionHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 4,
   },
+  transactionItems: {
+    marginLeft: 8,
+  },
+  transactionItemText: {
+    lineHeight: 18,
+  },
   deleteTransactionButton: {
     padding: 8,
-    marginLeft: 8,
+    marginTop: 4,
+    alignSelf: "flex-start",
   },
 });

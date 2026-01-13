@@ -222,9 +222,7 @@ export function ThemedTabs({
                             styles.badge,
                             {
                                 backgroundColor: isActive
-                                    ? variant === 'pills'
-                                        ? 'rgba(255,255,255,0.3)'
-                                        : theme.colors.primaryPale
+                                    ? theme.colors.primary
                                     : theme.colors.backgroundSecondary,
                             },
                         ]}
@@ -234,9 +232,7 @@ export function ThemedTabs({
                                 styles.badgeText,
                                 {
                                     color: isActive
-                                        ? variant === 'pills'
-                                            ? '#FFFFFF'
-                                            : theme.colors.primary
+                                        ? '#FFFFFF'
                                         : theme.colors.textSecondary,
                                     fontFamily: theme.typography.fontFamily.semiBold,
                                 },

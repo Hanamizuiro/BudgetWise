@@ -4,16 +4,16 @@ import { NutritionalInfoModal } from "@/components/features/restaurant/Nutrition
 import { SmartFoodDescription } from "@/components/features/restaurant/SmartFoodDescription";
 import { useTheme } from "@/contexts/ThemeContext";
 import {
-  getRestaurantMenuOffline,
-  MenuCategoryWithItems,
-  MenuItem,
-  MenuItemVariant,
+    getRestaurantMenuOffline,
+    MenuCategoryWithItems,
+    MenuItem,
+    MenuItemVariant,
 } from "@/services/menuService";
 import {
-  subscribeToMenuCategoriesChanges,
-  subscribeToMenuItemsChanges,
-  subscribeToMenuItemVariantsChanges,
-  unsubscribeChannel,
+    subscribeToMenuCategoriesChanges,
+    subscribeToMenuItemsChanges,
+    subscribeToMenuItemVariantsChanges,
+    unsubscribeChannel,
 } from "@/services/realtimeSync";
 import { supabase } from "@/services/supabase";
 import { logger } from "@/utils/logger";
@@ -22,13 +22,13 @@ import { Ionicons } from "@expo/vector-icons";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
-  FlatList,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    FlatList,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 
 interface MenuTabProps {
@@ -275,17 +275,17 @@ export default function MenuTab({
           style={[
             styles.noticeCard,
             {
-              backgroundColor: theme.colors.primaryLight,
-              borderColor: theme.colors.primary,
+              backgroundColor: theme.colors.primary,
+              borderColor: theme.colors.primaryDark,
             },
           ]}
         >
           <Ionicons
             name="information-circle"
             size={24}
-            color={theme.colors.primary}
+            color="#FFFFFF"
           />
-          <Text style={[styles.noticeText, { color: theme.colors.primary }]}>
+          <Text style={[styles.noticeText, { color: "#FFFFFF" }]}>
             Menu not available yet. Restaurant owners can add their menu soon!
           </Text>
         </View>
@@ -483,7 +483,7 @@ export default function MenuTab({
                       style={[
                         styles.dietaryTag,
                         {
-                          backgroundColor: theme.colors.primaryLight,
+                          backgroundColor: theme.colors.surface,
                           borderColor: theme.colors.primary,
                         },
                       ]}
