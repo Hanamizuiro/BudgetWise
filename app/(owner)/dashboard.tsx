@@ -7,55 +7,55 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { deleteDiningSpot } from "@/services/adminService";
 import {
-  Collaborator,
-  generateInviteCode,
-  getCollaborators,
-  removeCollaborator,
+    Collaborator,
+    generateInviteCode,
+    getCollaborators,
+    removeCollaborator,
 } from "@/services/collaboratorService";
 import { getRestaurantFavoritesCount } from "@/services/favoritesService";
 import {
-  getMenuItemsStability,
-  getPriceHistory,
-  MenuItemStability,
-  PriceHistoryRecord,
+    getMenuItemsStability,
+    getPriceHistory,
+    MenuItemStability,
+    PriceHistoryRecord,
 } from "@/services/priceHistoryService";
 import { DiningSpot, getOwnedRestaurants } from "@/services/restaurantService";
 import { getReviewStats } from "@/services/reviewsService";
 import {
-  getDiningSpotVisibility,
-  getOwnerStatus,
-  getUserSubmissions,
-  SpotSubmission,
-  toggleDiningSpotVisibility,
+    getDiningSpotVisibility,
+    getOwnerStatus,
+    getUserSubmissions,
+    SpotSubmission,
+    toggleDiningSpotVisibility,
 } from "@/services/spotSubmissionService";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
 import BottomSheet, {
-  BottomSheetBackdrop,
-  BottomSheetScrollView,
+    BottomSheetBackdrop,
+    BottomSheetScrollView,
 } from "@gorhom/bottom-sheet";
 import * as Print from "expo-print";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Sharing from "expo-sharing";
 import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
 } from "react";
 import {
-  ActivityIndicator,
-  Platform,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Platform,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Switch,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -1589,6 +1589,35 @@ export default function OwnerDashboardScreen() {
               style={styles.actionSubtitle}
             >
               Store details
+            </ThemedText>
+          </TouchableOpacity>
+
+          {/* Join a Store - Become collaborator at another store */}
+          <TouchableOpacity
+            style={[styles.actionCard, { backgroundColor: colors.surface }]}
+            onPress={() => safePush("/settings" as any)}
+          >
+            <View
+              style={[
+                styles.actionIconContainer,
+                { backgroundColor: "#E0F7FA" },
+              ]}
+            >
+              <Ionicons name="people" size={28} color="#00ACC1" />
+            </View>
+            <ThemedText
+              variant="body"
+              weight="semiBold"
+              style={styles.actionTitle}
+            >
+              Join a Store
+            </ThemedText>
+            <ThemedText
+              variant="small"
+              color="secondary"
+              style={styles.actionSubtitle}
+            >
+              Collaborate with others
             </ThemedText>
           </TouchableOpacity>
 

@@ -1,23 +1,34 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import {
-  ThemedCard,
-  ThemedInput,
-  ThemedSwitch,
-  ThemedText,
+    ThemedCard,
+    ThemedInput,
+    ThemedSwitch,
+    ThemedText,
 } from "@/components/ui/ThemedComponents";
 import { useToast } from "@/components/ui/Toast";
 import { APP_INFO } from "@/constants/config";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import {
-  deleteUserAccount,
-  getCurrentUser,
-  reauthenticateWithPassword,
+    getSetting,
+    setSetting,
+} from "@/services/appSettings";
+import {
+    deleteUserAccount,
+    getCurrentUser,
+    reauthenticateWithPassword,
 } from "@/services/authService";
 import {
-  acceptInvite,
-  getMyCollaborations,
-  leaveCollaboration,
+    BiometricCapabilities,
+    getBiometricCapabilities,
+    getBiometricTypeName,
+    isBiometricEnabled,
+    setBiometricEnabled,
+} from "@/services/biometricAuth";
+import {
+    acceptInvite,
+    getMyCollaborations,
+    leaveCollaboration,
 } from "@/services/collaboratorService";
 import { getOwnerStatus } from "@/services/spotSubmissionService";
 import { logger } from "@/utils/logger";
@@ -26,12 +37,12 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    Modal,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -46,6 +57,15 @@ export default function SettingsScreen() {
 
   // Owner status
   const [isOwner, setIsOwner] = useState(false);
+
+  // Biometric authentication
+  const [biometricCapabilities, setBiometricCapabilities] = useState<BiometricCapabilities | null>(null);
+  const [biometricEnabled, setBiometricEnabledState] = useState(false);
+  const [isTogglingBiometric, setIsTogglingBiometric] = useState(false);
+
+  // App settings
+  const [reviewImagesEnabled, setReviewImagesEnabled] = useState(true);
+  const [showGpsAccuracy, setShowGpsAccuracyState] = useState(true);
 
   // Collaboration status
   const [collaborations, setCollaborations] = useState<
@@ -75,9 +95,99 @@ export default function SettingsScreen() {
     }
   }, [user]);
 
+  // Check biometric capabilities on mount
+  const checkBiometricCapabilities = useCallback(async () => {
+    try {
+      const capabilities = await getBiometricCapabilities();
+      setBiometricCapabilities(capabilities);
+      
+      if (capabilities.isAvailable) {
+        const enabled = await isBiometricEnabled();
+        setBiometricEnabledState(enabled);
+      }
+    } catch (error) {
+      logger.error("[Settings] Error checking biometric capabilities:", error);
+    }
+  }, []);
+
   useEffect(() => {
     checkOwnerStatus();
-  }, [checkOwnerStatus]);
+    checkBiometricCapabilities();
+  }, [checkOwnerStatus, checkBiometricCapabilities]);
+
+  // Handle biometric toggle
+  const handleBiometricToggle = async (value: boolean) => {
+    if (isTogglingBiometric) return;
+    
+    setIsTogglingBiometric(true);
+    try {
+      const success = await setBiometricEnabled(value);
+      if (success) {
+        setBiometricEnabledState(value);
+        showToast({
+          message: value 
+            ? `${getBiometricTypeName(biometricCapabilities?.biometricTypes || [])} enabled` 
+            : 'Biometric login disabled',
+          type: 'success',
+        });
+      } else {
+        showToast({
+          message: 'Failed to update biometric settings',
+          type: 'error',
+        });
+      }
+    } catch (error) {
+      logger.error('[Settings] Error toggling biometric:', error);
+      showToast({
+        message: 'An error occurred',
+        type: 'error',
+      });
+    } finally {
+      setIsTogglingBiometric(false);
+    }
+  };
+
+  // Check app settings on mount
+  const checkAppSettings = useCallback(async () => {
+    try {
+      const imagesEnabled = await getSetting('allowReviewImages');
+      const gpsEnabled = await getSetting('showGpsAccuracy');
+      setReviewImagesEnabled(imagesEnabled);
+      setShowGpsAccuracyState(gpsEnabled);
+    } catch (error) {
+      logger.error("[Settings] Error checking app settings:", error);
+    }
+  }, []);
+
+  useEffect(() => {
+    checkOwnerStatus();
+    checkBiometricCapabilities();
+    checkAppSettings();
+  }, [checkOwnerStatus, checkBiometricCapabilities, checkAppSettings]);
+
+  // Handle review images toggle
+  const handleReviewImagesToggle = async (value: boolean) => {
+    const success = await setSetting('allowReviewImages', value);
+    if (success) {
+      setReviewImagesEnabled(value);
+      showToast({
+        message: value ? 'Review images enabled' : 'Review images disabled',
+        type: 'success',
+      });
+    }
+  };
+
+  // Handle GPS accuracy toggle
+  const handleGpsAccuracyToggle = async (value: boolean) => {
+    const success = await setSetting('showGpsAccuracy', value);
+    if (success) {
+      setShowGpsAccuracyState(value);
+      showToast({
+        message: value ? 'GPS accuracy shown' : 'GPS accuracy hidden',
+        type: 'success',
+      });
+    }
+  };
 
   const handleChangePassword = () => {
     // Navigate to change password screen
@@ -393,175 +503,126 @@ export default function SettingsScreen() {
                 color={colors.textSecondary}
               />
             </TouchableOpacity>
+
+            {/* Biometric Authentication */}
+            {biometricCapabilities?.isAvailable && (
+              <>
+                <View
+                  style={[styles.divider, { backgroundColor: colors.border }]}
+                />
+                <View style={styles.settingRow}>
+                  <View style={styles.settingLeft}>
+                    <View
+                      style={[
+                        styles.iconCircle,
+                        { backgroundColor: colors.successBackground },
+                      ]}
+                    >
+                      <Ionicons
+                        name={biometricCapabilities.biometricTypes.includes('facial') ? 'scan-outline' : 'finger-print-outline'}
+                        size={20}
+                        color={colors.success}
+                      />
+                    </View>
+                    <View style={styles.settingContent}>
+                      <ThemedText variant="body" weight="medium">
+                        {getBiometricTypeName(biometricCapabilities.biometricTypes)}
+                      </ThemedText>
+                      <ThemedText variant="small" color="secondary">
+                        Quick & secure app unlock
+                      </ThemedText>
+                    </View>
+                  </View>
+                  <ThemedSwitch
+                    value={biometricEnabled}
+                    onValueChange={handleBiometricToggle}
+                    disabled={isTogglingBiometric}
+                  />
+                </View>
+              </>
+            )}
           </ThemedCard>
         </Animated.View>
 
-        {/* Owner Section - Only visible for approved restaurant owners */}
-        {isOwner && (
-          <Animated.View
-            entering={FadeInDown.delay(250).springify()}
-            style={styles.section}
+        {/* Content Settings Section */}
+        <Animated.View
+          entering={FadeInDown.delay(250).springify()}
+          style={styles.section}
+        >
+          <ThemedText
+            variant="small"
+            weight="semiBold"
+            color="secondary"
+            style={styles.sectionTitle}
           >
-            <ThemedText
-              variant="small"
-              weight="semiBold"
-              color="secondary"
-              style={styles.sectionTitle}
-            >
-              RESTAURANT OWNER
-            </ThemedText>
-            <ThemedCard variant="default" style={styles.card}>
-              <TouchableOpacity
-                style={styles.settingRow}
-                onPress={() => safePush("/(owner)/dashboard")}
-              >
-                <View style={styles.settingLeft}>
-                  <View
-                    style={[
-                      styles.iconCircle,
-                      { backgroundColor: colors.successBackground },
-                    ]}
-                  >
-                    <Ionicons
-                      name="speedometer-outline"
-                      size={20}
-                      color={colors.success}
-                    />
-                  </View>
-                  <View style={styles.settingContent}>
-                    <ThemedText variant="body" weight="medium">
-                      Spot Dashboard
-                    </ThemedText>
-                    <ThemedText variant="small" color="secondary">
-                      View stats and manage your spot
-                    </ThemedText>
-                  </View>
+            CONTENT
+          </ThemedText>
+          <ThemedCard variant="default" style={styles.card}>
+            {/* Review Images Toggle */}
+            <View style={styles.settingRow}>
+              <View style={styles.settingLeft}>
+                <View
+                  style={[
+                    styles.iconCircle,
+                    { backgroundColor: colors.primaryPale || "#E3F2FD" },
+                  ]}
+                >
+                  <Ionicons
+                    name="images-outline"
+                    size={20}
+                    color={colors.primary}
+                  />
                 </View>
-                <Ionicons
-                  name="chevron-forward"
-                  size={20}
-                  color={colors.textSecondary}
-                />
-              </TouchableOpacity>
-
-              <View
-                style={[styles.divider, { backgroundColor: colors.border }]}
+                <View style={styles.settingContent}>
+                  <ThemedText variant="body" weight="medium">
+                    Review Images
+                  </ThemedText>
+                  <ThemedText variant="small" color="secondary">
+                    Allow photo uploads in reviews
+                  </ThemedText>
+                </View>
+              </View>
+              <ThemedSwitch
+                value={reviewImagesEnabled}
+                onValueChange={handleReviewImagesToggle}
               />
+            </View>
 
-              <TouchableOpacity
-                style={styles.settingRow}
-                onPress={() =>
-                  safePush({
-                    pathname: "/admin/menu-management",
-                    params: { ownerOnly: "true" },
-                  })
-                }
-              >
-                <View style={styles.settingLeft}>
-                  <View
-                    style={[
-                      styles.iconCircle,
-                      { backgroundColor: colors.infoBackground },
-                    ]}
-                  >
-                    <Ionicons
-                      name="restaurant-outline"
-                      size={20}
-                      color={colors.info}
-                    />
-                  </View>
-                  <View style={styles.settingContent}>
-                    <ThemedText variant="body" weight="medium">
-                      Manage Menu
-                    </ThemedText>
-                    <ThemedText variant="small" color="secondary">
-                      Add and edit menu items
-                    </ThemedText>
-                  </View>
+            <View
+              style={[styles.divider, { backgroundColor: colors.border }]}
+            />
+
+            {/* GPS Accuracy Toggle */}
+            <View style={styles.settingRow}>
+              <View style={styles.settingLeft}>
+                <View
+                  style={[
+                    styles.iconCircle,
+                    { backgroundColor: colors.successBackground },
+                  ]}
+                >
+                  <Ionicons
+                    name="navigate-outline"
+                    size={20}
+                    color={colors.success}
+                  />
                 </View>
-                <Ionicons
-                  name="chevron-forward"
-                  size={20}
-                  color={colors.textSecondary}
-                />
-              </TouchableOpacity>
-
-              <View
-                style={[styles.divider, { backgroundColor: colors.border }]}
+                <View style={styles.settingContent}>
+                  <ThemedText variant="body" weight="medium">
+                    GPS Accuracy
+                  </ThemedText>
+                  <ThemedText variant="small" color="secondary">
+                    Show accuracy indicator on map
+                  </ThemedText>
+                </View>
+              </View>
+              <ThemedSwitch
+                value={showGpsAccuracy}
+                onValueChange={handleGpsAccuracyToggle}
               />
-
-              <TouchableOpacity
-                style={styles.settingRow}
-                onPress={() => safePush("/(owner)/sales-logger")}
-              >
-                <View style={styles.settingLeft}>
-                  <View
-                    style={[
-                      styles.iconCircle,
-                      { backgroundColor: colors.warningBackground },
-                    ]}
-                  >
-                    <Ionicons
-                      name="calculator-outline"
-                      size={20}
-                      color={colors.warning}
-                    />
-                  </View>
-                  <View style={styles.settingContent}>
-                    <ThemedText variant="body" weight="medium">
-                      Log Sales
-                    </ThemedText>
-                    <ThemedText variant="small" color="secondary">
-                      Record daily sales
-                    </ThemedText>
-                  </View>
-                </View>
-                <Ionicons
-                  name="chevron-forward"
-                  size={20}
-                  color={colors.textSecondary}
-                />
-              </TouchableOpacity>
-
-              <View
-                style={[styles.divider, { backgroundColor: colors.border }]}
-              />
-
-              <TouchableOpacity
-                style={styles.settingRow}
-                onPress={() => safePush("/(owner)/sales-history")}
-              >
-                <View style={styles.settingLeft}>
-                  <View
-                    style={[
-                      styles.iconCircle,
-                      { backgroundColor: colors.purpleBackground },
-                    ]}
-                  >
-                    <Ionicons
-                      name="bar-chart-outline"
-                      size={20}
-                      color={colors.purple}
-                    />
-                  </View>
-                  <View style={styles.settingContent}>
-                    <ThemedText variant="body" weight="medium">
-                      Sales Reports
-                    </ThemedText>
-                    <ThemedText variant="small" color="secondary">
-                      View history and export PDF
-                    </ThemedText>
-                  </View>
-                </View>
-                <Ionicons
-                  name="chevron-forward"
-                  size={20}
-                  color={colors.textSecondary}
-                />
-              </TouchableOpacity>
-            </ThemedCard>
-          </Animated.View>
-        )}
+            </View>
+          </ThemedCard>
+        </Animated.View>
 
         {/* Collaboration Section - Join or view stores you're helping */}
         <Animated.View

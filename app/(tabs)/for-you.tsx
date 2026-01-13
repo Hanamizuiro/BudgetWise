@@ -1,23 +1,25 @@
-﻿import { LoadingScreenSkeleton } from "@/components/common/SkeletonLoader";
+﻿import OptimizedImage from "@/components/common/OptimizedImage";
+import { LoadingScreenSkeleton } from "@/components/common/SkeletonLoader";
 import RestaurantDetailScreen from "@/components/features/restaurant/RestaurantDetailScreen";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
-  hasCompletedPreferences,
-  hasSelectedPreferences,
+    hasCompletedPreferences,
+    hasSelectedPreferences,
 } from "@/services/preferencesService";
 import {
-  subscribeToDiningSpotsChanges,
-  subscribeToReviewsChanges,
-  unsubscribeChannel,
+    subscribeToDiningSpotsChanges,
+    subscribeToReviewsChanges,
+    unsubscribeChannel,
 } from "@/services/realtimeSync";
 import {
-  DiningSpot,
-  formatPriceRange,
-  getPersonalizedRecommendationsOffline,
-  getTopReviewedRestaurants,
+    DiningSpot,
+    formatPriceRange,
+    getPersonalizedRecommendationsOffline,
+    getTopReviewedRestaurants,
 } from "@/services/restaurantService";
+import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { FLATLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
@@ -25,14 +27,13 @@ import { RealtimeChannel } from "@supabase/supabase-js";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  FlatList,
-  Image,
-  Modal,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    FlatList,
+    Modal,
+    RefreshControl,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 
 /**
@@ -201,6 +202,7 @@ const RecommendedScreen: React.FC = () => {
   }, [user, loadRecommendations]);
 
   const handleRestaurantPress = useCallback((restaurant: DiningSpot) => {
+    haptics.light();
     setSelectedRestaurant(restaurant);
     setDetailModalVisible(true);
   }, []);
@@ -222,14 +224,16 @@ const RecommendedScreen: React.FC = () => {
         }`}
       >
         <View style={styles.imageContainer}>
-          <Image
-            source={{ uri: item.image_url || undefined }}
+          <OptimizedImage
+            source={item.image_url || require("@/assets/images/logo-bg.png")}
             style={[
               styles.restaurantImage,
               { backgroundColor: theme.colors.surfaceVariant },
             ]}
-            resizeMode="cover"
-            defaultSource={require("@/assets/images/logo-bg.png")}
+            contentFit="cover"
+            fallbackIcon="restaurant-outline"
+            recyclingKey={item.id}
+            priority="normal"
           />
           {item.food_category &&
             (() => {

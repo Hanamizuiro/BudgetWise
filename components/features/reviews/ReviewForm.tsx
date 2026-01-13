@@ -1,14 +1,18 @@
+import ImageUploadProgress, {
+    UploadStatus,
+} from "@/components/common/ImageUploadProgress";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { useToast } from "@/components/ui/Toast";
 import { LIMITS } from "@/constants/config";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
+import { areReviewImagesAllowed } from "@/services/appSettings";
 import { isOnline } from "@/services/networkDetector";
 import {
-  createReview,
-  Review,
-  updateReview,
-  updateReviewPhotoUrls,
+    createReview,
+    Review,
+    updateReview,
+    updateReviewPhotoUrls,
 } from "@/services/reviewsService";
 import { supabase } from "@/services/supabase";
 import { compressReviewImage } from "@/utils/imageCompression";
@@ -18,17 +22,16 @@ import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import React, { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  Image,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    KeyboardAvoidingView,
+    Modal,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View
 } from "react-native";
 
 interface ReviewFormProps {
@@ -59,8 +62,17 @@ export default function ReviewForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [photos, setPhotos] = useState<string[]>([]);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const [imagesEnabled, setImagesEnabled] = useState(true);
+  const [uploadProgress, setUploadProgress] = useState<
+    Map<string, { progress: number; status: UploadStatus }>
+  >(new Map());
 
   const MAX_PHOTOS = LIMITS.MAX_IMAGES_PER_REVIEW || 4;
+
+  // Check if image uploads are enabled
+  useEffect(() => {
+    areReviewImagesAllowed().then(setImagesEnabled);
+  }, [visible]);
 
   // Update form when existingReview changes (switching between new/edit mode)
   useEffect(() => {
@@ -101,14 +113,26 @@ export default function ReviewForm({
 
       if (!result.canceled && result.assets[0]) {
         setIsUploadingPhoto(true);
+        const photoUri = result.assets[0].uri;
         try {
           // Compress the image
-          const compressedUri = await compressReviewImage(result.assets[0].uri);
+          const compressedUri = await compressReviewImage(photoUri);
           setPhotos([...photos, compressedUri]);
+          // Initialize progress state for this photo
+          setUploadProgress((prev) => {
+            const newMap = new Map(prev);
+            newMap.set(compressedUri, { progress: 0, status: "pending" });
+            return newMap;
+          });
         } catch (error) {
           logger.error("[ReviewForm] Error compressing image:", error);
           // Use original if compression fails
-          setPhotos([...photos, result.assets[0].uri]);
+          setPhotos([...photos, photoUri]);
+          setUploadProgress((prev) => {
+            const newMap = new Map(prev);
+            newMap.set(photoUri, { progress: 0, status: "pending" });
+            return newMap;
+          });
         } finally {
           setIsUploadingPhoto(false);
         }
@@ -124,7 +148,14 @@ export default function ReviewForm({
   };
 
   const removePhoto = (index: number) => {
+    const photoToRemove = photos[index];
     setPhotos(photos.filter((_, i) => i !== index));
+    // Also remove from upload progress tracking
+    setUploadProgress((prev) => {
+      const newMap = new Map(prev);
+      newMap.delete(photoToRemove);
+      return newMap;
+    });
   };
 
   const uploadPhotosToStorage = async (reviewId: string): Promise<string[]> => {
@@ -133,10 +164,32 @@ export default function ReviewForm({
     for (let i = 0; i < photos.length; i++) {
       const photoUri = photos[i];
       try {
+        // Update status to uploading
+        setUploadProgress((prev) => {
+          const newMap = new Map(prev);
+          newMap.set(photoUri, { progress: 10, status: "uploading" });
+          return newMap;
+        });
+
         // Fetch the image as blob
         const response = await fetch(photoUri);
+        
+        // Update progress after fetch
+        setUploadProgress((prev) => {
+          const newMap = new Map(prev);
+          newMap.set(photoUri, { progress: 30, status: "uploading" });
+          return newMap;
+        });
+
         const blob = await response.blob();
         const arrayBuffer = await new Response(blob).arrayBuffer();
+
+        // Update progress before upload
+        setUploadProgress((prev) => {
+          const newMap = new Map(prev);
+          newMap.set(photoUri, { progress: 50, status: "uploading" });
+          return newMap;
+        });
 
         const fileName = `${reviewId}/${Date.now()}_${i}.jpg`;
 
@@ -149,16 +202,42 @@ export default function ReviewForm({
 
         if (uploadError) {
           logger.error("[ReviewForm] Error uploading photo:", uploadError);
+          // Update status to error
+          setUploadProgress((prev) => {
+            const newMap = new Map(prev);
+            newMap.set(photoUri, { progress: 0, status: "error" });
+            return newMap;
+          });
           continue;
         }
+
+        // Update progress after upload
+        setUploadProgress((prev) => {
+          const newMap = new Map(prev);
+          newMap.set(photoUri, { progress: 90, status: "uploading" });
+          return newMap;
+        });
 
         const { data: publicUrlData } = supabase.storage
           .from("review-photos")
           .getPublicUrl(uploadData.path);
 
         uploadedUrls.push(publicUrlData.publicUrl);
+
+        // Update status to success
+        setUploadProgress((prev) => {
+          const newMap = new Map(prev);
+          newMap.set(photoUri, { progress: 100, status: "success" });
+          return newMap;
+        });
       } catch (error) {
         logger.error("[ReviewForm] Error uploading photo:", error);
+        // Update status to error
+        setUploadProgress((prev) => {
+          const newMap = new Map(prev);
+          newMap.set(photoUri, { progress: 0, status: "error" });
+          return newMap;
+        });
       }
     }
 
@@ -278,6 +357,7 @@ export default function ReviewForm({
     setComment(existingReview?.comment || "");
     setVisitDate(existingReview?.visit_date || "");
     setPhotos([]);
+    setUploadProgress(new Map());
     onClose();
   };
 
@@ -411,69 +491,83 @@ export default function ReviewForm({
             </Text>
           </View>
 
-          <View style={styles.section}>
-            <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>
-              Add Photos (Optional)
-            </Text>
-            <Text
-              style={[styles.photoHint, { color: theme.colors.textSecondary }]}
-            >
-              Add up to {MAX_PHOTOS} photos of your experience
-            </Text>
+          {/* Photo Upload Section - only show if enabled in settings */}
+          {imagesEnabled && (
+            <View style={styles.section}>
+              <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>
+                Add Photos (Optional)
+              </Text>
+              <Text
+                style={[styles.photoHint, { color: theme.colors.textSecondary }]}
+              >
+                Add up to {MAX_PHOTOS} photos of your experience
+              </Text>
 
-            <View style={styles.photosContainer}>
-              {/* Display selected photos */}
-              {photos.map((photo, index) => (
-                <View key={index} style={styles.photoWrapper}>
-                  <Image source={{ uri: photo }} style={styles.photoPreview} />
+              <View style={styles.photosContainer}>
+                {/* Display selected photos with upload progress */}
+                {photos.map((photo, index) => {
+                  const progressData = uploadProgress.get(photo);
+                  return (
+                    <View key={index} style={styles.photoWrapper}>
+                      <ImageUploadProgress
+                        imageUri={photo}
+                        progress={progressData?.progress || 0}
+                        status={progressData?.status || "pending"}
+                        onCancel={() => removePhoto(index)}
+                        onRetry={() => {
+                          // Reset status to pending for retry on next submit
+                          setUploadProgress((prev) => {
+                            const newMap = new Map(prev);
+                            newMap.set(photo, { progress: 0, status: "pending" });
+                            return newMap;
+                          });
+                        }}
+                        size={80}
+                      />
+                    </View>
+                  );
+                })}
+
+                {/* Add photo button */}
+                {photos.length < MAX_PHOTOS && (
                   <TouchableOpacity
-                    style={styles.removePhotoButton}
-                    onPress={() => removePhoto(index)}
+                    style={[
+                      styles.addPhotoButton,
+                      {
+                        backgroundColor: theme.colors.surface,
+                        borderColor: theme.colors.border,
+                      },
+                    ]}
+                    onPress={pickImage}
+                    disabled={isUploadingPhoto}
                   >
-                    <Ionicons name="close-circle" size={24} color="#FF5252" />
-                  </TouchableOpacity>
-                </View>
-              ))}
-
-              {/* Add photo button */}
-              {photos.length < MAX_PHOTOS && (
-                <TouchableOpacity
-                  style={[
-                    styles.addPhotoButton,
-                    {
-                      backgroundColor: theme.colors.surface,
-                      borderColor: theme.colors.border,
-                    },
-                  ]}
-                  onPress={pickImage}
-                  disabled={isUploadingPhoto}
-                >
-                  {isUploadingPhoto ? (
-                    <ActivityIndicator
-                      size="small"
-                      color={theme.colors.primary}
-                    />
-                  ) : (
-                    <>
-                      <Ionicons
-                        name="camera-outline"
-                        size={28}
+                    {isUploadingPhoto ? (
+                      <ActivityIndicator
+                        size="small"
                         color={theme.colors.primary}
                       />
-                      <Text
-                        style={[
-                          styles.addPhotoText,
-                          { color: theme.colors.primary },
-                        ]}
-                      >
-                        Add Photo
-                      </Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-              )}
+                    ) : (
+                      <>
+                        <Ionicons
+                          name="camera-outline"
+                          size={28}
+                          color={theme.colors.primary}
+                        />
+                        <Text
+                          style={[
+                            styles.addPhotoText,
+                            { color: theme.colors.primary },
+                          ]}
+                        >
+                          Add Photo
+                        </Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+                )}
+              </View>
             </View>
-          </View>
+          )}
         </ScrollView>
 
         <View style={[styles.footer, { borderTopColor: theme.colors.border }]}>

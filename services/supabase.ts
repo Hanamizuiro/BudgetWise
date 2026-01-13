@@ -1,9 +1,9 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 import Constants from 'expo-constants';
 import 'react-native-get-random-values';
 import 'react-native-url-polyfill/auto';
 import { logger } from '../utils/logger';
+import { SecureStorageAdapter } from './secureStorage';
 
 // Get environment variables from app.config.js extra
 const supabaseUrl = Constants.expoConfig?.extra?.EXPO_PUBLIC_SUPABASE_URL || '';
@@ -25,7 +25,9 @@ if (!supabaseUrl || !supabaseAnonKey) {
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
-    storage: AsyncStorage,
+    // Use SecureStorageAdapter instead of AsyncStorage for better security
+    // This stores auth tokens in Keychain (iOS) or Keystore (Android)
+    storage: SecureStorageAdapter,
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: true, // Changed to true to handle OAuth redirects

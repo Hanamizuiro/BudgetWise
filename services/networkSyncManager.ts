@@ -12,6 +12,7 @@
  */
 
 import { logger } from "@/utils/logger";
+import { addFavorite, removeFavorite } from "./favoritesService";
 import { isOnline, subscribeToNetworkChanges } from "./networkDetector";
 import { SyncQueueItem, syncQueue } from "./offlineCache";
 import { createReview, deleteReview, updateReview } from "./reviewsService";
@@ -254,6 +255,19 @@ class NetworkSyncManager {
           return result.success;
         }
 
+        case "ADD_FAVORITE": {
+          const data = item.data as { userId: string; restaurantId: string };
+          // Call addFavorite but skip offline check since we're now online
+          const { error } = await addFavorite(data.userId, data.restaurantId);
+          return error === null;
+        }
+
+        case "REMOVE_FAVORITE": {
+          const data = item.data as { userId: string; restaurantId: string };
+          const { error } = await removeFavorite(data.userId, data.restaurantId);
+          return error === null;
+        }
+
         default:
           logger.warn("[SyncManager] Unknown operation:", item.operation);
           return false;
@@ -365,6 +379,13 @@ export function triggerManualSync(): Promise<SyncResult> {
 
 export function subscribeSyncStatus(listener: SyncStatusListener): () => void {
   return networkSyncManager.subscribe(listener);
+}
+
+/**
+ * Get the count of pending sync operations
+ */
+export async function getPendingOperationsCount(): Promise<number> {
+  return syncQueue.getPendingCount();
 }
 
 export default networkSyncManager;

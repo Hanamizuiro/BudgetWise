@@ -9,20 +9,22 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { checkIsAdmin } from "@/services/adminService";
 import {
-  DiningSpot,
-  getDiningSpotById,
-  getOwnedRestaurants,
+    DiningSpot,
+    getDiningSpotById,
+    getOwnedRestaurants,
 } from "@/services/restaurantService";
 import {
-  DailySummary,
-  getSalesHistory,
-  getSalesReport,
-  SalesReport,
+    DailySummary,
+    deleteTransaction,
+    getSalesHistory,
+    getSalesReport,
+    Sale,
+    SalesReport,
 } from "@/services/salesService";
 import {
-  getOwnerStatus,
-  getUserSubmissions,
-  SpotSubmission,
+    getOwnerStatus,
+    getUserSubmissions,
+    SpotSubmission,
 } from "@/services/spotSubmissionService";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
@@ -34,15 +36,15 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Sharing from "expo-sharing";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
-  FlatList,
-  Platform,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    FlatList,
+    Platform,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -93,6 +95,7 @@ export default function SalesHistoryScreen() {
   const [isLoadingReport, setIsLoadingReport] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [dateRange, setDateRange] = useState<7 | 14 | 30>(7);
+  const [isDeletingTransaction, setIsDeletingTransaction] = useState<string | null>(null);
 
   // Calculate totals for the period
   const periodTotals = useMemo(() => {
@@ -240,6 +243,64 @@ export default function SalesHistoryScreen() {
     } finally {
       setIsLoadingReport(false);
     }
+  };
+
+  // Delete a transaction from the log (for corrections)
+  const handleDeleteTransaction = async (transaction: Sale) => {
+    const restaurantId = getRestaurantId(restaurant);
+    if (!restaurantId) return;
+
+    const transactionId = transaction.id || transaction.localId;
+    const isLocal = !transaction.id || transaction.localId.startsWith('local_');
+
+    showAlert({
+      title: "Delete Transaction",
+      message: `Are you sure you want to delete this sale of ₱${transaction.totalAmount.toFixed(2)}? This action cannot be undone.`,
+      buttons: [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            setIsDeletingTransaction(transactionId);
+            try {
+              const { success, error } = await deleteTransaction(
+                restaurantId,
+                transactionId,
+                isLocal
+              );
+
+              if (success) {
+                haptics.success();
+                // Reload the report to reflect changes
+                if (selectedDate) {
+                  await loadDayReport(selectedDate);
+                }
+                // Also refresh the main list
+                loadData();
+              } else {
+                haptics.error();
+                showAlert({
+                  title: "Error",
+                  message: error || "Failed to delete transaction",
+                  buttons: [{ text: "OK" }],
+                });
+              }
+            } catch (err) {
+              haptics.error();
+              logger.error("[SalesHistory] Delete error:", err);
+              showAlert({
+                title: "Error",
+                message: "An unexpected error occurred",
+                buttons: [{ text: "OK" }],
+              });
+            } finally {
+              setIsDeletingTransaction(null);
+            }
+          },
+        },
+      ],
+    });
   };
 
   // Generate PDF HTML - Clean table-based design
@@ -841,6 +902,76 @@ export default function SalesHistoryScreen() {
                   ))}
                 </View>
               )}
+
+              {/* Transactions List - with delete option */}
+              {selectedReport.transactions.length > 0 && (
+                <View style={styles.detailSection}>
+                  <ThemedText
+                    variant="body"
+                    weight="semiBold"
+                    style={{ marginBottom: 8 }}
+                  >
+                    📋 Transactions ({selectedReport.transactions.length})
+                  </ThemedText>
+                  {selectedReport.transactions.map((transaction, index) => {
+                    const transactionId = transaction.id || transaction.localId;
+                    const isDeleting = isDeletingTransaction === transactionId;
+                    
+                    return (
+                      <View
+                        key={transactionId || index}
+                        style={[
+                          styles.transactionItem,
+                          { 
+                            backgroundColor: colors.background,
+                            opacity: isDeleting ? 0.5 : 1,
+                          },
+                        ]}
+                      >
+                        <View style={styles.transactionInfo}>
+                          <View style={styles.transactionHeader}>
+                            <ThemedText variant="small" weight="semiBold">
+                              Sale #{index + 1}
+                            </ThemedText>
+                            <ThemedText variant="body" weight="bold" style={{ color: colors.primary }}>
+                              ₱{transaction.totalAmount.toFixed(2)}
+                            </ThemedText>
+                          </View>
+                          <ThemedText variant="small" color="secondary">
+                            {transaction.itemsCount} item{transaction.itemsCount !== 1 ? 's' : ''} • {new Date(transaction.soldAt).toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit' })}
+                          </ThemedText>
+                          {transaction.items.slice(0, 3).map((item, itemIndex) => (
+                            <ThemedText 
+                              key={itemIndex} 
+                              variant="small" 
+                              color="secondary"
+                              style={{ marginLeft: 8 }}
+                            >
+                              • {item.menuItemName} x{item.quantity}
+                            </ThemedText>
+                          ))}
+                          {transaction.items.length > 3 && (
+                            <ThemedText variant="small" color="secondary" style={{ marginLeft: 8 }}>
+                              +{transaction.items.length - 3} more items
+                            </ThemedText>
+                          )}
+                        </View>
+                        <TouchableOpacity
+                          style={styles.deleteTransactionButton}
+                          onPress={() => handleDeleteTransaction(transaction)}
+                          disabled={isDeleting}
+                        >
+                          {isDeleting ? (
+                            <ActivityIndicator size="small" color={colors.error} />
+                          ) : (
+                            <Ionicons name="trash-outline" size={20} color={colors.error} />
+                          )}
+                        </TouchableOpacity>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
             </ScrollView>
           ) : null}
         </View>
@@ -974,4 +1105,22 @@ const styles = StyleSheet.create({
   },
   rankText: { color: "white", fontSize: 12, fontWeight: "bold" },
   topSellerInfo: { flex: 1 },
+  transactionItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 12,
+    borderRadius: 8,
+    marginBottom: 8,
+  },
+  transactionInfo: { flex: 1 },
+  transactionHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 4,
+  },
+  deleteTransactionButton: {
+    padding: 8,
+    marginLeft: 8,
+  },
 });

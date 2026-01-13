@@ -8,6 +8,7 @@ const CACHE_KEYS = {
   DINING_SPOTS: "@budgetwise_cache_dining_spots",
   FAVORITES: "@budgetwise_cache_favorites",
   MENU: "@budgetwise_cache_menu_",
+  REVIEWS: "@budgetwise_cache_reviews_",
   RECOMMENDATIONS: "@budgetwise_cache_recommendations",
   LAST_SYNC: "@budgetwise_last_sync",
 };
@@ -16,6 +17,7 @@ const CACHE_KEYS = {
 const CACHE_EXPIRATION = {
   DINING_SPOTS: 5 * 60 * 1000, // 5 minutes
   MENU: 10 * 60 * 1000, // 10 minutes
+  REVIEWS: 5 * 60 * 1000, // 5 minutes
   RECOMMENDATIONS: 15 * 60 * 1000, // 15 minutes
 };
 
@@ -134,6 +136,36 @@ export async function getCachedMenu(
     CACHE_KEYS.MENU + restaurantId,
     CACHE_EXPIRATION.MENU
   );
+}
+
+// ============================================================================
+// Reviews Cache (per restaurant)
+// ============================================================================
+
+export async function cacheReviews(
+  restaurantId: string,
+  reviews: any[]
+): Promise<void> {
+  await saveToCache(CACHE_KEYS.REVIEWS + restaurantId, reviews);
+}
+
+export async function getCachedReviews(
+  restaurantId: string
+): Promise<any[] | null> {
+  return await getFromCache(
+    CACHE_KEYS.REVIEWS + restaurantId,
+    CACHE_EXPIRATION.REVIEWS
+  );
+}
+
+/**
+ * Get cached reviews even if expired (for offline use)
+ */
+export async function getCachedReviewsOffline(
+  restaurantId: string
+): Promise<any[] | null> {
+  // Use Infinity to bypass expiration check for offline
+  return await getFromCache(CACHE_KEYS.REVIEWS + restaurantId, Infinity);
 }
 
 // ============================================================================
@@ -342,6 +374,8 @@ export type SyncOperationType =
   | "CREATE_REVIEW"
   | "UPDATE_REVIEW"
   | "DELETE_REVIEW"
+  | "ADD_FAVORITE"
+  | "REMOVE_FAVORITE"
   | "UPDATE_MENU_ITEM"
   | "UPDATE_RESTAURANT"
   | "UPLOAD_IMAGE";

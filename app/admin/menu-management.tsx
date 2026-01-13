@@ -3,52 +3,52 @@ import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useTheme } from "@/contexts/ThemeContext";
 import {
-  createMenuCategory,
-  createMenuItem,
-  deleteMenuCategory,
-  deleteMenuItem,
-  fetchNutritionForMenuItem,
-  getMenuItemVariants,
-  getRestaurantMenu,
-  MenuCategoryWithItems,
-  MenuItemVariant,
-  updateMenuCategory,
-  updateMenuItem,
+    createMenuCategory,
+    createMenuItem,
+    deleteMenuCategory,
+    deleteMenuItem,
+    fetchNutritionForMenuItem,
+    getMenuItemVariants,
+    getRestaurantMenu,
+    MenuCategoryWithItems,
+    MenuItemVariant,
+    updateMenuCategory,
+    updateMenuItem,
 } from "@/services/menuService";
 import {
-  getNutritionWithFallback,
-  parseServingSizeToGrams,
+    getNutritionWithFallback,
+    parseServingSizeToGrams,
 } from "@/services/nutritionService";
 import {
-  subscribeToMenuCategoriesChanges,
-  subscribeToMenuItemsChanges,
-  subscribeToMenuItemVariantsChanges,
-  unsubscribeChannel,
+    subscribeToMenuCategoriesChanges,
+    subscribeToMenuItemsChanges,
+    subscribeToMenuItemVariantsChanges,
+    unsubscribeChannel,
 } from "@/services/realtimeSync";
 import { DiningSpot, getOwnedRestaurants } from "@/services/restaurantService";
 import { logger } from "@/utils/logger";
 import {
-  combineValidators,
-  sanitizeInput,
-  validateMaxLength,
-  validateMinLength,
-  validateNumber,
-  validateRequired,
+    combineValidators,
+    sanitizeInput,
+    validateMaxLength,
+    validateMinLength,
+    validateNumber,
+    validateRequired,
 } from "@/utils/validation";
 import { Ionicons } from "@expo/vector-icons";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
-  Modal,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Modal,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
 
 export default function MenuManagementScreen() {
@@ -112,21 +112,38 @@ export default function MenuManagementScreen() {
   const [isFetchingNutrition, setIsFetchingNutrition] = useState(false);
   const [showNutrients, setShowNutrients] = useState(false);
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   useEffect(() => {
     loadRestaurants();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOwnerOnly]);
 
   const loadRestaurants = async () => {
-    // Pass ownerOnly flag to only show owner's restaurants (not all for admins)
-    const spots = await getOwnedRestaurants(isOwnerOnly);
-    setRestaurants(spots);
-    setIsLoading(false);
+    setLoadError(null);
+    try {
+      // Pass ownerOnly flag to only show owner's restaurants (not all for admins)
+      const spots = await getOwnedRestaurants(isOwnerOnly);
+      setRestaurants(spots);
+      
+      if (spots.length === 0) {
+        if (isOwnerOnly) {
+          setLoadError("No restaurants found. You need to own a restaurant to manage its menu.");
+        } else {
+          setLoadError("No restaurants found. Please create a restaurant first or check admin privileges.");
+        }
+      }
 
-    // Auto-select if only one restaurant (skip selection screen)
-    if (spots.length === 1) {
-      setSelectedRestaurant(spots[0]);
-      loadMenu(spots[0]);
+      // Auto-select if only one restaurant (skip selection screen)
+      if (spots.length === 1) {
+        setSelectedRestaurant(spots[0]);
+        loadMenu(spots[0]);
+      }
+    } catch (error) {
+      logger.error("[MenuManagement] Error loading restaurants:", error);
+      setLoadError("Failed to load restaurants. Please check your connection and try again.");
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -848,6 +865,24 @@ export default function MenuManagementScreen() {
             <ThemedText variant="subtitle" style={styles.sectionTitle}>
               Select a Restaurant
             </ThemedText>
+            
+            {/* Show error message if no restaurants found */}
+            {loadError && restaurants.length === 0 && (
+              <View style={[styles.emptyState, { backgroundColor: theme.colors.surface }]}>
+                <Ionicons name="alert-circle-outline" size={48} color={theme.colors.warning} />
+                <ThemedText variant="body" style={{ marginTop: 12, textAlign: 'center' }}>
+                  {loadError}
+                </ThemedText>
+                <TouchableOpacity
+                  style={[styles.retryButton, { backgroundColor: theme.colors.primary }]}
+                  onPress={loadRestaurants}
+                >
+                  <Ionicons name="refresh" size={18} color="white" />
+                  <Text style={{ color: 'white', marginLeft: 8, fontWeight: '600' }}>Retry</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+            
             {restaurants.map((restaurant) => (
               <TouchableOpacity
                 key={restaurant.id}
@@ -2028,13 +2063,21 @@ const styles = StyleSheet.create({
   },
   addButtonText: { color: "#FFF", fontSize: 14, fontWeight: "600" },
   menuScroll: { flex: 1, padding: 16 },
-  emptyState: { alignItems: "center", paddingVertical: 60 },
+  emptyState: { alignItems: "center", paddingVertical: 60, padding: 20, borderRadius: 12, marginTop: 8 },
   emptyText: { fontSize: 18, fontWeight: "600", marginTop: 16 },
   emptySubtext: {
     fontSize: 14,
     marginTop: 8,
     textAlign: "center",
     paddingHorizontal: 40,
+  },
+  retryButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 8,
+    marginTop: 16,
   },
   sectionCard: {
     borderRadius: 12,

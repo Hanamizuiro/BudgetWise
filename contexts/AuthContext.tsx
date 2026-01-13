@@ -1,21 +1,23 @@
 import {
-  getCurrentSession,
-  getCurrentUser,
-  getUserProfile,
-  UserProfile,
+    getCurrentSession,
+    getCurrentUser,
+    getUserProfile,
+    UserProfile,
 } from "@/services/authService";
+import { initializeNetworkMonitoring, isOnline } from "@/services/networkDetector";
 import { supabase } from "@/services/supabase";
 import { withTimeout } from "@/utils/async";
 import { logger } from "@/utils/logger";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Session, User } from "@supabase/supabase-js";
 import React, {
-  createContext,
-  ReactNode,
-  useContext,
-  useEffect,
-  useState,
+    createContext,
+    ReactNode,
+    useContext,
+    useEffect,
+    useState,
 } from "react";
+import { AppState, AppStateStatus } from "react-native";
 
 interface AuthContextType {
   session: Session | null;
@@ -81,6 +83,39 @@ export function AuthProvider({ children }: AuthProviderProps) {
   useEffect(() => {
     const initializeAuth = async () => {
       try {
+        // Initialize network monitoring first
+        initializeNetworkMonitoring();
+        
+        // Check if we're offline
+        const online = isOnline();
+        logger.log("[Auth] Initializing auth, online:", online);
+
+        if (!online) {
+          // When offline, try to get cached session from local storage quickly
+          logger.log("[Auth] Offline mode - checking cached session");
+          try {
+            const { data } = await withTimeout(
+              supabase.auth.getSession(),
+              3000, // Shorter timeout for offline - just check local storage
+              "Offline session check timed out"
+            );
+            
+            if (data.session?.user) {
+              logger.log("[Auth] Found cached session for offline use");
+              setSession(data.session);
+              setUser(data.session.user);
+              // Don't fetch profile when offline - use cached or null
+            } else {
+              logger.log("[Auth] No cached session - user needs to login when online");
+            }
+          } catch (offlineError) {
+            logger.log("[Auth] Could not retrieve cached session:", offlineError);
+          }
+          setIsLoading(false);
+          return;
+        }
+
+        // Online - do full authentication
         await withTimeout(
           (async () => {
             const currentSession = await getCurrentSession();
@@ -136,6 +171,57 @@ export function AuthProvider({ children }: AuthProviderProps) {
       authListener.subscription.unsubscribe();
     };
   }, []);
+
+  // Handle app state changes - restore session when app comes back from background
+  // This prevents the logout bug when users close and reopen the app
+  useEffect(() => {
+    const handleAppStateChange = async (nextAppState: AppStateStatus) => {
+      if (nextAppState === "active") {
+        logger.log("[Auth] App became active, refreshing session...");
+        try {
+          // Get fresh session from Supabase
+          const { data: { session: freshSession }, error } = await supabase.auth.getSession();
+          
+          if (error) {
+            logger.error("[Auth] Error refreshing session:", error);
+            return;
+          }
+
+          if (freshSession) {
+            // Start auto refresh to keep session alive
+            await supabase.auth.startAutoRefresh();
+            
+            // Only update state if session changed
+            if (freshSession.user?.id !== user?.id) {
+              setSession(freshSession);
+              setUser(freshSession.user);
+              if (freshSession.user) {
+                const userProfile = await getUserProfile(freshSession.user.id);
+                setProfile(userProfile);
+              }
+            }
+          } else if (session) {
+            // Session was lost while in background
+            logger.warn("[Auth] Session lost while app was in background");
+            setSession(null);
+            setUser(null);
+            setProfile(null);
+          }
+        } catch (error) {
+          logger.error("[Auth] Error handling app state change:", error);
+        }
+      } else if (nextAppState === "background") {
+        // Stop auto refresh when app goes to background to save battery
+        await supabase.auth.stopAutoRefresh();
+      }
+    };
+
+    const subscription = AppState.addEventListener("change", handleAppStateChange);
+
+    return () => {
+      subscription.remove();
+    };
+  }, [session, user]);
 
   const value: AuthContextType = {
     session,

@@ -1,30 +1,37 @@
 import { useTheme } from "@/contexts/ThemeContext";
 import {
-  isOnline,
-  subscribeToNetworkChanges,
+    isOnline,
+    subscribeToNetworkChanges,
 } from "@/services/networkDetector";
+import { getPendingOperationsCount, subscribeSyncStatus } from "@/services/networkSyncManager";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useState } from "react";
 import {
-  Animated,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Animated,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 
 interface OfflineBannerProps {
   /** Whether to show a dismiss button */
   dismissible?: boolean;
+  /** Whether to show sync status */
+  showSyncStatus?: boolean;
 }
 
 export default function OfflineBanner({
   dismissible = true,
+  showSyncStatus = true,
 }: OfflineBannerProps) {
   const { theme } = useTheme();
   const [isOffline, setIsOffline] = useState(!isOnline());
   const [isDismissed, setIsDismissed] = useState(false);
   const [slideAnim] = useState(new Animated.Value(-60));
+  const [pendingCount, setPendingCount] = useState(0);
+  const [isSyncing, setIsSyncing] = useState(false);
 
   useEffect(() => {
     // Subscribe to network changes
@@ -43,6 +50,23 @@ export default function OfflineBanner({
     };
   }, []);
 
+  // Subscribe to sync status
+  useEffect(() => {
+    if (!showSyncStatus) return;
+
+    const unsubscribe = subscribeSyncStatus((status) => {
+      setIsSyncing(status.isSyncing);
+      setPendingCount(status.pendingCount);
+    });
+
+    // Initial check
+    getPendingOperationsCount().then(setPendingCount);
+
+    return () => {
+      unsubscribe();
+    };
+  }, [showSyncStatus]);
+
   // Animate banner in/out
   useEffect(() => {
     const shouldShow = isOffline && !isDismissed;
@@ -58,21 +82,42 @@ export default function OfflineBanner({
     return null;
   }
 
+  // Generate message based on sync status
+  const getMessage = () => {
+    if (isSyncing) {
+      return "Syncing changes...";
+    }
+    if (pendingCount > 0) {
+      return `You're offline. ${pendingCount} change${pendingCount > 1 ? 's' : ''} pending.`;
+    }
+    return "You're offline. Showing cached data.";
+  };
+
   return (
     <Animated.View
       style={[
         styles.container,
         {
-          backgroundColor: theme.colors.warning || "#F59E0B",
+          backgroundColor: isSyncing 
+            ? theme.colors.info || "#3B82F6"
+            : theme.colors.warning || "#F59E0B",
           transform: [{ translateY: slideAnim }],
         },
       ]}
     >
       <View style={styles.content}>
-        <Ionicons name="cloud-offline" size={18} color="#FFFFFF" />
-        <Text style={styles.text}>You're offline. Showing cached data.</Text>
+        {isSyncing ? (
+          <ActivityIndicator size="small" color="#FFFFFF" />
+        ) : (
+          <Ionicons 
+            name={pendingCount > 0 ? "cloud-upload-outline" : "cloud-offline"} 
+            size={18} 
+            color="#FFFFFF" 
+          />
+        )}
+        <Text style={styles.text}>{getMessage()}</Text>
       </View>
-      {dismissible && (
+      {dismissible && !isSyncing && (
         <TouchableOpacity
           onPress={() => setIsDismissed(true)}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}

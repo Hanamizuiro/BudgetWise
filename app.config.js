@@ -97,6 +97,13 @@ module.exports = () => {
         ],
         "expo-font",
         "expo-web-browser",
+        "expo-secure-store",
+        [
+          "expo-local-authentication",
+          {
+            faceIDPermission: "Allow BudgetWise to use Face ID for secure authentication."
+          }
+        ],
       ],
       experiments: {
         typedRoutes: true,

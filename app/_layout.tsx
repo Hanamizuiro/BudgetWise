@@ -1,19 +1,19 @@
 import {
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
-  useFonts,
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+    Inter_700Bold,
+    useFonts,
 } from "@expo-google-fonts/inter";
 import {
-  Poppins_600SemiBold,
-  Poppins_700Bold,
+    Poppins_600SemiBold,
+    Poppins_700Bold,
 } from "@expo-google-fonts/poppins";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
-  DarkTheme,
-  DefaultTheme,
-  ThemeProvider as NavigationThemeProvider,
+    DarkTheme,
+    DefaultTheme,
+    ThemeProvider as NavigationThemeProvider,
 } from "@react-navigation/native";
 import * as Linking from "expo-linking";
 import { Stack, useRouter, useSegments } from "expo-router";
@@ -31,17 +31,14 @@ import { ToastProvider } from "@/components/ui/Toast";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { FavoritesProvider } from "@/contexts/FavoritesContext";
 import { MapFocusProvider } from "@/contexts/MapFocusContext";
+import { NetworkProvider } from "@/contexts/NetworkContext";
 import { SearchProvider } from "@/contexts/SearchContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { useColorScheme } from "@/hooks/use-color-scheme";
-import {
-  initializeNetworkMonitoring,
-  subscribeToNetworkChanges,
-} from "@/services/networkDetector";
 import { supabase } from "@/services/supabase";
 import {
-  checkEnvironmentVariables,
-  getEnvErrorMessage,
+    checkEnvironmentVariables,
+    getEnvErrorMessage,
 } from "@/utils/envCheck";
 import { logger } from "@/utils/logger";
 
@@ -153,30 +150,7 @@ function RootLayoutNav() {
     previousSegmentRef.current = segments[0];
   }, [segments, onboardingComplete]); // Check when segments change
 
-  // Initialize network monitoring and offline support
-  useEffect(() => {
-    logger.log("[Network] Initializing network monitoring");
-
-    // Initialize network detector
-    initializeNetworkMonitoring();
-
-    // Subscribe to network changes
-    const unsubscribe = subscribeToNetworkChanges((status) => {
-      logger.log("[Network] Status changed:", status);
-
-      // Optional: Could show a subtle notification to user
-      // For now, just log the change
-      if (status === "offline") {
-        logger.log("[Network] App is now in offline mode");
-      } else if (status === "online") {
-        logger.log("[Network] App is back online, syncing...");
-      }
-    });
-
-    return () => {
-      unsubscribe();
-    };
-  }, []);
+  // Network monitoring is now handled by NetworkProvider in the root layout
 
   // Check preferences status when user session changes - REMOVED
   // Preferences are now fully handled by the modal in for-you.tsx
@@ -509,15 +483,17 @@ export default function RootLayout() {
       <GestureHandlerRootView style={{ flex: 1 }}>
         <ThemeProvider>
           <AuthProvider>
-            <SearchProvider>
-              <FavoritesProvider>
-                <MapFocusProvider>
-                  <ToastProvider>
-                    <RootLayoutNav />
-                  </ToastProvider>
-                </MapFocusProvider>
-              </FavoritesProvider>
-            </SearchProvider>
+            <NetworkProvider>
+              <SearchProvider>
+                <FavoritesProvider>
+                  <MapFocusProvider>
+                    <ToastProvider>
+                      <RootLayoutNav />
+                    </ToastProvider>
+                  </MapFocusProvider>
+                </FavoritesProvider>
+              </SearchProvider>
+            </NetworkProvider>
           </AuthProvider>
         </ThemeProvider>
       </GestureHandlerRootView>

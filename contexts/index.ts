@@ -15,3 +15,7 @@ export { MapFocusProvider, useMapFocus } from "./MapFocusContext";
 
 // Export search context and hook
 export { SearchProvider, useSearch } from "./SearchContext";
+
+// Export network context and hooks
+export { NetworkProvider, useIsOffline, useNetwork, useSyncStatus } from "./NetworkContext";
+

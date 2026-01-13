@@ -1,30 +1,31 @@
+import OptimizedImage from "@/components/common/OptimizedImage";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import {
-  approveRestaurantSubmission,
-  getPendingSubmissions,
-  rejectRestaurantSubmission,
-  RestaurantSubmission,
+    approveRestaurantSubmission,
+    getPendingSubmissions,
+    rejectRestaurantSubmission,
+    RestaurantSubmission,
 } from "@/services/adminService";
+import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { FLATLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  FlatList,
-  Image,
-  Modal,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    FlatList,
+    Modal,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -72,6 +73,7 @@ export default function PendingSubmissionsScreen() {
   const handleApprove = async (submission: RestaurantSubmission) => {
     if (!user?.id) return;
 
+    haptics.warning();
     showAlert({
       title: "Approve Submission?",
       message: `This will make "${submission.name}" live on BudgetWise. The owner will be notified.`,
@@ -88,6 +90,7 @@ export default function PendingSubmissionsScreen() {
                 user.id
               );
               if (diningSpotId) {
+                haptics.success();
                 showAlert({
                   title: "Approved! 🎉",
                   message: `"${submission.name}" is now live on BudgetWise. The owner has been notified.`,
@@ -95,6 +98,7 @@ export default function PendingSubmissionsScreen() {
                 });
                 loadSubmissions(); // Reload list
               } else {
+                haptics.error();
                 showAlert({
                   title: "Approval Failed",
                   message:
@@ -104,6 +108,7 @@ export default function PendingSubmissionsScreen() {
               }
             } catch (error) {
               logger.error("[PendingSubmissions] Error approving:", error);
+              haptics.error();
               showAlert({
                 title: "Something Went Wrong",
                 message:
@@ -180,9 +185,12 @@ export default function PendingSubmissionsScreen() {
     >
       {/* Image */}
       {item.image_url && (
-        <Image
-          source={{ uri: item.image_url }}
+        <OptimizedImage
+          source={item.image_url}
           style={styles.submissionImage}
+          contentFit="cover"
+          recyclingKey={`submission-${item.id}`}
+          fallbackIcon="restaurant-outline"
         />
       )}
 

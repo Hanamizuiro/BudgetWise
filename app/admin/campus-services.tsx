@@ -4,13 +4,13 @@ import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import {
-  CampusServiceSpot,
-  checkIsAdmin,
-  createCampusService,
-  deleteCampusService,
-  getCampusServices,
-  SERVICE_CATEGORY_LABELS,
-  updateCampusService,
+    CampusServiceSpot,
+    checkIsAdmin,
+    createCampusService,
+    deleteCampusService,
+    getCampusServices,
+    SERVICE_CATEGORY_LABELS,
+    updateCampusService,
 } from "@/services/adminService";
 import { supabase } from "@/services/supabase";
 import { CampusServiceCategory } from "@/types";
@@ -22,20 +22,20 @@ import * as Location from "expo-location";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Alert,
+    Image,
+    KeyboardAvoidingView,
+    Modal,
+    Platform,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Switch,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
 
 type FormData = {
@@ -606,7 +606,8 @@ export default function CampusServicesScreen() {
             styles.modalContainer,
             { backgroundColor: theme.colors.background },
           ]}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
         >
           {/* Modal Header */}
           <View
@@ -644,7 +645,12 @@ export default function CampusServicesScreen() {
           </View>
 
           {/* Modal Form */}
-          <ScrollView style={styles.modalContent}>
+          <ScrollView 
+            style={styles.modalContent}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            contentContainerStyle={{ paddingBottom: 120 }}
+          >
             {/* Name */}
             <View style={styles.formGroup}>
               <Text style={[styles.label, { color: theme.colors.text }]}>
@@ -955,7 +961,6 @@ export default function CampusServicesScreen() {
               </View>
             </View>
 
-            <View style={{ height: 100 }} />
           </ScrollView>
         </KeyboardAvoidingView>
 

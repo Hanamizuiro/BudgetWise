@@ -9,33 +9,34 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { useDebounce } from "@/hooks/useDebounce";
 import { isOnline } from "@/services/networkDetector";
 import {
-  subscribeToDiningSpotsChanges,
-  subscribeToReviewsChanges,
-  unsubscribeChannel,
+    subscribeToDiningSpotsChanges,
+    subscribeToReviewsChanges,
+    unsubscribeChannel,
 } from "@/services/realtimeSync";
 import {
-  DiningSpot,
-  getDiningSpotsOffline,
+    DiningSpot,
+    getDiningSpotsOffline,
 } from "@/services/restaurantService";
 import { LineStringGeometry, RouteFeature, RouteStep } from "@/types";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import {
-  clusterCircleColor,
-  clusterCircleRadius,
-  convertToGeoJSON,
-  heatmapConfig,
+    clusterCircleColor,
+    clusterCircleRadius,
+    convertToGeoJSON,
+    heatmapConfig,
 } from "@/utils/mapClustering";
+import { Ionicons } from "@expo/vector-icons";
 import BottomSheet from "@gorhom/bottom-sheet";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import Constants from "expo-constants";
 import * as Location from "expo-location";
 import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
 } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
@@ -156,6 +157,8 @@ const MapScreen: React.FC = () => {
   const [, setIsOfflineMode] = useState(!isOnline());
   const [showHeatmap] = useState(false);
   const [showCampusServices] = useState(true);
+  const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null); // GPS accuracy in meters
+  const [userHeading, setUserHeading] = useState<number | null>(null); // Compass heading
 
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
   const isMountedRef = useRef(true);
@@ -164,6 +167,11 @@ const MapScreen: React.FC = () => {
     latitude: BSU_COORDINATES[1],
     longitude: BSU_COORDINATES[0],
   });
+  
+  // GPS smoothing refs - prevents jittery location updates like Google Maps does
+  const smoothedLocationRef = useRef<{ latitude: number; longitude: number } | null>(null);
+  const lastRawLocationRef = useRef<{ latitude: number; longitude: number; timestamp: number } | null>(null);
+  const lastSpeedRef = useRef<number>(0); // meters per second
 
   const sheetRef = useRef<BottomSheet>(null);
   const cameraRef = useRef<any>(null);
@@ -214,6 +222,81 @@ const MapScreen: React.FC = () => {
       return R * c; // Distance in meters
     },
     []
+  );
+
+  // GPS Location Smoothing - Exponential Moving Average (like Google Maps)
+  // This filters out GPS jitter when user is stationary or moving slowly
+  const smoothLocation = useCallback(
+    (
+      rawLat: number,
+      rawLng: number,
+      accuracy: number | undefined,
+      speed: number | undefined
+    ): { latitude: number; longitude: number } => {
+      const now = Date.now();
+      const rawLocation = { latitude: rawLat, longitude: rawLng };
+      
+      // First location - no smoothing possible yet
+      if (!smoothedLocationRef.current || !lastRawLocationRef.current) {
+        smoothedLocationRef.current = rawLocation;
+        lastRawLocationRef.current = { ...rawLocation, timestamp: now };
+        lastSpeedRef.current = speed || 0;
+        return rawLocation;
+      }
+
+      const timeDelta = (now - lastRawLocationRef.current.timestamp) / 1000; // seconds
+      const distanceMoved = calculateDistance(
+        lastRawLocationRef.current.latitude,
+        lastRawLocationRef.current.longitude,
+        rawLat,
+        rawLng
+      );
+
+      // Calculate actual speed from GPS data or measured distance
+      const actualSpeed = speed ?? (timeDelta > 0 ? distanceMoved / timeDelta : 0);
+      lastSpeedRef.current = actualSpeed;
+
+      // Adaptive smoothing factor based on movement and accuracy
+      // Higher alpha = more responsive (less smoothing)
+      // Lower alpha = more stable (more smoothing)
+      let alpha = 0.3; // Default smoothing
+
+      // If user is moving fast (> 2 m/s walking speed), be more responsive
+      if (actualSpeed > 2) {
+        alpha = 0.6;
+      } else if (actualSpeed > 1) {
+        alpha = 0.45;
+      }
+
+      // If GPS accuracy is poor (> 20m), trust new readings less
+      if (accuracy && accuracy > 20) {
+        alpha *= 0.5;
+      } else if (accuracy && accuracy > 10) {
+        alpha *= 0.75;
+      }
+
+      // Minimum movement threshold - ignore micro-movements (GPS noise)
+      // This is the key to preventing jitter when standing still
+      const MIN_MOVEMENT_THRESHOLD = 3; // meters (like Google Maps)
+      
+      if (distanceMoved < MIN_MOVEMENT_THRESHOLD && actualSpeed < 0.5) {
+        // User is essentially stationary - don't update position
+        lastRawLocationRef.current = { ...rawLocation, timestamp: now };
+        return smoothedLocationRef.current;
+      }
+
+      // Apply exponential moving average
+      const smoothed = {
+        latitude: smoothedLocationRef.current.latitude * (1 - alpha) + rawLat * alpha,
+        longitude: smoothedLocationRef.current.longitude * (1 - alpha) + rawLng * alpha,
+      };
+
+      smoothedLocationRef.current = smoothed;
+      lastRawLocationRef.current = { ...rawLocation, timestamp: now };
+
+      return smoothed;
+    },
+    [calculateDistance]
   );
 
   // Trim route to show only remaining path ahead of user
@@ -310,14 +393,27 @@ const MapScreen: React.FC = () => {
             if (!isMountedRef.current) return;
 
             if (loc && loc.coords) {
-              const newLocation = {
-                latitude: loc.coords.latitude,
-                longitude: loc.coords.longitude,
-              };
+              // Update GPS accuracy indicator
+              if (loc.coords.accuracy !== undefined && loc.coords.accuracy !== null) {
+                setGpsAccuracy(Math.round(loc.coords.accuracy));
+              }
+              
+              // Update heading if available
+              if (loc.coords.heading !== undefined && loc.coords.heading !== null && loc.coords.heading >= 0) {
+                setUserHeading(loc.coords.heading);
+              }
+
+              // Apply GPS smoothing to filter jitter (like Google Maps)
+              const smoothedLocation = smoothLocation(
+                loc.coords.latitude,
+                loc.coords.longitude,
+                loc.coords.accuracy ?? undefined,
+                loc.coords.speed ?? undefined
+              );
 
               // Update both state (for display) and ref (for fetchSpots)
-              setUserLocation(newLocation);
-              userLocationRef.current = newLocation;
+              setUserLocation(smoothedLocation);
+              userLocationRef.current = smoothedLocation;
 
               // Update navigation progress if navigating
               if (
@@ -330,8 +426,8 @@ const MapScreen: React.FC = () => {
                   const stepLocation = currentStep.maneuver.location;
                   if (stepLocation) {
                     const distanceToManeuver = calculateDistance(
-                      newLocation.latitude,
-                      newLocation.longitude,
+                      smoothedLocation.latitude,
+                      smoothedLocation.longitude,
                       stepLocation[1],
                       stepLocation[0]
                     );
@@ -355,8 +451,8 @@ const MapScreen: React.FC = () => {
                   const { geometry: trimmedGeometry, remainingDistance } =
                     getTrimmedRoute(
                       fullRouteGeometry,
-                      newLocation.latitude,
-                      newLocation.longitude
+                      smoothedLocation.latitude,
+                      smoothedLocation.longitude
                     );
 
                   if (trimmedGeometry) {
@@ -370,9 +466,17 @@ const MapScreen: React.FC = () => {
                     // Update remaining distance (along route, not straight line)
                     setDistanceToDestination(remainingDistance);
 
-                    // Calculate remaining time based on distance traveled
-                    // Use average walking speed of ~5 km/h (83.33 m/min) if we don't have original data
-                    if (totalRouteDistance > 0 && totalRouteDuration > 0) {
+                    // Calculate remaining time using actual speed or walking average
+                    // This provides more accurate ETA like Google Maps
+                    const actualSpeed = lastSpeedRef.current;
+                    
+                    if (actualSpeed > 0.5) {
+                      // Use actual walking speed for ETA (more accurate)
+                      setEstimatedTimeRemaining(
+                        Math.round(remainingDistance / actualSpeed)
+                      );
+                    } else if (totalRouteDistance > 0 && totalRouteDuration > 0) {
+                      // Use progress-based calculation if stationary
                       const progressRatio =
                         remainingDistance / totalRouteDistance;
                       const newEstimatedTime = Math.round(
@@ -402,6 +506,9 @@ const MapScreen: React.FC = () => {
     return () => {
       // Mark as unmounted to prevent state updates
       isMountedRef.current = false;
+      // Reset smoothing refs on unmount
+      smoothedLocationRef.current = null;
+      lastRawLocationRef.current = null;
       if (subscriber) {
         subscriber.remove();
       }
@@ -415,6 +522,7 @@ const MapScreen: React.FC = () => {
     calculateDistance,
     fullRouteGeometry,
     getTrimmedRoute,
+    smoothLocation,
   ]);
 
   // Handle budget input - convert to actual peso amount for filtering
@@ -1149,6 +1257,36 @@ const MapScreen: React.FC = () => {
         />
       )}
 
+      {/* GPS Accuracy Indicator - Shows signal quality like Google Maps */}
+      {gpsAccuracy !== null && !isNavigating && (
+        <View
+          style={[
+            styles.gpsIndicator,
+            {
+              backgroundColor:
+                gpsAccuracy <= 5
+                  ? "#4CAF50" // Excellent (green)
+                  : gpsAccuracy <= 15
+                  ? "#8BC34A" // Good (light green)
+                  : gpsAccuracy <= 30
+                  ? "#FFC107" // Fair (yellow)
+                  : "#F44336", // Poor (red)
+            },
+          ]}
+        >
+          <Ionicons
+            name={
+              gpsAccuracy <= 15 ? "navigate" : "navigate-outline"
+            }
+            size={12}
+            color="#FFFFFF"
+          />
+          <Text style={styles.gpsIndicatorText}>
+            ±{gpsAccuracy}m
+          </Text>
+        </View>
+      )}
+
       {/* Search Bar - Always visible unless navigating */}
       {!isNavigating && (
         <SearchBar
@@ -1265,6 +1403,28 @@ const styles = StyleSheet.create({
   heatmapToggleActive: {
     borderWidth: 2,
     borderColor: "#4CAF50",
+  },
+  // GPS accuracy indicator
+  gpsIndicator: {
+    position: "absolute",
+    top: 16,
+    right: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 2,
+    elevation: 3,
+  },
+  gpsIndicatorText: {
+    color: "#FFFFFF",
+    fontSize: 11,
+    fontWeight: "600",
   },
 });
 

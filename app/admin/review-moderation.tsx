@@ -1,31 +1,31 @@
+import OptimizedImage from "@/components/common/OptimizedImage";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { checkIsAdmin } from "@/services/adminService";
 import {
-  adminDeleteReview,
-  adminEditReview,
-  getAllReviewsForAdmin,
-  hideReview,
-  ReviewWithProfile,
-  unhideReview,
+    adminDeleteReview,
+    adminEditReview,
+    getAllReviewsForAdmin,
+    hideReview,
+    ReviewWithProfile,
+    unhideReview,
 } from "@/services/reviewsService";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  Modal,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Alert,
+    Modal,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
 
 type FilterType = "all" | "visible" | "hidden";
@@ -477,9 +477,11 @@ export default function ReviewModerationScreen() {
               <View style={styles.reviewHeader}>
                 <View style={styles.userInfo}>
                   {review.user_avatar ? (
-                    <Image
-                      source={{ uri: review.user_avatar }}
+                    <OptimizedImage
+                      source={review.user_avatar}
                       style={styles.avatar}
+                      recyclingKey={`admin-avatar-${review.id}`}
+                      fallbackIcon="person"
                     />
                   ) : (
                     <View
@@ -612,9 +614,11 @@ export default function ReviewModerationScreen() {
                 <View style={styles.reviewHeader}>
                   <View style={styles.userInfo}>
                     {selectedReview.user_avatar ? (
-                      <Image
-                        source={{ uri: selectedReview.user_avatar }}
+                      <OptimizedImage
+                        source={selectedReview.user_avatar}
                         style={styles.avatar}
+                        recyclingKey={`admin-detail-avatar-${selectedReview.id}`}
+                        fallbackIcon="person"
                       />
                     ) : (
                       <View
@@ -726,10 +730,13 @@ export default function ReviewModerationScreen() {
                       showsHorizontalScrollIndicator={false}
                     >
                       {selectedReview.photo_urls.map((url, index) => (
-                        <Image
+                        <OptimizedImage
                           key={index}
-                          source={{ uri: url }}
+                          source={url}
                           style={styles.reviewPhoto}
+                          contentFit="cover"
+                          recyclingKey={`admin-photo-${selectedReview.id}-${index}`}
+                          fallbackIcon="image-outline"
                         />
                       ))}
                     </ScrollView>

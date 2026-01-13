@@ -1,10 +1,14 @@
+import EmptyState from "@/components/common/EmptyState";
+import OptimizedImage from "@/components/common/OptimizedImage";
 import { RestaurantCardSkeleton } from "@/components/common/SkeletonLoader";
+import SwipeableRow, { SwipeAction } from "@/components/common/SwipeableRow";
 import RestaurantDetailScreen from "@/components/features/restaurant/RestaurantDetailScreen";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import type { Favorite } from "@/services/favoritesService";
 import { DiningSpot, formatPriceRange } from "@/services/restaurantService";
+import { haptics } from "@/utils/haptics";
 import { FLATLIST_CONFIG } from "@/utils/performance";
 import { navigateToTab } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
@@ -13,7 +17,6 @@ import React, { useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
-  Image,
   Modal,
   RefreshControl,
   StyleSheet,
@@ -45,10 +48,12 @@ const FavoritesScreen: React.FC = () => {
     usePullToRefresh(refreshFavorites);
 
   const handleRemoveFavorite = async (diningSpotId: string) => {
+    haptics.medium();
     await removeFavorite(diningSpotId);
   };
 
   const handleCardPress = (restaurant: DiningSpot) => {
+    haptics.light();
     setSelectedRestaurant(restaurant);
     setDetailModalVisible(true);
   };
@@ -78,49 +83,59 @@ const FavoritesScreen: React.FC = () => {
       return null;
     }
 
+    // Swipe actions for removing favorite
+    const rightActions: SwipeAction[] = [
+      {
+        icon: \"trash-outline\",
+        color: \"#FF4444\",
+        onPress: () => handleRemoveFavorite(restaurant.id),
+      },
+    ];
+
     return (
-      <TouchableOpacity
-        style={[
-          styles.card,
-          {
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.border,
-            ...theme.shadows.md,
-          },
-        ]}
-        onPress={() => handleCardPress(restaurant)}
-        activeOpacity={0.8}
-        accessibilityRole="button"
-        accessibilityLabel={`${restaurant.name}${restaurant.average_rating ? `, rated ${restaurant.average_rating.toFixed(1)} stars` : ""}, saved to favorites`}
-        accessibilityHint="Double tap to view restaurant details"
-      >
-        {/* Image with gradient overlay */}
-        <View style={styles.imageContainer}>
-          <Image
-            source={{
-              uri:
-                restaurant.image_url || "https://via.placeholder.com/400x200",
-            }}
-            style={styles.cardImage}
-          />
-          {/* Favorite button overlay - tap to remove */}
-          <TouchableOpacity
-            style={[
-              styles.favoriteOverlay,
-              theme.shadows.sm,
-              { backgroundColor: theme.colors.surface },
-            ]}
-            onPress={(e) => {
-              e.stopPropagation();
-              handleRemoveFavorite(restaurant.id);
-            }}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel={`Remove ${restaurant.name} from favorites`}
-          >
-            <Ionicons name="heart" size={20} color="#FF4444" />
-          </TouchableOpacity>
-        </View>
+      <SwipeableRow rightActions={rightActions} swipeThreshold={80}>
+        <TouchableOpacity
+          style={[
+            styles.card,
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.border,
+              ...theme.shadows.md,
+            },
+          ]}
+          onPress={() => handleCardPress(restaurant)}
+          activeOpacity={0.8}
+          accessibilityRole=\"button\"
+          accessibilityLabel={`${restaurant.name}${restaurant.average_rating ? `, rated ${restaurant.average_rating.toFixed(1)} stars` : \"\"}, saved to favorites`}
+          accessibilityHint=\"Double tap to view restaurant details. Swipe left to remove.\"
+        >
+          {/* Image with gradient overlay */}
+          <View style={styles.imageContainer}>
+            <OptimizedImage
+              source={restaurant.image_url || \"https://via.placeholder.com/400x200\"}
+              style={styles.cardImage}
+              contentFit=\"cover\"
+              fallbackIcon=\"restaurant-outline\"
+              recyclingKey={restaurant.id}
+            />
+            {/* Favorite button overlay - tap to remove */}
+            <TouchableOpacity
+              style={[
+                styles.favoriteOverlay,
+                theme.shadows.sm,
+                { backgroundColor: theme.colors.surface },
+              ]}
+              onPress={(e) => {
+                e.stopPropagation();
+                handleRemoveFavorite(restaurant.id);
+              }}
+              activeOpacity={0.7}
+              accessibilityRole=\"button\"
+              accessibilityLabel={`Remove ${restaurant.name} from favorites`}
+            >
+              <Ionicons name=\"heart\" size={20} color=\"#FF4444\" />
+            </TouchableOpacity>
+          </View>
 
         {/* Content Section */}
         <View style={styles.cardContent}>
@@ -204,20 +219,13 @@ const FavoritesScreen: React.FC = () => {
   };
 
   const renderEmptyState = () => (
-    <View style={styles.emptyContainer}>
-      <View style={styles.emptyIconContainer}>
-        <Ionicons name="heart-outline" size={80} color={theme.colors.border} />
-      </View>
-      <Text style={[styles.emptyTitle, { color: theme.colors.text }]}>
-        No Favorites Yet
-      </Text>
-      <Text
-        style={[styles.emptySubtitle, { color: theme.colors.textSecondary }]}
-      >
-        Start exploring and tap the heart icon to save your favorite dining
-        spots
-      </Text>
-    </View>
+    <EmptyState
+      icon="heart-outline"
+      title="No Favorites Yet"
+      message="Start exploring and tap the heart icon to save your favorite dining spots"
+      actionLabel="Explore Dining Spots"
+      onAction={() => navigateToTab("/(tabs)/explore")}
+    />
   );
 
   if (isLoading) {

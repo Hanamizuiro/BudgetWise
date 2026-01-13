@@ -1,34 +1,35 @@
+import OptimizedImage from "@/components/common/OptimizedImage";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useTheme } from "@/contexts/ThemeContext";
 import {
-  assignUserAsOwner,
-  createDiningSpot,
-  deleteDiningSpot,
-  DiningSpotWithOwner,
-  getAllUsersForOwnerAssignment,
-  getDiningSpotsWithOwners,
-  updateDiningSpot,
+    assignUserAsOwner,
+    createDiningSpot,
+    deleteDiningSpot,
+    DiningSpotWithOwner,
+    getAllUsersForOwnerAssignment,
+    getDiningSpotsWithOwners,
+    updateDiningSpot,
 } from "@/services/adminService";
 import { toggleDiningSpotVisibility } from "@/services/spotSubmissionService";
+import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { FLATLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  FlatList,
-  Image,
-  Modal,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    FlatList,
+    Modal,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Switch,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
 
 export default function DiningSpotsManagementScreen() {
@@ -323,6 +324,7 @@ export default function DiningSpotsManagementScreen() {
   };
 
   const handleDelete = (spot: DiningSpotWithOwner) => {
+    haptics.warning();
     showAlert({
       title: "Delete Store",
       message: `Are you sure you want to delete "${spot.name}"? This action cannot be undone.`,
@@ -334,6 +336,7 @@ export default function DiningSpotsManagementScreen() {
           onPress: async () => {
             const success = await deleteDiningSpot(spot.id);
             if (success) {
+              haptics.success();
               showAlert({
                 title: "Success",
                 message:
@@ -341,6 +344,7 @@ export default function DiningSpotsManagementScreen() {
                 buttons: [{ text: "OK", onPress: () => loadSpots() }],
               });
             } else {
+              haptics.error();
               showAlert({
                 title: "Error",
                 message: "Failed to delete store",
@@ -377,7 +381,13 @@ export default function DiningSpotsManagementScreen() {
         ]}
       >
         {item.image_url && (
-          <Image source={{ uri: item.image_url }} style={styles.spotImage} />
+          <OptimizedImage
+            source={item.image_url}
+            style={styles.spotImage}
+            contentFit="cover"
+            recyclingKey={`admin-spot-${item.id}`}
+            fallbackIcon="restaurant-outline"
+          />
         )}
         <View style={styles.spotContent}>
           <View style={styles.spotHeader}>

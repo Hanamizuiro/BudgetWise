@@ -2,31 +2,32 @@ import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { checkIsAdmin } from "@/services/adminService";
 import {
-  getPendingReports,
-  getReportStats,
-  Report,
-  REPORT_CATEGORIES,
-  ReportStatus,
-  ReportTargetType,
-  updateReportStatus,
+    getPendingReports,
+    getReportStats,
+    Report,
+    REPORT_CATEGORIES,
+    ReportStatus,
+    ReportTargetType,
+    updateReportStatus,
 } from "@/services/reportService";
 import { adminDeleteReview, hideReview } from "@/services/reviewsService";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
-  Modal,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Alert,
+    Modal,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
 
 type FilterType = "all" | ReportTargetType;
@@ -39,7 +40,6 @@ export default function ReportsScreen() {
 
   const [isAdmin, setIsAdmin] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [reports, setReports] = useState<Report[]>([]);
   const [totalReports, setTotalReports] = useState(0);
   const [stats, setStats] = useState<{
@@ -69,9 +69,11 @@ export default function ReportsScreen() {
       console.error("Error loading reports:", error);
     } finally {
       setIsLoading(false);
-      setIsRefreshing(false);
     }
   }, [filter]);
+
+  // Use standardized pull-to-refresh with haptic feedback
+  const { isRefreshing, handleRefresh } = usePullToRefresh(loadData);
 
   const checkAdminAccess = useCallback(async () => {
     if (!user) {
@@ -106,11 +108,6 @@ export default function ReportsScreen() {
       loadData();
     }
   }, [filter, isAdmin, loadData]);
-
-  const handleRefresh = () => {
-    setIsRefreshing(true);
-    loadData();
-  };
 
   const handleResolve = async (action: "resolve" | "dismiss") => {
     if (!selectedReport) return;

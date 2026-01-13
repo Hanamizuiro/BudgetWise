@@ -3,6 +3,7 @@ import { Review, ReviewWithProfile } from "@/types";
 import { logger } from "@/utils/logger";
 import { validateNoProfanity } from "@/utils/profanityFilter";
 import { isOnline } from "./networkDetector";
+import { cacheReviews, getCachedReviewsOffline } from "./offlineCache";
 import { supabase } from "./supabase";
 
 // Re-export types for backward compatibility
@@ -23,10 +24,18 @@ const checkOnline = (
 
 /**
  * Get all reviews for a restaurant using the view with user info
+ * Uses cache-first pattern for offline support
  */
 export const getRestaurantReviews = async (
   restaurantId: string
 ): Promise<ReviewWithProfile[]> => {
+  // If offline, return cached reviews
+  if (!isOnline()) {
+    logger.log("[Reviews] Offline - returning cached reviews");
+    const cached = await getCachedReviewsOffline(restaurantId);
+    return cached || [];
+  }
+
   const { data, error } = await supabase
     .from("reviews_with_profiles")
     .select("*")
@@ -35,7 +44,18 @@ export const getRestaurantReviews = async (
 
   if (error) {
     logger.error("[Reviews] Error fetching reviews:", error);
+    // Try to return cached data on error
+    const cached = await getCachedReviewsOffline(restaurantId);
+    if (cached && cached.length > 0) {
+      logger.log("[Reviews] Returning cached reviews after error");
+      return cached;
+    }
     return [];
+  }
+
+  // Cache the reviews for offline use
+  if (data && data.length > 0) {
+    await cacheReviews(restaurantId, data);
   }
 
   return data || [];

@@ -1,30 +1,33 @@
+import EmptyState from "@/components/common/EmptyState";
+import OptimizedImage from "@/components/common/OptimizedImage";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
-  subscribeToReviewsChanges,
-  unsubscribeChannel,
+    subscribeToReviewsChanges,
+    unsubscribeChannel,
 } from "@/services/realtimeSync";
 import {
-  deleteReview,
-  getRestaurantReviews,
-  ReviewWithProfile,
+    deleteReview,
+    getRestaurantReviews,
+    ReviewWithProfile,
 } from "@/services/reviewsService";
+import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { FLATLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
-  FlatList,
-  Image,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    FlatList,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 
 interface ReviewsTabProps {
@@ -46,7 +49,6 @@ export default function ReviewsTab({
   const [reviews, setReviews] = useState<ReviewWithProfile[]>([]);
   const [userReview, setUserReview] = useState<ReviewWithProfile | null>(null);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
 
   // Real-time sync refs
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
@@ -70,9 +72,11 @@ export default function ReviewsTab({
       logger.error("[ReviewsTab] Error fetching reviews:", error);
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   }, [restaurantId, user]);
+
+  // Use standardized pull-to-refresh with haptic feedback
+  const { isRefreshing: refreshing, handleRefresh } = usePullToRefresh(fetchReviews);
 
   useEffect(() => {
     fetchReviews();
@@ -117,12 +121,8 @@ export default function ReviewsTab({
     };
   }, [restaurantId, fetchReviews]);
 
-  const handleRefresh = () => {
-    setRefreshing(true);
-    fetchReviews();
-  };
-
   const handleDeleteReview = async (reviewId: string) => {
+    haptics.warning();
     showAlert({
       title: "Delete Your Review?",
       message:
@@ -135,6 +135,7 @@ export default function ReviewsTab({
           onPress: async () => {
             try {
               await deleteReview(reviewId);
+              haptics.success();
               showAlert({
                 title: "Review Deleted",
                 message: "Your review has been removed.",
@@ -143,6 +144,7 @@ export default function ReviewsTab({
               fetchReviews();
             } catch (error) {
               logger.error("[ReviewsTab] Error deleting review:", error);
+              haptics.error();
               showAlert({
                 title: "Couldn't Delete Review",
                 message:
@@ -196,7 +198,12 @@ export default function ReviewsTab({
         <View style={styles.reviewHeader}>
           <View style={styles.userInfo}>
             {item.user_avatar ? (
-              <Image source={{ uri: item.user_avatar }} style={styles.avatar} />
+              <OptimizedImage
+                source={item.user_avatar}
+                style={styles.avatar}
+                recyclingKey={`avatar-${item.id}`}
+                fallbackIcon="person"
+              />
             ) : (
               <View
                 style={[
@@ -289,11 +296,13 @@ export default function ReviewsTab({
             contentContainerStyle={styles.photoGalleryContent}
           >
             {item.photo_urls.map((photoUrl, index) => (
-              <Image
+              <OptimizedImage
                 key={index}
-                source={{ uri: photoUrl }}
+                source={photoUrl}
                 style={styles.reviewPhoto}
-                resizeMode="cover"
+                contentFit="cover"
+                recyclingKey={`review-photo-${item.id}-${index}`}
+                fallbackIcon="image-outline"
               />
             ))}
           </ScrollView>
@@ -303,19 +312,13 @@ export default function ReviewsTab({
   };
 
   const renderEmpty = () => (
-    <View style={styles.emptyContainer}>
-      <Ionicons
-        name="chatbox-outline"
-        size={64}
-        color={theme.colors.textSecondary}
-      />
-      <Text style={[styles.emptyTitle, { color: theme.colors.text }]}>
-        No reviews yet
-      </Text>
-      <Text style={[styles.emptyText, { color: theme.colors.textSecondary }]}>
-        Be the first to share your experience!
-      </Text>
-    </View>
+    <EmptyState
+      icon="chatbox-outline"
+      title="No reviews yet"
+      message="Be the first to share your experience!"
+      actionLabel={user ? "Write a Review" : undefined}
+      onAction={user ? () => onWriteReview() : undefined}
+    />
   );
 
   const renderHeader = () => (

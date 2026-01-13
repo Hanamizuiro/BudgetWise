@@ -1,14 +1,15 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import {
-  ThemedAvatar,
-  ThemedButton,
-  ThemedCard,
-  ThemedInput,
-  ThemedText,
+    ThemedAvatar,
+    ThemedButton,
+    ThemedCard,
+    ThemedInput,
+    ThemedText,
 } from "@/components/ui/ThemedComponents";
 import { APP_INFO } from "@/constants/config";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { checkIsAdmin } from "@/services/adminService";
 import { pickAndUploadAvatar, updateProfile } from "@/services/profileService";
 import { getOwnedRestaurants } from "@/services/restaurantService";
@@ -18,12 +19,12 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
 
@@ -38,7 +39,6 @@ export default function ProfileScreen() {
   const [fullName, setFullName] = useState(profile?.full_name || "");
   const [isUpdating, setIsUpdating] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [hasApprovedSpot, setHasApprovedSpot] = useState(false);
 
   const checkAdminStatus = useCallback(async () => {
@@ -60,20 +60,14 @@ export default function ProfileScreen() {
     }
   }, [user]);
 
-  const handleRefresh = useCallback(async () => {
-    setIsRefreshing(true);
-    try {
-      await Promise.all([
-        refreshProfile(),
-        checkAdminStatus(),
-        checkOwnerStatus(),
-      ]);
-    } catch (error) {
-      logger.error("[Profile] Error refreshing:", error);
-    } finally {
-      setIsRefreshing(false);
-    }
-  }, [refreshProfile, checkAdminStatus, checkOwnerStatus]);
+  // Use standardized pull-to-refresh with haptic feedback
+  const { isRefreshing, handleRefresh } = usePullToRefresh(async () => {
+    await Promise.all([
+      refreshProfile(),
+      checkAdminStatus(),
+      checkOwnerStatus(),
+    ]);
+  });
 
   useEffect(() => {
     if (user) {

@@ -1,5 +1,7 @@
 import { logger } from "@/utils/logger";
 import { RealtimeChannel } from "@supabase/supabase-js";
+import { isOnline } from "./networkDetector";
+import { cacheFavorites, getCachedFavorites, syncQueue } from "./offlineCache";
 import { DiningSpot } from "./restaurantService";
 import { supabase } from "./supabase";
 
@@ -20,11 +22,37 @@ export type CreateFavorite = {
 
 /**
  * Add a restaurant to user's favorites
+ * Supports offline mode - queues for sync when offline
  */
 export const addFavorite = async (
   userId: string,
   restaurantId: string
 ): Promise<{ data: Favorite | null; error: Error | null }> => {
+  // If offline, queue the operation and update local cache optimistically
+  if (!isOnline()) {
+    logger.log("[Favorites] Offline - queueing add favorite");
+    try {
+      await syncQueue.enqueue("ADD_FAVORITE", { userId, restaurantId }, { priority: 2 });
+      
+      // Optimistically update cache
+      const cached = await getCachedFavorites(userId) || [];
+      const optimisticFavorite: Favorite = {
+        id: `temp_${Date.now()}`,
+        user_id: userId,
+        restaurant_id: restaurantId,
+        created_at: new Date().toISOString(),
+        dining_spots: null,
+      };
+      cached.unshift(optimisticFavorite);
+      await cacheFavorites(userId, cached);
+      
+      return { data: optimisticFavorite, error: null };
+    } catch (error) {
+      logger.error("[Favorites] Error queueing favorite:", error);
+      return { data: null, error: new Error("Failed to save favorite offline") };
+    }
+  }
+
   try {
     const { data, error } = await supabase
       .from("user_favorites")
@@ -88,6 +116,11 @@ export const addFavorite = async (
         : (responseData?.dining_spots ?? null),
     };
 
+    // Update cache with new favorite
+    const cached = await getCachedFavorites(userId) || [];
+    cached.unshift(favoriteWithDetails);
+    await cacheFavorites(userId, cached);
+
     return { data: favoriteWithDetails, error: null };
   } catch (error) {
     logger.error("[Favorites] Unexpected error adding favorite:", error);
@@ -101,11 +134,30 @@ export const addFavorite = async (
 
 /**
  * Remove a restaurant from user's favorites
+ * Supports offline mode - queues for sync when offline
  */
 export const removeFavorite = async (
   userId: string,
   restaurantId: string
 ): Promise<{ error: Error | null }> => {
+  // If offline, queue the operation and update local cache optimistically
+  if (!isOnline()) {
+    logger.log("[Favorites] Offline - queueing remove favorite");
+    try {
+      await syncQueue.enqueue("REMOVE_FAVORITE", { userId, restaurantId }, { priority: 2 });
+      
+      // Optimistically update cache
+      const cached = await getCachedFavorites(userId) || [];
+      const filtered = cached.filter((f: any) => f.restaurant_id !== restaurantId);
+      await cacheFavorites(userId, filtered);
+      
+      return { error: null };
+    } catch (error) {
+      logger.error("[Favorites] Error queueing remove favorite:", error);
+      return { error: new Error("Failed to remove favorite offline") };
+    }
+  }
+
   try {
     const { error } = await supabase
       .from("user_favorites")
@@ -117,6 +169,11 @@ export const removeFavorite = async (
       logger.error("[Favorites] Error removing favorite:", error);
       return { error: new Error(error.message) };
     }
+
+    // Update cache
+    const cached = await getCachedFavorites(userId) || [];
+    const filtered = cached.filter((f: any) => f.restaurant_id !== restaurantId);
+    await cacheFavorites(userId, filtered);
 
     return { error: null };
   } catch (error) {
@@ -130,6 +187,7 @@ export const removeFavorite = async (
 
 /**
  * Get all favorites for a user with restaurant details
+ * Uses cache-first pattern for offline support
  */
 export const getFavorites = async (
   userId: string,
@@ -139,7 +197,21 @@ export const getFavorites = async (
   error: Error | null;
   hasMore?: boolean;
   totalCount?: number;
+  fromCache?: boolean;
 }> => {
+  // If offline, return from cache immediately
+  if (!isOnline()) {
+    logger.log("[Favorites] Offline - returning cached favorites");
+    const cached = await getCachedFavorites(userId);
+    return {
+      data: cached || [],
+      error: null,
+      hasMore: false,
+      totalCount: cached?.length || 0,
+      fromCache: true,
+    };
+  }
+
   try {
     const page = options?.page || 1;
     const pageSize = options?.pageSize || 20;
@@ -202,9 +274,35 @@ export const getFavorites = async (
     const totalCount = count || 0;
     const hasMore = to < totalCount - 1;
 
-    return { data: data || [], error: null, hasMore, totalCount };
+    // Cache the results for offline use
+    if (page === 1) {
+      await cacheFavorites(userId, data || []);
+    } else {
+      // Append to existing cache for pagination
+      const cached = await getCachedFavorites(userId) || [];
+      const combined = [...cached, ...(data || [])];
+      // Remove duplicates by id
+      const unique = combined.filter((item, index, self) =>
+        index === self.findIndex((t) => t.id === item.id)
+      );
+      await cacheFavorites(userId, unique);
+    }
+
+    return { data: data || [], error: null, hasMore, totalCount, fromCache: false };
   } catch (error) {
     logger.error("[Favorites] Unexpected error fetching favorites:", error);
+    // Try to return cached data on error
+    const cached = await getCachedFavorites(userId);
+    if (cached && cached.length > 0) {
+      logger.log("[Favorites] Returning cached data after error");
+      return {
+        data: cached,
+        error: null,
+        hasMore: false,
+        totalCount: cached.length,
+        fromCache: true,
+      };
+    }
     return {
       data: [],
       error:
@@ -217,11 +315,19 @@ export const getFavorites = async (
 
 /**
  * Check if a restaurant is in user's favorites
+ * Uses cache when offline
  */
 export const isFavorite = async (
   userId: string,
   restaurantId: string
-): Promise<{ isFavorite: boolean; error: Error | null }> => {
+): Promise<{ isFavorite: boolean; error: Error | null; fromCache?: boolean }> => {
+  // If offline, check from cache
+  if (!isOnline()) {
+    const cached = await getCachedFavorites(userId);
+    const isFav = cached?.some((f: any) => f.restaurant_id === restaurantId) || false;
+    return { isFavorite: isFav, error: null, fromCache: true };
+  }
+
   try {
     const { data, error } = await supabase
       .from("user_favorites")

@@ -1,16 +1,16 @@
 import {
-  DiningSpot as DiningSpotType,
-  MenuItemWithSection,
-  SortOption as SortOptionType,
+    DiningSpot as DiningSpotType,
+    MenuItemWithSection,
+    SortOption as SortOptionType,
 } from "@/types";
 import { logger } from "@/utils/logger";
 import { isOnline } from "./networkDetector";
 import {
-  cacheDiningSpots,
-  cacheRecommendations,
-  getCachedDiningSpots,
-  getCachedRecommendations,
-  updateLastSyncTime,
+    cacheDiningSpots,
+    cacheRecommendations,
+    getCachedDiningSpots,
+    getCachedRecommendations,
+    updateLastSyncTime,
 } from "./offlineCache";
 import { supabase } from "./supabase";
 
@@ -342,6 +342,7 @@ export interface SearchResult {
 
 /**
  * Search dining spots by name, price range, and minimum rating
+ * Supports offline search using cached data
  */
 export const searchDiningSpots = async (
   searchQuery?: string,
@@ -349,6 +350,45 @@ export const searchDiningSpots = async (
   minRating?: number,
   limit: number = 20
 ): Promise<DiningSpot[]> => {
+  // If offline, search cached dining spots
+  if (!isOnline()) {
+    logger.log("[Search] Offline - searching cached dining spots");
+    const cached = await getCachedDiningSpots();
+    if (!cached || cached.length === 0) {
+      return [];
+    }
+
+    let results = cached;
+
+    // Filter by search query (name match)
+    if (searchQuery) {
+      const query = searchQuery.toLowerCase();
+      results = results.filter(
+        (spot) =>
+          spot.name.toLowerCase().includes(query) ||
+          spot.description?.toLowerCase().includes(query) ||
+          spot.food_category?.toLowerCase().includes(query) ||
+          spot.address?.toLowerCase().includes(query)
+      );
+    }
+
+    // Filter by price range
+    if (maxPriceRange) {
+      results = results.filter(
+        (spot) => !spot.price_range || spot.price_range <= maxPriceRange
+      );
+    }
+
+    // Filter by minimum rating
+    if (minRating) {
+      results = results.filter(
+        (spot) => spot.average_rating && spot.average_rating >= minRating
+      );
+    }
+
+    return results.slice(0, limit);
+  }
+
   const { data, error } = await supabase.rpc("search_dining_spots", {
     search_query: searchQuery || null,
     max_price_range: maxPriceRange || null,
@@ -358,6 +398,19 @@ export const searchDiningSpots = async (
 
   if (error) {
     logger.error("Error searching dining spots:", error);
+    // Fallback to cached search on error
+    const cached = await getCachedDiningSpots();
+    if (cached && cached.length > 0) {
+      logger.log("[Search] Returning cached search after error");
+      let results = cached;
+      if (searchQuery) {
+        const query = searchQuery.toLowerCase();
+        results = results.filter((spot) =>
+          spot.name.toLowerCase().includes(query)
+        );
+      }
+      return results.slice(0, limit);
+    }
     return [];
   }
 

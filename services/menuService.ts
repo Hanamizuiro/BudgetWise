@@ -1,8 +1,8 @@
 import { logger } from "@/utils/logger";
 import { isOnline } from "./networkDetector";
 import {
-  getNutritionWithFallback,
-  parseServingSizeToGrams,
+    getNutritionWithFallback,
+    parseServingSizeToGrams,
 } from "./nutritionService";
 import { cacheMenu, clearMenuCache, getCachedMenu } from "./offlineCache";
 import { recordPriceChange } from "./priceHistoryService";
@@ -72,11 +72,26 @@ export interface MenuCategoryWithItems extends MenuCategory {
 
 /**
  * Fetch all menu categories with their items for a specific restaurant
+ * Uses cache-first pattern for offline support
  */
 export async function getRestaurantMenu(
   restaurantId: string
 ): Promise<MenuCategoryWithItems[]> {
   try {
+    // If offline, return cached menu
+    if (!isOnline()) {
+      logger.log("[Menu] Offline - returning cached menu");
+      const cached = await getCachedMenu(restaurantId);
+      if (cached) {
+        // Reconstruct MenuCategoryWithItems from cached data
+        return cached.categories.map((category: MenuCategory) => ({
+          ...category,
+          items: cached.items.filter((item: MenuItem) => item.section_id === category.id),
+        }));
+      }
+      return [];
+    }
+
     // Fetch categories
     const { data: categories, error: categoriesError } = await supabase
       .from("menu_sections")
@@ -109,9 +124,24 @@ export async function getRestaurantMenu(
       })
     );
 
+    // Cache for offline use
+    await cacheMenu(restaurantId, {
+      categories: categories,
+      items: items || [],
+    });
+
     return categoriesWithItems;
   } catch (error) {
     logger.error("[Menu] Error fetching restaurant menu:", error);
+    // Try to return cached data on error
+    const cached = await getCachedMenu(restaurantId);
+    if (cached) {
+      logger.log("[Menu] Returning cached menu after error");
+      return cached.categories.map((category: MenuCategory) => ({
+        ...category,
+        items: cached.items.filter((item: MenuItem) => item.section_id === category.id),
+      }));
+    }
     throw error;
   }
 }

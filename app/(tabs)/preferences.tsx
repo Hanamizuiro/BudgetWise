@@ -454,7 +454,7 @@ export default function PreferencesScreen() {
             <View style={styles.backButton} />
           )}
           <ThemedText variant="h3" weight="bold">
-            {isFirstTime ? "Choose Your Cuisines" : "Edit Preferences"}
+            {isFirstTime ? "Choose Your Preferences" : "Edit Preferences"}
           </ThemedText>
           <View style={styles.backButton} />
         </View>

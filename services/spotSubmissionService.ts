@@ -180,11 +180,13 @@ export const submitDiningSpot = async (data: {
   if (offlineError) return offlineError;
 
   try {
-    // Check if user already has a submission (limit to 1 per user)
+    // Check if user already has an active submission (limit to 1 per user)
+    // Exclude rejected and deleted submissions so users can resubmit
     const { data: existingSubmissions, error: checkError } = await supabase
       .from("restaurant_submissions")
-      .select("id, name")
-      .eq("owner_id", data.owner_id);
+      .select("id, name, submission_status")
+      .eq("owner_id", data.owner_id)
+      .not("submission_status", "in", "(rejected,deleted)");
 
     if (checkError) {
       logger.error(

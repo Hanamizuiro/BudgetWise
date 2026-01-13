@@ -9,7 +9,11 @@ import {
   Text,
   View,
 } from "react-native";
-import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import Animated, {
+  FadeIn,
+  FadeOut,
+  LinearTransition,
+} from "react-native-reanimated";
 
 export interface AlertButton {
   text: string;
@@ -103,8 +107,9 @@ export default function CustomAlert({
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 
         <Animated.View
-          entering={FadeIn.duration(150)}
+          entering={FadeIn.duration(150).withInitialValues({ opacity: 0 })}
           exiting={FadeOut.duration(100)}
+          layout={LinearTransition.duration(150)}
           style={[
             styles.alertContainer,
             { backgroundColor: theme.colors.surface },
