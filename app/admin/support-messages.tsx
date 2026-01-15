@@ -13,12 +13,15 @@ import {
     SupportMessage,
     updateSupportMessageStatus,
 } from "@/services/supportService";
+import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
     ActivityIndicator,
+    KeyboardAvoidingView,
     Modal,
+    Platform,
     RefreshControl,
     ScrollView,
     StyleSheet,
@@ -83,7 +86,7 @@ export default function SupportMessagesScreen() {
       setMessages(result.data);
       setTotalMessages(result.total);
     } catch (error) {
-      console.error("Error loading messages:", error);
+      logger.error("[SupportMessages] Error loading messages:", error);
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -345,9 +348,13 @@ export default function SupportMessagesScreen() {
         presentationStyle="pageSheet"
         onRequestClose={() => setSelectedMessage(null)}
       >
-        <SafeAreaView
-          style={[styles.modalContainer, { backgroundColor: theme.colors.background }]}
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
+          <SafeAreaView
+            style={[styles.modalContainer, { backgroundColor: theme.colors.background }]}
+          >
           {/* Modal Header */}
           <View style={[styles.modalHeader, { borderBottomColor: theme.colors.border }]}>
             <TouchableOpacity onPress={() => setSelectedMessage(null)}>
@@ -513,6 +520,7 @@ export default function SupportMessagesScreen() {
             </ScrollView>
           )}
         </SafeAreaView>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );

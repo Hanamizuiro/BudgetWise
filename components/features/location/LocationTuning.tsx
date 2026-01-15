@@ -5,25 +5,26 @@
 
 import { useTheme } from "@/contexts/ThemeContext";
 import { haptics } from "@/utils/haptics";
+import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import Mapbox, { Camera, MapView, PointAnnotation } from "@rnmapbox/maps";
 import * as Location from "expo-location";
 import type { Feature, GeoJsonProperties, Geometry, Point } from "geojson";
 import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
 } from "react";
 import {
-  ActivityIndicator,
-  Alert,
-  Animated,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
+    ActivityIndicator,
+    Alert,
+    Animated,
+    Pressable,
+    StyleSheet,
+    Text,
+    View,
 } from "react-native";
 
 // ============================================================================
@@ -240,7 +241,7 @@ export const LocationTuning: React.FC<LocationTuningProps> = ({
         animationDuration: 500,
       });
     } catch (error) {
-      console.error("Error getting location:", error);
+      logger.error("[LocationTuning] Error getting location:", error);
       Alert.alert(
         "Couldn't Get Location",
         "We weren't able to find your current location. Make sure GPS is enabled and try again, or drag the pin manually on the map."

@@ -1,24 +1,24 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { useTheme } from "@/contexts/ThemeContext";
 import {
-  addMenuItemVariant,
-  deleteMenuItemVariant,
-  MenuItemVariant,
-  setDefaultVariant,
-  updateMenuItemVariant,
+    addMenuItemVariant,
+    deleteMenuItemVariant,
+    MenuItemVariant,
+    setDefaultVariant,
+    updateMenuItemVariant,
 } from "@/services/menuService";
 import { logger } from "@/utils/logger";
-import { FLATLIST_CONFIG_SMALL } from "@/utils/performance";
+import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
+import { FlashList } from "@shopify/flash-list";
 import React, { useState } from "react";
 import {
-  ActivityIndicator,
-  FlatList,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
 
 interface VariantManagerProps {
@@ -314,12 +314,12 @@ export default function VariantManager({
           </Text>
         </View>
       ) : (
-        <FlatList
+        <FlashList
           data={localVariants}
           renderItem={renderVariantItem}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContainer}
-          {...FLATLIST_CONFIG_SMALL}
+          {...FLASHLIST_CONFIG}
         />
       )}
 

@@ -7,6 +7,7 @@ import {
     ServiceItem,
     updateServiceItem,
 } from "@/services/adminService";
+import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
@@ -83,7 +84,7 @@ export default function ServiceItemsScreen() {
       const data = await getServiceItems(spotId);
       setItems(data);
     } catch (error) {
-      console.error("Error fetching items:", error);
+      logger.error("[ServiceItems] Error fetching items:", error);
       Alert.alert("Error", "Failed to load items");
     } finally {
       setIsLoading(false);
@@ -150,7 +151,7 @@ export default function ServiceItemsScreen() {
         closeSectionModal();
         fetchItems();
       } catch (error) {
-        console.error("Error renaming section:", error);
+        logger.error("[ServiceItems] Error renaming section:", error);
         Alert.alert("Error", "Failed to rename section");
       } finally {
         setIsSaving(false);
@@ -183,7 +184,7 @@ export default function ServiceItemsScreen() {
               }
               fetchItems();
             } catch (error) {
-              console.error("Error deleting section:", error);
+              logger.error("[ServiceItems] Error deleting section:", error);
               Alert.alert("Error", "Failed to delete section");
             }
           },
@@ -246,7 +247,7 @@ export default function ServiceItemsScreen() {
       closeItemModal();
       fetchItems();
     } catch (error) {
-      console.error("Error saving item:", error);
+      logger.error("[ServiceItems] Error saving item:", error);
       Alert.alert("Error", "Failed to save item");
     } finally {
       setIsSaving(false);
@@ -267,7 +268,7 @@ export default function ServiceItemsScreen() {
               await deleteServiceItem(item.id);
               fetchItems();
             } catch (error) {
-              console.error("Error deleting item:", error);
+              logger.error("[ServiceItems] Error deleting item:", error);
               Alert.alert("Error", "Failed to delete item");
             }
           },
@@ -285,7 +286,7 @@ export default function ServiceItemsScreen() {
         )
       );
     } catch (error) {
-      console.error("Error toggling availability:", error);
+      logger.error("[ServiceItems] Error toggling availability:", error);
       Alert.alert("Error", "Failed to update availability");
     }
   };

@@ -12,6 +12,7 @@
  */
 
 import { useTheme } from "@/contexts/ThemeContext";
+import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import { Image, ImageContentFit, ImageSource, ImageStyle } from "expo-image";
 import React, { useState } from "react";
@@ -169,7 +170,7 @@ export const prefetchImages = async (urls: string[]): Promise<void> => {
   try {
     await Image.prefetch(urls);
   } catch (error) {
-    console.warn("[OptimizedImage] Prefetch failed:", error);
+    logger.warn("[OptimizedImage] Prefetch failed:", error);
   }
 };
 
@@ -182,7 +183,7 @@ export const clearImageCache = async (): Promise<void> => {
     await Image.clearDiskCache();
     await Image.clearMemoryCache();
   } catch (error) {
-    console.warn("[OptimizedImage] Cache clear failed:", error);
+    logger.warn("[OptimizedImage] Cache clear failed:", error);
   }
 };
 

@@ -17,13 +17,14 @@ import {
 } from "@/services/realtimeSync";
 import { supabase } from "@/services/supabase";
 import { logger } from "@/utils/logger";
-import { FLATLIST_CONFIG } from "@/utils/performance";
+import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
+import { FlashList } from "@shopify/flash-list";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
-    FlatList,
+    findNodeHandle,
     ScrollView,
     StyleSheet,
     Text,
@@ -164,9 +165,10 @@ export default function MenuTab({
       // Small delay to ensure layout is complete
       const timer = setTimeout(() => {
         const itemRef = itemRefsMap.current[highlightedItemId];
-        if (itemRef && scrollViewRef.current) {
+        const scrollNode = scrollViewRef.current ? findNodeHandle(scrollViewRef.current) : null;
+        if (itemRef && scrollNode) {
           itemRef.measureLayout(
-            scrollViewRef.current as any,
+            scrollNode,
             (_left, top) => {
               scrollViewRef.current?.scrollTo({ y: top - 20, animated: true });
             },
@@ -206,8 +208,8 @@ export default function MenuTab({
         payload.eventType
       );
       // Only refresh if the change is for this restaurant
-      const item = payload.new || payload.old;
-      if (item && (item as any).dining_spot_id === restaurantId) {
+      const item = (payload.new || payload.old) as { dining_spot_id: string } | null;
+      if (item && item.dining_spot_id === restaurantId) {
         fetchMenu();
       }
     });
@@ -219,8 +221,8 @@ export default function MenuTab({
         payload.eventType
       );
       // Only refresh if the change is for this restaurant
-      const category = payload.new || payload.old;
-      if (category && (category as any).dining_spot_id === restaurantId) {
+      const category = (payload.new || payload.old) as { dining_spot_id: string } | null;
+      if (category && category.dining_spot_id === restaurantId) {
         fetchMenu();
       }
     });
@@ -286,7 +288,7 @@ export default function MenuTab({
             color="#FFFFFF"
           />
           <Text style={[styles.noticeText, { color: "#FFFFFF" }]}>
-            Menu not available yet. Restaurant owners can add their menu soon!
+            Menu not available yet. Owners can add their menu soon!
           </Text>
         </View>
       )}
@@ -577,14 +579,14 @@ export default function MenuTab({
 
   return (
     <>
-      <FlatList
+      <FlashList
         data={menuCategories}
         keyExtractor={(item: MenuCategoryWithItems) => item.id}
         renderItem={renderCategory}
         ListHeaderComponent={renderHeader}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
-        {...FLATLIST_CONFIG}
+        {...FLASHLIST_CONFIG}
       />
       <NutritionalInfoModal
         item={selectedMenuItem}

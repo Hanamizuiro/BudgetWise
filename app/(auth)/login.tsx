@@ -1,69 +1,59 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import {
-  ThemedButton,
-  ThemedDivider,
-  ThemedInput,
-  ThemedText,
+    ThemedButton,
+    ThemedDivider,
+    ThemedInput,
+    ThemedText,
 } from "@/components/ui/ThemedComponents";
 import { useTheme } from "@/contexts";
+import { loginSchema, type LoginFormData } from "@/lib/validations";
 import { signIn, signInWithGoogle } from "@/services/authService";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import {
-  checkRateLimit,
-  formatCooldown,
-  resetRateLimit,
+    checkRateLimit,
+    formatCooldown,
+    resetRateLimit,
 } from "@/utils/rateLimit";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
+import { Controller, useForm } from "react-hook-form";
 import {
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  TouchableOpacity,
-  View,
+    Image,
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 
 export default function LoginScreen() {
   useRouter(); // Keep hook for potential future navigation
   const { showAlert, AlertComponent } = useCustomAlert();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
-  const handleLogin = async () => {
-    // Trim inputs
-    const trimmedEmail = email.trim();
-    const trimmedPassword = password.trim();
+  // React Hook Form with Zod validation
+  const {
+    control,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<LoginFormData>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: {
+      email: "",
+      password: "",
+    },
+  });
 
-    // Basic validation
-    if (!trimmedEmail || !trimmedPassword) {
-      await haptics.warning();
-      showAlert({
-        title: "Missing Information",
-        message: "Please enter both email and password",
-        buttons: [{ text: "OK" }],
-      });
-      return;
-    }
-
-    // Email format validation
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(trimmedEmail)) {
-      await haptics.warning();
-      showAlert({
-        title: "Invalid Email",
-        message: "Please enter a valid email address",
-        buttons: [{ text: "OK" }],
-      });
-      return;
-    }
+  const onSubmit = async (data: LoginFormData) => {
+    const trimmedEmail = data.email.trim();
+    const trimmedPassword = data.password.trim();
 
     // Check rate limit
     const rateLimitKey = `login:${trimmedEmail.toLowerCase()}`;
@@ -97,7 +87,6 @@ export default function LoginScreen() {
         resetRateLimit(rateLimitKey); // Reset on success
         logger.log("[Login] Login successful");
         // Navigation will be handled automatically by _layout.tsx
-        // It will redirect to preferences if needed, or to tabs if preferences are complete
       }
     } catch (error) {
       await haptics.error();
@@ -138,7 +127,6 @@ export default function LoginScreen() {
         await haptics.success();
         logger.log("[Login] Google Sign-In successful, navigating to app...");
         // Navigation will be handled automatically by _layout.tsx
-        // It will redirect to preferences if needed, or to tabs if preferences are complete
       } else {
         await haptics.warning();
         logger.warn("[Login] Google Sign-In incomplete - no session or user");
@@ -219,55 +207,71 @@ export default function LoginScreen() {
             style={styles.formContainer}
           >
             {/* Email Input */}
-            <ThemedInput
-              label="Email"
-              placeholder="Enter your email"
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoComplete="email"
-              editable={!isLoading}
-              leftIcon={
-                <Ionicons
-                  name="mail-outline"
-                  size={20}
-                  color={colors.textSecondary}
+            <Controller
+              control={control}
+              name="email"
+              render={({ field: { onChange, onBlur, value } }) => (
+                <ThemedInput
+                  label="Email"
+                  placeholder="Enter your email"
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoComplete="email"
+                  editable={!isLoading}
+                  error={errors.email?.message}
+                  leftIcon={
+                    <Ionicons
+                      name="mail-outline"
+                      size={20}
+                      color={colors.textSecondary}
+                    />
+                  }
                 />
-              }
+              )}
             />
 
             {/* Password Input */}
-            <ThemedInput
-              label="Password"
-              placeholder="Enter your password"
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry={!showPassword}
-              autoCapitalize="none"
-              editable={!isLoading}
-              leftIcon={
-                <Ionicons
-                  name="lock-closed-outline"
-                  size={20}
-                  color={colors.textSecondary}
+            <Controller
+              control={control}
+              name="password"
+              render={({ field: { onChange, onBlur, value } }) => (
+                <ThemedInput
+                  label="Password"
+                  placeholder="Enter your password"
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  secureTextEntry={!showPassword}
+                  autoCapitalize="none"
+                  editable={!isLoading}
+                  error={errors.password?.message}
+                  leftIcon={
+                    <Ionicons
+                      name="lock-closed-outline"
+                      size={20}
+                      color={colors.textSecondary}
+                    />
+                  }
+                  rightIcon={
+                    <TouchableOpacity
+                      onPress={() => {
+                        haptics.light();
+                        setShowPassword(!showPassword);
+                      }}
+                      disabled={isLoading}
+                    >
+                      <Ionicons
+                        name={showPassword ? "eye-outline" : "eye-off-outline"}
+                        size={20}
+                        color={colors.textSecondary}
+                      />
+                    </TouchableOpacity>
+                  }
                 />
-              }
-              rightIcon={
-                <TouchableOpacity
-                  onPress={() => {
-                    haptics.light();
-                    setShowPassword(!showPassword);
-                  }}
-                  disabled={isLoading}
-                >
-                  <Ionicons
-                    name={showPassword ? "eye-outline" : "eye-off-outline"}
-                    size={20}
-                    color={colors.textSecondary}
-                  />
-                </TouchableOpacity>
-              }
+              )}
             />
 
             {/* Forgot Password */}
@@ -285,7 +289,7 @@ export default function LoginScreen() {
             <ThemedButton
               variant="primary"
               size="large"
-              onPress={handleLogin}
+              onPress={handleSubmit(onSubmit)}
               disabled={isLoading}
               loading={isLoading}
               fullWidth

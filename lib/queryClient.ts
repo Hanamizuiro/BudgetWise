@@ -1,0 +1,180 @@
+/**
+ * React Query Configuration
+ * 
+ * Centralized configuration for TanStack Query
+ * Provides automatic caching, background refetching, and offline support
+ */
+
+import { logger } from "@/utils/logger";
+import { QueryClient } from "@tanstack/react-query";
+
+// ============================================================================
+// Query Client Configuration
+// ============================================================================
+
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      // Cache data for 5 minutes by default
+      staleTime: 5 * 60 * 1000,
+      
+      // Keep unused data in cache for 30 minutes
+      gcTime: 30 * 60 * 1000,
+      
+      // Retry failed requests 2 times
+      retry: 2,
+      retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000),
+      
+      // Refetch on window focus (useful when app comes back to foreground)
+      refetchOnWindowFocus: true,
+      
+      // Don't refetch on mount if data is fresh
+      refetchOnMount: true,
+      
+      // Refetch on reconnect
+      refetchOnReconnect: true,
+    },
+    mutations: {
+      // Retry mutations once
+      retry: 1,
+      
+      // Log mutation errors
+      onError: (error) => {
+        logger.error("[Mutation Error]", error);
+      },
+    },
+  },
+});
+
+// ============================================================================
+// Query Keys Factory
+// ============================================================================
+
+/**
+ * Centralized query keys for type safety and consistency
+ * Use these everywhere to ensure cache invalidation works correctly
+ */
+export const queryKeys = {
+  // Restaurants
+  restaurants: {
+    all: ["restaurants"] as const,
+    lists: () => [...queryKeys.restaurants.all, "list"] as const,
+    list: (filters?: Record<string, unknown>) =>
+      [...queryKeys.restaurants.lists(), filters] as const,
+    details: () => [...queryKeys.restaurants.all, "detail"] as const,
+    detail: (id: string) => [...queryKeys.restaurants.details(), id] as const,
+    nearby: (lat: number, lng: number, radius: number) =>
+      [...queryKeys.restaurants.all, "nearby", { lat, lng, radius }] as const,
+    search: (query: string) =>
+      [...queryKeys.restaurants.all, "search", query] as const,
+  },
+
+  // Menus
+  menus: {
+    all: ["menus"] as const,
+    detail: (restaurantId: string) =>
+      [...queryKeys.menus.all, restaurantId] as const,
+    item: (itemId: string) =>
+      [...queryKeys.menus.all, "item", itemId] as const,
+  },
+
+  // Reviews
+  reviews: {
+    all: ["reviews"] as const,
+    list: (restaurantId: string) =>
+      [...queryKeys.reviews.all, "list", restaurantId] as const,
+    user: (userId: string) =>
+      [...queryKeys.reviews.all, "user", userId] as const,
+  },
+
+  // Favorites
+  favorites: {
+    all: ["favorites"] as const,
+    list: (userId: string) =>
+      [...queryKeys.favorites.all, "list", userId] as const,
+    check: (userId: string, restaurantId: string) =>
+      [...queryKeys.favorites.all, "check", userId, restaurantId] as const,
+  },
+
+  // User
+  user: {
+    all: ["user"] as const,
+    profile: (userId: string) =>
+      [...queryKeys.user.all, "profile", userId] as const,
+    preferences: (userId: string) =>
+      [...queryKeys.user.all, "preferences", userId] as const,
+  },
+
+  // Recommendations
+  recommendations: {
+    all: ["recommendations"] as const,
+    forYou: (userId: string) =>
+      [...queryKeys.recommendations.all, "forYou", userId] as const,
+    trending: () => [...queryKeys.recommendations.all, "trending"] as const,
+  },
+
+  // Admin
+  admin: {
+    all: ["admin"] as const,
+    submissions: () => [...queryKeys.admin.all, "submissions"] as const,
+    users: () => [...queryKeys.admin.all, "users"] as const,
+    stats: () => [...queryKeys.admin.all, "stats"] as const,
+  },
+} as const;
+
+// ============================================================================
+// Cache Utilities
+// ============================================================================
+
+/**
+ * Invalidate all restaurant-related queries
+ */
+export const invalidateRestaurants = () => {
+  queryClient.invalidateQueries({ queryKey: queryKeys.restaurants.all });
+};
+
+/**
+ * Invalidate a specific restaurant's data
+ */
+export const invalidateRestaurant = (id: string) => {
+  queryClient.invalidateQueries({ queryKey: queryKeys.restaurants.detail(id) });
+  queryClient.invalidateQueries({ queryKey: queryKeys.menus.detail(id) });
+  queryClient.invalidateQueries({ queryKey: queryKeys.reviews.list(id) });
+};
+
+/**
+ * Invalidate user's favorites
+ */
+export const invalidateFavorites = (userId: string) => {
+  queryClient.invalidateQueries({ queryKey: queryKeys.favorites.list(userId) });
+};
+
+/**
+ * Prefetch a restaurant's details for faster navigation
+ */
+export const prefetchRestaurant = async (
+  id: string,
+  fetchFn: () => Promise<unknown>
+) => {
+  await queryClient.prefetchQuery({
+    queryKey: queryKeys.restaurants.detail(id),
+    queryFn: fetchFn,
+    staleTime: 5 * 60 * 1000,
+  });
+};
+
+/**
+ * Set restaurant data directly in cache (for optimistic updates)
+ */
+export const setRestaurantCache = <T>(id: string, data: T) => {
+  queryClient.setQueryData(queryKeys.restaurants.detail(id), data);
+};
+
+/**
+ * Get cached restaurant data
+ */
+export const getRestaurantCache = <T>(id: string): T | undefined => {
+  return queryClient.getQueryData<T>(queryKeys.restaurants.detail(id));
+};
+
+export default queryClient;

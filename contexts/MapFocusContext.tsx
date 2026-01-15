@@ -1,17 +1,8 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { MapFocusPayload, MapFocusRequest, useMapFocusStore } from '@/stores';
+import React, { createContext, useContext, useMemo } from 'react';
 
-export type MapFocusPayload = {
-    spotId: string;
-    latitude?: number;
-    longitude?: number;
-    spotName?: string;
-    autoNavigate?: boolean;
-};
-
-export type MapFocusRequest = MapFocusPayload & {
-    id: string;
-    requestedAt: number;
-};
+// Re-export types from stores for compatibility
+export type { MapFocusPayload, MapFocusRequest };
 
 type MapFocusContextValue = {
     request: MapFocusRequest | null;
@@ -21,20 +12,12 @@ type MapFocusContextValue = {
 
 const MapFocusContext = createContext<MapFocusContextValue | undefined>(undefined);
 
+/**
+ * MapFocusProvider - Wrapper that bridges the Zustand store to the Context API
+ * This maintains backwards compatibility while using the more performant Zustand store
+ */
 export const MapFocusProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-    const [request, setRequest] = useState<MapFocusRequest | null>(null);
-
-    const focusOnSpot = useCallback((payload: MapFocusPayload) => {
-        setRequest({
-            ...payload,
-            id: `${payload.spotId}-${Date.now()}`,
-            requestedAt: Date.now(),
-        });
-    }, []);
-
-    const clearRequest = useCallback(() => {
-        setRequest(null);
-    }, []);
+    const { request, focusOnSpot, clearRequest } = useMapFocusStore();
 
     const value = useMemo(() => ({ request, focusOnSpot, clearRequest }), [request, focusOnSpot, clearRequest]);
 

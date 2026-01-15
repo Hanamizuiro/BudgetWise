@@ -27,7 +27,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -815,12 +817,16 @@ export default function SettingsScreen() {
         presentationStyle="pageSheet"
         onRequestClose={() => setJoinModalVisible(false)}
       >
-        <SafeAreaView
-          style={[
-            styles.modalContainer,
-            { backgroundColor: colors.background },
-          ]}
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
+          <SafeAreaView
+            style={[
+              styles.modalContainer,
+              { backgroundColor: colors.background },
+            ]}
+          >
           <View
             style={[styles.modalHeader, { borderBottomColor: colors.border }]}
           >
@@ -910,6 +916,7 @@ export default function SettingsScreen() {
             </TouchableOpacity>
           </View>
         </SafeAreaView>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Password Confirmation Modal */}
@@ -919,12 +926,16 @@ export default function SettingsScreen() {
         presentationStyle="pageSheet"
         onRequestClose={() => setDeleteModalVisible(false)}
       >
-        <SafeAreaView
-          style={[
-            styles.modalContainer,
-            { backgroundColor: colors.background },
-          ]}
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
+          <SafeAreaView
+            style={[
+              styles.modalContainer,
+              { backgroundColor: colors.background },
+            ]}
+          >
           <View
             style={[styles.modalHeader, { borderBottomColor: colors.border }]}
           >
@@ -1003,6 +1014,7 @@ export default function SettingsScreen() {
             </TouchableOpacity>
           </View>
         </SafeAreaView>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Help & Support Modal */}
@@ -1012,12 +1024,16 @@ export default function SettingsScreen() {
         presentationStyle="pageSheet"
         onRequestClose={() => setHelpModalVisible(false)}
       >
-        <SafeAreaView
-          style={[
-            styles.modalContainer,
-            { backgroundColor: colors.background },
-          ]}
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
+          <SafeAreaView
+            style={[
+              styles.modalContainer,
+              { backgroundColor: colors.background },
+            ]}
+          >
           <View
             style={[styles.modalHeader, { borderBottomColor: colors.border }]}
           >
@@ -1212,6 +1228,7 @@ export default function SettingsScreen() {
             </TouchableOpacity>
           </ScrollView>
         </SafeAreaView>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );

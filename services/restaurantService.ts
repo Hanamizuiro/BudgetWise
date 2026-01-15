@@ -351,6 +351,27 @@ export interface SearchResult {
 }
 
 /**
+ * Service item with joined dining spot data from Supabase query
+ */
+interface ServiceItemQueryResult {
+  id: string;
+  name: string;
+  description: string | null;
+  price: number;
+  category: string | null;
+  dining_spot_id: string;
+  dining_spots: {
+    id: string;
+    name: string;
+    latitude: number;
+    longitude: number;
+    average_rating: number;
+    spot_type: string;
+    has_items_list: boolean;
+  };
+}
+
+/**
  * Search dining spots by name, price range, and minimum rating
  * Supports offline search using cached data
  */
@@ -590,7 +611,7 @@ export const searchByBudget = async (
     }
 
     if (serviceItems) {
-      for (const item of serviceItems as any[]) {
+      for (const item of serviceItems as ServiceItemQueryResult[]) {
         const spot = item.dining_spots;
         if (!spot) continue;
 
@@ -965,7 +986,7 @@ export const searchWithMenuItems = async (
       .eq("dining_spots.has_items_list", true);
 
     if (!serviceError && serviceItems) {
-      for (const item of serviceItems as any[]) {
+      for (const item of serviceItems as ServiceItemQueryResult[]) {
         const spot = item.dining_spots;
         if (!spot) continue;
 

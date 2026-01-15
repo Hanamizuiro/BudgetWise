@@ -12,6 +12,7 @@ import {
     ReviewWithProfile,
     unhideReview,
 } from "@/services/reviewsService";
+import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
@@ -73,7 +74,7 @@ export default function ReviewModerationScreen() {
       setReviews(filteredData);
       setTotalReviews(result.total);
     } catch (error) {
-      console.error("Error loading reviews:", error);
+      logger.error("[ReviewModeration] Error loading reviews:", error);
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -113,8 +114,7 @@ export default function ReviewModerationScreen() {
       setPage(1);
       loadReviews();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filter, isAdmin]);
+  }, [filter, isAdmin, loadReviews]);
 
   const handleRefresh = () => {
     setIsRefreshing(true);

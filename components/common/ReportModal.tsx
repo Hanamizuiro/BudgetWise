@@ -24,7 +24,9 @@ import { Ionicons } from "@expo/vector-icons";
 import React, { useState } from "react";
 import {
     ActivityIndicator,
+    KeyboardAvoidingView,
     Modal,
+    Platform,
     ScrollView,
     StyleSheet,
     Text,
@@ -317,14 +319,15 @@ export const ReportModal: React.FC<ReportModalProps> = ({
       presentationStyle="pageSheet"
       onRequestClose={handleClose}
     >
-      <View
+      <KeyboardAvoidingView
         style={[styles.container, { backgroundColor: theme.colors.background }]}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
         {modalState === "select" && renderSelectState()}
         {modalState === "submitting" && renderSubmittingState()}
         {modalState === "success" && renderSuccessState()}
         {modalState === "error" && renderErrorState()}
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };

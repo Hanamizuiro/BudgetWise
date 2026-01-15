@@ -1,6 +1,7 @@
 import OptimizedImage from "@/components/common/OptimizedImage";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
+import { useToast } from "@/components/ui/Toast";
 import { useTheme } from "@/contexts/ThemeContext";
 import {
     assignUserAsOwner,
@@ -14,14 +15,17 @@ import {
 import { toggleDiningSpotVisibility } from "@/services/spotSubmissionService";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
-import { FLATLIST_CONFIG } from "@/utils/performance";
+import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
+import { FlashList } from "@shopify/flash-list";
+import * as Location from "expo-location";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
     ActivityIndicator,
-    FlatList,
+    KeyboardAvoidingView,
     Modal,
+    Platform,
     RefreshControl,
     ScrollView,
     StyleSheet,
@@ -36,6 +40,7 @@ export default function DiningSpotsManagementScreen() {
   const { theme } = useTheme();
   const router = useRouter();
   const { showAlert, AlertComponent } = useCustomAlert();
+  const { showToast } = useToast();
   const [spots, setSpots] = useState<DiningSpotWithOwner[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -620,7 +625,7 @@ export default function DiningSpotsManagementScreen() {
       </View>
 
       {/* List */}
-      <FlatList
+      <FlashList
         data={filteredSpots}
         renderItem={renderSpot}
         keyExtractor={(item) => item.id}
@@ -633,7 +638,7 @@ export default function DiningSpotsManagementScreen() {
             tintColor={theme.colors.primary}
           />
         }
-        {...FLATLIST_CONFIG}
+        {...FLASHLIST_CONFIG}
       />
 
       {/* Edit/Create Modal */}
@@ -642,11 +647,13 @@ export default function DiningSpotsManagementScreen() {
         animationType="slide"
         presentationStyle="pageSheet"
       >
-        <View
+        <KeyboardAvoidingView
           style={[
             styles.modalContainer,
             { backgroundColor: theme.colors.background },
           ]}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
         >
           <View
             style={[
@@ -668,6 +675,7 @@ export default function DiningSpotsManagementScreen() {
           <ScrollView
             style={styles.formScroll}
             contentContainerStyle={styles.formContent}
+            keyboardShouldPersistTaps="handled"
           >
             <ThemedText variant="subtitle" style={styles.formLabel}>
               Name *
@@ -730,11 +738,39 @@ export default function DiningSpotsManagementScreen() {
               placeholderTextColor={theme.colors.textSecondary}
             />
 
+            <View style={styles.locationHeader}>
+              <ThemedText variant="subtitle" style={styles.formLabel}>
+                Location Coordinates *
+              </ThemedText>
+              <TouchableOpacity
+                onPress={async () => {
+                  try {
+                    const { status } = await Location.requestForegroundPermissionsAsync();
+                    if (status !== "granted") {
+                      showToast({ message: "Location permission denied", type: "error" });
+                      return;
+                    }
+                    const location = await Location.getCurrentPositionAsync({});
+                    setFormData({
+                      ...formData,
+                      latitude: location.coords.latitude.toString(),
+                      longitude: location.coords.longitude.toString(),
+                    });
+                    showToast({ message: "Location updated", type: "success" });
+                  } catch (error) {
+                    showToast({ message: "Failed to get location", type: "error" });
+                  }
+                }}
+                style={styles.locationButton}
+              >
+                <Ionicons name="locate" size={16} color={theme.colors.primary} />
+                <Text style={{ color: theme.colors.primary, marginLeft: 4 }}>
+                  Use Current
+                </Text>
+              </TouchableOpacity>
+            </View>
             <View style={styles.row}>
               <View style={styles.halfWidth}>
-                <ThemedText variant="subtitle" style={styles.formLabel}>
-                  Latitude *
-                </ThemedText>
                 <TextInput
                   style={[
                     styles.input,
@@ -748,15 +784,12 @@ export default function DiningSpotsManagementScreen() {
                   onChangeText={(text) =>
                     setFormData({ ...formData, latitude: text })
                   }
-                  placeholder="14.8578"
+                  placeholder="Latitude (14.8578)"
                   placeholderTextColor={theme.colors.textSecondary}
                   keyboardType="numeric"
                 />
               </View>
               <View style={styles.halfWidth}>
-                <ThemedText variant="subtitle" style={styles.formLabel}>
-                  Longitude *
-                </ThemedText>
                 <TextInput
                   style={[
                     styles.input,
@@ -770,7 +803,7 @@ export default function DiningSpotsManagementScreen() {
                   onChangeText={(text) =>
                     setFormData({ ...formData, longitude: text })
                   }
-                  placeholder="120.8136"
+                  placeholder="Longitude (120.8136)"
                   placeholderTextColor={theme.colors.textSecondary}
                   keyboardType="numeric"
                 />
@@ -963,7 +996,7 @@ export default function DiningSpotsManagementScreen() {
               </Text>
             </TouchableOpacity>
           </ScrollView>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Owner Picker Modal */}
@@ -1351,5 +1384,17 @@ const styles = StyleSheet.create({
   ownerPickerEmptyText: {
     fontSize: 16,
     textAlign: "center",
+  },
+  locationHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  locationButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 4,
+    paddingHorizontal: 8,
   },
 });

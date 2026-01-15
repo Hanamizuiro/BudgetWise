@@ -6,22 +6,23 @@
 
 import { useTheme } from "@/contexts/ThemeContext";
 import {
-  DailySummary,
-  getSalesByDateRange,
-  getTopSellers,
-  TopSellerItem,
+    DailySummary,
+    getSalesByDateRange,
+    getTopSellers,
+    TopSellerItem,
 } from "@/services/salesService";
 import { haptics } from "@/utils/haptics";
+import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
+    ActivityIndicator,
+    Modal,
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    Text,
+    View,
 } from "react-native";
 
 // Date range presets
@@ -100,7 +101,7 @@ export const SalesAnalytics: React.FC<SalesAnalyticsProps> = ({
         setPreviousPeriodData(prevData);
       }
     } catch (error) {
-      console.error("Error loading analytics:", error);
+      logger.error("[SalesAnalytics] Error loading analytics:", error);
     } finally {
       setIsLoading(false);
     }

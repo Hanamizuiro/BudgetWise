@@ -1,20 +1,20 @@
 import { LocationPickerButton } from "@/components/features/submission/LocationPickerButton";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import {
-    ThemedButton,
-    ThemedInput,
-    ThemedText,
+  ThemedButton,
+  ThemedInput,
+  ThemedText,
 } from "@/components/ui/ThemedComponents";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import {
-    getOwnerStatus,
-    getUserSubmissions,
-    registerAsOwner,
-    RestaurantOwner,
-    SpotSubmission,
-    submitDiningSpot,
+  getOwnerStatus,
+  getUserSubmissions,
+  registerAsOwner,
+  RestaurantOwner,
+  SpotSubmission,
+  submitDiningSpot,
 } from "@/services/spotSubmissionService";
 import { supabase } from "@/services/supabase";
 import { haptics } from "@/utils/haptics";
@@ -25,16 +25,16 @@ import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Image,
-    KeyboardAvoidingView,
-    Platform,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -253,7 +253,7 @@ export default function SubmitSpotScreen() {
       imageUrl = await uploadImageToStorage(tempId);
     }
 
-    const result = await submitDiningSpot({
+    const submissionData = {
       owner_id: owner.id,
       name: spotName,
       description: description || null,
@@ -268,34 +268,51 @@ export default function SubmitSpotScreen() {
       hours: hours || null,
       image_url: imageUrl,
       logo_image: null,
-    });
+    };
+
+    const result = await submitDiningSpot(submissionData);
     setIsSaving(false);
 
     if (result.success) {
       haptics.success();
+      
+      // Immediately add the new submission to local state
+      // This ensures the user sees their submission right away
+      const newSubmission: SpotSubmission = {
+        id: result.submissionId || `temp_${Date.now()}`,
+        ...submissionData,
+        submission_status: "pending",
+        admin_notes: null,
+        rejection_reason: null,
+        reviewed_by: null,
+        reviewed_at: null,
+        dining_spot_id: null,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      
+      setSubmissions([newSubmission, ...submissions]);
+      
+      // Reset form fields
+      setSpotName("");
+      setDescription("");
+      setAddress("");
+      setLatitude("");
+      setLongitude("");
+      setFoodCategory("");
+      setSpotPhone("");
+      setWebsite("");
+      setHours("");
+      setLocalImageUri(null);
+      
+      // Switch to submissions view
+      setCurrentStep("submissions");
+      
       showAlert({
         title: "Submitted! 🎉",
         message:
           "Your spot has been submitted for review. We'll notify you once an admin approves it.",
-        buttons: [
-          {
-            text: "OK",
-            onPress: () => {
-              // Reset form
-              setSpotName("");
-              setDescription("");
-              setAddress("");
-              setLatitude("");
-              setLongitude("");
-              setFoodCategory("");
-              setSpotPhone("");
-              setWebsite("");
-              setHours("");
-              setLocalImageUri(null);
-              loadData();
-            },
-          },
-        ],
+        buttons: [{ text: "OK" }],
       });
     } else {
       haptics.error();

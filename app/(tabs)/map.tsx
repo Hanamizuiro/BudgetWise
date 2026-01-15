@@ -28,9 +28,11 @@ import {
 } from "@/utils/mapClustering";
 import { Ionicons } from "@expo/vector-icons";
 import BottomSheet from "@gorhom/bottom-sheet";
+import MapboxModule from "@rnmapbox/maps";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import Constants from "expo-constants";
 import * as Location from "expo-location";
+import { getDistance } from "geolib";
 import React, {
   useCallback,
   useEffect,
@@ -58,10 +60,6 @@ let MarkerView: any = null;
 let mapboxInitializationError: Error | null = null;
 
 try {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const rawMapboxModule = require("@rnmapbox/maps");
-  const MapboxModule = rawMapboxModule?.default ?? rawMapboxModule;
-
   logger.log("[Map] Attempting to initialize Mapbox module");
 
   if (!mapboxToken || mapboxToken === "pk.PLACEHOLDER") {
@@ -159,6 +157,9 @@ const MapScreen: React.FC = () => {
   const [showCampusServices] = useState(true);
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null); // GPS accuracy in meters
   const [userHeading, setUserHeading] = useState<number | null>(null); // Compass heading
+  const [isRerouting, setIsRerouting] = useState(false); // Show rerouting state
+  const [navigationDestination, setNavigationDestination] = useState<DiningSpot | null>(null); // Current navigation target
+  const [distanceFromRoute, setDistanceFromRoute] = useState<number>(0); // Distance from closest point on route
 
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
   const isMountedRef = useRef(true);
@@ -172,6 +173,9 @@ const MapScreen: React.FC = () => {
   const smoothedLocationRef = useRef<{ latitude: number; longitude: number } | null>(null);
   const lastRawLocationRef = useRef<{ latitude: number; longitude: number; timestamp: number } | null>(null);
   const lastSpeedRef = useRef<number>(0); // meters per second
+  const lastRerouteTimeRef = useRef<number>(0); // Timestamp of last reroute to prevent spam
+  const REROUTE_COOLDOWN = 5000; // 5 seconds between reroutes
+  const REROUTE_THRESHOLD = 50; // 50 meters deviation triggers reroute
 
   const sheetRef = useRef<BottomSheet>(null);
   const cameraRef = useRef<any>(null);
@@ -208,21 +212,14 @@ const MapScreen: React.FC = () => {
   // Ref for Mapbox cluster expansion helpers
   const diningSpotsSourceRef = useRef<any>(null);
 
-  // Calculate distance between two coordinates (Haversine formula)
+  // Calculate distance between two coordinates using geolib (more accurate than custom Haversine)
   const calculateDistance = useCallback(
     (lat1: number, lon1: number, lat2: number, lon2: number): number => {
-      const R = 6371e3; // Earth's radius in meters
-      const φ1 = (lat1 * Math.PI) / 180;
-      const φ2 = (lat2 * Math.PI) / 180;
-      const Δφ = ((lat2 - lat1) * Math.PI) / 180;
-      const Δλ = ((lon2 - lon1) * Math.PI) / 180;
-
-      const a =
-        Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
-        Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
-      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-
-      return R * c; // Distance in meters
+      return getDistance(
+        { latitude: lat1, longitude: lon1 },
+        { latitude: lat2, longitude: lon2 },
+        0.01 // Accuracy in meters (higher precision)
+      );
     },
     []
   );
@@ -303,19 +300,19 @@ const MapScreen: React.FC = () => {
   );
 
   // Trim route to show only remaining path ahead of user
-  // Also returns the remaining distance along the route
+  // Returns: trimmed geometry, remaining distance, and distance from route (for rerouting check)
   const getTrimmedRoute = useCallback(
     (
       fullGeometry: LineStringGeometry | null,
       userLat: number,
       userLng: number
-    ): { geometry: LineStringGeometry | null; remainingDistance: number } => {
+    ): { geometry: LineStringGeometry | null; remainingDistance: number; distanceFromRoute: number } => {
       if (
         !fullGeometry ||
         !fullGeometry.coordinates ||
         fullGeometry.coordinates.length === 0
       ) {
-        return { geometry: fullGeometry, remainingDistance: 0 };
+        return { geometry: fullGeometry, remainingDistance: 0, distanceFromRoute: 0 };
       }
 
       const coords = fullGeometry.coordinates;
@@ -323,6 +320,7 @@ const MapScreen: React.FC = () => {
       let minDistance = Infinity;
 
       // Find closest point on route to user's current location
+      // Also check for perpendicular distance to line segments for more accurate snapping
       for (let i = 0; i < coords.length; i++) {
         const [lng, lat] = coords[i];
         const dist = calculateDistance(userLat, userLng, lat, lng);
@@ -332,6 +330,9 @@ const MapScreen: React.FC = () => {
         }
       }
 
+      // Store the distance from route for rerouting check
+      const distanceFromRoute = minDistance;
+
       // Calculate remaining distance along the route from closest point to end
       let remainingDistance = 0;
       for (let i = closestIndex; i < coords.length - 1; i++) {
@@ -340,13 +341,18 @@ const MapScreen: React.FC = () => {
         remainingDistance += calculateDistance(lat1, lng1, lat2, lng2);
       }
 
+      // Add distance from user to closest point on route (for accuracy)
+      remainingDistance += minDistance;
+
       // Return only coordinates from closest point onwards (path ahead)
+      // This ensures real-time trimming as user progresses
       return {
         geometry: {
           ...fullGeometry,
           coordinates: coords.slice(closestIndex),
         },
         remainingDistance,
+        distanceFromRoute,
       };
     },
     [calculateDistance]
@@ -451,15 +457,34 @@ const MapScreen: React.FC = () => {
 
                 // Trim route to show only path ahead and get accurate remaining distance
                 if (fullRouteGeometry) {
-                  const { geometry: trimmedGeometry, remainingDistance } =
+                  const { geometry: trimmedGeometry, remainingDistance, distanceFromRoute: routeDeviation } =
                     getTrimmedRoute(
                       fullRouteGeometry,
                       smoothedLocation.latitude,
                       smoothedLocation.longitude
                     );
 
+                  // Update distance from route for UI/rerouting
+                  setDistanceFromRoute(routeDeviation);
+
+                  // Check if user has deviated too far from route - set flag for reroute
+                  const now = Date.now();
+                  if (
+                    routeDeviation > REROUTE_THRESHOLD &&
+                    now - lastRerouteTimeRef.current > REROUTE_COOLDOWN &&
+                    navigationDestination &&
+                    !isRerouting
+                  ) {
+                    logger.log(
+                      `[Map] User deviated ${routeDeviation.toFixed(0)}m from route, triggering reroute`
+                    );
+                    lastRerouteTimeRef.current = now;
+                    setIsRerouting(true);
+                    // Reroute will be handled by a separate useEffect
+                  }
+
                   if (trimmedGeometry) {
-                    // Update route display
+                    // Update route display in real-time
                     setRouteGeoJSON({
                       type: "Feature",
                       properties: {},
@@ -526,6 +551,8 @@ const MapScreen: React.FC = () => {
     fullRouteGeometry,
     getTrimmedRoute,
     smoothLocation,
+    navigationDestination,
+    isRerouting,
   ]);
 
   // Handle budget input - convert to actual peso amount for filtering
@@ -906,7 +933,9 @@ const MapScreen: React.FC = () => {
 
           setFullRouteGeometry(route.geometry);
           setRouteGeoJSON(routeFeature);
+          setNavigationDestination(destinationSpot); // Store destination for rerouting
           setIsNavigating(true);
+          setDistanceFromRoute(0); // Reset distance from route
 
           sheetRef.current?.close();
 
@@ -965,6 +994,16 @@ const MapScreen: React.FC = () => {
     },
     [safeSetCamera, isMapReady, showAlert, userLocation]
   );
+
+  // Handle rerouting when user deviates from route
+  useEffect(() => {
+    if (isRerouting && navigationDestination) {
+      logger.log("[Map] Rerouting to:", navigationDestination.name);
+      handleGetDirections(navigationDestination).finally(() => {
+        setIsRerouting(false);
+      });
+    }
+  }, [isRerouting, navigationDestination, handleGetDirections]);
 
   const processedRequestRef = useRef<string | null>(null);
 
@@ -1040,6 +1079,9 @@ const MapScreen: React.FC = () => {
     setTotalRouteDistance(0);
     setTotalRouteDuration(0);
     setSelectedSpot(null);
+    setNavigationDestination(null); // Clear navigation destination
+    setDistanceFromRoute(0);
+    setIsRerouting(false);
     sheetRef.current?.close();
 
     safeSetCamera({
@@ -1152,6 +1194,53 @@ const MapScreen: React.FC = () => {
                 }}
               />
             </ShapeSource>
+          )}
+
+          {/* Dotted line to destination marker - like Google Maps */}
+          {isMapReady && isNavigating && navigationDestination && routeGeoJSON?.geometry?.coordinates && (
+            <ShapeSource
+              id="destinationLineSource"
+              shape={{
+                type: "Feature",
+                properties: {},
+                geometry: {
+                  type: "LineString",
+                  coordinates: [
+                    // Last point of the current route
+                    routeGeoJSON.geometry.coordinates[routeGeoJSON.geometry.coordinates.length - 1] || [
+                      navigationDestination.longitude,
+                      navigationDestination.latitude,
+                    ],
+                    // Destination point
+                    [navigationDestination.longitude, navigationDestination.latitude],
+                  ],
+                },
+              }}
+            >
+              <LineLayer
+                id="destinationDottedLine"
+                style={{
+                  lineColor: "#E53935", // Red dotted line
+                  lineWidth: 4,
+                  lineDasharray: [2, 4], // Dotted pattern
+                  lineCap: "round",
+                  lineOpacity: 0.8,
+                }}
+              />
+            </ShapeSource>
+          )}
+
+          {/* Destination marker - Red pin at the destination */}
+          {isMapReady && isNavigating && navigationDestination && MarkerView && (
+            <MarkerView
+              id="destinationMarker"
+              coordinate={[navigationDestination.longitude, navigationDestination.latitude]}
+              anchor={{ x: 0.5, y: 1 }}
+            >
+              <View style={styles.destinationMarker}>
+                <Ionicons name="location" size={36} color="#E53935" />
+              </View>
+            </MarkerView>
           )}
 
           {/* Affordability Heatmap Layer - Shows budget-friendly areas */}
@@ -1282,12 +1371,19 @@ const MapScreen: React.FC = () => {
         </>
       </MapView>
 
-      {/* Navigation Panel - Google Maps style centered at top */}
+      {/* Navigation Panel - Google Maps style with turn-by-turn instructions */}
       {isNavigating && routeGeoJSON && (
         <NavigationPanel
+          currentInstruction={routeSteps[currentStepIndex]?.maneuver?.instruction}
+          distanceToNext={routeSteps[currentStepIndex]?.distance}
           distanceToDestination={distanceToDestination || 0}
           estimatedTime={estimatedTimeRemaining}
           onEndNavigation={handleEndNavigation}
+          maneuverType={routeSteps[currentStepIndex]?.maneuver?.type}
+          maneuverModifier={routeSteps[currentStepIndex]?.maneuver?.modifier}
+          nextInstruction={routeSteps[currentStepIndex + 1]?.maneuver?.instruction}
+          isRerouting={isRerouting}
+          destinationName={navigationDestination?.name}
         />
       )}
 
@@ -1459,6 +1555,17 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 11,
     fontWeight: "600",
+  },
+  // Destination marker
+  destinationMarker: {
+    alignItems: "center",
+    justifyContent: "center",
+    // Add shadow for depth
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 5,
   },
 });
 

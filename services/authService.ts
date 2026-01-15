@@ -461,18 +461,17 @@ export async function getUserProfile(userId: string): Promise<UserProfile | null
         .from('users_profiles')
         .select('*')
         .eq('id', userId)
-        .maybeSingle() as unknown as Promise<any>,
+        .maybeSingle<UserProfile>(),
       TIMING.API_TIMEOUT,
       'Profile fetch timed out'
     );
-    const { data, error } = result as any;
 
-    if (error) {
-      logger.error('[Auth] Error getting user profile:', error);
+    if (result.error) {
+      logger.error('[Auth] Error getting user profile:', result.error);
       return null;
     }
 
-    return data;
+    return result.data;
   } catch (err) {
     logger.error('[Auth] Error getting user profile:', err);
     return null;

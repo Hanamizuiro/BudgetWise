@@ -2,12 +2,15 @@ import { useCustomAlert } from '@/components/ui/CustomAlert';
 import { ThemedText } from '@/components/ui/ThemedComponents';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
+import { changePasswordSchema, type ChangePasswordFormData } from '@/lib/validations';
 import { reauthenticateWithPassword, updatePassword } from '@/services/authService';
 import { haptics } from '@/utils/haptics';
 import { logger } from '@/utils/logger';
 import { Ionicons } from '@expo/vector-icons';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
+import { Controller, useForm } from 'react-hook-form';
 import {
     ActivityIndicator,
     KeyboardAvoidingView,
@@ -27,65 +30,27 @@ export default function ChangePasswordScreen() {
     const { showAlert, AlertComponent } = useCustomAlert();
     const colors = theme.colors;
 
-    const [currentPassword, setCurrentPassword] = useState('');
     const [showCurrentPassword, setShowCurrentPassword] = useState(false);
-    const [newPassword, setNewPassword] = useState('');
-    const [confirmPassword, setConfirmPassword] = useState('');
     const [showNewPassword, setShowNewPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
 
-    const validatePassword = (password: string): string | null => {
-        if (password.length < 8) {
-            return 'Password must be at least 8 characters long';
-        }
-        const hasLetter = /[a-zA-Z]/.test(password);
-        const hasNumber = /\d/.test(password);
-        if (!hasLetter || !hasNumber) {
-            return 'Password must contain at least one letter and one number';
-        }
-        return null;
-    };
+    // React Hook Form with Zod validation
+    const {
+        control,
+        handleSubmit,
+        formState: { errors },
+    } = useForm<ChangePasswordFormData>({
+        resolver: zodResolver(changePasswordSchema),
+        defaultValues: {
+            currentPassword: '',
+            newPassword: '',
+            confirmPassword: '',
+        },
+    });
 
-    const handleChangePassword = async () => {
-        if (!currentPassword.trim()) {
-            showAlert({
-                title: 'Current Password Required',
-                message: 'Please enter your current password.',
-                buttons: [{ text: 'OK' }],
-            });
-            return;
-        }
-
-        if (!newPassword.trim()) {
-            showAlert({
-                title: 'New Password Required',
-                message: 'Please enter a new password.',
-                buttons: [{ text: 'OK' }],
-            });
-            return;
-        }
-
-        if (newPassword !== confirmPassword) {
-            showAlert({
-                title: 'Passwords Do Not Match',
-                message: 'Please make sure both password fields match.',
-                buttons: [{ text: 'OK' }],
-            });
-            return;
-        }
-
-        const passwordError = validatePassword(newPassword);
-        if (passwordError) {
-            showAlert({
-                title: 'Invalid Password',
-                message: passwordError,
-                buttons: [{ text: 'OK' }],
-            });
-            return;
-        }
-
-        if (currentPassword === newPassword) {
+    const onSubmit = async (data: ChangePasswordFormData) => {
+        if (data.currentPassword === data.newPassword) {
             showAlert({
                 title: 'Same Password',
                 message: 'Your new password must be different from your current password.',
@@ -110,7 +75,7 @@ export default function ChangePasswordScreen() {
                 return;
             }
             
-            const reauth = await reauthenticateWithPassword(user.email, currentPassword);
+            const reauth = await reauthenticateWithPassword(user.email, data.currentPassword);
 
             if (reauth.error || !reauth.success) {
                 logger.error('[ChangePassword] Re-authentication failed:', reauth.error);
@@ -125,7 +90,7 @@ export default function ChangePasswordScreen() {
 
             // Now update the password
             logger.log('[ChangePassword] Updating password...');
-            const result = await updatePassword(newPassword);
+            const result = await updatePassword(data.newPassword);
 
             if (result.error) {
                 logger.error('[ChangePassword] Password update failed:', result.error);
@@ -195,28 +160,45 @@ export default function ChangePasswordScreen() {
                             <ThemedText variant="body" weight="medium" style={styles.label}>
                                 Current Password
                             </ThemedText>
-                            <View style={[styles.inputContainer, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                                <TextInput
-                                    style={[styles.input, { color: colors.text }]}
-                                    placeholder="Enter current password"
-                                    placeholderTextColor={colors.textSecondary}
-                                    value={currentPassword}
-                                    onChangeText={setCurrentPassword}
-                                    secureTextEntry={!showCurrentPassword}
-                                    autoCapitalize="none"
-                                    editable={!isLoading}
-                                />
-                                <TouchableOpacity
-                                    onPress={() => setShowCurrentPassword(!showCurrentPassword)}
-                                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                                >
-                                    <Ionicons
-                                        name={showCurrentPassword ? 'eye-off' : 'eye'}
-                                        size={20}
-                                        color={colors.textSecondary}
-                                    />
-                                </TouchableOpacity>
-                            </View>
+                            <Controller
+                                control={control}
+                                name="currentPassword"
+                                render={({ field: { onChange, onBlur, value } }) => (
+                                    <View>
+                                        <View style={[
+                                            styles.inputContainer, 
+                                            { backgroundColor: colors.surface, borderColor: errors.currentPassword ? colors.error : colors.border }
+                                        ]}>
+                                            <TextInput
+                                                style={[styles.input, { color: colors.text }]}
+                                                placeholder="Enter current password"
+                                                placeholderTextColor={colors.textSecondary}
+                                                value={value}
+                                                onChangeText={onChange}
+                                                onBlur={onBlur}
+                                                secureTextEntry={!showCurrentPassword}
+                                                autoCapitalize="none"
+                                                editable={!isLoading}
+                                            />
+                                            <TouchableOpacity
+                                                onPress={() => setShowCurrentPassword(!showCurrentPassword)}
+                                                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                                            >
+                                                <Ionicons
+                                                    name={showCurrentPassword ? 'eye-off' : 'eye'}
+                                                    size={20}
+                                                    color={colors.textSecondary}
+                                                />
+                                            </TouchableOpacity>
+                                        </View>
+                                        {errors.currentPassword && (
+                                            <ThemedText variant="small" style={{ color: colors.error, marginTop: 4 }}>
+                                                {errors.currentPassword.message}
+                                            </ThemedText>
+                                        )}
+                                    </View>
+                                )}
+                            />
                         </View>
 
                         {/* New Password */}
@@ -224,28 +206,45 @@ export default function ChangePasswordScreen() {
                             <ThemedText variant="body" weight="medium" style={styles.label}>
                                 New Password
                             </ThemedText>
-                            <View style={[styles.inputContainer, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                                <TextInput
-                                    style={[styles.input, { color: colors.text }]}
-                                    placeholder="Enter new password"
-                                    placeholderTextColor={colors.textSecondary}
-                                    value={newPassword}
-                                    onChangeText={setNewPassword}
-                                    secureTextEntry={!showNewPassword}
-                                    autoCapitalize="none"
-                                    editable={!isLoading}
-                                />
-                                <TouchableOpacity
-                                    onPress={() => setShowNewPassword(!showNewPassword)}
-                                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                                >
-                                    <Ionicons
-                                        name={showNewPassword ? 'eye-off' : 'eye'}
-                                        size={20}
-                                        color={colors.textSecondary}
-                                    />
-                                </TouchableOpacity>
-                            </View>
+                            <Controller
+                                control={control}
+                                name="newPassword"
+                                render={({ field: { onChange, onBlur, value } }) => (
+                                    <View>
+                                        <View style={[
+                                            styles.inputContainer, 
+                                            { backgroundColor: colors.surface, borderColor: errors.newPassword ? colors.error : colors.border }
+                                        ]}>
+                                            <TextInput
+                                                style={[styles.input, { color: colors.text }]}
+                                                placeholder="Enter new password"
+                                                placeholderTextColor={colors.textSecondary}
+                                                value={value}
+                                                onChangeText={onChange}
+                                                onBlur={onBlur}
+                                                secureTextEntry={!showNewPassword}
+                                                autoCapitalize="none"
+                                                editable={!isLoading}
+                                            />
+                                            <TouchableOpacity
+                                                onPress={() => setShowNewPassword(!showNewPassword)}
+                                                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                                            >
+                                                <Ionicons
+                                                    name={showNewPassword ? 'eye-off' : 'eye'}
+                                                    size={20}
+                                                    color={colors.textSecondary}
+                                                />
+                                            </TouchableOpacity>
+                                        </View>
+                                        {errors.newPassword && (
+                                            <ThemedText variant="small" style={{ color: colors.error, marginTop: 4 }}>
+                                                {errors.newPassword.message}
+                                            </ThemedText>
+                                        )}
+                                    </View>
+                                )}
+                            />
                         </View>
 
                         {/* Confirm Password */}
@@ -253,28 +252,45 @@ export default function ChangePasswordScreen() {
                             <ThemedText variant="body" weight="medium" style={styles.label}>
                                 Confirm New Password
                             </ThemedText>
-                            <View style={[styles.inputContainer, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                                <TextInput
-                                    style={[styles.input, { color: colors.text }]}
-                                    placeholder="Re-enter new password"
-                                    placeholderTextColor={colors.textSecondary}
-                                    value={confirmPassword}
-                                    onChangeText={setConfirmPassword}
-                                    secureTextEntry={!showConfirmPassword}
-                                    autoCapitalize="none"
-                                    editable={!isLoading}
-                                />
-                                <TouchableOpacity
-                                    onPress={() => setShowConfirmPassword(!showConfirmPassword)}
-                                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                                >
-                                    <Ionicons
-                                        name={showConfirmPassword ? 'eye-off' : 'eye'}
-                                        size={20}
-                                        color={colors.textSecondary}
-                                    />
-                                </TouchableOpacity>
-                            </View>
+                            <Controller
+                                control={control}
+                                name="confirmPassword"
+                                render={({ field: { onChange, onBlur, value } }) => (
+                                    <View>
+                                        <View style={[
+                                            styles.inputContainer, 
+                                            { backgroundColor: colors.surface, borderColor: errors.confirmPassword ? colors.error : colors.border }
+                                        ]}>
+                                            <TextInput
+                                                style={[styles.input, { color: colors.text }]}
+                                                placeholder="Re-enter new password"
+                                                placeholderTextColor={colors.textSecondary}
+                                                value={value}
+                                                onChangeText={onChange}
+                                                onBlur={onBlur}
+                                                secureTextEntry={!showConfirmPassword}
+                                                autoCapitalize="none"
+                                                editable={!isLoading}
+                                            />
+                                            <TouchableOpacity
+                                                onPress={() => setShowConfirmPassword(!showConfirmPassword)}
+                                                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                                            >
+                                                <Ionicons
+                                                    name={showConfirmPassword ? 'eye-off' : 'eye'}
+                                                    size={20}
+                                                    color={colors.textSecondary}
+                                                />
+                                            </TouchableOpacity>
+                                        </View>
+                                        {errors.confirmPassword && (
+                                            <ThemedText variant="small" style={{ color: colors.error, marginTop: 4 }}>
+                                                {errors.confirmPassword.message}
+                                            </ThemedText>
+                                        )}
+                                    </View>
+                                )}
+                            />
                         </View>
 
                         {/* Password Requirements */}
@@ -309,7 +325,7 @@ export default function ChangePasswordScreen() {
                                 { backgroundColor: colors.primary },
                                 isLoading && styles.disabledButton,
                             ]}
-                            onPress={handleChangePassword}
+                            onPress={handleSubmit(onSubmit)}
                             disabled={isLoading}
                         >
                             {isLoading ? (

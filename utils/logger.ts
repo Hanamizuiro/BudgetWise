@@ -5,8 +5,7 @@
 
 const isDevelopment = __DEV__;
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type LoggerArgs = any[];
+type LoggerArgs = unknown[];
 
 export const logger = {
   log: (...args: LoggerArgs) => {

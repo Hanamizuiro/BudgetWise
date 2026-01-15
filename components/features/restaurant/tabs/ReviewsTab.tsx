@@ -15,13 +15,13 @@ import {
 } from "@/services/reviewsService";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
-import { FLATLIST_CONFIG } from "@/utils/performance";
+import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
+import { FlashList } from "@shopify/flash-list";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
-    FlatList,
     RefreshControl,
     ScrollView,
     StyleSheet,
@@ -401,7 +401,7 @@ export default function ReviewsTab({
   return (
     <>
       {AlertComponent}
-      <FlatList
+      <FlashList
         data={reviews}
         keyExtractor={(item: ReviewWithProfile) => item.id}
         renderItem={renderReview}
@@ -415,7 +415,7 @@ export default function ReviewsTab({
             tintColor={theme.colors.primary}
           />
         }
-        {...FLATLIST_CONFIG}
+        {...FLASHLIST_CONFIG}
       />
     </>
   );

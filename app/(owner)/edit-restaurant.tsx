@@ -5,9 +5,9 @@ import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import {
-  DiningSpot,
-  getOwnedRestaurants,
-  updateDiningSpot,
+    DiningSpot,
+    getOwnedRestaurants,
+    updateDiningSpot,
 } from "@/services/restaurantService";
 import { supabase } from "@/services/supabase";
 import { compressImage } from "@/utils/imageCompression";
@@ -17,14 +17,16 @@ import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  Image,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Image,
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
 
 export default function EditRestaurantScreen() {
@@ -314,8 +316,9 @@ export default function EditRestaurantScreen() {
   }
 
   return (
-    <View
+    <KeyboardAvoidingView
       style={[styles.container, { backgroundColor: theme.colors.background }]}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       {AlertComponent}
 
@@ -665,7 +668,7 @@ export default function EditRestaurantScreen() {
           )}
         </TouchableOpacity>
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

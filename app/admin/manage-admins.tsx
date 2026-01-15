@@ -12,12 +12,13 @@ import {
     updateAdminRole,
     UserWithAdminStatus,
 } from "@/services/adminService";
+import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
+import { FlashList } from "@shopify/flash-list";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
     ActivityIndicator,
-    FlatList,
     Modal,
     RefreshControl,
     StyleSheet,
@@ -410,7 +411,7 @@ export default function ManageAdminsScreen() {
       </View>
 
       {/* User List */}
-      <FlatList
+      <FlashList
         data={filteredUsers}
         keyExtractor={(item) => item.id}
         renderItem={renderUserItem}
@@ -437,6 +438,7 @@ export default function ManageAdminsScreen() {
             </Text>
           </View>
         }
+        {...FLASHLIST_CONFIG}
       />
 
       {/* Role Selection Modal */}

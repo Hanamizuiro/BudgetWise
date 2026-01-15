@@ -11,14 +11,16 @@ import {
 } from "@/services/adminService";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
-import { FLATLIST_CONFIG } from "@/utils/performance";
+import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
+import { FlashList } from "@shopify/flash-list";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
     ActivityIndicator,
-    FlatList,
+    KeyboardAvoidingView,
     Modal,
+    Platform,
     RefreshControl,
     ScrollView,
     StyleSheet,
@@ -384,7 +386,7 @@ export default function PendingSubmissionsScreen() {
           </Text>
         </ScrollView>
       ) : (
-        <FlatList
+        <FlashList
           data={submissions}
           renderItem={renderSubmissionItem}
           keyExtractor={(item) => item.id}
@@ -396,7 +398,7 @@ export default function PendingSubmissionsScreen() {
               tintColor={theme.colors.primary}
             />
           }
-          {...FLATLIST_CONFIG}
+          {...FLASHLIST_CONFIG}
         />
       )}
 
@@ -407,7 +409,10 @@ export default function PendingSubmissionsScreen() {
         animationType="fade"
         onRequestClose={() => setShowRejectModal(false)}
       >
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
           <View
             style={[
               styles.modalContent,
@@ -479,7 +484,7 @@ export default function PendingSubmissionsScreen() {
               </TouchableOpacity>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {AlertComponent}

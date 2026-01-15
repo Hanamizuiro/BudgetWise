@@ -5,35 +5,35 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
-  hasCompletedPreferences,
-  hasSelectedPreferences,
+    hasCompletedPreferences,
+    hasSelectedPreferences,
 } from "@/services/preferencesService";
 import {
-  subscribeToDiningSpotsChanges,
-  subscribeToReviewsChanges,
-  unsubscribeChannel,
+    subscribeToDiningSpotsChanges,
+    subscribeToReviewsChanges,
+    unsubscribeChannel,
 } from "@/services/realtimeSync";
 import {
-  DiningSpot,
-  formatPriceRange,
-  getPersonalizedRecommendationsOffline,
-  getTopReviewedRestaurants,
+    DiningSpot,
+    formatPriceRange,
+    getPersonalizedRecommendationsOffline,
+    getTopReviewedRestaurants,
 } from "@/services/restaurantService";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
-import { FLATLIST_CONFIG } from "@/utils/performance";
+import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
+import { FlashList } from "@shopify/flash-list";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  FlatList,
-  Modal,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    Modal,
+    RefreshControl,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 
 /**
@@ -439,7 +439,7 @@ const RecommendedScreen: React.FC = () => {
         </View>
       ) : null}
 
-      <FlatList
+      <FlashList
         data={recommendations}
         renderItem={renderRestaurantCard}
         keyExtractor={(item) => item.id}
@@ -454,7 +454,7 @@ const RecommendedScreen: React.FC = () => {
         }
         ListEmptyComponent={renderEmptyState}
         showsVerticalScrollIndicator={false}
-        {...FLATLIST_CONFIG}
+        {...FLASHLIST_CONFIG}
       />
       <Modal
         visible={detailModalVisible}

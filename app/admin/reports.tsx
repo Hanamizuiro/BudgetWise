@@ -5,29 +5,32 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { checkIsAdmin } from "@/services/adminService";
 import {
-    getPendingReports,
-    getReportStats,
-    Report,
-    REPORT_CATEGORIES,
-    ReportStatus,
-    ReportTargetType,
-    updateReportStatus,
+  getPendingReports,
+  getReportStats,
+  Report,
+  REPORT_CATEGORIES,
+  ReportStatus,
+  ReportTargetType,
+  updateReportStatus,
 } from "@/services/reportService";
 import { adminDeleteReview, hideReview } from "@/services/reviewsService";
+import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    Modal,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -68,7 +71,7 @@ export default function ReportsScreen() {
       setTotalReports(reportsResult.total);
       setStats(statsResult);
     } catch (error) {
-      console.error("Error loading reports:", error);
+      logger.error("[Reports] Error loading reports:", error);
     } finally {
       setIsLoading(false);
     }
@@ -562,11 +565,12 @@ export default function ReportsScreen() {
         onRequestClose={() => setSelectedReport(null)}
       >
         {selectedReport && (
-          <View
+          <KeyboardAvoidingView
             style={[
               styles.modalContainer,
               { backgroundColor: theme.colors.background },
             ]}
+            behavior={Platform.OS === "ios" ? "padding" : "height"}
           >
             <View
               style={[
@@ -797,7 +801,7 @@ export default function ReportsScreen() {
                 </Text>
               </TouchableOpacity>
             </View>
-          </View>
+          </KeyboardAvoidingView>
         )}
       </Modal>
     </View>

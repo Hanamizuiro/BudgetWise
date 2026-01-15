@@ -363,6 +363,29 @@ export default function ProfileScreen() {
               Quick Actions
             </ThemedText>
 
+            {/* Settings - Most commonly used */}
+            <TouchableOpacity
+              style={styles.actionRow}
+              onPress={() => router.push("/settings")}
+            >
+              <View style={[styles.iconCircle, { backgroundColor: "#E3F2FD" }]}>
+                <Ionicons name="settings-outline" size={20} color="#2196F3" />
+              </View>
+              <View style={styles.infoContent}>
+                <ThemedText variant="body" weight="medium">
+                  Settings
+                </ThemedText>
+                <ThemedText variant="small" color="secondary">
+                  Manage your preferences
+                </ThemedText>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={20}
+                color={colors.textSecondary}
+              />
+            </TouchableOpacity>
+
             {/* Admin Dashboard Button - Only for admins */}
             {isAdmin && (
               <TouchableOpacity
@@ -390,6 +413,7 @@ export default function ProfileScreen() {
               </TouchableOpacity>
             )}
 
+            {/* Submit Eatery - Only if user doesn't have an approved spot */}
             {!hasApprovedSpot && (
               <TouchableOpacity
                 style={styles.actionRow}
@@ -420,28 +444,7 @@ export default function ProfileScreen() {
               </TouchableOpacity>
             )}
 
-            <TouchableOpacity
-              style={styles.actionRow}
-              onPress={() => router.push("/settings")}
-            >
-              <View style={[styles.iconCircle, { backgroundColor: "#E3F2FD" }]}>
-                <Ionicons name="settings-outline" size={20} color="#2196F3" />
-              </View>
-              <View style={styles.infoContent}>
-                <ThemedText variant="body" weight="medium">
-                  Settings
-                </ThemedText>
-                <ThemedText variant="small" color="secondary">
-                  Manage your preferences
-                </ThemedText>
-              </View>
-              <Ionicons
-                name="chevron-forward"
-                size={20}
-                color={colors.textSecondary}
-              />
-            </TouchableOpacity>
-
+            {/* Join a Store - Only if user doesn't have an approved spot */}
             {!hasApprovedSpot && (
               <TouchableOpacity
                 style={styles.actionRow}

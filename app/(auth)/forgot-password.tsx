@@ -1,11 +1,14 @@
 import { useCustomAlert } from '@/components/ui/CustomAlert';
 import { ThemedButton, ThemedCard, ThemedInput, ThemedText } from '@/components/ui/ThemedComponents';
 import { useTheme } from '@/contexts';
+import { forgotPasswordSchema, type ForgotPasswordFormData } from '@/lib/validations';
 import { resetPassword } from '@/services/authService';
 import { logger } from '@/utils/logger';
 import { Ionicons } from '@expo/vector-icons';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
+import { Controller, useForm } from 'react-hook-form';
 import {
     KeyboardAvoidingView,
     Platform,
@@ -19,37 +22,28 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 export default function ForgotPasswordScreen() {
   const router = useRouter();
   const { showAlert, AlertComponent } = useCustomAlert();
-  const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [emailSent, setEmailSent] = useState(false);
 
-  const validateEmail = (email: string) => {
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    return emailRegex.test(email);
-  };
+  // React Hook Form with Zod validation
+  const {
+    control,
+    handleSubmit,
+    formState: { errors },
+    watch,
+  } = useForm<ForgotPasswordFormData>({
+    resolver: zodResolver(forgotPasswordSchema),
+    defaultValues: {
+      email: '',
+    },
+  });
 
-  const handleResetPassword = async () => {
-    if (!email.trim()) {
-      showAlert({
-        title: 'Missing Information',
-        message: 'Please enter your email address',
-        buttons: [{ text: 'OK' }],
-      });
-      return;
-    }
+  const emailValue = watch('email');
 
-    if (!validateEmail(email)) {
-      showAlert({
-        title: 'Invalid Email',
-        message: 'Please enter a valid email address',
-        buttons: [{ text: 'OK' }],
-      });
-      return;
-    }
-
+  const onSubmit = async (data: ForgotPasswordFormData) => {
     setIsLoading(true);
     try {
-      const { error } = await resetPassword(email);
+      const { error } = await resetPassword(data.email.trim());
 
       if (error) {
         showAlert({
@@ -62,7 +56,7 @@ export default function ForgotPasswordScreen() {
         // Show success message
         showAlert({
           title: 'Check Your Email 📧',
-          message: `We've sent a password reset link to ${email}. Please check your inbox and follow the instructions.`,
+          message: `We've sent a password reset link to ${data.email}. Please check your inbox and follow the instructions.`,
           buttons: [
             {
               text: 'OK',
@@ -125,24 +119,32 @@ export default function ForgotPasswordScreen() {
             style={styles.formContainer}
           >
             {/* Email Input */}
-            <ThemedInput
-              label="Email Address"
-              placeholder="Enter your email"
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoComplete="email"
-              editable={!isLoading && !emailSent}
-              autoFocus
-              leftIcon={<Ionicons name="mail-outline" size={20} color={colors.textSecondary} />}
+            <Controller
+              control={control}
+              name="email"
+              render={({ field: { onChange, onBlur, value } }) => (
+                <ThemedInput
+                  label="Email Address"
+                  placeholder="Enter your email"
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoComplete="email"
+                  editable={!isLoading && !emailSent}
+                  autoFocus
+                  error={errors.email?.message}
+                  leftIcon={<Ionicons name="mail-outline" size={20} color={colors.textSecondary} />}
+                />
+              )}
             />
 
             {/* Reset Button */}
             <ThemedButton
               variant="primary"
               size="large"
-              onPress={handleResetPassword}
+              onPress={handleSubmit(onSubmit)}
               disabled={isLoading || emailSent}
               loading={isLoading}
               fullWidth

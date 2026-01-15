@@ -6,6 +6,8 @@ import {
     SearchResult,
     searchWithMenuItems,
 } from "@/services/restaurantService";
+import { DiningSpotWithHighlight } from "@/types";
+import { buttonA11yProps, searchInputA11yProps } from "@/utils/accessibility";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -275,9 +277,12 @@ export default function SearchBar({
     ) {
       const spot = allSpots.find((s) => s.id === result.serviceItem!.spotId);
       if (spot) {
-        // Mutate a hint for the bottom sheet to auto-switch tabs
-        (spot as any)._highlightedServiceItemId = result.serviceItem.id;
-        onRestaurantSelect(spot);
+        // Create extended spot with highlighted service item for deep linking
+        const spotWithHighlight: DiningSpotWithHighlight = {
+          ...spot,
+          _highlightedServiceItemId: result.serviceItem.id,
+        };
+        onRestaurantSelect(spotWithHighlight);
       }
     }
 
@@ -372,6 +377,7 @@ export default function SearchBar({
           returnKeyType="search"
           autoCorrect={false}
           autoCapitalize="none"
+          {...searchInputA11yProps("Enter your budget or search food")}
         />
         {isSearching && (
           <ActivityIndicator size="small" color={theme.colors.primary} />
@@ -381,6 +387,7 @@ export default function SearchBar({
             onPress={handleClearSearch}
             style={styles.clearButton}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            {...buttonA11yProps("Clear search", "Clears the current search text")}
           >
             <Ionicons
               name="close-circle"

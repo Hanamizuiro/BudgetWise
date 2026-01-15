@@ -4,6 +4,7 @@
  */
 
 import { AccessibilityRole, AccessibilityState, Platform } from "react-native";
+import { logger } from "./logger";
 
 // ============================================================================
 // Types
@@ -323,7 +324,7 @@ export const announceMessage = (message: string): void => {
   // Import and use in components:
   // import { AccessibilityInfo } from 'react-native';
   // AccessibilityInfo.announceForAccessibility(message);
-  console.log(`[A11y Announce]: ${message}`);
+  logger.log(`[A11y Announce]: ${message}`);
 };
 
 // ============================================================================

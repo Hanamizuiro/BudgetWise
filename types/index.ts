@@ -3,6 +3,27 @@
  * This file provides type safety across the entire application
  */
 
+// Re-export database types for Supabase operations
+export type {
+    Database, Enums,
+    FunctionArgs,
+    FunctionReturns, Tables,
+    TablesInsert,
+    TablesUpdate
+} from "./database";
+
+// Re-export Mapbox types
+export type {
+    CameraProps,
+    CameraRef, CircleLayerProps,
+    CircleLayerStyle, DirectionsManeuver, DirectionsRoute,
+    DirectionsStep, ImagesProps, LineLayerProps,
+    LineLayerStyle, MapViewProps,
+    MapViewRef, MapboxLocation, MarkerViewProps, PointAnnotationProps, ShapeSourceProps,
+    SymbolLayerProps,
+    SymbolLayerStyle, UserLocationProps
+} from "./mapbox";
+
 /**
  * Spot type classification
  * - dining: Food establishments (restaurants, cafeterias, food stalls)
@@ -97,6 +118,17 @@ export type DiningSpot = {
 
   /** Enable items/services list for campus services */
   has_items_list?: boolean;
+};
+
+/**
+ * Extended DiningSpot with UI state for deep linking
+ * Used when navigating from search results to highlight specific items
+ */
+export type DiningSpotWithHighlight = DiningSpot & {
+  /** Menu item ID to highlight when opening bottom sheet */
+  _highlightedMenuItemId?: string;
+  /** Service item ID to highlight when opening bottom sheet */
+  _highlightedServiceItemId?: string;
 };
 
 /**

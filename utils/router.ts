@@ -1,11 +1,21 @@
 /**
  * Type-safe routing utilities for Expo Router
  * Eliminates the need for 'as any' casts and provides compile-time route safety
+ * 
+ * @module utils/router
  */
 
-import { Href, router } from "expo-router";
+import type { Href } from "expo-router";
+import { router } from "expo-router";
 
-// Define all valid routes in your app
+// ============================================================================
+// Route Type Definitions
+// ============================================================================
+
+/**
+ * All valid static routes in the app.
+ * Add new routes here when creating new screens.
+ */
 export type AppRoute =
   // Root
   | "/"
@@ -33,10 +43,13 @@ export type AppRoute =
   | "/(tabs)/DiscussionScreen"
 
   // Owner
+  | "/(owner)"
   | "/(owner)/dashboard"
   | "/(owner)/edit-restaurant"
   | "/(owner)/sales-logger"
   | "/(owner)/sales-history"
+  | "/(owner)/join-team"
+  | "/(owner)/manage-collaborators"
 
   // Settings & User Actions
   | "/settings"
@@ -69,40 +82,65 @@ export type TabRoute =
   | "/(tabs)/preferences";
 
 /**
+ * Routes that accept query parameters
+ */
+export type RoutesWithParams = {
+  "/(tabs)/preferences": { firstTime?: "true" | "false" };
+  "/admin/menu-management": { ownerOnly?: "true" };
+  "/(owner)/edit-restaurant": { restaurantId?: string };
+  "/(owner)/sales-history": { restaurantId?: string };
+};
+
+/**
  * Define routes with query parameters
  */
-export type RouteWithParams =
-  | { pathname: "/(tabs)/preferences"; params: { firstTime: "true" | "false" } }
-  | { pathname: "/admin/menu-management"; params: { ownerOnly?: "true" } }
-  | { pathname: AppRoute; params?: Record<string, string | number | boolean> };
+export type RouteWithParams<T extends keyof RoutesWithParams = keyof RoutesWithParams> =
+  | { pathname: T; params: RoutesWithParams[T] }
+  | { pathname: Exclude<AppRoute, keyof RoutesWithParams>; params?: Record<string, string> };
+
+/**
+ * Helper type to convert our route types to expo-router's Href
+ */
+type TypedHref = AppRoute | RouteWithParams;
+
+/**
+ * Safely cast route to Href while maintaining type safety
+ * This is necessary because expo-router's types are more permissive
+ */
+const toHref = (route: TypedHref): Href => {
+  // Type assertion is safe here because our AppRoute type is a subset of valid expo-router routes
+  return route as unknown as Href;
+};
+
+// ============================================================================
+// Navigation Functions
+// ============================================================================
 
 /**
  * Type-safe push navigation
  * @param route The route to navigate to (can include query params)
  */
-export const safePush = (route: AppRoute | RouteWithParams) => {
-  // Cast to Href for Expo Router compatibility - routes are validated by AppRoute type
-  router.push(route as Href);
+export const safePush = (route: TypedHref): void => {
+  router.push(toHref(route));
 };
 
 /**
  * Type-safe replace navigation
  * @param route The route to replace with (can include query params)
  */
-export const safeReplace = (route: AppRoute | RouteWithParams) => {
-  // Cast to Href for Expo Router compatibility - routes are validated by AppRoute type
-  router.replace(route as Href);
+export const safeReplace = (route: TypedHref): void => {
+  router.replace(toHref(route));
 };
 
 /**
  * Navigate back with optional fallback
  * @param fallback Fallback route if back navigation is not possible
  */
-export const safeBack = (fallback?: AppRoute) => {
+export const safeBack = (fallback?: AppRoute): void => {
   if (router.canGoBack()) {
     router.back();
   } else if (fallback) {
-    router.replace(fallback as Href);
+    router.replace(toHref(fallback));
   }
 };
 
@@ -110,14 +148,14 @@ export const safeBack = (fallback?: AppRoute) => {
  * Type-safe dismiss (for modals)
  * @param count Number of screens to dismiss
  */
-export const safeDismiss = (count?: number) => {
+export const safeDismiss = (count?: number): void => {
   router.dismiss(count);
 };
 
 /**
  * Check if a route can be navigated back from
  */
-export const canGoBack = () => {
+export const canGoBack = (): boolean => {
   return router.canGoBack();
 };
 
@@ -125,31 +163,53 @@ export const canGoBack = () => {
  * Navigate to a tab route with type safety
  * @param route The tab route to navigate to
  */
-export const navigateToTab = (route: TabRoute) => {
-  router.push(route as Href);
+export const navigateToTab = (route: TabRoute): void => {
+  router.push(toHref(route));
 };
 
 /**
  * Navigate to preferences screen
  * @param isFirstTime Whether this is the first-time setup
  */
-export const navigateToPreferences = (isFirstTime: boolean = false) => {
+export const navigateToPreferences = (isFirstTime: boolean = false): void => {
   if (isFirstTime) {
-    router.push({
+    router.push(toHref({
       pathname: "/(tabs)/preferences",
       params: { firstTime: "true" },
-    } as Href);
+    }));
   } else {
-    router.push("/(tabs)/preferences" as Href);
+    router.push(toHref("/(tabs)/preferences"));
   }
 };
 
 /**
  * Navigate to For You screen (recommendations)
  */
-export const navigateToForYou = () => {
-  router.replace("/(tabs)/for-you" as Href);
+export const navigateToForYou = (): void => {
+  router.replace(toHref("/(tabs)/for-you"));
 };
+
+/**
+ * Navigate to owner dashboard
+ */
+export const navigateToOwnerDashboard = (): void => {
+  router.replace(toHref("/(owner)/dashboard"));
+};
+
+/**
+ * Navigate to edit restaurant with restaurantId
+ * @param restaurantId The restaurant ID to edit
+ */
+export const navigateToEditRestaurant = (restaurantId: string): void => {
+  router.push(toHref({
+    pathname: "/(owner)/edit-restaurant",
+    params: { restaurantId },
+  }));
+};
+
+// ============================================================================
+// Default Export
+// ============================================================================
 
 export default {
   push: safePush,
@@ -160,4 +220,6 @@ export default {
   navigateToTab,
   navigateToPreferences,
   navigateToForYou,
-};
+  navigateToOwnerDashboard,
+  navigateToEditRestaurant,
+} as const;

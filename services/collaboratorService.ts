@@ -152,7 +152,7 @@ export const acceptInvite = async (
       return { success: false, error: "Invalid or expired invite code" };
     }
 
-    const spot = invite.dining_spots as any;
+    const spot = invite.dining_spots as { name: string; owner_id: string };
 
     // Check if user is not the owner (can't collaborate on own store)
     if (spot.owner_id === user.user.id) {

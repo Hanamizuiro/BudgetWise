@@ -9,20 +9,20 @@ import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import type { Favorite } from "@/services/favoritesService";
 import { DiningSpot, formatPriceRange } from "@/services/restaurantService";
 import { haptics } from "@/utils/haptics";
-import { FLATLIST_CONFIG } from "@/utils/performance";
+import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { navigateToTab } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
+import { FlashList } from "@shopify/flash-list";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
-  ActivityIndicator,
-  FlatList,
-  Modal,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Modal,
+    RefreshControl,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 
 const FavoritesScreen: React.FC = () => {
@@ -314,14 +314,11 @@ const FavoritesScreen: React.FC = () => {
           <Text style={styles.countText}>{totalCount}</Text>
         </View>
       </View>
-      <FlatList
+      <FlashList
         data={favorites}
         renderItem={renderFavoriteCard}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={[
-          styles.listContent,
-          favorites.length === 0 && styles.emptyListContent,
-        ]}
+        contentContainerStyle={[styles.listContent]}
         ListEmptyComponent={renderEmptyState}
         refreshControl={
           <RefreshControl
@@ -356,7 +353,7 @@ const FavoritesScreen: React.FC = () => {
           return null;
         }}
         showsVerticalScrollIndicator={false}
-        {...FLATLIST_CONFIG}
+        {...FLASHLIST_CONFIG}
       />
 
       {/* Restaurant Detail Modal */}

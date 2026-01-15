@@ -1,131 +1,64 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import {
-  ThemedButton,
-  ThemedDivider,
-  ThemedInput,
-  ThemedText,
+    ThemedButton,
+    ThemedDivider,
+    ThemedInput,
+    ThemedText,
 } from "@/components/ui/ThemedComponents";
 import { useTheme } from "@/contexts";
+import { registerSchema, type RegisterFormData } from "@/lib/validations";
 import { signInWithGoogle, signUp } from "@/services/authService";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import {
-  checkRateLimit,
-  formatCooldown,
-  resetRateLimit,
+    checkRateLimit,
+    formatCooldown,
+    resetRateLimit,
 } from "@/utils/rateLimit";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
+import { Controller, useForm } from "react-hook-form";
 import {
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  TouchableOpacity,
-  View,
+    Image,
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 
 export default function RegisterScreen() {
   const router = useRouter();
   const { showAlert, AlertComponent } = useCustomAlert();
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  const validateForm = () => {
-    if (!fullName.trim()) {
-      haptics.warning();
-      showAlert({
-        title: "Missing Information",
-        message: "Please enter your full name",
-        buttons: [{ text: "OK" }],
-      });
-      return false;
-    }
+  // React Hook Form with Zod validation
+  const {
+    control,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<RegisterFormData>({
+    resolver: zodResolver(registerSchema),
+    defaultValues: {
+      fullName: "",
+      email: "",
+      password: "",
+      confirmPassword: "",
+    },
+  });
 
-    if (!email.trim()) {
-      haptics.warning();
-      showAlert({
-        title: "Missing Information",
-        message: "Please enter your email",
-        buttons: [{ text: "OK" }],
-      });
-      return false;
-    }
-
-    // Basic email validation
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      haptics.warning();
-      showAlert({
-        title: "Invalid Email",
-        message: "Please enter a valid email address",
-        buttons: [{ text: "OK" }],
-      });
-      return false;
-    }
-
-    if (!password) {
-      haptics.warning();
-      showAlert({
-        title: "Missing Information",
-        message: "Please enter a password",
-        buttons: [{ text: "OK" }],
-      });
-      return false;
-    }
-
-    if (password.length < 8) {
-      haptics.warning();
-      showAlert({
-        title: "Weak Password",
-        message: "Password must be at least 8 characters long",
-        buttons: [{ text: "OK" }],
-      });
-      return false;
-    }
-
-    // Check for at least one letter and one number
-    const hasLetter = /[a-zA-Z]/.test(password);
-    const hasNumber = /\d/.test(password);
-    if (!hasLetter || !hasNumber) {
-      haptics.warning();
-      showAlert({
-        title: "Weak Password",
-        message: "Password must contain at least one letter and one number",
-        buttons: [{ text: "OK" }],
-      });
-      return false;
-    }
-
-    if (password !== confirmPassword) {
-      haptics.warning();
-      showAlert({
-        title: "Password Mismatch",
-        message: "Passwords do not match. Please try again.",
-        buttons: [{ text: "OK" }],
-      });
-      return false;
-    }
-
-    return true;
-  };
-
-  const handleRegister = async () => {
-    if (!validateForm()) {
-      return;
-    }
+  const onSubmit = async (data: RegisterFormData) => {
+    const trimmedEmail = data.email.trim();
 
     // Check rate limit
-    const rateLimitKey = `register:${email.toLowerCase()}`;
+    const rateLimitKey = `register:${trimmedEmail.toLowerCase()}`;
     const rateLimit = checkRateLimit(rateLimitKey, 3); // Max 3 registration attempts
 
     if (!rateLimit.isAllowed) {
@@ -141,7 +74,7 @@ export default function RegisterScreen() {
     await haptics.medium(); // Tactile feedback
     setIsLoading(true);
     try {
-      const { user, error } = await signUp(email, password, fullName);
+      const { user, error } = await signUp(trimmedEmail, data.password, data.fullName.trim());
 
       if (error) {
         await haptics.error();
@@ -296,119 +229,153 @@ export default function RegisterScreen() {
             style={styles.formContainer}
           >
             {/* Full Name Input */}
-            <ThemedInput
-              label="Full Name"
-              placeholder="Enter your full name"
-              value={fullName}
-              onChangeText={setFullName}
-              autoCapitalize="words"
-              editable={!isLoading}
-              leftIcon={
-                <Ionicons
-                  name="person-outline"
-                  size={20}
-                  color={colors.textSecondary}
+            <Controller
+              control={control}
+              name="fullName"
+              render={({ field: { onChange, onBlur, value } }) => (
+                <ThemedInput
+                  label="Full Name"
+                  placeholder="Enter your full name"
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  autoCapitalize="words"
+                  editable={!isLoading}
+                  error={errors.fullName?.message}
+                  leftIcon={
+                    <Ionicons
+                      name="person-outline"
+                      size={20}
+                      color={colors.textSecondary}
+                    />
+                  }
                 />
-              }
+              )}
             />
 
             {/* Email Input */}
-            <ThemedInput
-              label="Email"
-              placeholder="Enter your email"
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoComplete="email"
-              editable={!isLoading}
-              leftIcon={
-                <Ionicons
-                  name="mail-outline"
-                  size={20}
-                  color={colors.textSecondary}
+            <Controller
+              control={control}
+              name="email"
+              render={({ field: { onChange, onBlur, value } }) => (
+                <ThemedInput
+                  label="Email"
+                  placeholder="Enter your email"
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoComplete="email"
+                  editable={!isLoading}
+                  error={errors.email?.message}
+                  leftIcon={
+                    <Ionicons
+                      name="mail-outline"
+                      size={20}
+                      color={colors.textSecondary}
+                    />
+                  }
                 />
-              }
+              )}
             />
 
             {/* Password Input */}
             <View>
-              <ThemedInput
-                label="Password"
-                placeholder="Create a password"
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry={!showPassword}
-                autoCapitalize="none"
-                editable={!isLoading}
-                leftIcon={
-                  <Ionicons
-                    name="lock-closed-outline"
-                    size={20}
-                    color={colors.textSecondary}
+              <Controller
+                control={control}
+                name="password"
+                render={({ field: { onChange, onBlur, value } }) => (
+                  <ThemedInput
+                    label="Password"
+                    placeholder="Create a password"
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    secureTextEntry={!showPassword}
+                    autoCapitalize="none"
+                    editable={!isLoading}
+                    error={errors.password?.message}
+                    leftIcon={
+                      <Ionicons
+                        name="lock-closed-outline"
+                        size={20}
+                        color={colors.textSecondary}
+                      />
+                    }
+                    rightIcon={
+                      <TouchableOpacity
+                        onPress={() => {
+                          haptics.light();
+                          setShowPassword(!showPassword);
+                        }}
+                        disabled={isLoading}
+                      >
+                        <Ionicons
+                          name={showPassword ? "eye-outline" : "eye-off-outline"}
+                          size={20}
+                          color={colors.textSecondary}
+                        />
+                      </TouchableOpacity>
+                    }
                   />
-                }
-                rightIcon={
-                  <TouchableOpacity
-                    onPress={() => {
-                      haptics.light();
-                      setShowPassword(!showPassword);
-                    }}
-                    disabled={isLoading}
-                  >
-                    <Ionicons
-                      name={showPassword ? "eye-outline" : "eye-off-outline"}
-                      size={20}
-                      color={colors.textSecondary}
-                    />
-                  </TouchableOpacity>
-                }
+                )}
               />
-              <ThemedText variant="small" color="secondary" style={styles.hint}>
-                Must be at least 8 characters with letters and numbers
-              </ThemedText>
+              {!errors.password && (
+                <ThemedText variant="small" color="secondary" style={styles.hint}>
+                  Must be at least 8 characters with letters and numbers
+                </ThemedText>
+              )}
             </View>
 
             {/* Confirm Password Input */}
-            <ThemedInput
-              label="Confirm Password"
-              placeholder="Confirm your password"
-              value={confirmPassword}
-              onChangeText={setConfirmPassword}
-              secureTextEntry={!showConfirmPassword}
-              autoCapitalize="none"
-              editable={!isLoading}
-              leftIcon={
-                <Ionicons
-                  name="lock-closed-outline"
-                  size={20}
-                  color={colors.textSecondary}
+            <Controller
+              control={control}
+              name="confirmPassword"
+              render={({ field: { onChange, onBlur, value } }) => (
+                <ThemedInput
+                  label="Confirm Password"
+                  placeholder="Confirm your password"
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  secureTextEntry={!showConfirmPassword}
+                  autoCapitalize="none"
+                  editable={!isLoading}
+                  error={errors.confirmPassword?.message}
+                  leftIcon={
+                    <Ionicons
+                      name="lock-closed-outline"
+                      size={20}
+                      color={colors.textSecondary}
+                    />
+                  }
+                  rightIcon={
+                    <TouchableOpacity
+                      onPress={() => {
+                        haptics.light();
+                        setShowConfirmPassword(!showConfirmPassword);
+                      }}
+                      disabled={isLoading}
+                    >
+                      <Ionicons
+                        name={
+                          showConfirmPassword ? "eye-outline" : "eye-off-outline"
+                        }
+                        size={20}
+                        color={colors.textSecondary}
+                      />
+                    </TouchableOpacity>
+                  }
                 />
-              }
-              rightIcon={
-                <TouchableOpacity
-                  onPress={() => {
-                    haptics.light();
-                    setShowConfirmPassword(!showConfirmPassword);
-                  }}
-                  disabled={isLoading}
-                >
-                  <Ionicons
-                    name={
-                      showConfirmPassword ? "eye-outline" : "eye-off-outline"
-                    }
-                    size={20}
-                    color={colors.textSecondary}
-                  />
-                </TouchableOpacity>
-              }
+              )}
             />
 
             {/* Register Button */}
             <ThemedButton
               variant="primary"
               size="large"
-              onPress={handleRegister}
+              onPress={handleSubmit(onSubmit)}
               disabled={isLoading}
               loading={isLoading}
               fullWidth

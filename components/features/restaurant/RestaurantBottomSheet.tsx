@@ -1,3 +1,4 @@
+import ReportModal from '@/components/common/ReportModal';
 import MenuTab from '@/components/features/restaurant/tabs/MenuTab';
 import OverviewTab from '@/components/features/restaurant/tabs/OverviewTab';
 import ReviewsTab from '@/components/features/restaurant/tabs/ReviewsTab';
@@ -7,6 +8,7 @@ import { useFavorites } from '@/contexts/FavoritesContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { subscribeToDiningSpotsChanges, subscribeToReviewsChanges, unsubscribeChannel } from '@/services/realtimeSync';
 import { DiningSpot, getDiningSpotById } from '@/services/restaurantService';
+import { DiningSpotWithHighlight, Review } from '@/types';
 import { logger } from '@/utils/logger';
 import { Ionicons } from '@expo/vector-icons';
 import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
@@ -15,7 +17,7 @@ import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 interface RestaurantBottomSheetProps {
-    spot: DiningSpot | null;
+    spot: DiningSpot | DiningSpotWithHighlight | null;
     onGetDirections?: (spot: DiningSpot) => void;
     isLoadingDirections?: boolean;
     hasRoute?: boolean;
@@ -36,10 +38,11 @@ function RestaurantBottomSheet({
     const [isTogglingFavorite, setIsTogglingFavorite] = useState(false);
     const [activeTab, setActiveTab] = useState<TabType>('overview');
     const [reviewFormVisible, setReviewFormVisible] = useState(false);
-    const [editingReview, setEditingReview] = useState<any>(null);
+    const [editingReview, setEditingReview] = useState<Review | null>(null);
+    const [reportModalVisible, setReportModalVisible] = useState(false);
     const [spot, setSpot] = useState<DiningSpot | null>(initialSpot);
-    const highlightedMenuItemId = (initialSpot as any)?._highlightedMenuItemId;
-    const highlightedServiceItemId = (initialSpot as any)?._highlightedServiceItemId;
+    const highlightedMenuItemId = (initialSpot as DiningSpotWithHighlight)?._highlightedMenuItemId;
+    const highlightedServiceItemId = (initialSpot as DiningSpotWithHighlight)?._highlightedServiceItemId;
 
     // Auto-switch to menu tab if menu item is highlighted
     useEffect(() => {
@@ -50,13 +53,16 @@ function RestaurantBottomSheet({
 
     // Auto-switch to services tab if a campus service item is highlighted
     useEffect(() => {
-        if (highlightedServiceItemId && (spot as any)?.spot_type === 'campus_service' && Boolean((spot as any)?.has_items_list)) {
+        const spotWithHighlight = spot as DiningSpotWithHighlight | null;
+        if (highlightedServiceItemId && spotWithHighlight?.spot_type === 'campus_service' && Boolean(spotWithHighlight?.has_items_list)) {
             setActiveTab('services');
         }
     }, [highlightedServiceItemId, spot]);
     
     // Real-time sync refs
     const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
+
+    const spotId = spot?.id;
 
     // Update local spot when initialSpot changes
     useEffect(() => {
@@ -71,15 +77,13 @@ function RestaurantBottomSheet({
 
     // Real-time synchronization: Refresh spot when admin updates it or when reviews change
     useEffect(() => {
-        if (!spot) return;
+        if (!spotId) return;
 
-        logger.log('[RestaurantBottomSheet] Setting up real-time subscriptions for spot:', spot.id);
-
-        const spotId = spot.id; // Capture for stable dependency
+        logger.log('[RestaurantBottomSheet] Setting up real-time subscriptions for spot:', spotId);
 
         // Subscribe to dining spots changes
         const diningSpotsChannel = subscribeToDiningSpotsChanges(async (payload) => {
-            const updatedSpotData = payload.new as any;
+            const updatedSpotData = payload.new as { id: string } | null;
             
             // Only refresh if this is the spot we're viewing
             if (updatedSpotData && updatedSpotData.id === spotId) {
@@ -100,7 +104,7 @@ function RestaurantBottomSheet({
 
         // Subscribe to reviews changes
         const reviewsChannel = subscribeToReviewsChanges(async (payload) => {
-            const reviewData = (payload.new || payload.old) as any;
+            const reviewData = (payload.new || payload.old) as { restaurant_id: string } | null;
             
             // Only refresh if the review is for this restaurant
             if (reviewData && reviewData.restaurant_id === spotId) {
@@ -130,9 +134,7 @@ function RestaurantBottomSheet({
             });
             realtimeChannelsRef.current = [];
         };
-        // We only want to re-subscribe when the spot ID changes, not when other properties change
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [spot?.id, onSpotUpdate]);
+    }, [spotId, onSpotUpdate]);
 
     if (!spot) {
         return null;
@@ -177,7 +179,7 @@ function RestaurantBottomSheet({
         setActiveTab('reviews');
     };
 
-    const handleWriteReview = (existingReview?: any) => {
+    const handleWriteReview = (existingReview?: Review) => {
         setEditingReview(existingReview || null);
         setReviewFormVisible(true);
     };
@@ -232,16 +234,23 @@ function RestaurantBottomSheet({
                         {spot.name}
                     </Text>
                     <View style={styles.headerButtons}>
-                            {/* Foodpanda Button */}
-                            {spot.foodpanda_url && (
-                                <TouchableOpacity
-                                    style={[styles.actionButton, styles.foodpandaButton]}
-                                    onPress={handleOpenFoodPanda}
-                                    activeOpacity={0.7}
-                                >
-                                    <Ionicons name="fast-food" size={22} color="#fff" />
-                                </TouchableOpacity>
+                        {/* Favorite Button */}
+                        <TouchableOpacity
+                            style={[styles.actionButton, { backgroundColor: theme.colors.surface }]}
+                            onPress={handleToggleFavorite}
+                            disabled={isTogglingFavorite}
+                            activeOpacity={0.7}
+                        >
+                            {isTogglingFavorite ? (
+                                <ActivityIndicator size="small" color={theme.colors.primary} />
+                            ) : (
+                                <Ionicons
+                                    name={favorite ? 'heart' : 'heart-outline'}
+                                    size={24}
+                                    color={favorite ? '#FF4444' : theme.colors.textSecondary}
+                                />
                             )}
+                        </TouchableOpacity>
                         {/* Directions Button */}
                         {onGetDirections && spot && (
                             <TouchableOpacity
@@ -265,23 +274,28 @@ function RestaurantBottomSheet({
                                 )}
                             </TouchableOpacity>
                         )}
-                        {/* Favorite Button */}
+                        {/* Report Button */}
                         <TouchableOpacity
                             style={[styles.actionButton, { backgroundColor: theme.colors.surface }]}
-                            onPress={handleToggleFavorite}
-                            disabled={isTogglingFavorite}
+                            onPress={() => setReportModalVisible(true)}
                             activeOpacity={0.7}
                         >
-                            {isTogglingFavorite ? (
-                                <ActivityIndicator size="small" color={theme.colors.primary} />
-                            ) : (
-                                <Ionicons
-                                    name={favorite ? 'heart' : 'heart-outline'}
-                                    size={24}
-                                    color={favorite ? '#FF4444' : theme.colors.textSecondary}
-                                />
-                            )}
+                            <Ionicons
+                                name="flag-outline"
+                                size={24}
+                                color={theme.colors.textSecondary}
+                            />
                         </TouchableOpacity>
+                        {/* Foodpanda Button */}
+                        {spot.foodpanda_url && (
+                            <TouchableOpacity
+                                style={[styles.actionButton, styles.foodpandaButton]}
+                                onPress={handleOpenFoodPanda}
+                                activeOpacity={0.7}
+                            >
+                                <Ionicons name="fast-food" size={22} color="#fff" />
+                            </TouchableOpacity>
+                        )}
                     </View>
                 </View>
 
@@ -356,6 +370,14 @@ function RestaurantBottomSheet({
                     setEditingReview(null);
                 }}
                 onSuccess={handleReviewSuccess}
+            />
+
+            <ReportModal
+                visible={reportModalVisible}
+                onClose={() => setReportModalVisible(false)}
+                targetType="restaurant"
+                targetId={spot.id}
+                targetName={spot.name}
             />
         </>
     );

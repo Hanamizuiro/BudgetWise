@@ -41,7 +41,9 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
+    KeyboardAvoidingView,
     Modal,
+    Platform,
     RefreshControl,
     ScrollView,
     StyleSheet,
@@ -116,12 +118,32 @@ export default function MenuManagementScreen() {
 
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  useEffect(() => {
-    loadRestaurants();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOwnerOnly]);
+  const loadMenu = useCallback(
+    async (restaurant: DiningSpot) => {
+      setIsLoadingMenu(true);
+      try {
+        const menuData = await getRestaurantMenu(restaurant.id);
+        setMenu(menuData);
+      } catch (error) {
+        logger.error(
+          "[MenuManagement] Error loading menu for restaurant:",
+          restaurant.id,
+          error
+        );
+        setMenu([]);
+        showAlert({
+          title: "Error Loading Menu",
+          message: `Failed to load menu for "${restaurant.name}". The restaurant may have incomplete details or there may be a database issue. You can still add menu sections and items.`,
+          buttons: [{ text: "OK" }],
+        });
+      } finally {
+        setIsLoadingMenu(false);
+      }
+    },
+    [showAlert]
+  );
 
-  const loadRestaurants = async () => {
+  const loadRestaurants = useCallback(async () => {
     setLoadError(null);
     try {
       // Pass ownerOnly flag to only show owner's restaurants (not all for admins)
@@ -147,7 +169,11 @@ export default function MenuManagementScreen() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [isOwnerOnly, loadMenu]);
+
+  useEffect(() => {
+    loadRestaurants();
+  }, [loadRestaurants]);
 
   const handleRefresh = useCallback(async () => {
     if (!selectedRestaurant) {
@@ -159,30 +185,7 @@ export default function MenuManagementScreen() {
       await loadMenu(selectedRestaurant);
       setIsRefreshing(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedRestaurant]);
-
-  const loadMenu = async (restaurant: DiningSpot) => {
-    setIsLoadingMenu(true);
-    try {
-      const menuData = await getRestaurantMenu(restaurant.id);
-      setMenu(menuData);
-    } catch (error) {
-      logger.error(
-        "[MenuManagement] Error loading menu for restaurant:",
-        restaurant.id,
-        error
-      );
-      setMenu([]);
-      showAlert({
-        title: "Error Loading Menu",
-        message: `Failed to load menu for "${restaurant.name}". The restaurant may have incomplete details or there may be a database issue. You can still add menu sections and items.`,
-        buttons: [{ text: "OK" }],
-      });
-    } finally {
-      setIsLoadingMenu(false);
-    }
-  };
+  }, [loadMenu, loadRestaurants, selectedRestaurant]);
 
   const handleSelectRestaurant = (restaurant: DiningSpot) => {
     setSelectedRestaurant(restaurant);
@@ -262,8 +265,7 @@ export default function MenuManagementScreen() {
       });
       realtimeChannelsRef.current = [];
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedRestaurant]);
+  }, [loadMenu, selectedRestaurant]);
 
   // ========================================================================
   // Section Management
@@ -1256,11 +1258,12 @@ export default function MenuManagementScreen() {
         animationType="slide"
         presentationStyle="pageSheet"
       >
-        <View
+        <KeyboardAvoidingView
           style={[
             styles.modalContainer,
             { backgroundColor: theme.colors.background },
           ]}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
           <View
             style={[
@@ -1337,7 +1340,7 @@ export default function MenuManagementScreen() {
               </Text>
             </TouchableOpacity>
           </ScrollView>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Item Modal */}
@@ -1346,11 +1349,12 @@ export default function MenuManagementScreen() {
         animationType="slide"
         presentationStyle="pageSheet"
       >
-        <View
+        <KeyboardAvoidingView
           style={[
             styles.modalContainer,
             { backgroundColor: theme.colors.background },
           ]}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
           <View
             style={[
@@ -2011,7 +2015,7 @@ export default function MenuManagementScreen() {
               </Text>
             </TouchableOpacity>
           </ScrollView>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Alert Component - Required for showAlert to work */}

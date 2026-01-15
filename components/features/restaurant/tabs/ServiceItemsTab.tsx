@@ -12,7 +12,10 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
     ActivityIndicator,
     Alert,
+    findNodeHandle,
+    KeyboardAvoidingView,
     Modal,
+    Platform,
     ScrollView,
     StyleSheet,
     Text,
@@ -62,7 +65,7 @@ export default function ServiceItemsTab({
     highlightedItemId || null
   );
   const scrollViewRef = React.useRef<ScrollView>(null);
-  const itemRefsMap = React.useRef<Record<string, any>>({});
+  const itemRefsMap = React.useRef<Record<string, View | null>>({});
   const highlightTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(
     null
   );
@@ -83,9 +86,10 @@ export default function ServiceItemsTab({
     if (highlightedItemId && !isLoading && items.length > 0) {
       const timer = setTimeout(() => {
         const itemRef = itemRefsMap.current[highlightedItemId];
-        if (itemRef && scrollViewRef.current) {
+        const scrollNode = scrollViewRef.current ? findNodeHandle(scrollViewRef.current) : null;
+        if (itemRef && scrollNode) {
           itemRef.measureLayout(
-            scrollViewRef.current as any,
+            scrollNode,
             (_left: number, top: number) => {
               scrollViewRef.current?.scrollTo({ y: top - 20, animated: true });
             },
@@ -439,11 +443,12 @@ export default function ServiceItemsTab({
         presentationStyle="pageSheet"
         onRequestClose={closeModal}
       >
-        <View
+        <KeyboardAvoidingView
           style={[
             styles.modalContainer,
             { backgroundColor: theme.colors.background },
           ]}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
           <View
             style={[
@@ -605,7 +610,7 @@ export default function ServiceItemsTab({
               </View>
             </View>
           </ScrollView>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );

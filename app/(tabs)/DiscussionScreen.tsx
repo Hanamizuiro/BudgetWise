@@ -1,9 +1,9 @@
 import { useTheme } from "@/contexts/ThemeContext";
-import { FLATLIST_CONFIG } from "@/utils/performance";
+import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
+import { FlashList } from "@shopify/flash-list";
 import React, { useState } from "react";
 import {
-    FlatList,
     Image,
     ScrollView,
     StyleSheet,
@@ -258,7 +258,7 @@ export default function DiscussionScreen() {
       </ScrollView>
 
       {/* Posts List - RefreshControl disabled until backend is implemented */}
-      <FlatList
+      <FlashList
         data={posts}
         renderItem={renderPost}
         keyExtractor={(item) => item.id}
@@ -280,7 +280,7 @@ export default function DiscussionScreen() {
             </Text>
           </View>
         }
-        {...FLATLIST_CONFIG}
+        {...FLASHLIST_CONFIG}
       />
 
       {/* Coming Soon Overlay */}

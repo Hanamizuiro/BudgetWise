@@ -69,6 +69,48 @@ export const FLATLIST_CONFIG_LARGE = {
   updateCellsBatchingPeriod: 100,
 } as const;
 
+/**
+ * FlashList v2 configuration for optimal performance
+ * @shopify/flash-list v2 is significantly faster than FlatList
+ * 
+ * Key differences from v1:
+ * - estimatedItemSize is no longer needed (auto-measured)
+ * - Better recycling and performance out of the box
+ * - Memoizing props is more important
+ * 
+ * Usage:
+ * ```tsx
+ * import { FlashList } from "@shopify/flash-list";
+ * 
+ * <FlashList
+ *   data={items}
+ *   renderItem={renderItem}
+ *   keyExtractor={(item) => item.id}
+ *   {...FLASHLIST_CONFIG}
+ * />
+ * ```
+ */
+export const FLASHLIST_CONFIG = {
+  /** Draw distance for recycling (in dp/px) - larger = smoother but more memory */
+  drawDistance: 250,
+} as const;
+
+/**
+ * FlashList config for lists with variable height items
+ */
+export const FLASHLIST_CONFIG_VARIABLE = {
+  drawDistance: 350,
+} as const;
+
+/**
+ * FlashList config for horizontal lists
+ */
+export const FLASHLIST_CONFIG_HORIZONTAL = {
+  horizontal: true,
+  drawDistance: 200,
+  showsHorizontalScrollIndicator: false,
+} as const;
+
 export interface PerformanceMetric {
   name: string;
   startTime: number;
