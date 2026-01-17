@@ -46,23 +46,21 @@ const isSecureStoreAvailable = async (): Promise<boolean> => {
 export const SecureStorageAdapter = {
   /**
    * Get an item from secure storage
-   * Always checks both SecureStore and AsyncStorage to handle large values
+   * SECURITY: Always try SecureStore first (most secure), then fallback to AsyncStorage
    */
   getItem: async (key: string): Promise<string | null> => {
     try {
-      // Always try AsyncStorage first for large values (Supabase tokens are often > 2048 chars)
-      const asyncValue = await AsyncStorage.getItem(key);
-      if (asyncValue !== null) {
-        return asyncValue;
-      }
-      
-      // Then try SecureStore for smaller values
+      // SECURITY: Try SecureStore first - it's more secure
       if (await isSecureStoreAvailable()) {
         const secureValue = await SecureStore.getItemAsync(key);
-        return secureValue;
+        if (secureValue !== null) {
+          return secureValue;
+        }
       }
       
-      return null;
+      // Fallback to AsyncStorage (for large values or web platform)
+      const asyncValue = await AsyncStorage.getItem(key);
+      return asyncValue;
     } catch (error) {
       logger.error('[SecureStorage] Error getting item:', key, error);
       // Last resort fallback

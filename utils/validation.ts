@@ -4,13 +4,37 @@
  */
 
 /**
- * Validates email format
+ * RFC 5322 compliant email validation regex
+ * More comprehensive than basic patterns, handles:
+ * - Standard addresses: user@domain.com
+ * - Subdomains: user@mail.domain.com
+ * - Plus addressing: user+tag@domain.com
+ * - Hyphenated domains: user@my-domain.com
+ * - Numbers in local part: user123@domain.com
+ * - Dots in local part: first.last@domain.com
+ */
+const EMAIL_REGEX = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
+
+/**
+ * Validates email format using RFC 5322 compliant regex
  * @param email - Email address to validate
  * @returns true if email is valid, false otherwise
  */
 export const validateEmail = (email: string): boolean => {
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  return emailRegex.test(email.trim());
+  const trimmed = email.trim();
+  
+  // Basic length checks
+  if (trimmed.length === 0 || trimmed.length > 254) {
+    return false;
+  }
+  
+  // Check local part length (before @)
+  const atIndex = trimmed.indexOf('@');
+  if (atIndex === -1 || atIndex > 64) {
+    return false;
+  }
+  
+  return EMAIL_REGEX.test(trimmed);
 };
 
 /**

@@ -6,110 +6,16 @@
  * - Word boundary detection to reduce false positives
  * - Case-insensitive matching
  * - Supports common letter substitutions (l33t speak)
- * - Separate word lists for easy management
+ * - External word list for easier maintenance and smaller bundle impact
  */
 
-// ============================================================================
-// English Profanity Word List
-// Common English swear words and inappropriate terms
-// ============================================================================
-const ENGLISH_PROFANITY: string[] = [
-    // Common vulgar terms
-    'fuck', 'fucking', 'fucked', 'fucker', 'fuckers', 'fucks',
-    'shit', 'shits', 'shitty', 'bullshit',
-    'ass', 'asshole', 'assholes', 'asses',
-    'bitch', 'bitches', 'bitchy',
-    'damn', 'damned', 'dammit',
-    'crap', 'crappy',
-    'dick', 'dicks', 'dickhead',
-    'cock', 'cocks',
-    'pussy', 'pussies',
-    'cunt', 'cunts',
-    'bastard', 'bastards',
-    'whore', 'whores',
-    'slut', 'sluts',
-    'piss', 'pissed', 'pissing',
-    'fag', 'fags', 'faggot', 'faggots',
-    'retard', 'retarded', 'retards',
-    
-    // Racial/ethnic slurs
-    'nigger', 'nigga', 'niggas',
-    'chink', 'chinks',
-    'spic', 'spics',
-    'wetback',
-    'kike',
-    'gook',
-    
-    // Other inappropriate terms
-    'motherfucker', 'motherfucking', 'motherfuckers',
-    'wanker', 'wankers',
-    'twat', 'twats',
-    'bollocks',
-    'prick', 'pricks',
-    'arsehole', 'arseholes',
-    'arse',
-    'jackass',
-    'dumbass',
-];
+import profanityWords from '@/data/profanity-words.json';
 
 // ============================================================================
-// Filipino/Tagalog Profanity Word List
-// Common Filipino swear words and inappropriate terms
+// Word Lists loaded from external JSON for better bundle optimization
 // ============================================================================
-const FILIPINO_PROFANITY: string[] = [
-    // Common vulgar terms
-    'putang', 'putangina', 'puta', 'tangina', 'tanginamo',
-    'gago', 'gaga', 'kagaguhan',
-    'tanga', 'tangahan', 'katangahan',
-    'bobo', 'boba', 'kababuyan',
-    'tarantado', 'tarantada',
-    'ulol', 'ulul',
-    'inutil',
-    'siraulo', 'siraan',
-    'gunggong',
-    'kupal',
-    'pakyu', 'pakshet', 'paksit',
-    'punyeta', 'puñeta',
-    'leche', 'letse', 'lintik',
-    'hinayupak',
-    'hayop', 'hayup',
-    'peste',
-    'demonyo',
-    'buwisit',
-    'syet',
-    'amp', 'ampt', 'ampota', 'amputa',
-    'animal',
-    'kingina', 'kinginamo',
-    'engot',
-    'ogag',
-    'tite', 'titi',
-    'puke', 'puki',
-    'kantot', 'kantutan', 'kinantot',
-    'jakol', 'jakulero',
-    'burat',
-    'bayag',
-    'betlog',
-    'hindot', 'hindutan',
-    'pokpok',
-    'bastos',
-    'walanghiya',
-    'hudas',
-    'yawa', 'yawaa',
-    'buang',
-    'pisti',
-    'bilat',
-    'salsal',
-    'eut', 'eutan', 'iyot', 'iyutan',
-    'libog', 'malibog',
-    
-    // Common abbreviations/text speak
-    'ptngina', 'ptnginamo', 'pti',
-    'tngina', 'pkinangina',
-    'bwiset', 'bwisit',
-    'tang ina', 'tang inang',
-    'putcha', 'pucha',
-    'potah', 'pocha',
-];
+const ENGLISH_PROFANITY: string[] = profanityWords.english;
+const FILIPINO_PROFANITY: string[] = profanityWords.filipino;
 
 // ============================================================================
 // Combined and Processed Word List

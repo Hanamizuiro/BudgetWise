@@ -10,17 +10,20 @@ const supabaseUrl = Constants.expoConfig?.extra?.EXPO_PUBLIC_SUPABASE_URL || '';
 const supabaseAnonKey = Constants.expoConfig?.extra?.EXPO_PUBLIC_SUPABASE_ANON_KEY || '';
 
 // Check for missing configuration
+// CRITICAL: App cannot function without Supabase - throw in both dev and production
 if (!supabaseUrl || !supabaseAnonKey) {
-  const errorMsg = 'Missing Supabase configuration. Check environment variables in eas.json: EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY';
+  const missingVars: string[] = [];
+  if (!supabaseUrl) missingVars.push('EXPO_PUBLIC_SUPABASE_URL');
+  if (!supabaseAnonKey) missingVars.push('EXPO_PUBLIC_SUPABASE_ANON_KEY');
+  
+  const errorMsg = `Missing critical Supabase configuration: ${missingVars.join(', ')}. ` +
+    'Please check environment variables in eas.json and EAS Secrets dashboard.';
+  
   logger.error('[Supabase] Configuration Error:', errorMsg);
   
-  if (__DEV__) {
-    throw new Error(errorMsg);
-  } else {
-    // In production, log the error but don't throw to avoid crashes
-    // This will help identify the issue in production builds
-    logger.error('[Supabase] CRITICAL: App will not work without Supabase configuration!');
-  }
+  // Always throw - app is non-functional without Supabase
+  // Better to fail fast than have cryptic errors throughout the app
+  throw new Error(errorMsg);
 }
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {

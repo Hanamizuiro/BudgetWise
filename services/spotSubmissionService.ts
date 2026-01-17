@@ -20,7 +20,8 @@ export type SpotSubmissionStatus =
   | "pending"
   | "approved"
   | "rejected"
-  | "changes_requested";
+  | "changes_requested"
+  | "deleted";
 
 export type SpotSubmission = {
   id: string;
@@ -234,6 +235,7 @@ export const submitDiningSpot = async (data: {
 
 /**
  * Get user's submissions
+ * Excludes deleted submissions so they don't appear in the UI
  */
 export const getUserSubmissions = async (
   ownerId: string
@@ -243,6 +245,7 @@ export const getUserSubmissions = async (
       .from("restaurant_submissions")
       .select("*")
       .eq("owner_id", ownerId)
+      .neq("submission_status", "deleted")
       .order("created_at", { ascending: false });
 
     if (error) {

@@ -69,7 +69,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
       setLatestInviteCode(result.invite_code);
 
       Alert.alert(
-        "Invite Code Ready! 🎉",
+        "Invite Code Ready! ",
         `Share this code with your team member:\n\n${result.invite_code}\n\nThey can join by going to Settings → Join Store and entering this code.`,
         [
           {

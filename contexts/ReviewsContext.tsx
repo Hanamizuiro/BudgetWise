@@ -103,6 +103,26 @@ export const ReviewsProvider: React.FC<ReviewsProviderProps> = ({
   const [pendingCount, setPendingCount] = useState(0);
 
   const currentRestaurantId = useRef<string | null>(null);
+  
+  // Track mounted state to prevent state updates after unmount
+  const isMountedRef = useRef(true);
+  
+  // Cleanup on unmount
+  React.useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  /**
+   * Safe state setter that checks if component is still mounted
+   */
+  const safeSetState = useCallback(<T,>(setter: React.Dispatch<React.SetStateAction<T>>, value: React.SetStateAction<T>) => {
+    if (isMountedRef.current) {
+      setter(value);
+    }
+  }, []);
 
   /**
    * Load reviews for a restaurant
@@ -112,31 +132,45 @@ export const ReviewsProvider: React.FC<ReviewsProviderProps> = ({
       if (!restaurantId) return;
 
       currentRestaurantId.current = restaurantId;
-      setIsLoading(true);
-      setError(null);
+      safeSetState(setIsLoading, true);
+      safeSetState(setError, null);
 
       try {
         // Load reviews
         const reviewsData = await getRestaurantReviews(restaurantId);
-        setReviews(reviewsData);
+        
+        // Check if we're still looking at the same restaurant
+        if (currentRestaurantId.current !== restaurantId || !isMountedRef.current) {
+          return;
+        }
+        
+        safeSetState(setReviews, reviewsData);
 
         // Load user's own review if authenticated
         if (user) {
           const userReviewData = await getUserReviewForRestaurant(restaurantId);
-          setUserReview(userReviewData);
+          if (currentRestaurantId.current === restaurantId && isMountedRef.current) {
+            safeSetState(setUserReview, userReviewData);
+          }
         }
 
         // Check pending count
         const pending = await syncQueue.getPendingCount();
-        setPendingCount(pending);
+        if (isMountedRef.current) {
+          safeSetState(setPendingCount, pending);
+        }
       } catch (err) {
         logger.error("[ReviewsContext] Error loading reviews:", err);
-        setError("Failed to load reviews");
+        if (isMountedRef.current) {
+          safeSetState(setError, "Failed to load reviews");
+        }
       } finally {
-        setIsLoading(false);
+        if (isMountedRef.current) {
+          safeSetState(setIsLoading, false);
+        }
       }
     },
-    [user]
+    [user, safeSetState]
   );
 
   /**

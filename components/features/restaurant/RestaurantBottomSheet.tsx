@@ -13,7 +13,7 @@ import { logger } from '@/utils/logger';
 import { Ionicons } from '@expo/vector-icons';
 import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import { RealtimeChannel } from '@supabase/supabase-js';
-import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 interface RestaurantBottomSheetProps {
@@ -43,6 +43,24 @@ function RestaurantBottomSheet({
     const [spot, setSpot] = useState<DiningSpot | null>(initialSpot);
     const highlightedMenuItemId = (initialSpot as DiningSpotWithHighlight)?._highlightedMenuItemId;
     const highlightedServiceItemId = (initialSpot as DiningSpotWithHighlight)?._highlightedServiceItemId;
+
+    // Track component mount state to prevent state updates after unmount
+    const isMountedRef = useRef(true);
+    
+    // Cleanup mounted ref on unmount
+    useEffect(() => {
+        isMountedRef.current = true;
+        return () => {
+            isMountedRef.current = false;
+        };
+    }, []);
+
+    // Safe state setter that checks mount state
+    const safeSetSpot = useCallback((spotOrUpdater: DiningSpot | null | ((prev: DiningSpot | null) => DiningSpot | null)) => {
+        if (isMountedRef.current) {
+            setSpot(spotOrUpdater);
+        }
+    }, []);
 
     // Auto-switch to menu tab if menu item is highlighted
     useEffect(() => {
@@ -83,6 +101,9 @@ function RestaurantBottomSheet({
 
         // Subscribe to dining spots changes
         const diningSpotsChannel = subscribeToDiningSpotsChanges(async (payload) => {
+            // Check mount state before processing
+            if (!isMountedRef.current) return;
+            
             const updatedSpotData = payload.new as { id: string } | null;
             
             // Only refresh if this is the spot we're viewing
@@ -91,8 +112,12 @@ function RestaurantBottomSheet({
                 
                 // Fetch fresh data
                 const freshSpot = await getDiningSpotById(spotId);
+                
+                // Check mount state again after async operation
+                if (!isMountedRef.current) return;
+                
                 if (freshSpot) {
-                    setSpot(freshSpot);
+                    safeSetSpot(freshSpot);
                     
                     // Notify parent
                     if (onSpotUpdate) {
@@ -104,6 +129,9 @@ function RestaurantBottomSheet({
 
         // Subscribe to reviews changes
         const reviewsChannel = subscribeToReviewsChanges(async (payload) => {
+            // Check mount state before processing
+            if (!isMountedRef.current) return;
+            
             const reviewData = (payload.new || payload.old) as { restaurant_id: string } | null;
             
             // Only refresh if the review is for this restaurant
@@ -112,9 +140,13 @@ function RestaurantBottomSheet({
                 
                 // Fetch fresh data to get updated ratings
                 const freshSpot = await getDiningSpotById(spotId);
+                
+                // Check mount state again after async operation
+                if (!isMountedRef.current) return;
+                
                 if (freshSpot) {
                     // Update the spot with new ratings
-                    setSpot(freshSpot);
+                    safeSetSpot(freshSpot);
                     
                     // Notify parent
                     if (onSpotUpdate) {
@@ -134,7 +166,7 @@ function RestaurantBottomSheet({
             });
             realtimeChannelsRef.current = [];
         };
-    }, [spotId, onSpotUpdate]);
+    }, [spotId, onSpotUpdate, safeSetSpot]);
 
     if (!spot) {
         return null;

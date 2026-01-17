@@ -4,7 +4,7 @@ import NetInfo from '@react-native-community/netinfo';
 export type NetworkStatus = 'online' | 'offline' | 'unknown';
 
 let currentStatus: NetworkStatus = 'unknown';
-let listeners: ((status: NetworkStatus) => void)[] = [];
+let listeners: Set<(status: NetworkStatus) => void> = new Set();
 let unsubscribeNetInfo: (() => void) | null = null;
 
 /**
@@ -25,7 +25,7 @@ export function initializeNetworkMonitoring(): void {
       logger.log(`[Network] Status changed: ${currentStatus} -> ${newStatus}`);
       currentStatus = newStatus;
       
-      // Notify all listeners
+      // Notify all listeners using Set iterator (safe during iteration)
       listeners.forEach((listener) => {
         try {
           listener(newStatus);
@@ -57,8 +57,8 @@ export function cleanupNetworkMonitoring(): void {
     unsubscribeNetInfo();
     unsubscribeNetInfo = null;
   }
-  // Clear listeners array properly to prevent memory leaks
-  listeners.length = 0;
+  // Clear all listeners using Set.clear() - proper memory cleanup
+  listeners.clear();
   currentStatus = 'unknown';
   logger.log('[Network] Cleaned up network monitoring');
 }
@@ -79,14 +79,15 @@ export function isOnline(): boolean {
 
 /**
  * Subscribe to network status changes
+ * Returns an unsubscribe function that MUST be called to prevent memory leaks
  */
 export function subscribeToNetworkChanges(
   callback: (status: NetworkStatus) => void
 ): () => void {
-  listeners.push(callback);
+  listeners.add(callback);
 
-  // Return unsubscribe function
+  // Return unsubscribe function - using Set.delete for O(1) removal
   return () => {
-    listeners = listeners.filter((listener) => listener !== callback);
+    listeners.delete(callback);
   };
 }

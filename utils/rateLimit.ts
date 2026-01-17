@@ -18,14 +18,17 @@ const rateLimitStates = new Map<string, RateLimitState>();
 
 // Cleanup interval - runs every 5 minutes to remove expired entries
 let cleanupIntervalId: ReturnType<typeof setInterval> | null = null;
+let isInitialized = false;
 
 /**
  * Start the cleanup interval for rate limit states
  * Removes entries that have expired (cooldownUntil in the past)
+ * NOTE: Call this from app startup, not on module load
  */
 export function startRateLimitCleanup(): void {
   if (cleanupIntervalId) return; // Already running
   
+  isInitialized = true;
   cleanupIntervalId = setInterval(() => {
     const now = Date.now();
     let cleaned = 0;
@@ -52,10 +55,18 @@ export function stopRateLimitCleanup(): void {
     clearInterval(cleanupIntervalId);
     cleanupIntervalId = null;
   }
+  isInitialized = false;
 }
 
-// Auto-start cleanup when module loads
-startRateLimitCleanup();
+/**
+ * Ensure rate limit cleanup is initialized (lazy init)
+ * This is called automatically by checkRateLimit if needed
+ */
+function ensureInitialized(): void {
+  if (!isInitialized) {
+    startRateLimitCleanup();
+  }
+}
 
 /**
  * Check if an action is rate limited
@@ -67,6 +78,9 @@ export function checkRateLimit(
   key: string,
   maxAttempts: number = LIMITS.MAX_RETRY_ATTEMPTS
 ): { isAllowed: boolean; cooldownMs: number; attemptsLeft: number } {
+  // Lazy initialization - only start cleanup when actually needed
+  ensureInitialized();
+  
   const now = Date.now();
   const state = rateLimitStates.get(key);
 

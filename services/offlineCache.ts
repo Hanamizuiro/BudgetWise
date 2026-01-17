@@ -30,13 +30,49 @@ interface CachedData<T> {
 const CACHE_VERSION = "1.0.0";
 
 // ============================================================================
+// Cache Lock - Prevents Race Conditions
+// ============================================================================
+
+/**
+ * Simple in-memory lock for cache operations
+ * Prevents concurrent read-modify-write operations from corrupting data
+ */
+const cacheLocks = new Map<string, Promise<void>>();
+
+/**
+ * Acquire a lock for a cache key
+ * Returns a release function that MUST be called when done
+ */
+async function acquireLock(key: string): Promise<() => void> {
+  // Wait for any existing lock to be released
+  while (cacheLocks.has(key)) {
+    await cacheLocks.get(key);
+  }
+  
+  // Create our lock
+  let releaseLock: () => void;
+  const lockPromise = new Promise<void>((resolve) => {
+    releaseLock = resolve;
+  });
+  
+  cacheLocks.set(key, lockPromise);
+  
+  // Return release function
+  return () => {
+    cacheLocks.delete(key);
+    releaseLock!();
+  };
+}
+
+// ============================================================================
 // Generic Cache Functions
 // ============================================================================
 
 /**
- * Save data to cache with timestamp
+ * Save data to cache with timestamp (thread-safe with locking)
  */
 async function saveToCache<T>(key: string, data: T): Promise<void> {
+  const release = await acquireLock(key);
   try {
     const cachedData: CachedData<T> = {
       data,
@@ -47,13 +83,16 @@ async function saveToCache<T>(key: string, data: T): Promise<void> {
     logger.log(`[Cache] Saved to ${key}`);
   } catch (error) {
     logger.error(`[Cache] Error saving to ${key}:`, error);
+  } finally {
+    release();
   }
 }
 
 /**
- * Get data from cache if not expired
+ * Get data from cache if not expired (thread-safe with locking)
  */
 async function getFromCache<T>(key: string, maxAge: number): Promise<T | null> {
+  const release = await acquireLock(key);
   try {
     const cached = await AsyncStorage.getItem(key);
     if (!cached) return null;
@@ -88,6 +127,8 @@ async function getFromCache<T>(key: string, maxAge: number): Promise<T | null> {
       logger.error(`[Cache] Failed to remove corrupted cache:`, removeError);
     }
     return null;
+  } finally {
+    release();
   }
 }
 

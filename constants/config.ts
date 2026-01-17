@@ -128,7 +128,8 @@ export const UI = {
  * Validation Regex Patterns
  */
 export const VALIDATION = {
-  EMAIL: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+  // RFC 5322 compliant email regex
+  EMAIL: /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/,
   PASSWORD: {
     HAS_LETTER: /[a-zA-Z]/,
     HAS_NUMBER: /\d/,
