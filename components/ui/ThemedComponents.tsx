@@ -5,28 +5,28 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import {
-    ActivityIndicator,
-    Text as RNText,
-    TextInput as RNTextInput,
-    TextInputProps as RNTextInputProps,
-    StyleProp,
-    TextStyle,
-    TouchableOpacity,
-    TouchableOpacityProps,
-    View,
-    ViewStyle,
+  ActivityIndicator,
+  Text as RNText,
+  TextInput as RNTextInput,
+  TextInputProps as RNTextInputProps,
+  StyleProp,
+  TextStyle,
+  TouchableOpacity,
+  TouchableOpacityProps,
+  View,
+  ViewStyle,
 } from "react-native";
 import Animated, {
-    FadeIn,
-    FadeOut,
-    interpolate,
-    interpolateColor,
-    useAnimatedStyle,
-    useSharedValue,
-    withRepeat,
-    withSequence,
-    withSpring,
-    withTiming,
+  FadeIn,
+  FadeOut,
+  interpolate,
+  interpolateColor,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withSpring,
+  withTiming,
 } from "react-native-reanimated";
 
 // ============================================================================
@@ -605,7 +605,7 @@ export function ThemedSwitch({
     backgroundColor: interpolateColor(
       translateX.value,
       [0, 1],
-      [theme.colors.border, theme.colors.primary]
+      [theme.colors.border, theme.colors.primary],
     ),
   }));
 
@@ -615,7 +615,7 @@ export function ThemedSwitch({
         translateX: interpolate(
           translateX.value,
           [0, 1],
-          [2, config.translate]
+          [2, config.translate],
         ),
       },
     ],
@@ -655,7 +655,7 @@ export function ThemedSwitch({
               width: config.thumb,
               height: config.thumb,
               borderRadius: config.thumb / 2,
-              backgroundColor: "#FFFFFF",
+              backgroundColor: theme.colors.surface,
               ...theme.shadows.sm,
             },
             thumbStyle,
@@ -754,7 +754,11 @@ export function ThemedCheckbox({
         }}
       >
         <Animated.View style={checkStyle}>
-          <Ionicons name="checkmark" size={config.icon} color="#FFFFFF" />
+          <Ionicons
+            name="checkmark"
+            size={config.icon}
+            color={theme.colors.textInverse}
+          />
         </Animated.View>
       </View>
       {(label || description) && (
@@ -1011,7 +1015,7 @@ export function ThemedAvatar({
           variant="body"
           weight="semiBold"
           style={{
-            color: "#FFFFFF",
+            color: theme.colors.textInverse,
             fontSize: config.fontSize,
           }}
         >
@@ -1162,10 +1166,10 @@ export function ThemedSkeleton({
     opacity.value = withRepeat(
       withSequence(
         withTiming(0.7, { duration: 800 }),
-        withTiming(0.3, { duration: 800 })
+        withTiming(0.3, { duration: 800 }),
       ),
       -1,
-      false
+      false,
     );
   }, []);
 

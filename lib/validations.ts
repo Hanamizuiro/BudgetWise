@@ -1,15 +1,15 @@
 /**
  * Zod Validation Schemas
- * 
+ *
  * Type-safe validation schemas for forms and data
  * Works seamlessly with react-hook-form via @hookform/resolvers
- * 
+ *
  * Usage:
  * ```tsx
  * import { useForm } from 'react-hook-form';
  * import { zodResolver } from '@hookform/resolvers/zod';
  * import { loginSchema, type LoginFormData } from '@/lib/validations';
- * 
+ *
  * const { control, handleSubmit } = useForm<LoginFormData>({
  *   resolver: zodResolver(loginSchema),
  * });
@@ -153,14 +153,14 @@ export const submitSpotSchema = z.object({
     .optional()
     .refine(
       (val) => !val || /^[+]?[\d\s-]{10,}$/.test(val),
-      "Please enter a valid phone number"
+      "Please enter a valid phone number",
     ),
   website: z
     .string()
     .optional()
     .refine(
       (val) => !val || /^https?:\/\/.+/.test(val),
-      "Please enter a valid URL starting with http:// or https://"
+      "Please enter a valid URL starting with http:// or https://",
     ),
   priceMin: z.number().min(0, "Price must be positive"),
   priceMax: z.number().min(0, "Price must be positive"),
@@ -215,7 +215,7 @@ export const profileSchema = z.object({
     .optional()
     .refine(
       (val) => !val || /^[+]?[\d\s-]{10,}$/.test(val),
-      "Please enter a valid phone number"
+      "Please enter a valid phone number",
     ),
 });
 
@@ -246,6 +246,44 @@ export const contactSchema = z.object({
 });
 
 export type ContactFormData = z.infer<typeof contactSchema>;
+
+/**
+ * Support ticket form validation (settings page)
+ */
+export const supportTicketSchema = z.object({
+  type: z.enum(["bug", "feedback", "question"]),
+  subject: z.string().max(100, "Subject is too long").optional(),
+  message: z
+    .string()
+    .min(1, "Please enter a message")
+    .min(10, "Message must be at least 10 characters")
+    .max(2000, "Message is too long (max 2000 characters)"),
+});
+
+export type SupportTicketFormData = z.infer<typeof supportTicketSchema>;
+
+/**
+ * Invite code validation for joining a store
+ */
+export const inviteCodeSchema = z.object({
+  code: z
+    .string()
+    .min(1, "Please enter an invite code")
+    .length(8, "Invite code must be exactly 8 characters")
+    .regex(/^[A-Z0-9]+$/, "Invite code can only contain letters and numbers")
+    .transform((val) => val.toUpperCase()),
+});
+
+export type InviteCodeFormData = z.infer<typeof inviteCodeSchema>;
+
+/**
+ * Password confirmation for account deletion
+ */
+export const deleteAccountSchema = z.object({
+  password: z.string().min(1, "Please enter your password to confirm"),
+});
+
+export type DeleteAccountFormData = z.infer<typeof deleteAccountSchema>;
 
 // ============================================================================
 // Search Schema
@@ -280,10 +318,7 @@ export type SearchFiltersFormData = z.infer<typeof searchFiltersSchema>;
  * Menu item form validation
  */
 export const menuItemSchema = z.object({
-  name: z
-    .string()
-    .min(1, "Item name is required")
-    .max(100, "Name is too long"),
+  name: z.string().min(1, "Item name is required").max(100, "Name is too long"),
   description: z.string().max(500, "Description is too long").optional(),
   price: z.number().min(0, "Price must be positive"),
   categoryId: z.string().min(1, "Please select a category"),
@@ -300,6 +335,62 @@ export const menuItemSchema = z.object({
 });
 
 export type MenuItemFormData = z.infer<typeof menuItemSchema>;
+
+// ============================================================================
+// Spot Submission Schema
+// ============================================================================
+
+/**
+ * Spot submission form validation
+ */
+export const spotSubmissionSchema = z.object({
+  name: z
+    .string()
+    .min(1, "Eatery name is required")
+    .min(3, "Name must be at least 3 characters")
+    .max(100, "Name is too long"),
+  description: z.string().max(500, "Description is too long").optional(),
+  address: z
+    .string()
+    .min(1, "Address is required")
+    .min(10, "Please enter a complete address"),
+  latitude: z
+    .string()
+    .refine(
+      (val) => !val || /^-?([1-8]?[0-9]\.{1}\d+|90\.{1}0+)$/.test(val),
+      "Invalid latitude format",
+    )
+    .optional(),
+  longitude: z
+    .string()
+    .refine(
+      (val) =>
+        !val || /^-?((1[0-7][0-9]|[1-9]?[0-9])\.{1}\d+|180\.{1}0+)$/.test(val),
+      "Invalid longitude format",
+    )
+    .optional(),
+  foodCategory: z.string().min(1, "Please select at least one food category"),
+  phone: z
+    .string()
+    .optional()
+    .refine(
+      (val) => !val || /^[+]?[\d\s-]{10,}$/.test(val),
+      "Please enter a valid phone number",
+    ),
+  website: z
+    .string()
+    .optional()
+    .refine(
+      (val) => !val || /^https?:\/\/.+/.test(val),
+      "Please enter a valid URL starting with http:// or https://",
+    ),
+  hours: z
+    .string()
+    .max(200, "Operating hours description is too long")
+    .optional(),
+});
+
+export type SpotSubmissionFormData = z.infer<typeof spotSubmissionSchema>;
 
 // ============================================================================
 // Utility function to get error message from Zod error

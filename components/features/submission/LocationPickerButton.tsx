@@ -4,10 +4,9 @@ import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import * as Location from "expo-location";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -21,10 +20,16 @@ interface LocationPickerButtonProps {
   disabled?: boolean;
 }
 
-// Maximum acceptable accuracy in meters
-const MAX_ACCEPTABLE_ACCURACY = 30;
-// Maximum retry attempts
-const MAX_RETRIES = 3;
+// Target accuracy in meters (very precise)
+const TARGET_ACCURACY = 10;
+// Maximum acceptable accuracy before warning
+const MAX_ACCEPTABLE_ACCURACY = 20;
+// Maximum time to wait for accurate location (ms)
+const MAX_LOCATION_TIMEOUT = 15000;
+// Minimum readings to collect before deciding
+const MIN_READINGS = 5;
+// Maximum readings to collect
+const MAX_READINGS = 10;
 
 export const LocationPickerButton: React.FC<LocationPickerButtonProps> = ({
   onLocationPicked,
@@ -36,10 +41,20 @@ export const LocationPickerButton: React.FC<LocationPickerButtonProps> = ({
   const [isGettingLocation, setIsGettingLocation] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
   const [locationAccuracy, setLocationAccuracy] = useState<number | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string>("");
+  const watchSubscription = useRef<Location.LocationSubscription | null>(null);
+
+  const stopWatching = () => {
+    if (watchSubscription.current) {
+      watchSubscription.current.remove();
+      watchSubscription.current = null;
+    }
+  };
 
   const getCurrentLocation = async () => {
     setLocationError(null);
     setLocationAccuracy(null);
+    setStatusMessage("Requesting permission...");
     setIsGettingLocation(true);
     haptics.light();
 
@@ -51,91 +66,133 @@ export const LocationPickerButton: React.FC<LocationPickerButtonProps> = ({
       if (status !== "granted") {
         logger.warn("[LocationPicker] Location permission denied");
         setLocationError(
-          "Location permission denied. Please enable location access in settings."
+          "Location permission denied. Please enable location access in settings.",
         );
         haptics.error();
         return;
       }
 
-      // Try to get accurate location with retries
-      let bestLocation: Location.LocationObject | null = null;
-      let attempts = 0;
-
-      while (attempts < MAX_RETRIES) {
-        attempts++;
-        logger.log(
-          `[LocationPicker] Getting location attempt ${attempts}/${MAX_RETRIES}...`
+      // Check if location services are enabled
+      const isEnabled = await Location.hasServicesEnabledAsync();
+      if (!isEnabled) {
+        setLocationError(
+          "Location services are disabled. Please enable GPS in your device settings.",
         );
-
-        try {
-          // Use BestForNavigation on iOS for highest accuracy
-          const accuracyLevel =
-            Platform.OS === "ios"
-              ? Location.Accuracy.BestForNavigation
-              : Location.Accuracy.Highest;
-
-          const location = await Location.getCurrentPositionAsync({
-            accuracy: accuracyLevel,
-            mayShowUserSettingsDialog: true,
-          });
-
-          const accuracy = location.coords.accuracy || 999;
-          logger.log(
-            `[LocationPicker] Got location with accuracy: ${accuracy}m`
-          );
-
-          // Keep track of best location so far
-          if (
-            !bestLocation ||
-            (location.coords.accuracy &&
-              location.coords.accuracy < (bestLocation.coords.accuracy || 999))
-          ) {
-            bestLocation = location;
-          }
-
-          // If accuracy is acceptable, use it immediately
-          if (accuracy <= MAX_ACCEPTABLE_ACCURACY) {
-            logger.log("[LocationPicker] Accuracy acceptable, using location");
-            break;
-          }
-
-          // If not acceptable and we have more retries, wait briefly before retrying
-          if (attempts < MAX_RETRIES) {
-            logger.log("[LocationPicker] Accuracy not optimal, retrying...");
-            await new Promise((resolve) => setTimeout(resolve, 1000));
-          }
-        } catch (attemptError) {
-          logger.error(
-            `[LocationPicker] Attempt ${attempts} failed:`,
-            attemptError
-          );
-          if (attempts === MAX_RETRIES && !bestLocation) {
-            throw attemptError;
-          }
-        }
+        haptics.error();
+        return;
       }
 
+      setStatusMessage("Acquiring GPS signal...");
+
+      // Collect multiple readings and pick the best one
+      let bestLocation: Location.LocationObject | null = null;
+      let readingCount = 0;
+      let startTime = Date.now();
+
+      await new Promise<void>((resolve, reject) => {
+        const timeoutId = setTimeout(() => {
+          stopWatching();
+          if (bestLocation) {
+            resolve();
+          } else {
+            reject(new Error("Timeout: Could not get accurate location"));
+          }
+        }, MAX_LOCATION_TIMEOUT);
+
+        // Use watchPositionAsync for continuous updates
+        Location.watchPositionAsync(
+          {
+            accuracy: Location.Accuracy.BestForNavigation,
+            timeInterval: 500, // Update every 500ms
+            distanceInterval: 0, // Update on any movement
+            mayShowUserSettingsDialog: true,
+          },
+          (location) => {
+            readingCount++;
+            const accuracy = location.coords.accuracy || 999;
+            const elapsed = Math.round((Date.now() - startTime) / 1000);
+
+            logger.log(
+              `[LocationPicker] Reading #${readingCount}: accuracy=${accuracy.toFixed(1)}m`,
+            );
+            setStatusMessage(
+              `Getting precise location... (±${Math.round(accuracy)}m)`,
+            );
+
+            // Update best location if this one is more accurate
+            if (
+              !bestLocation ||
+              accuracy < (bestLocation.coords.accuracy || 999)
+            ) {
+              bestLocation = location;
+              logger.log(
+                `[LocationPicker] New best accuracy: ${accuracy.toFixed(1)}m`,
+              );
+            }
+
+            // If we hit target accuracy, stop immediately
+            if (accuracy <= TARGET_ACCURACY) {
+              logger.log("[LocationPicker] Target accuracy achieved!");
+              clearTimeout(timeoutId);
+              stopWatching();
+              resolve();
+              return;
+            }
+
+            // After collecting enough readings, check if we have acceptable accuracy
+            if (readingCount >= MIN_READINGS && bestLocation) {
+              const bestAccuracy = bestLocation.coords.accuracy || 999;
+              if (bestAccuracy <= MAX_ACCEPTABLE_ACCURACY) {
+                logger.log(
+                  `[LocationPicker] Acceptable accuracy after ${readingCount} readings`,
+                );
+                clearTimeout(timeoutId);
+                stopWatching();
+                resolve();
+                return;
+              }
+            }
+
+            // Stop after max readings
+            if (readingCount >= MAX_READINGS) {
+              logger.log("[LocationPicker] Max readings reached");
+              clearTimeout(timeoutId);
+              stopWatching();
+              resolve();
+            }
+          },
+        )
+          .then((subscription) => {
+            watchSubscription.current = subscription;
+          })
+          .catch((error) => {
+            clearTimeout(timeoutId);
+            reject(error);
+          });
+      });
+
       if (!bestLocation) {
-        throw new Error("Could not get location after multiple attempts");
+        throw new Error("Could not get location");
       }
 
       const accuracy = bestLocation.coords.accuracy;
       setLocationAccuracy(accuracy || null);
 
-      // Warn user if accuracy is low but still use the location
+      // Warn user if accuracy is still not great
       if (accuracy && accuracy > MAX_ACCEPTABLE_ACCURACY) {
         logger.warn(
-          `[LocationPicker] Using location with low accuracy: ${accuracy}m`
+          `[LocationPicker] Using location with accuracy: ${accuracy}m`,
         );
         setLocationError(
-          `Location accuracy is ${Math.round(accuracy)}m. Consider moving to an open area for better GPS signal.`
+          `Location accuracy is ±${Math.round(accuracy)}m. For better precision, move to an open area with clear sky view.`,
         );
       }
 
-      const lat = bestLocation.coords.latitude.toFixed(6);
-      const lng = bestLocation.coords.longitude.toFixed(6);
+      // Use 7 decimal places for ~1cm precision
+      const lat = bestLocation.coords.latitude.toFixed(7);
+      const lng = bestLocation.coords.longitude.toFixed(7);
 
-      logger.log("[LocationPicker] Location obtained:", { lat, lng, accuracy });
+      logger.log("[LocationPicker] Final location:", { lat, lng, accuracy });
 
       // Success haptic feedback
       haptics.success();
@@ -145,10 +202,12 @@ export const LocationPickerButton: React.FC<LocationPickerButtonProps> = ({
     } catch (error) {
       logger.error("[LocationPicker] Error getting location:", error);
       setLocationError(
-        "Failed to get location. Please try again or enter manually."
+        "Failed to get accurate location. Make sure GPS is enabled and you're in an open area.",
       );
       haptics.error();
     } finally {
+      stopWatching();
+      setStatusMessage("");
       setIsGettingLocation(false);
     }
   };
@@ -174,16 +233,18 @@ export const LocationPickerButton: React.FC<LocationPickerButtonProps> = ({
         {isGettingLocation ? (
           <>
             <ActivityIndicator color={theme.colors.textInverse} size="small" />
-            <Text
-              style={[styles.buttonText, { color: theme.colors.textInverse }]}
-            >
-              Getting Location...
-            </Text>
+            <View style={styles.loadingTextContainer}>
+              <Text
+                style={[styles.buttonText, { color: theme.colors.textInverse }]}
+              >
+                {statusMessage || "Getting Location..."}
+              </Text>
+            </View>
           </>
         ) : (
           <>
             <Ionicons
-              name="location"
+              name="locate"
               size={20}
               color={theme.colors.textInverse}
             />
@@ -197,7 +258,7 @@ export const LocationPickerButton: React.FC<LocationPickerButtonProps> = ({
       </TouchableOpacity>
 
       {/* Display picked coordinates */}
-      {hasCoordinates && (
+      {hasCoordinates && !isGettingLocation && (
         <View
           style={[
             styles.coordinatesDisplay,
@@ -225,7 +286,9 @@ export const LocationPickerButton: React.FC<LocationPickerButtonProps> = ({
           />
           <View style={styles.coordinatesText}>
             <ThemedText variant="small" weight="medium">
-              Location Set{" "}
+              {locationAccuracy && locationAccuracy <= TARGET_ACCURACY
+                ? "Precise Location Set"
+                : "Location Set"}{" "}
               {locationAccuracy ? `(±${Math.round(locationAccuracy)}m)` : ""}
             </ThemedText>
             <ThemedText variant="small" color="secondary">
@@ -244,7 +307,7 @@ export const LocationPickerButton: React.FC<LocationPickerButtonProps> = ({
       )}
 
       {/* Helper text */}
-      {!hasCoordinates && !locationError && (
+      {!hasCoordinates && !locationError && !isGettingLocation && (
         <View style={styles.helperContainer}>
           <Ionicons
             name="information-circle-outline"
@@ -256,8 +319,8 @@ export const LocationPickerButton: React.FC<LocationPickerButtonProps> = ({
             color="secondary"
             style={styles.helperText}
           >
-            Tap the button to automatically get your current location, or enter
-            coordinates manually below.
+            Tap the button to get your precise GPS location. For best accuracy,
+            stand in an open area with clear sky view.
           </ThemedText>
         </View>
       )}
@@ -282,10 +345,14 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 4,
+    minHeight: 52,
+  },
+  loadingTextContainer: {
+    flex: 1,
   },
   buttonText: {
     color: "white",
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: "600",
   },
   coordinatesDisplay: {

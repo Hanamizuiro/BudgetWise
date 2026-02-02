@@ -1,5 +1,10 @@
 import { LIMITS } from "@/constants/config";
-import { Review, ReviewWithProfile } from "@/types";
+import {
+  Review,
+  ReviewSortOption,
+  ReviewVote,
+  ReviewWithProfile,
+} from "@/types";
 import { logger } from "@/utils/logger";
 import { validateNoProfanity } from "@/utils/profanityFilter";
 import { isOnline } from "./networkDetector";
@@ -7,11 +12,16 @@ import { cacheReviews, getCachedReviewsOffline } from "./offlineCache";
 import { supabase } from "./supabase";
 
 // Re-export types for backward compatibility
-export type { Review, ReviewWithProfile } from "@/types";
+export type {
+  Review,
+  ReviewSortOption,
+  ReviewVote,
+  ReviewWithProfile,
+} from "@/types";
 
 // Network check helper - returns error result if offline
 const checkOnline = (
-  operation: string
+  operation: string,
 ): { success: false; error: string } | null => {
   if (!isOnline()) {
     return {
@@ -27,7 +37,7 @@ const checkOnline = (
  * Uses cache-first pattern for offline support
  */
 export const getRestaurantReviews = async (
-  restaurantId: string
+  restaurantId: string,
 ): Promise<ReviewWithProfile[]> => {
   // If offline, return cached reviews
   if (!isOnline()) {
@@ -65,7 +75,7 @@ export const getRestaurantReviews = async (
  * Get current user's review for a restaurant
  */
 export const getUserReviewForRestaurant = async (
-  restaurantId: string
+  restaurantId: string,
 ): Promise<Review | null> => {
   const {
     data: { user },
@@ -101,7 +111,7 @@ export const createReview = async (
   rating: number,
   title?: string,
   comment?: string,
-  visitDate?: string
+  visitDate?: string,
 ): Promise<{ success: boolean; error?: string; reviewId?: string }> => {
   const offlineError = checkOnline("submit review");
   if (offlineError) return offlineError;
@@ -171,7 +181,7 @@ export const createReview = async (
  */
 export const updateReviewPhotoUrls = async (
   reviewId: string,
-  photoUrls: string[]
+  photoUrls: string[],
 ): Promise<{ success: boolean; error?: string }> => {
   const offlineError = checkOnline("update review photos");
   if (offlineError) return offlineError;
@@ -209,7 +219,7 @@ export const updateReview = async (
     title?: string;
     comment?: string;
     visit_date?: string;
-  }
+  },
 ): Promise<{ success: boolean; error?: string }> => {
   logger.log("[Reviews] updateReview called with:", { reviewId, updates });
 
@@ -243,7 +253,7 @@ export const updateReview = async (
   if (updates.comment) {
     const commentProfanityError = validateNoProfanity(
       updates.comment,
-      "Review"
+      "Review",
     );
     if (commentProfanityError) {
       return { success: false, error: commentProfanityError };
@@ -272,7 +282,7 @@ export const updateReview = async (
  * Note: Rating stats are automatically updated by database trigger
  */
 export const deleteReview = async (
-  reviewId: string
+  reviewId: string,
 ): Promise<{ success: boolean; error?: string }> => {
   const offlineError = checkOnline("delete review");
   if (offlineError) return offlineError;
@@ -354,7 +364,7 @@ export const getReviewStats = async (restaurantId: string) => {
  */
 export const hideReview = async (
   reviewId: string,
-  reason: string
+  reason: string,
 ): Promise<{ success: boolean; error?: string }> => {
   const offlineError = checkOnline("moderate review");
   if (offlineError) return offlineError;
@@ -391,7 +401,7 @@ export const hideReview = async (
  * Restores a previously hidden review
  */
 export const unhideReview = async (
-  reviewId: string
+  reviewId: string,
 ): Promise<{ success: boolean; error?: string }> => {
   const offlineError = checkOnline("moderate review");
   if (offlineError) return offlineError;
@@ -428,7 +438,7 @@ export const unhideReview = async (
  * Permanently removes a review - use with caution
  */
 export const adminDeleteReview = async (
-  reviewId: string
+  reviewId: string,
 ): Promise<{ success: boolean; error?: string }> => {
   const offlineError = checkOnline("delete review");
   if (offlineError) return offlineError;
@@ -479,7 +489,7 @@ export const getAllReviewsForAdmin = async (options?: {
       *,
       dining_spots!inner(name)
     `,
-    { count: "exact" }
+    { count: "exact" },
   );
 
   if (restaurantId) {
@@ -516,7 +526,7 @@ export const adminEditReview = async (
     comment?: string;
     photo_urls?: string[] | null;
   },
-  reason: string
+  reason: string,
 ): Promise<{ success: boolean; error?: string }> => {
   const offlineError = checkOnline("edit review");
   if (offlineError) return offlineError;
@@ -546,4 +556,427 @@ export const adminEditReview = async (
 
   logger.info("[Reviews] Review edited by admin:", { reviewId, reason });
   return { success: true };
+};
+
+// ============================================================================
+// Review Voting Functions (Helpful/Unhelpful)
+// ============================================================================
+
+/**
+ * Vote on a review (helpful or unhelpful)
+ * Handles upsert - if user already voted, updates their vote
+ */
+export const voteOnReview = async (
+  reviewId: string,
+  voteType: "helpful" | "unhelpful",
+): Promise<{ success: boolean; error?: string }> => {
+  const offlineError = checkOnline("vote on review");
+  if (offlineError) return offlineError;
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { success: false, error: "User not authenticated" };
+  }
+
+  // Check if user is trying to vote on their own review
+  const { data: review } = await supabase
+    .from("reviews")
+    .select("user_id")
+    .eq("id", reviewId)
+    .single();
+
+  if (review?.user_id === user.id) {
+    return { success: false, error: "Cannot vote on your own review" };
+  }
+
+  // Upsert the vote (insert or update if exists)
+  const { error } = await supabase.from("review_votes").upsert(
+    {
+      review_id: reviewId,
+      user_id: user.id,
+      vote_type: voteType,
+    },
+    {
+      onConflict: "review_id,user_id",
+    },
+  );
+
+  if (error) {
+    logger.error("[Reviews] Error voting on review:", error);
+    return { success: false, error: error.message };
+  }
+
+  // Update the review's vote counts
+  await updateReviewVoteCounts(reviewId);
+
+  return { success: true };
+};
+
+/**
+ * Remove user's vote from a review
+ */
+export const removeVote = async (
+  reviewId: string,
+): Promise<{ success: boolean; error?: string }> => {
+  const offlineError = checkOnline("remove vote");
+  if (offlineError) return offlineError;
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { success: false, error: "User not authenticated" };
+  }
+
+  const { error } = await supabase
+    .from("review_votes")
+    .delete()
+    .eq("review_id", reviewId)
+    .eq("user_id", user.id);
+
+  if (error) {
+    logger.error("[Reviews] Error removing vote:", error);
+    return { success: false, error: error.message };
+  }
+
+  // Update the review's vote counts
+  await updateReviewVoteCounts(reviewId);
+
+  return { success: true };
+};
+
+/**
+ * Get user's vote on a specific review
+ */
+export const getUserVote = async (
+  reviewId: string,
+): Promise<ReviewVote | null> => {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) return null;
+
+  const { data, error } = await supabase
+    .from("review_votes")
+    .select("*")
+    .eq("review_id", reviewId)
+    .eq("user_id", user.id)
+    .single();
+
+  if (error) {
+    if (error.code === "PGRST116") return null; // No vote found
+    logger.error("[Reviews] Error fetching user vote:", error);
+    return null;
+  }
+
+  return data;
+};
+
+/**
+ * Update vote counts for a review (called after voting)
+ */
+const updateReviewVoteCounts = async (reviewId: string): Promise<void> => {
+  try {
+    // Count helpful votes
+    const { count: helpfulCount } = await supabase
+      .from("review_votes")
+      .select("*", { count: "exact", head: true })
+      .eq("review_id", reviewId)
+      .eq("vote_type", "helpful");
+
+    // Count unhelpful votes
+    const { count: unhelpfulCount } = await supabase
+      .from("review_votes")
+      .select("*", { count: "exact", head: true })
+      .eq("review_id", reviewId)
+      .eq("vote_type", "unhelpful");
+
+    // Update the review
+    await supabase
+      .from("reviews")
+      .update({
+        helpful_count: helpfulCount || 0,
+        unhelpful_count: unhelpfulCount || 0,
+      })
+      .eq("id", reviewId);
+  } catch (error) {
+    logger.error("[Reviews] Error updating vote counts:", error);
+  }
+};
+
+// ============================================================================
+// Review Sorting Functions
+// ============================================================================
+
+/**
+ * Get reviews with sorting options
+ */
+export const getRestaurantReviewsSorted = async (
+  restaurantId: string,
+  sortBy: ReviewSortOption = "newest",
+): Promise<ReviewWithProfile[]> => {
+  // If offline, return cached reviews (unsorted)
+  if (!isOnline()) {
+    logger.log("[Reviews] Offline - returning cached reviews");
+    const cached = await getCachedReviewsOffline(restaurantId);
+    return sortReviewsLocally(cached || [], sortBy);
+  }
+
+  let query = supabase
+    .from("reviews_with_profiles")
+    .select("*")
+    .eq("restaurant_id", restaurantId);
+
+  // Apply sorting
+  switch (sortBy) {
+    case "newest":
+      query = query.order("created_at", { ascending: false });
+      break;
+    case "oldest":
+      query = query.order("created_at", { ascending: true });
+      break;
+    case "highest_rating":
+      query = query.order("rating", { ascending: false });
+      break;
+    case "lowest_rating":
+      query = query.order("rating", { ascending: true });
+      break;
+    case "most_helpful":
+      query = query.order("helpful_count", {
+        ascending: false,
+        nullsFirst: false,
+      });
+      break;
+  }
+
+  const { data, error } = await query;
+
+  if (error) {
+    logger.error("[Reviews] Error fetching sorted reviews:", error);
+    const cached = await getCachedReviewsOffline(restaurantId);
+    return sortReviewsLocally(cached || [], sortBy);
+  }
+
+  // Cache the reviews for offline use
+  if (data && data.length > 0) {
+    await cacheReviews(restaurantId, data);
+  }
+
+  // Get current user's votes for these reviews
+  const reviewsWithVotes = await addUserVotesToReviews(data || []);
+
+  return reviewsWithVotes;
+};
+
+/**
+ * Sort reviews locally (for offline/cached data)
+ */
+const sortReviewsLocally = (
+  reviews: ReviewWithProfile[],
+  sortBy: ReviewSortOption,
+): ReviewWithProfile[] => {
+  const sorted = [...reviews];
+
+  switch (sortBy) {
+    case "newest":
+      sorted.sort(
+        (a, b) =>
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+      );
+      break;
+    case "oldest":
+      sorted.sort(
+        (a, b) =>
+          new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
+      );
+      break;
+    case "highest_rating":
+      sorted.sort((a, b) => b.rating - a.rating);
+      break;
+    case "lowest_rating":
+      sorted.sort((a, b) => a.rating - b.rating);
+      break;
+    case "most_helpful":
+      sorted.sort((a, b) => (b.helpful_count || 0) - (a.helpful_count || 0));
+      break;
+  }
+
+  return sorted;
+};
+
+/**
+ * Add current user's votes to a list of reviews
+ */
+const addUserVotesToReviews = async (
+  reviews: ReviewWithProfile[],
+): Promise<ReviewWithProfile[]> => {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user || reviews.length === 0) {
+    return reviews;
+  }
+
+  // Get all user's votes for these reviews
+  const reviewIds = reviews.map((r) => r.id);
+  const { data: votes } = await supabase
+    .from("review_votes")
+    .select("review_id, vote_type")
+    .eq("user_id", user.id)
+    .in("review_id", reviewIds);
+
+  if (!votes) return reviews;
+
+  // Map votes to reviews
+  const voteMap = new Map(votes.map((v) => [v.review_id, v.vote_type]));
+
+  return reviews.map((review) => ({
+    ...review,
+    user_vote: voteMap.get(review.id) || null,
+  }));
+};
+
+// ============================================================================
+// Review Photo Upload Functions
+// ============================================================================
+
+/**
+ * Upload review photos to Supabase storage
+ */
+export const uploadReviewPhotos = async (
+  reviewId: string,
+  photos: { uri: string; type?: string }[],
+): Promise<{ success: boolean; urls?: string[]; error?: string }> => {
+  const offlineError = checkOnline("upload photos");
+  if (offlineError) return offlineError;
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { success: false, error: "User not authenticated" };
+  }
+
+  if (photos.length > 5) {
+    return { success: false, error: "Maximum 5 photos allowed per review" };
+  }
+
+  try {
+    const uploadedUrls: string[] = [];
+
+    for (let i = 0; i < photos.length; i++) {
+      const photo = photos[i];
+      const fileExt = photo.type?.split("/")[1] || "jpg";
+      const fileName = `${user.id}/${reviewId}/${Date.now()}_${i}.${fileExt}`;
+
+      // Fetch the image and convert to blob
+      const response = await fetch(photo.uri);
+      const blob = await response.blob();
+
+      const { error: uploadError } = await supabase.storage
+        .from("review-photos")
+        .upload(fileName, blob, {
+          contentType: photo.type || "image/jpeg",
+          upsert: false,
+        });
+
+      if (uploadError) {
+        logger.error("[Reviews] Error uploading photo:", uploadError);
+        continue;
+      }
+
+      // Get public URL
+      const { data: urlData } = supabase.storage
+        .from("review-photos")
+        .getPublicUrl(fileName);
+
+      uploadedUrls.push(urlData.publicUrl);
+    }
+
+    if (uploadedUrls.length === 0) {
+      return { success: false, error: "Failed to upload any photos" };
+    }
+
+    // Update review with photo URLs
+    const updateResult = await updateReviewPhotoUrls(reviewId, uploadedUrls);
+    if (!updateResult.success) {
+      return { success: false, error: updateResult.error };
+    }
+
+    return { success: true, urls: uploadedUrls };
+  } catch (error) {
+    logger.error("[Reviews] Error in photo upload:", error);
+    return { success: false, error: "Failed to upload photos" };
+  }
+};
+
+/**
+ * Delete a review photo
+ */
+export const deleteReviewPhoto = async (
+  reviewId: string,
+  photoUrl: string,
+): Promise<{ success: boolean; error?: string }> => {
+  const offlineError = checkOnline("delete photo");
+  if (offlineError) return offlineError;
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { success: false, error: "User not authenticated" };
+  }
+
+  try {
+    // Get current photo URLs
+    const { data: review, error: fetchError } = await supabase
+      .from("reviews")
+      .select("photo_urls")
+      .eq("id", reviewId)
+      .eq("user_id", user.id)
+      .single();
+
+    if (fetchError || !review) {
+      return { success: false, error: "Review not found" };
+    }
+
+    // Remove the photo from the array
+    const currentUrls = review.photo_urls || [];
+    const newUrls = currentUrls.filter((url: string) => url !== photoUrl);
+
+    // Update the review
+    const { error: updateError } = await supabase
+      .from("reviews")
+      .update({ photo_urls: newUrls })
+      .eq("id", reviewId)
+      .eq("user_id", user.id);
+
+    if (updateError) {
+      logger.error("[Reviews] Error updating photo URLs:", updateError);
+      return { success: false, error: updateError.message };
+    }
+
+    // Try to delete from storage (extract path from URL)
+    try {
+      const url = new URL(photoUrl);
+      const path = url.pathname.split("/").slice(-3).join("/");
+      await supabase.storage.from("review-photos").remove([path]);
+    } catch {
+      // Ignore storage deletion errors
+      logger.warn("[Reviews] Could not delete photo from storage");
+    }
+
+    return { success: true };
+  } catch (error) {
+    logger.error("[Reviews] Error deleting photo:", error);
+    return { success: false, error: "Failed to delete photo" };
+  }
 };

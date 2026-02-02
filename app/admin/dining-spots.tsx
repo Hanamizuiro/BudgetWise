@@ -1,16 +1,18 @@
 import OptimizedImage from "@/components/common/OptimizedImage";
+import { LocationPickerButton } from "@/components/features/submission/LocationPickerButton";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useToast } from "@/components/ui/Toast";
 import { useTheme } from "@/contexts/ThemeContext";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
-    assignUserAsOwner,
-    createDiningSpot,
-    deleteDiningSpot,
-    DiningSpotWithOwner,
-    getAllUsersForOwnerAssignment,
-    getDiningSpotsWithOwners,
-    updateDiningSpot,
+  assignUserAsOwner,
+  createDiningSpot,
+  deleteDiningSpot,
+  DiningSpotWithOwner,
+  getAllUsersForOwnerAssignment,
+  getDiningSpotsWithOwners,
+  updateDiningSpot,
 } from "@/services/adminService";
 import { toggleDiningSpotVisibility } from "@/services/spotSubmissionService";
 import { haptics } from "@/utils/haptics";
@@ -18,22 +20,21 @@ import { logger } from "@/utils/logger";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
-import * as Location from "expo-location";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Switch,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 
 export default function DiningSpotsManagementScreen() {
@@ -43,10 +44,9 @@ export default function DiningSpotsManagementScreen() {
   const { showToast } = useToast();
   const [spots, setSpots] = useState<DiningSpotWithOwner[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
   const [editingSpot, setEditingSpot] = useState<DiningSpotWithOwner | null>(
-    null
+    null,
   );
   const [searchQuery, setSearchQuery] = useState("");
   const [visibilityStates, setVisibilityStates] = useState<
@@ -55,6 +55,11 @@ export default function DiningSpotsManagementScreen() {
   const [togglingVisibility, setTogglingVisibility] = useState<
     Record<string, boolean>
   >({});
+
+  // Pull-to-refresh with haptics
+  const { isRefreshing, handleRefresh } = usePullToRefresh(async () => {
+    await loadSpots();
+  });
 
   // Owner assignment state
   type UserOption = {
@@ -100,7 +105,6 @@ export default function DiningSpotsManagementScreen() {
     setVisibilityStates(initialVisibility);
 
     setIsLoading(false);
-    setIsRefreshing(false);
   };
 
   const loadOwners = async () => {
@@ -108,11 +112,6 @@ export default function DiningSpotsManagementScreen() {
     const users = await getAllUsersForOwnerAssignment();
     setAvailableUsers(users);
     setLoadingOwners(false);
-  };
-
-  const handleRefresh = () => {
-    setIsRefreshing(true);
-    loadSpots();
   };
 
   const handleCreate = () => {
@@ -204,7 +203,7 @@ export default function DiningSpotsManagementScreen() {
         if (selectedUserId) {
           const assignResult = await assignUserAsOwner(
             editingSpot.id,
-            selectedUserId
+            selectedUserId,
           );
           if (!assignResult.success) {
             showAlert({
@@ -305,7 +304,7 @@ export default function DiningSpotsManagementScreen() {
 
     const { success, error } = await toggleDiningSpotVisibility(
       spotId,
-      newVisibility
+      newVisibility,
     );
 
     if (success) {
@@ -371,7 +370,7 @@ export default function DiningSpotsManagementScreen() {
         .includes(searchQuery.toLowerCase()) ||
       spot.owner_info?.owner_name
         ?.toLowerCase()
-        .includes(searchQuery.toLowerCase())
+        .includes(searchQuery.toLowerCase()),
   );
 
   const renderSpot = ({ item }: { item: DiningSpotWithOwner }) => {
@@ -738,37 +737,20 @@ export default function DiningSpotsManagementScreen() {
               placeholderTextColor={theme.colors.textSecondary}
             />
 
-            <View style={styles.locationHeader}>
-              <ThemedText variant="subtitle" style={styles.formLabel}>
-                Location Coordinates *
-              </ThemedText>
-              <TouchableOpacity
-                onPress={async () => {
-                  try {
-                    const { status } = await Location.requestForegroundPermissionsAsync();
-                    if (status !== "granted") {
-                      showToast({ message: "Location permission denied", type: "error" });
-                      return;
-                    }
-                    const location = await Location.getCurrentPositionAsync({});
-                    setFormData({
-                      ...formData,
-                      latitude: location.coords.latitude.toString(),
-                      longitude: location.coords.longitude.toString(),
-                    });
-                    showToast({ message: "Location updated", type: "success" });
-                  } catch (error) {
-                    showToast({ message: "Failed to get location", type: "error" });
-                  }
-                }}
-                style={styles.locationButton}
-              >
-                <Ionicons name="locate" size={16} color={theme.colors.primary} />
-                <Text style={{ color: theme.colors.primary, marginLeft: 4 }}>
-                  Use Current
-                </Text>
-              </TouchableOpacity>
-            </View>
+            <ThemedText variant="subtitle" style={styles.formLabel}>
+              Location Coordinates *
+            </ThemedText>
+            <LocationPickerButton
+              currentLatitude={formData.latitude}
+              currentLongitude={formData.longitude}
+              onLocationPicked={(lat, lng) => {
+                setFormData({
+                  ...formData,
+                  latitude: lat,
+                  longitude: lng,
+                });
+              }}
+            />
             <View style={styles.row}>
               <View style={styles.halfWidth}>
                 <TextInput

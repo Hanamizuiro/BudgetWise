@@ -2,8 +2,12 @@ import EmptyState from "@/components/common/EmptyState";
 import OptimizedImage from "@/components/common/OptimizedImage";
 import { RestaurantCardSkeleton } from "@/components/common/SkeletonLoader";
 import SwipeableRow, { SwipeAction } from "@/components/common/SwipeableRow";
+import OfflineIndicator, {
+  OfflineChip,
+} from "@/components/features/offline/OfflineIndicator";
 import RestaurantDetailScreen from "@/components/features/restaurant/RestaurantDetailScreen";
 import { useFavorites } from "@/contexts/FavoritesContext";
+import { useNetwork } from "@/contexts/NetworkContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import type { Favorite } from "@/services/favoritesService";
@@ -16,13 +20,13 @@ import { FlashList } from "@shopify/flash-list";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
-    ActivityIndicator,
-    Modal,
-    RefreshControl,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Modal,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 
 const FavoritesScreen: React.FC = () => {
@@ -38,6 +42,7 @@ const FavoritesScreen: React.FC = () => {
     loadMoreFavorites,
   } = useFavorites();
   const { theme } = useTheme();
+  const { isOnline } = useNetwork();
   const _router = useRouter(); // Kept for potential future use
   const [selectedRestaurant, setSelectedRestaurant] =
     useState<DiningSpot | null>(null);
@@ -116,7 +121,9 @@ const FavoritesScreen: React.FC = () => {
           {/* Image with gradient overlay */}
           <View style={styles.imageContainer}>
             <OptimizedImage
-              source={restaurant.image_url || "https://via.placeholder.com/400x200"}
+              source={
+                restaurant.image_url || "https://via.placeholder.com/400x200"
+              }
               style={styles.cardImage}
               contentFit="cover"
               fallbackIcon="restaurant-outline"
@@ -141,91 +148,91 @@ const FavoritesScreen: React.FC = () => {
             </TouchableOpacity>
           </View>
 
-        {/* Content Section */}
-        <View style={styles.cardContent}>
-          <Text
-            style={[styles.cardTitle, { color: theme.colors.text }]}
-            numberOfLines={1}
-          >
-            {restaurant.name}
-          </Text>
-
-          {/* Info Row */}
-          {(showPriceBadge || showRating) && (
-            <View style={styles.infoRow}>
-              {/* Price Badge */}
-              {showPriceBadge && (
-                <View
-                  style={[
-                    styles.priceBadge,
-                    { backgroundColor: theme.colors.primary },
-                  ]}
-                >
-                  <Ionicons name="cash-outline" size={14} color="#FFFFFF" />
-                  <Text style={styles.priceBadgeText}>
-                    {formatPriceRange(restaurant)}
-                  </Text>
-                </View>
-              )}
-
-              {/* Rating */}
-              {showRating && (
-                <View style={styles.ratingBadge}>
-                  <Ionicons name="star" size={14} color="#FFC107" />
-                  <Text
-                    style={[
-                      styles.ratingBadgeText,
-                      { color: theme.colors.text },
-                    ]}
-                  >
-                    {restaurant.average_rating.toFixed(1)}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.reviewCount,
-                      { color: theme.colors.textSecondary },
-                    ]}
-                  >
-                    ({restaurant.total_reviews})
-                  </Text>
-                </View>
-              )}
-            </View>
-          )}
-
-          {/* Description */}
-          {restaurant.description && (
+          {/* Content Section */}
+          <View style={styles.cardContent}>
             <Text
-              style={[
-                styles.descriptionText,
-                { color: theme.colors.textSecondary },
-              ]}
-              numberOfLines={2}
+              style={[styles.cardTitle, { color: theme.colors.text }]}
+              numberOfLines={1}
             >
-              {restaurant.description}
+              {restaurant.name}
             </Text>
-          )}
 
-          {/* Food Category */}
-          {restaurant.food_category && (
-            <View style={styles.cuisineRow}>
-              <Ionicons
-                name="restaurant-outline"
-                size={14}
-                color={theme.colors.textSecondary}
-              />
+            {/* Info Row */}
+            {(showPriceBadge || showRating) && (
+              <View style={styles.infoRow}>
+                {/* Price Badge */}
+                {showPriceBadge && (
+                  <View
+                    style={[
+                      styles.priceBadge,
+                      { backgroundColor: theme.colors.primary },
+                    ]}
+                  >
+                    <Ionicons name="cash-outline" size={14} color="#FFFFFF" />
+                    <Text style={styles.priceBadgeText}>
+                      {formatPriceRange(restaurant)}
+                    </Text>
+                  </View>
+                )}
+
+                {/* Rating */}
+                {showRating && (
+                  <View style={styles.ratingBadge}>
+                    <Ionicons name="star" size={14} color="#FFC107" />
+                    <Text
+                      style={[
+                        styles.ratingBadgeText,
+                        { color: theme.colors.text },
+                      ]}
+                    >
+                      {restaurant.average_rating.toFixed(1)}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.reviewCount,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      ({restaurant.total_reviews})
+                    </Text>
+                  </View>
+                )}
+              </View>
+            )}
+
+            {/* Description */}
+            {restaurant.description && (
               <Text
                 style={[
-                  styles.cuisineText,
+                  styles.descriptionText,
                   { color: theme.colors.textSecondary },
                 ]}
+                numberOfLines={2}
               >
-                {restaurant.food_category}
+                {restaurant.description}
               </Text>
-            </View>
-          )}
-        </View>
-      </TouchableOpacity>
+            )}
+
+            {/* Food Category */}
+            {restaurant.food_category && (
+              <View style={styles.cuisineRow}>
+                <Ionicons
+                  name="restaurant-outline"
+                  size={14}
+                  color={theme.colors.textSecondary}
+                />
+                <Text
+                  style={[
+                    styles.cuisineText,
+                    { color: theme.colors.textSecondary },
+                  ]}
+                >
+                  {restaurant.food_category}
+                </Text>
+              </View>
+            )}
+          </View>
+        </TouchableOpacity>
       </SwipeableRow>
     );
   };
@@ -293,9 +300,12 @@ const FavoritesScreen: React.FC = () => {
         ]}
       >
         <View>
-          <Text style={[styles.headerTitle, { color: theme.colors.text }]}>
-            My Favorites
-          </Text>
+          <View style={styles.headerTitleRow}>
+            <Text style={[styles.headerTitle, { color: theme.colors.text }]}>
+              My Favorites
+            </Text>
+            {!isOnline && <OfflineChip />}
+          </View>
           <Text
             style={[
               styles.headerSubtitle,
@@ -372,6 +382,9 @@ const FavoritesScreen: React.FC = () => {
           />
         )}
       </Modal>
+
+      {/* Offline/Sync Indicator */}
+      <OfflineIndicator position="bottom" edgeOffset={90} />
     </View>
   );
 };
@@ -392,6 +405,11 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 28,
     fontWeight: "bold",
+  },
+  headerTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
   },
   headerSubtitle: {
     fontSize: 14,

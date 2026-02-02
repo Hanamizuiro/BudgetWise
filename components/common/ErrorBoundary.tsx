@@ -45,21 +45,19 @@ class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     // ALWAYS log the error details for debugging
-    logger.error("[ErrorBoundary] Caught error:", error);
-    logger.error("[ErrorBoundary] Error message:", error.message);
-    logger.error("[ErrorBoundary] Error stack:", error.stack);
+    // Using logger.error ensures consistent formatting and production-safe logging
+    logger.group("🚨 CRASH DETECTED");
+    logger.error("[ErrorBoundary] Caught error:", error.name);
+    logger.error("[ErrorBoundary] Message:", error.message);
+    logger.error("[ErrorBoundary] Stack:", error.stack);
     logger.error("[ErrorBoundary] Component stack:", errorInfo.componentStack);
-
-    // Log in a format that's easy to find in production logs
-    console.error("🚨 CRASH DETECTED 🚨");
-    console.error("Error:", error.message);
-    console.error("Stack:", error.stack);
+    logger.groupEnd();
 
     // TODO: Send to crash reporting service (e.g., Sentry, Firebase Crashlytics)
     // This should be implemented when adding production monitoring
-    if (!__DEV__) {
-      // Example: Sentry.captureException(error, { extra: errorInfo });
-    }
+    // if (!__DEV__) {
+    //   Sentry.captureException(error, { extra: errorInfo });
+    // }
   }
 
   handleReset = () => {

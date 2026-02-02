@@ -1,19 +1,19 @@
 import {
-    Inter_400Regular,
-    Inter_500Medium,
-    Inter_600SemiBold,
-    Inter_700Bold,
-    useFonts,
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+  Inter_700Bold,
+  useFonts,
 } from "@expo-google-fonts/inter";
 import {
-    Poppins_600SemiBold,
-    Poppins_700Bold,
+  Poppins_600SemiBold,
+  Poppins_700Bold,
 } from "@expo-google-fonts/poppins";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
-    DarkTheme,
-    DefaultTheme,
-    ThemeProvider as NavigationThemeProvider,
+  DarkTheme,
+  DefaultTheme,
+  ThemeProvider as NavigationThemeProvider,
 } from "@react-navigation/native";
 import { QueryClientProvider } from "@tanstack/react-query";
 import * as Linking from "expo-linking";
@@ -33,14 +33,15 @@ import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { FavoritesProvider } from "@/contexts/FavoritesContext";
 import { MapFocusProvider } from "@/contexts/MapFocusContext";
 import { NetworkProvider } from "@/contexts/NetworkContext";
+import { NotificationProvider } from "@/contexts/NotificationContext";
 import { SearchProvider } from "@/contexts/SearchContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { queryClient } from "@/lib/queryClient";
 import { supabase } from "@/services/supabase";
 import {
-    checkEnvironmentVariables,
-    getEnvErrorMessage,
+  checkEnvironmentVariables,
+  getEnvErrorMessage,
 } from "@/utils/envCheck";
 import { logger } from "@/utils/logger";
 
@@ -84,7 +85,7 @@ function RootLayoutNav() {
 
   // State management
   const [onboardingComplete, setOnboardingComplete] = useState<boolean | null>(
-    null
+    null,
   );
   const [isInitializing, setIsInitializing] = useState(true);
 
@@ -135,7 +136,7 @@ function RootLayoutNav() {
     // If we just left onboarding (previous was onboarding, current is not), re-check
     if (wasInOnboarding && !inOnboarding) {
       logger.log(
-        "[Layout] LEFT ONBOARDING - Setting state to true immediately and setting flag"
+        "[Layout] LEFT ONBOARDING - Setting state to true immediately and setting flag",
       );
       // Immediately set to true to prevent race condition
       setOnboardingComplete(true);
@@ -143,7 +144,7 @@ function RootLayoutNav() {
       justCompletedOnboardingRef.current = true;
       logger.log(
         "[Layout] justCompletedOnboardingRef set to:",
-        justCompletedOnboardingRef.current
+        justCompletedOnboardingRef.current,
       );
       // Verify with AsyncStorage in background
       checkOnboarding();
@@ -173,7 +174,7 @@ function RootLayoutNav() {
         try {
           const hashParams = event.url.split("#")[1];
           const queryParams = new URLSearchParams(
-            hashParams || (url.queryParams as any)
+            hashParams || (url.queryParams as any),
           );
 
           const accessToken = queryParams.get("access_token");
@@ -221,7 +222,7 @@ function RootLayoutNav() {
                 router.replace("/(auth)/reset-password");
               } else {
                 const completed = await AsyncStorage.getItem(
-                  "hasCompletedOnboarding"
+                  "hasCompletedOnboarding",
                 );
                 if (completed === "true") {
                   router.replace("/(tabs)");
@@ -319,7 +320,7 @@ function RootLayoutNav() {
       !justCompletedOnboardingRef.current
     ) {
       logger.log(
-        "[Navigation] Route 1: Onboarding not complete, navigating to onboarding"
+        "[Navigation] Route 1: Onboarding not complete, navigating to onboarding",
       );
       performNavigation("/(onboarding)");
       return;
@@ -334,7 +335,7 @@ function RootLayoutNav() {
     // Route 2: Onboarding complete but no session -> go to auth
     if (onboardingComplete && !session && !inAuth) {
       logger.log(
-        "[Navigation] Route 2: Onboarding complete, no session, navigating to login"
+        "[Navigation] Route 2: Onboarding complete, no session, navigating to login",
       );
       performNavigation("/(auth)/login");
       return;
@@ -487,15 +488,17 @@ export default function RootLayout() {
           <ThemeProvider>
             <AuthProvider>
               <NetworkProvider>
-                <SearchProvider>
-                  <FavoritesProvider>
-                    <MapFocusProvider>
-                      <ToastProvider>
-                        <RootLayoutNav />
-                      </ToastProvider>
-                    </MapFocusProvider>
-                  </FavoritesProvider>
-                </SearchProvider>
+                <NotificationProvider>
+                  <SearchProvider>
+                    <FavoritesProvider>
+                      <MapFocusProvider>
+                        <ToastProvider>
+                          <RootLayoutNav />
+                        </ToastProvider>
+                      </MapFocusProvider>
+                    </FavoritesProvider>
+                  </SearchProvider>
+                </NotificationProvider>
               </NetworkProvider>
             </AuthProvider>
           </ThemeProvider>

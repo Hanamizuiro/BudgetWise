@@ -1,21 +1,24 @@
+import { SchoolYearBadge } from "@/components/common/SchoolYearBadge";
 import { AllergenBadges } from "@/components/features/restaurant/AllergenBadges";
 import { CalorieDisplay } from "@/components/features/restaurant/CalorieDisplay";
 import { NutritionalInfoModal } from "@/components/features/restaurant/NutritionalInfoModal";
+import PriceSparkline from "@/components/features/restaurant/PriceSparkline";
 import { SmartFoodDescription } from "@/components/features/restaurant/SmartFoodDescription";
 import { useTheme } from "@/contexts/ThemeContext";
 import {
-    getRestaurantMenuOffline,
-    MenuCategoryWithItems,
-    MenuItem,
-    MenuItemVariant,
+  getRestaurantMenuOffline,
+  MenuCategoryWithItems,
+  MenuItem,
+  MenuItemVariant,
 } from "@/services/menuService";
 import {
-    subscribeToMenuCategoriesChanges,
-    subscribeToMenuItemsChanges,
-    subscribeToMenuItemVariantsChanges,
-    unsubscribeChannel,
+  subscribeToMenuCategoriesChanges,
+  subscribeToMenuItemsChanges,
+  subscribeToMenuItemVariantsChanges,
+  unsubscribeChannel,
 } from "@/services/realtimeSync";
 import { supabase } from "@/services/supabase";
+import { menuItemLabel } from "@/utils/accessibility";
 import { logger } from "@/utils/logger";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
@@ -23,13 +26,13 @@ import { FlashList } from "@shopify/flash-list";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-    ActivityIndicator,
-    findNodeHandle,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  findNodeHandle,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 
 interface MenuTabProps {
@@ -45,7 +48,7 @@ export default function MenuTab({
 }: MenuTabProps) {
   const { theme } = useTheme();
   const [menuCategories, setMenuCategories] = useState<MenuCategoryWithItems[]>(
-    []
+    [],
   );
   const [loading, setLoading] = useState(true);
   const [selectedVariants, setSelectedVariants] = useState<
@@ -55,12 +58,12 @@ export default function MenuTab({
     Record<string, MenuItemVariant[]>
   >({}); // itemId -> variants[]
   const [selectedMenuItem, setSelectedMenuItem] = useState<MenuItem | null>(
-    null
+    null,
   );
   const [isNutritionalModalVisible, setIsNutritionalModalVisible] =
     useState(false);
   const [highlightedItem, setHighlightedItem] = useState<string | null>(
-    highlightedItemId || null
+    highlightedItemId || null,
   );
   const scrollViewRef = useRef<ScrollView>(null);
   const itemRefsMap = useRef<Record<string, View | null>>({});
@@ -165,21 +168,23 @@ export default function MenuTab({
       // Small delay to ensure layout is complete
       const timer = setTimeout(() => {
         const itemRef = itemRefsMap.current[highlightedItemId];
-        const scrollNode = scrollViewRef.current ? findNodeHandle(scrollViewRef.current) : null;
+        const scrollNode = scrollViewRef.current
+          ? findNodeHandle(scrollViewRef.current)
+          : null;
         if (itemRef && scrollNode) {
           itemRef.measureLayout(
             scrollNode,
             (_left, top) => {
               scrollViewRef.current?.scrollTo({ y: top - 20, animated: true });
             },
-            () => logger.warn("[MenuTab] Failed to measure highlighted item")
+            () => logger.warn("[MenuTab] Failed to measure highlighted item"),
           );
         }
 
         // Clear highlight after 2 seconds - store in ref for cleanup
         highlightTimerRef.current = setTimeout(
           () => setHighlightedItem(null),
-          2000
+          2000,
         );
       }, 300);
 
@@ -198,17 +203,19 @@ export default function MenuTab({
   useEffect(() => {
     logger.log(
       "[MenuTab] Setting up real-time subscriptions for restaurant:",
-      restaurantId
+      restaurantId,
     );
 
     // Subscribe to menu items changes
     const menuItemsChannel = subscribeToMenuItemsChanges((payload) => {
       logger.log(
         "[MenuTab] Menu item changed, refreshing menu:",
-        payload.eventType
+        payload.eventType,
       );
       // Only refresh if the change is for this restaurant
-      const item = (payload.new || payload.old) as { dining_spot_id: string } | null;
+      const item = (payload.new || payload.old) as {
+        dining_spot_id: string;
+      } | null;
       if (item && item.dining_spot_id === restaurantId) {
         fetchMenu();
       }
@@ -218,10 +225,12 @@ export default function MenuTab({
     const categoriesChannel = subscribeToMenuCategoriesChanges((payload) => {
       logger.log(
         "[MenuTab] Menu category changed, refreshing menu:",
-        payload.eventType
+        payload.eventType,
       );
       // Only refresh if the change is for this restaurant
-      const category = (payload.new || payload.old) as { dining_spot_id: string } | null;
+      const category = (payload.new || payload.old) as {
+        dining_spot_id: string;
+      } | null;
       if (category && category.dining_spot_id === restaurantId) {
         fetchMenu();
       }
@@ -231,7 +240,7 @@ export default function MenuTab({
     const variantsChannel = subscribeToMenuItemVariantsChanges((payload) => {
       logger.log(
         "[MenuTab] Menu item variant changed, refreshing menu:",
-        payload.eventType
+        payload.eventType,
       );
       // Refresh menu when variants are added/updated/deleted
       fetchMenu();
@@ -265,13 +274,19 @@ export default function MenuTab({
     }
 
     const variant = itemVariants[itemId].find(
-      (v) => v.id === selectedVariantId
+      (v) => v.id === selectedVariantId,
     );
     return variant ? variant.price : basePrice;
   };
 
   const renderHeader = () => (
     <>
+      {/* School Year Verification Badge */}
+      {menuCategories.length > 0 && (
+        <View style={styles.verificationHeader}>
+          <SchoolYearBadge variant="full" size="medium" showInfo />
+        </View>
+      )}
       {menuCategories.length === 0 && !loading && (
         <View
           style={[
@@ -285,9 +300,11 @@ export default function MenuTab({
           <Ionicons
             name="information-circle"
             size={24}
-            color="#FFFFFF"
+            color={theme.colors.textInverse}
           />
-          <Text style={[styles.noticeText, { color: "#FFFFFF" }]}>
+          <Text
+            style={[styles.noticeText, { color: theme.colors.textInverse }]}
+          >
             Menu not available yet. Owners can add their menu soon!
           </Text>
         </View>
@@ -335,6 +352,15 @@ export default function MenuTab({
                 itemRefsMap.current[item.id] = ref;
               }
             }}
+            accessible={true}
+            accessibilityLabel={menuItemLabel(
+              item.name,
+              currentPrice,
+              item.description,
+              item.is_available ?? true,
+              item.calories ?? undefined,
+            )}
+            accessibilityRole="text"
             style={[
               styles.menuItem,
               {
@@ -360,14 +386,35 @@ export default function MenuTab({
                       { backgroundColor: theme.colors.primary },
                     ]}
                   >
-                    <Ionicons name="star" size={12} color="#fff" />
-                    <Text style={styles.popularText}>Popular</Text>
+                    <Ionicons
+                      name="star"
+                      size={12}
+                      color={theme.colors.textInverse}
+                    />
+                    <Text
+                      style={[
+                        styles.popularText,
+                        { color: theme.colors.textInverse },
+                      ]}
+                    >
+                      Popular
+                    </Text>
                   </View>
                 )}
               </View>
-              <Text style={[styles.itemPrice, { color: theme.colors.primary }]}>
-                {hasVariants ? "from " : ""}₱{currentPrice.toFixed(0)}
-              </Text>
+              <View style={styles.priceContainer}>
+                <Text
+                  style={[styles.itemPrice, { color: theme.colors.primary }]}
+                >
+                  {hasVariants ? "from " : ""}₱{currentPrice.toFixed(0)}
+                </Text>
+                <PriceSparkline
+                  menuItemId={item.id}
+                  currentPrice={currentPrice}
+                  width={50}
+                  height={20}
+                />
+              </View>
             </View>
 
             {/* Variant Selector */}
@@ -413,7 +460,9 @@ export default function MenuTab({
                           style={[
                             styles.variantOptionText,
                             {
-                              color: isSelected ? "#FFF" : theme.colors.text,
+                              color: isSelected
+                                ? theme.colors.textInverse
+                                : theme.colors.text,
                             },
                           ]}
                         >
@@ -424,7 +473,9 @@ export default function MenuTab({
                           style={[
                             styles.variantPrice,
                             {
-                              color: isSelected ? "#FFF" : theme.colors.primary,
+                              color: isSelected
+                                ? theme.colors.textInverse
+                                : theme.colors.primary,
                             },
                           ]}
                         >
@@ -608,6 +659,10 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 120,
   },
+  verificationHeader: {
+    marginBottom: 16,
+    alignItems: "flex-start",
+  },
   loadingContainer: {
     flex: 1,
     justifyContent: "center",
@@ -674,6 +729,11 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     flex: 1,
   },
+  priceContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
   itemPrice: {
     fontSize: 18,
     fontWeight: "700",
@@ -692,7 +752,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   popularText: {
-    color: "#fff",
     fontSize: 11,
     fontWeight: "600",
   },

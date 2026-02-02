@@ -1,10 +1,56 @@
 // https://docs.expo.dev/guides/using-eslint/
-const { defineConfig } = require('eslint/config');
-const expoConfig = require('eslint-config-expo/flat');
+const { defineConfig } = require("eslint/config");
+const expoConfig = require("eslint-config-expo/flat");
 
 module.exports = defineConfig([
   expoConfig,
   {
-    ignores: ['dist/*'],
+    ignores: ["dist/*", "android/*", "ios/*", "node_modules/*", ".expo/*"],
+  },
+  {
+    // Custom rules for better code quality
+    rules: {
+      // Warn on console.log usage (use logger instead)
+      "no-console": [
+        "warn",
+        {
+          allow: [
+            "warn",
+            "error",
+            "info",
+            "debug",
+            "table",
+            "group",
+            "groupEnd",
+            "groupCollapsed",
+            "count",
+            "countReset",
+          ],
+        },
+      ],
+
+      // Prevent common React mistakes
+      "react-hooks/exhaustive-deps": "warn",
+      "react-hooks/rules-of-hooks": "error",
+
+      // TypeScript best practices
+      "@typescript-eslint/no-unused-vars": [
+        "warn",
+        {
+          argsIgnorePattern: "^_",
+          varsIgnorePattern: "^_",
+          caughtErrorsIgnorePattern: "^_",
+        },
+      ],
+      "@typescript-eslint/no-explicit-any": "warn",
+
+      // Code quality
+      "no-duplicate-imports": "error",
+      "prefer-const": "warn",
+      "no-var": "error",
+
+      // Accessibility for React Native
+      // Note: These help ensure the app is accessible
+    },
   },
 ]);

@@ -52,7 +52,7 @@ export default function CustomAlert({
   };
 
   const getIconForTitle = (
-    titleText: string
+    titleText: string,
   ): keyof typeof Ionicons.glyphMap => {
     const lowerTitle = titleText.toLowerCase();
     if (lowerTitle.includes("success") || lowerTitle.includes("welcome"))
@@ -168,7 +168,9 @@ export default function CustomAlert({
                     style={[
                       styles.buttonText,
                       {
-                        color: isCancel ? theme.colors.text : "#FFFFFF",
+                        color: isCancel
+                          ? theme.colors.text
+                          : theme.colors.textInverse,
                         fontWeight: isCancel ? "500" : "600",
                       },
                     ]}

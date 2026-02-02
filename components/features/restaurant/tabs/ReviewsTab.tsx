@@ -1,17 +1,20 @@
 import EmptyState from "@/components/common/EmptyState";
 import OptimizedImage from "@/components/common/OptimizedImage";
+import ReviewSortSelector from "@/components/features/reviews/ReviewSortSelector";
+import ReviewVoteButtons from "@/components/features/reviews/ReviewVoteButtons";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
-    subscribeToReviewsChanges,
-    unsubscribeChannel,
+  subscribeToReviewsChanges,
+  unsubscribeChannel,
 } from "@/services/realtimeSync";
 import {
-    deleteReview,
-    getRestaurantReviews,
-    ReviewWithProfile,
+  deleteReview,
+  getRestaurantReviewsSorted,
+  ReviewSortOption,
+  ReviewWithProfile,
 } from "@/services/reviewsService";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
@@ -21,13 +24,13 @@ import { FlashList } from "@shopify/flash-list";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-    ActivityIndicator,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 
 interface ReviewsTabProps {
@@ -49,13 +52,17 @@ export default function ReviewsTab({
   const [reviews, setReviews] = useState<ReviewWithProfile[]>([]);
   const [userReview, setUserReview] = useState<ReviewWithProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sortBy, setSortBy] = useState<ReviewSortOption>("newest");
 
   // Real-time sync refs
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
 
   const fetchReviews = useCallback(async () => {
     try {
-      const reviewsData = await getRestaurantReviews(restaurantId);
+      const reviewsData = await getRestaurantReviewsSorted(
+        restaurantId,
+        sortBy,
+      );
 
       // Separate user's review from others
       if (user) {
@@ -73,10 +80,11 @@ export default function ReviewsTab({
     } finally {
       setLoading(false);
     }
-  }, [restaurantId, user]);
+  }, [restaurantId, user, sortBy]);
 
   // Use standardized pull-to-refresh with haptic feedback
-  const { isRefreshing: refreshing, handleRefresh } = usePullToRefresh(fetchReviews);
+  const { isRefreshing: refreshing, handleRefresh } =
+    usePullToRefresh(fetchReviews);
 
   useEffect(() => {
     fetchReviews();
@@ -93,14 +101,14 @@ export default function ReviewsTab({
   useEffect(() => {
     logger.log(
       "[ReviewsTab] Setting up real-time subscriptions for restaurant:",
-      restaurantId
+      restaurantId,
     );
 
     // Subscribe to reviews changes
     const reviewsChannel = subscribeToReviewsChanges((payload) => {
       logger.log(
         "[ReviewsTab] Review changed, refreshing reviews:",
-        payload.eventType
+        payload.eventType,
       );
       // Only refresh if the change is for this restaurant
       const reviewData = (payload.new || payload.old) as any;
@@ -215,7 +223,7 @@ export default function ReviewsTab({
                 <Ionicons
                   name="person"
                   size={20}
-                  color="#FFFFFF"
+                  color={theme.colors.textInverse}
                 />
               </View>
             )}
@@ -307,6 +315,17 @@ export default function ReviewsTab({
             ))}
           </ScrollView>
         )}
+
+        {/* Vote Buttons - Not for own review */}
+        {!isUserReview && (
+          <ReviewVoteButtons
+            reviewId={item.id}
+            helpfulCount={item.helpful_count || 0}
+            unhelpfulCount={item.unhelpful_count || 0}
+            userVote={item.user_vote}
+            isOwnReview={isUserReview}
+          />
+        )}
       </View>
     );
   };
@@ -339,8 +358,19 @@ export default function ReviewsTab({
           onPress={() => onWriteReview()}
           activeOpacity={0.8}
         >
-          <Ionicons name="create-outline" size={20} color="#fff" />
-          <Text style={styles.writeReviewText}>Write a Review</Text>
+          <Ionicons
+            name="create-outline"
+            size={20}
+            color={theme.colors.textInverse}
+          />
+          <Text
+            style={[
+              styles.writeReviewText,
+              { color: theme.colors.textInverse },
+            ]}
+          >
+            Write a Review
+          </Text>
         </TouchableOpacity>
       )}
 
@@ -353,9 +383,21 @@ export default function ReviewsTab({
           <View
             style={[styles.divider, { backgroundColor: theme.colors.border }]}
           />
-          <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>
-            Other Reviews
+        </View>
+      )}
+
+      {/* Sort Selector and Reviews Header */}
+      {reviews.length > 0 && (
+        <View style={styles.reviewsHeader}>
+          <Text
+            style={[
+              styles.sectionTitle,
+              { color: theme.colors.text, marginBottom: 0 },
+            ]}
+          >
+            {userReview ? "Other Reviews" : "All Reviews"}
           </Text>
+          <ReviewSortSelector value={sortBy} onChange={setSortBy} />
         </View>
       )}
     </>
@@ -443,13 +485,18 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   writeReviewText: {
-    color: "#fff",
     fontSize: 16,
     fontWeight: "600",
   },
   sectionTitle: {
     fontSize: 18,
     fontWeight: "600",
+    marginBottom: 16,
+  },
+  reviewsHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     marginBottom: 16,
   },
   divider: {

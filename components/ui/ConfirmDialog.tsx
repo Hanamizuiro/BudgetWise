@@ -174,7 +174,11 @@ export default function ConfirmDialog({
                   <Text
                     style={[
                       styles.buttonText,
-                      { color: isCancel ? theme.colors.text : "#FFFFFF" },
+                      {
+                        color: isCancel
+                          ? theme.colors.text
+                          : theme.colors.textInverse,
+                      },
                       isCancel && { fontWeight: "500" },
                     ]}
                   >

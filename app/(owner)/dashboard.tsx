@@ -1,3 +1,5 @@
+import { DashboardStatsSkeleton } from "@/components/common/SkeletonLoader";
+import AnalyticsCharts from "@/components/features/dashboard/AnalyticsCharts";
 import PriceHistoryCharts from "@/components/features/dashboard/PriceHistoryCharts";
 import { SalesAnalytics } from "@/components/features/dashboard/SalesAnalytics";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
@@ -7,55 +9,55 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { deleteDiningSpot } from "@/services/adminService";
 import {
-    Collaborator,
-    generateInviteCode,
-    getCollaborators,
-    removeCollaborator,
+  Collaborator,
+  generateInviteCode,
+  getCollaborators,
+  removeCollaborator,
 } from "@/services/collaboratorService";
 import { getRestaurantFavoritesCount } from "@/services/favoritesService";
 import {
-    getMenuItemsStability,
-    getPriceHistory,
-    MenuItemStability,
-    PriceHistoryRecord,
+  getMenuItemsStability,
+  getPriceHistory,
+  MenuItemStability,
+  PriceHistoryRecord,
 } from "@/services/priceHistoryService";
 import { DiningSpot, getOwnedRestaurants } from "@/services/restaurantService";
 import { getReviewStats } from "@/services/reviewsService";
 import {
-    getDiningSpotVisibility,
-    getOwnerStatus,
-    getUserSubmissions,
-    SpotSubmission,
-    toggleDiningSpotVisibility,
+  getDiningSpotVisibility,
+  getOwnerStatus,
+  getUserSubmissions,
+  SpotSubmission,
+  toggleDiningSpotVisibility,
 } from "@/services/spotSubmissionService";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
 import BottomSheet, {
-    BottomSheetBackdrop,
-    BottomSheetScrollView,
+  BottomSheetBackdrop,
+  BottomSheetScrollView,
 } from "@gorhom/bottom-sheet";
 import * as Print from "expo-print";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Sharing from "expo-sharing";
 import React, {
-    useCallback,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
 } from "react";
 import {
-    ActivityIndicator,
-    Platform,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Switch,
-    Text,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -97,7 +99,9 @@ export default function OwnerDashboardScreen() {
   const [inviteCodeCountdown, setInviteCodeCountdown] = useState<number>(0);
   const [loadingCollaborators, setLoadingCollaborators] = useState(false);
   const [generatingCode, setGeneratingCode] = useState(false);
-  const inviteCodeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const inviteCodeTimerRef = useRef<ReturnType<typeof setInterval> | null>(
+    null,
+  );
 
   // Bottom sheet for price history
   const bottomSheetRef = useRef<BottomSheet>(null);
@@ -105,7 +109,7 @@ export default function OwnerDashboardScreen() {
 
   // Helper to get restaurant ID from either type
   const getRestaurantId = (
-    restaurant: RestaurantData | null
+    restaurant: RestaurantData | null,
   ): string | null => {
     if (!restaurant) return null;
     // DiningSpot has 'id', SpotSubmission has 'dining_spot_id' or 'restaurant_id'
@@ -180,7 +184,7 @@ export default function OwnerDashboardScreen() {
       // Get all approved submissions for this owner
       const submissions = await getUserSubmissions(ownerStatus.id);
       const approved = submissions.filter(
-        (s) => s.submission_status === "approved"
+        (s) => s.submission_status === "approved",
       );
       setRestaurants(approved);
 
@@ -239,12 +243,12 @@ export default function OwnerDashboardScreen() {
         } catch (error) {
           logger.error(
             "[OwnerDashboard] Error loading restaurant details:",
-            error
+            error,
           );
         }
       }
     },
-    []
+    [],
   );
 
   useEffect(() => {
@@ -267,7 +271,7 @@ export default function OwnerDashboardScreen() {
 
     const { success, error } = await toggleDiningSpotVisibility(
       restaurantId,
-      newVisibility
+      newVisibility,
     );
 
     if (success) {
@@ -331,9 +335,9 @@ export default function OwnerDashboardScreen() {
     if (inviteCodeTimerRef.current) {
       clearInterval(inviteCodeTimerRef.current);
     }
-    
+
     setInviteCodeCountdown(INVITE_CODE_DURATION);
-    
+
     inviteCodeTimerRef.current = setInterval(() => {
       setInviteCodeCountdown((prev) => {
         if (prev <= 1) {
@@ -359,7 +363,12 @@ export default function OwnerDashboardScreen() {
         });
       }
     }
-  }, [inviteCodeCountdown, inviteCode, selectedRestaurant, startInviteCodeTimer]);
+  }, [
+    inviteCodeCountdown,
+    inviteCode,
+    selectedRestaurant,
+    startInviteCodeTimer,
+  ]);
 
   // Cleanup timer on unmount
   useEffect(() => {
@@ -416,7 +425,7 @@ export default function OwnerDashboardScreen() {
             if (result.success) {
               haptics.success();
               setCollaborators((prev) =>
-                prev.filter((c) => c.id !== collab.id)
+                prev.filter((c) => c.id !== collab.id),
               );
               showToast({
                 message: `${helperName} has been removed from the team`,
@@ -525,10 +534,10 @@ export default function OwnerDashboardScreen() {
     const volatileItems = menuStability.filter((m) => m.status === "volatile");
 
     const totalIncreases = priceHistory.filter(
-      (r) => r.price_change > 0
+      (r) => r.price_change > 0,
     ).length;
     const totalDecreases = priceHistory.filter(
-      (r) => r.price_change < 0
+      (r) => r.price_change < 0,
     ).length;
     const avgChange =
       priceHistory.length > 0
@@ -554,10 +563,10 @@ export default function OwnerDashboardScreen() {
         // Track oldest and newest prices based on date
         const recordDate = new Date(record.changed_at).getTime();
         const currentOldest = new Date(
-          acc[record.menu_item_name].oldestDate
+          acc[record.menu_item_name].oldestDate,
         ).getTime();
         const currentNewest = new Date(
-          acc[record.menu_item_name].newestDate
+          acc[record.menu_item_name].newestDate,
         ).getTime();
 
         if (recordDate < currentOldest) {
@@ -581,7 +590,7 @@ export default function OwnerDashboardScreen() {
           oldestDate: string;
           newestDate: string;
         }
-      >
+      >,
     );
 
     // Calculate net change as newest price - oldest price
@@ -591,7 +600,7 @@ export default function OwnerDashboardScreen() {
     }));
     const maxChange = Math.max(
       ...itemSummary.map((i) => Math.abs(i.totalChange)),
-      1
+      1,
     );
 
     // Generate bar chart for items
@@ -682,10 +691,10 @@ export default function OwnerDashboardScreen() {
         const price = minPrice + ((maxPrice - minPrice) * i) / numYTicks;
         const y = scaleY(price);
         yAxisLabels.push(
-          `<text x="${padding.left - 8}" y="${y + 4}" text-anchor="end" font-size="9" fill="#6B7280">₱${price.toFixed(0)}</text>`
+          `<text x="${padding.left - 8}" y="${y + 4}" text-anchor="end" font-size="9" fill="#6B7280">₱${price.toFixed(0)}</text>`,
         );
         gridLines.push(
-          `<line x1="${padding.left}" y1="${y}" x2="${svgWidth - padding.right}" y2="${y}" stroke="#E5E7EB" stroke-dasharray="3,3"/>`
+          `<line x1="${padding.left}" y1="${y}" x2="${svgWidth - padding.right}" y2="${y}" stroke="#E5E7EB" stroke-dasharray="3,3"/>`,
         );
       }
 
@@ -693,7 +702,7 @@ export default function OwnerDashboardScreen() {
       const xAxisLabels: string[] = [];
       const numXTicks = Math.min(
         6,
-        Math.ceil(dateRange / (24 * 60 * 60 * 1000))
+        Math.ceil(dateRange / (24 * 60 * 60 * 1000)),
       );
       for (let i = 0; i <= numXTicks; i++) {
         const timestamp = minDate + (dateRange * i) / numXTicks;
@@ -704,7 +713,7 @@ export default function OwnerDashboardScreen() {
           day: "numeric",
         });
         xAxisLabels.push(
-          `<text x="${x}" y="${svgHeight - padding.bottom + 20}" text-anchor="middle" font-size="9" fill="#6B7280">${dateStr}</text>`
+          `<text x="${x}" y="${svgHeight - padding.bottom + 20}" text-anchor="middle" font-size="9" fill="#6B7280">${dateStr}</text>`,
         );
       }
 
@@ -725,7 +734,7 @@ export default function OwnerDashboardScreen() {
         // Sort changes by date
         const sortedChanges = [...item.changes].sort(
           (a, b) =>
-            new Date(a.changed_at).getTime() - new Date(b.changed_at).getTime()
+            new Date(a.changed_at).getTime() - new Date(b.changed_at).getTime(),
         );
 
         // Add initial point (old_price from first change)
@@ -755,7 +764,7 @@ export default function OwnerDashboardScreen() {
             .join(" ");
 
           lines.push(
-            `<path d="${pathPoints}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`
+            `<path d="${pathPoints}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
           );
 
           // Add dots at each data point
@@ -763,7 +772,7 @@ export default function OwnerDashboardScreen() {
             const x = scaleX(p.date);
             const y = scaleY(p.price);
             lines.push(
-              `<circle cx="${x}" cy="${y}" r="4" fill="${color}" stroke="white" stroke-width="1.5"/>`
+              `<circle cx="${x}" cy="${y}" r="4" fill="${color}" stroke="white" stroke-width="1.5"/>`,
             );
           });
         }
@@ -1217,19 +1226,20 @@ export default function OwnerDashboardScreen() {
         opacity={0.5}
       />
     ),
-    []
+    [],
   );
 
   if (isLoading) {
     return (
-      <View
+      <SafeAreaView
         style={[
           styles.loadingContainer,
           { backgroundColor: colors.background },
         ]}
+        edges={["top", "left", "right"]}
       >
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
+        <DashboardStatsSkeleton />
+      </SafeAreaView>
     );
   }
 
@@ -1402,7 +1412,7 @@ export default function OwnerDashboardScreen() {
                 <TouchableOpacity
                   onPress={() => {
                     const currentIndex = restaurants.findIndex(
-                      (r) => r.id === selectedRestaurant?.id
+                      (r) => r.id === selectedRestaurant?.id,
                     );
                     const nextIndex = (currentIndex + 1) % restaurants.length;
                     setSelectedRestaurant(restaurants[nextIndex]);
@@ -1489,7 +1499,7 @@ export default function OwnerDashboardScreen() {
               const restaurantId = getRestaurantId(selectedRestaurant);
               if (isAdminMode && restaurantId) {
                 safePush(
-                  `/(owner)/sales-logger?adminMode=true&restaurantId=${restaurantId}` as any
+                  `/(owner)/sales-logger?adminMode=true&restaurantId=${restaurantId}` as any,
                 );
               } else {
                 safePush("/(owner)/sales-logger" as any);
@@ -1526,7 +1536,7 @@ export default function OwnerDashboardScreen() {
               const restaurantId = getRestaurantId(selectedRestaurant);
               if (isAdminMode && restaurantId) {
                 safePush(
-                  `/(owner)/sales-history?adminMode=true&restaurantId=${restaurantId}` as any
+                  `/(owner)/sales-history?adminMode=true&restaurantId=${restaurantId}` as any,
                 );
               } else {
                 safePush("/(owner)/sales-history" as any);
@@ -1713,17 +1723,47 @@ export default function OwnerDashboardScreen() {
                 ]}
               >
                 <View style={{ flex: 1 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 8,
+                    }}
+                  >
                     <ThemedText variant="small" color="secondary">
                       Invite Code
                     </ThemedText>
-                    <View style={[styles.countdownBadge, { backgroundColor: inviteCodeCountdown <= 10 ? colors.error + '20' : colors.primary + '20' }]}>
-                      <Ionicons 
-                        name="time-outline" 
-                        size={12} 
-                        color={inviteCodeCountdown <= 10 ? colors.error : colors.primary} 
+                    <View
+                      style={[
+                        styles.countdownBadge,
+                        {
+                          backgroundColor:
+                            inviteCodeCountdown <= 10
+                              ? colors.error + "20"
+                              : colors.primary + "20",
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name="time-outline"
+                        size={12}
+                        color={
+                          inviteCodeCountdown <= 10
+                            ? colors.error
+                            : colors.primary
+                        }
                       />
-                      <Text style={[styles.countdownText, { color: inviteCodeCountdown <= 10 ? colors.error : colors.primary }]}>
+                      <Text
+                        style={[
+                          styles.countdownText,
+                          {
+                            color:
+                              inviteCodeCountdown <= 10
+                                ? colors.error
+                                : colors.primary,
+                          },
+                        ]}
+                      >
                         {inviteCodeCountdown}s
                       </Text>
                     </View>
@@ -1829,6 +1869,11 @@ export default function OwnerDashboardScreen() {
               diningSpotId={getRestaurantId(selectedRestaurant) || ""}
             />
           </View>
+        )}
+
+        {/* Analytics Dashboard - Views & Engagement */}
+        {selectedRestaurant && getRestaurantId(selectedRestaurant) && (
+          <AnalyticsCharts spotId={getRestaurantId(selectedRestaurant) || ""} />
         )}
 
         {/* Restaurant Stats */}

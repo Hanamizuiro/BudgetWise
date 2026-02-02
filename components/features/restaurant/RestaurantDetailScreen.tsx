@@ -1,3 +1,4 @@
+import { SchoolYearBadge } from "@/components/common/SchoolYearBadge";
 import MenuTab from "@/components/features/restaurant/tabs/MenuTab";
 import OverviewTab from "@/components/features/restaurant/tabs/OverviewTab";
 import ReviewsTab from "@/components/features/restaurant/tabs/ReviewsTab";
@@ -8,24 +9,23 @@ import { useFavorites } from "@/contexts/FavoritesContext";
 import { useMapFocus } from "@/contexts/MapFocusContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import {
-    subscribeToDiningSpotsChanges,
-    unsubscribeChannel,
+  subscribeToDiningSpotsChanges,
+  unsubscribeChannel,
 } from "@/services/realtimeSync";
 import { DiningSpot, getDiningSpotById } from "@/services/restaurantService";
 import { logger } from "@/utils/logger";
 import { navigateToTab } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
 import { RealtimeChannel } from "@supabase/supabase-js";
-import { useRouter } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
 import {
-    ActivityIndicator,
-    Image,
-    Linking,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Image,
+  Linking,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -49,7 +49,6 @@ export default function RestaurantDetailScreen({
   highlightedMenuItemId,
 }: RestaurantDetailScreenProps) {
   const { theme } = useTheme();
-  const router = useRouter();
   const { focusOnSpot } = useMapFocus();
   const insets = useSafeAreaInsets();
   const { isFavorite, toggleFavorite } = useFavorites();
@@ -91,7 +90,7 @@ export default function RestaurantDetailScreen({
   useEffect(() => {
     logger.log(
       "[RestaurantDetailScreen] Setting up real-time subscription for spot:",
-      spot.id
+      spot.id,
     );
 
     // Subscribe to dining spots changes
@@ -103,7 +102,7 @@ export default function RestaurantDetailScreen({
         if (updatedSpotData && updatedSpotData.id === spot.id) {
           logger.log(
             "[RestaurantDetailScreen] Spot updated, refreshing data:",
-            payload.eventType
+            payload.eventType,
           );
 
           // Fetch fresh data
@@ -117,7 +116,7 @@ export default function RestaurantDetailScreen({
             }
           }
         }
-      }
+      },
     );
 
     realtimeChannelsRef.current = [diningSpotsChannel];
@@ -125,7 +124,7 @@ export default function RestaurantDetailScreen({
     // Cleanup subscriptions
     return () => {
       logger.log(
-        "[RestaurantDetailScreen] Cleaning up real-time subscriptions"
+        "[RestaurantDetailScreen] Cleaning up real-time subscriptions",
       );
       realtimeChannelsRef.current.forEach((channel) => {
         unsubscribeChannel(channel);
@@ -257,12 +256,25 @@ export default function RestaurantDetailScreen({
   // Filter tabs based on spot type
   // Campus services: show overview + services tab (if has_items_list is true)
   // Dining spots: show all tabs
-  const tabs = spot.spot_type === "campus_service" 
-    ? [
-        { id: "overview" as TabType, label: "Overview", icon: "information-circle-outline" },
-        ...((spot as any).has_items_list ? [{ id: "services" as TabType, label: "Services", icon: "list-outline" }] : []),
-      ]
-    : allTabs;
+  const tabs =
+    spot.spot_type === "campus_service"
+      ? [
+          {
+            id: "overview" as TabType,
+            label: "Overview",
+            icon: "information-circle-outline",
+          },
+          ...((spot as any).has_items_list
+            ? [
+                {
+                  id: "services" as TabType,
+                  label: "Services",
+                  icon: "list-outline",
+                },
+              ]
+            : []),
+        ]
+      : allTabs;
 
   const favorite = isFavorite(spot.id);
 
@@ -287,7 +299,11 @@ export default function RestaurantDetailScreen({
             { top: insets.top + 12 },
           ]}
         >
-          <Ionicons name="arrow-back" size={24} color="#fff" />
+          <Ionicons
+            name="arrow-back"
+            size={24}
+            color={theme.colors.textInverse}
+          />
         </TouchableOpacity>
       </View>
 
@@ -298,12 +314,20 @@ export default function RestaurantDetailScreen({
         ]}
       >
         <View style={styles.detailHeaderRow}>
-          <Text
-            style={[styles.detailTitle, { color: theme.colors.text }]}
-            numberOfLines={2}
-          >
-            {spot.name}
-          </Text>
+          <View style={styles.titleContainer}>
+            <Text
+              style={[styles.detailTitle, { color: theme.colors.text }]}
+              numberOfLines={2}
+            >
+              {spot.name}
+            </Text>
+            {/* School Year Verification Badge - shows price validity */}
+            {spot.spot_type !== "campus_service" && (
+              <View style={styles.verificationBadge}>
+                <SchoolYearBadge variant="compact" size="small" showInfo />
+              </View>
+            )}
+          </View>
           <View style={styles.headerActions}>
             {spot.foodpanda_url && (
               <TouchableOpacity
@@ -315,7 +339,11 @@ export default function RestaurantDetailScreen({
                 onPress={handleOpenFoodPanda}
                 activeOpacity={0.7}
               >
-                <Ionicons name="fast-food" size={20} color="#fff" />
+                <Ionicons
+                  name="fast-food"
+                  size={20}
+                  color={theme.colors.textInverse}
+                />
               </TouchableOpacity>
             )}
             <TouchableOpacity
@@ -421,8 +449,19 @@ export default function RestaurantDetailScreen({
           onPress={handleNavigate}
           activeOpacity={0.9}
         >
-          <Ionicons name="navigate" size={20} color="#fff" />
-          <Text style={styles.floatingButtonText}>Locate on Map</Text>
+          <Ionicons
+            name="navigate"
+            size={20}
+            color={theme.colors.textInverse}
+          />
+          <Text
+            style={[
+              styles.floatingButtonText,
+              { color: theme.colors.textInverse },
+            ]}
+          >
+            Locate on Map
+          </Text>
         </TouchableOpacity>
       </View>
 
@@ -495,11 +534,16 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     marginBottom: 16,
   },
-  detailTitle: {
+  titleContainer: {
     flex: 1,
+    marginRight: 12,
+  },
+  detailTitle: {
     fontSize: 28,
     fontWeight: "bold",
-    marginRight: 12,
+  },
+  verificationBadge: {
+    marginTop: 8,
   },
   headerActions: {
     flexDirection: "row",
@@ -533,7 +577,6 @@ const styles = StyleSheet.create({
   metaPillText: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#fff",
   },
   metaSecondaryText: {
     fontSize: 12,
@@ -597,7 +640,6 @@ const styles = StyleSheet.create({
     marginLeft: 10,
     fontSize: 16,
     fontWeight: "700",
-    color: "#fff",
     letterSpacing: 0.5,
   },
 });

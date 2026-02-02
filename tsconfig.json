@@ -5,6 +5,7 @@
     "paths": {
       "@/*": ["./*"]
     },
+    "typeRoots": ["./node_modules/@types", "./types"],
     "types": ["jest"]
   },
   "include": [
@@ -13,7 +14,8 @@
     ".expo/types/**/*.ts",
     "expo-env.d.ts",
     "__tests__/**/*.ts",
-    "__tests__/**/*.tsx"
+    "__tests__/**/*.tsx",
+    "types/**/*.d.ts"
   ],
   "exclude": ["node_modules"]
 }

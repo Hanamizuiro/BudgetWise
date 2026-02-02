@@ -85,20 +85,20 @@ const ToastItemComponent: React.FC<{
       case "success":
         return {
           icon: "checkmark-circle" as const,
-          bgColor: "#10B981",
-          iconColor: "#FFFFFF",
+          bgColor: theme.colors.success,
+          iconColor: theme.colors.textInverse,
         };
       case "error":
         return {
           icon: "close-circle" as const,
-          bgColor: "#EF4444",
-          iconColor: "#FFFFFF",
+          bgColor: theme.colors.error,
+          iconColor: theme.colors.textInverse,
         };
       case "warning":
         return {
           icon: "warning" as const,
-          bgColor: "#F59E0B",
-          iconColor: "#FFFFFF",
+          bgColor: theme.colors.warning,
+          iconColor: theme.colors.textInverse,
         };
       case "info":
       default:
@@ -149,7 +149,11 @@ const ToastItemComponent: React.FC<{
           <Text
             style={[
               styles.toastMessage,
-              { color: isColoredBg ? "#FFFFFF" : theme.colors.text },
+              {
+                color: isColoredBg
+                  ? theme.colors.textInverse
+                  : theme.colors.text,
+              },
             ]}
             numberOfLines={2}
           >
@@ -169,7 +173,11 @@ const ToastItemComponent: React.FC<{
             <Text
               style={[
                 styles.actionText,
-                { color: isColoredBg ? "#FFFFFF" : theme.colors.primary },
+                {
+                  color: isColoredBg
+                    ? theme.colors.textInverse
+                    : theme.colors.primary,
+                },
               ]}
             >
               {toast.action.label}
@@ -191,7 +199,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const insets = useSafeAreaInsets();
   const timeoutRefs = useRef<Map<string, ReturnType<typeof setTimeout>>>(
-    new Map()
+    new Map(),
   );
 
   const hideToast = useCallback((id: string) => {
@@ -226,7 +234,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({
       const timeout = setTimeout(() => hideToast(id), duration);
       timeoutRefs.current.set(id, timeout);
     },
-    [hideToast]
+    [hideToast],
   );
 
   return (

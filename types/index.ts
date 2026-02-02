@@ -5,23 +5,36 @@
 
 // Re-export database types for Supabase operations
 export type {
-    Database, Enums,
-    FunctionArgs,
-    FunctionReturns, Tables,
-    TablesInsert,
-    TablesUpdate
+  Database,
+  Enums,
+  FunctionArgs,
+  FunctionReturns,
+  Tables,
+  TablesInsert,
+  TablesUpdate,
 } from "./database";
 
 // Re-export Mapbox types
 export type {
-    CameraProps,
-    CameraRef, CircleLayerProps,
-    CircleLayerStyle, DirectionsManeuver, DirectionsRoute,
-    DirectionsStep, ImagesProps, LineLayerProps,
-    LineLayerStyle, MapViewProps,
-    MapViewRef, MapboxLocation, MarkerViewProps, PointAnnotationProps, ShapeSourceProps,
-    SymbolLayerProps,
-    SymbolLayerStyle, UserLocationProps
+  CameraProps,
+  CameraRef,
+  CircleLayerProps,
+  CircleLayerStyle,
+  DirectionsManeuver,
+  DirectionsRoute,
+  DirectionsStep,
+  ImagesProps,
+  LineLayerProps,
+  LineLayerStyle,
+  MapViewProps,
+  MapViewRef,
+  MapboxLocation,
+  MarkerViewProps,
+  PointAnnotationProps,
+  ShapeSourceProps,
+  SymbolLayerProps,
+  SymbolLayerStyle,
+  UserLocationProps,
 } from "./mapbox";
 
 /**
@@ -170,11 +183,35 @@ export type Review = {
   moderation_reason?: string | null;
   moderated_by?: string | null;
   moderated_at?: string | null;
+  // Voting fields
+  helpful_count?: number;
+  unhelpful_count?: number;
   user?: {
     full_name: string;
     avatar_url: string | null;
   };
 };
+
+/**
+ * Review vote type for helpful/unhelpful voting
+ */
+export type ReviewVote = {
+  id: string;
+  review_id: string;
+  user_id: string;
+  vote_type: "helpful" | "unhelpful";
+  created_at: string;
+};
+
+/**
+ * Review sort options for filtering and sorting
+ */
+export type ReviewSortOption =
+  | "newest"
+  | "oldest"
+  | "highest_rating"
+  | "lowest_rating"
+  | "most_helpful";
 
 /**
  * Favorite data structure
@@ -333,6 +370,8 @@ export type ReviewWithProfile = Review & {
   user_name: string | null;
   user_avatar: string | null;
   user_avatar_url?: string | null; // Alternative field name from some queries
+  // User's vote on this review (if they've voted)
+  user_vote?: "helpful" | "unhelpful" | null;
 };
 
 /**

@@ -1,27 +1,27 @@
 import { useTheme } from "@/contexts/ThemeContext";
 import {
-    createServiceItem,
-    deleteServiceItem,
-    getServiceItems,
-    ServiceItem,
-    updateServiceItem,
+  createServiceItem,
+  deleteServiceItem,
+  getServiceItems,
+  ServiceItem,
+  updateServiceItem,
 } from "@/services/adminService";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    findNodeHandle,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Alert,
+  findNodeHandle,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 
 interface ServiceItemsTabProps {
@@ -62,12 +62,12 @@ export default function ServiceItemsTab({
   const [isSaving, setIsSaving] = useState(false);
 
   const [highlightedItem, setHighlightedItem] = useState<string | null>(
-    highlightedItemId || null
+    highlightedItemId || null,
   );
   const scrollViewRef = React.useRef<ScrollView>(null);
   const itemRefsMap = React.useRef<Record<string, View | null>>({});
   const highlightTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(
-    null
+    null,
   );
 
   const loadItems = useCallback(async () => {
@@ -86,7 +86,9 @@ export default function ServiceItemsTab({
     if (highlightedItemId && !isLoading && items.length > 0) {
       const timer = setTimeout(() => {
         const itemRef = itemRefsMap.current[highlightedItemId];
-        const scrollNode = scrollViewRef.current ? findNodeHandle(scrollViewRef.current) : null;
+        const scrollNode = scrollViewRef.current
+          ? findNodeHandle(scrollViewRef.current)
+          : null;
         if (itemRef && scrollNode) {
           itemRef.measureLayout(
             scrollNode,
@@ -95,15 +97,15 @@ export default function ServiceItemsTab({
             },
             () =>
               logger.warn(
-                "[ServiceItemsTab] Failed to measure highlighted item"
-              )
+                "[ServiceItemsTab] Failed to measure highlighted item",
+              ),
           );
         }
 
         // Clear highlight after 2 seconds
         highlightTimerRef.current = setTimeout(
           () => setHighlightedItem(null),
-          2000
+          2000,
         );
       }, 300);
 
@@ -127,7 +129,7 @@ export default function ServiceItemsTab({
       acc[category].push(item);
       return acc;
     },
-    {} as Record<string, ServiceItem[]>
+    {} as Record<string, ServiceItem[]>,
   );
 
   const sortedCategories = Object.keys(groupedItems).sort((a, b) => {
@@ -218,7 +220,7 @@ export default function ServiceItemsTab({
             }
           },
         },
-      ]
+      ],
     );
   };
 
@@ -243,8 +245,13 @@ export default function ServiceItemsTab({
             },
           ]}
         >
-          <Ionicons name="information-circle" size={24} color="#FFFFFF" />
-          <Text style={[styles.noticeText, { color: "#FFFFFF" }]}
+          <Ionicons
+            name="information-circle"
+            size={24}
+            color={theme.colors.textInverse}
+          />
+          <Text
+            style={[styles.noticeText, { color: theme.colors.textInverse }]}
           >
             Services list not available yet.
           </Text>
@@ -262,11 +269,21 @@ export default function ServiceItemsTab({
             Items & Services
           </Text>
           <TouchableOpacity
-            style={[styles.addButton, { backgroundColor: theme.colors.primary }]}
+            style={[
+              styles.addButton,
+              { backgroundColor: theme.colors.primary },
+            ]}
             onPress={openAddModal}
           >
-            <Ionicons name="add" size={20} color="#FFFFFF" />
-            <Text style={styles.addButtonText}>Add Item</Text>
+            <Ionicons name="add" size={20} color={theme.colors.textInverse} />
+            <Text
+              style={[
+                styles.addButtonText,
+                { color: theme.colors.textInverse },
+              ]}
+            >
+              Add Item
+            </Text>
           </TouchableOpacity>
         </View>
       )}
@@ -308,130 +325,135 @@ export default function ServiceItemsTab({
         <>
           {renderHeader()}
           <View style={styles.itemsList}>
-          {sortedCategories.map((category) => (
-            <View key={category} style={styles.categorySection}>
-              <View style={styles.categoryHeader}>
-                <Ionicons
-                  name="pricetag-outline"
-                  size={20}
-                  color={theme.colors.primary}
-                />
-                <Text style={[styles.categoryName, { color: theme.colors.text }]}>
-                  {category}
-                </Text>
-              </View>
-
-              {groupedItems[category].map((item) => {
-                const isHighlighted = highlightedItem === item.id;
-
-                return (
-                  <TouchableOpacity
-                    key={item.id}
-                    ref={(ref) => {
-                      if (ref) {
-                        itemRefsMap.current[item.id] = ref;
-                      }
-                    }}
-                    style={[
-                      styles.itemCard,
-                      {
-                        backgroundColor: isHighlighted
-                          ? theme.colors.primary + "10"
-                          : theme.colors.surface,
-                        borderColor: isHighlighted
-                          ? theme.colors.primary
-                          : theme.colors.border,
-                        borderWidth: isHighlighted ? 2 : 1,
-                        opacity: item.is_available ? 1 : 0.6,
-                      },
-                    ]}
-                    onPress={() => isAdmin && openEditModal(item)}
-                    disabled={!isAdmin}
-                    activeOpacity={isAdmin ? 0.7 : 1}
+            {sortedCategories.map((category) => (
+              <View key={category} style={styles.categorySection}>
+                <View style={styles.categoryHeader}>
+                  <Ionicons
+                    name="pricetag-outline"
+                    size={20}
+                    color={theme.colors.primary}
+                  />
+                  <Text
+                    style={[styles.categoryName, { color: theme.colors.text }]}
                   >
-                    <View style={styles.itemHeader}>
-                      <View style={styles.itemTitleRow}>
-                        <Text
-                          style={[styles.itemName, { color: theme.colors.text }]}
-                        >
-                          {item.name}
-                        </Text>
-                        {!item.is_available && (
-                          <View
+                    {category}
+                  </Text>
+                </View>
+
+                {groupedItems[category].map((item) => {
+                  const isHighlighted = highlightedItem === item.id;
+
+                  return (
+                    <TouchableOpacity
+                      key={item.id}
+                      ref={(ref) => {
+                        if (ref) {
+                          itemRefsMap.current[item.id] = ref;
+                        }
+                      }}
+                      style={[
+                        styles.itemCard,
+                        {
+                          backgroundColor: isHighlighted
+                            ? theme.colors.primary + "10"
+                            : theme.colors.surface,
+                          borderColor: isHighlighted
+                            ? theme.colors.primary
+                            : theme.colors.border,
+                          borderWidth: isHighlighted ? 2 : 1,
+                          opacity: item.is_available ? 1 : 0.6,
+                        },
+                      ]}
+                      onPress={() => isAdmin && openEditModal(item)}
+                      disabled={!isAdmin}
+                      activeOpacity={isAdmin ? 0.7 : 1}
+                    >
+                      <View style={styles.itemHeader}>
+                        <View style={styles.itemTitleRow}>
+                          <Text
                             style={[
-                              styles.unavailableBadge,
-                              { backgroundColor: theme.colors.error + "20" },
+                              styles.itemName,
+                              { color: theme.colors.text },
                             ]}
                           >
-                            <Text
+                            {item.name}
+                          </Text>
+                          {!item.is_available && (
+                            <View
                               style={[
-                                styles.unavailableText,
-                                { color: theme.colors.error },
+                                styles.unavailableBadge,
+                                { backgroundColor: theme.colors.error + "20" },
                               ]}
                             >
-                              Unavailable
-                            </Text>
-                          </View>
+                              <Text
+                                style={[
+                                  styles.unavailableText,
+                                  { color: theme.colors.error },
+                                ]}
+                              >
+                                Unavailable
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+
+                        {item.price !== null && (
+                          <Text
+                            style={[
+                              styles.itemPrice,
+                              { color: theme.colors.primary },
+                            ]}
+                          >
+                            ₱{item.price.toFixed(0)}
+                          </Text>
                         )}
                       </View>
 
-                      {item.price !== null && (
+                      {item.description && (
                         <Text
                           style={[
-                            styles.itemPrice,
-                            { color: theme.colors.primary },
+                            styles.itemDescription,
+                            { color: theme.colors.textSecondary },
                           ]}
+                          numberOfLines={3}
                         >
-                          ₱{item.price.toFixed(0)}
+                          {item.description}
                         </Text>
                       )}
-                    </View>
 
-                    {item.description && (
-                      <Text
-                        style={[
-                          styles.itemDescription,
-                          { color: theme.colors.textSecondary },
-                        ]}
-                        numberOfLines={3}
-                      >
-                        {item.description}
-                      </Text>
-                    )}
-
-                    {isAdmin && (
-                      <View style={styles.itemActions}>
-                        <TouchableOpacity
-                          onPress={() => toggleAvailability(item)}
-                          style={styles.actionBtn}
-                        >
-                          <Ionicons
-                            name={
-                              item.is_available
-                                ? "eye-outline"
-                                : "eye-off-outline"
-                            }
-                            size={18}
-                            color={theme.colors.textSecondary}
-                          />
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          onPress={() => handleDelete(item)}
-                          style={styles.actionBtn}
-                        >
-                          <Ionicons
-                            name="trash-outline"
-                            size={18}
-                            color={theme.colors.error}
-                          />
-                        </TouchableOpacity>
-                      </View>
-                    )}
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          ))}
+                      {isAdmin && (
+                        <View style={styles.itemActions}>
+                          <TouchableOpacity
+                            onPress={() => toggleAvailability(item)}
+                            style={styles.actionBtn}
+                          >
+                            <Ionicons
+                              name={
+                                item.is_available
+                                  ? "eye-outline"
+                                  : "eye-off-outline"
+                              }
+                              size={18}
+                              color={theme.colors.textSecondary}
+                            />
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => handleDelete(item)}
+                            style={styles.actionBtn}
+                          >
+                            <Ionicons
+                              name="trash-outline"
+                              size={18}
+                              color={theme.colors.error}
+                            />
+                          </TouchableOpacity>
+                        </View>
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            ))}
           </View>
         </>
       )}
@@ -547,7 +569,10 @@ export default function ServiceItemsTab({
                 ]}
                 value={formData.price}
                 onChangeText={(text) =>
-                  setFormData({ ...formData, price: text.replace(/[^0-9.]/g, "") })
+                  setFormData({
+                    ...formData,
+                    price: text.replace(/[^0-9.]/g, ""),
+                  })
                 }
                 placeholder="0.00"
                 placeholderTextColor={theme.colors.textSecondary}
@@ -603,7 +628,12 @@ export default function ServiceItemsTab({
                     })
                   }
                 >
-                  <Text style={styles.toggleButtonText}>
+                  <Text
+                    style={[
+                      styles.toggleButtonText,
+                      { color: theme.colors.textInverse },
+                    ]}
+                  >
                     {formData.is_available ? "Yes" : "No"}
                   </Text>
                 </TouchableOpacity>
@@ -628,7 +658,10 @@ export default function ServiceItemsTab({
   }
 
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.scrollContent}>
+    <ScrollView
+      style={{ flex: 1 }}
+      contentContainerStyle={styles.scrollContent}
+    >
       {content}
     </ScrollView>
   );
@@ -661,7 +694,6 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   addButtonText: {
-    color: "#FFFFFF",
     fontSize: 14,
     fontWeight: "600",
   },
@@ -817,7 +849,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   toggleButtonText: {
-    color: "#FFFFFF",
     fontSize: 14,
     fontWeight: "600",
   },

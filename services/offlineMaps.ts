@@ -1,0 +1,457 @@
+/**
+ * Offline Maps Service
+ *
+ * Manages offline map tile packs for the BSU campus area.
+ * Allows users to download map tiles for use without internet.
+ *
+ * Uses @rnmapbox/maps OfflineManager API.
+ *
+ * @see https://github.com/rnmapbox/maps/blob/main/docs/OfflineManager.md
+ */
+
+import { LOCATION } from "@/constants/config";
+import { logger } from "@/utils/logger";
+import MapboxGL from "@rnmapbox/maps";
+
+// ============================================================================
+// Types
+// ============================================================================
+
+export interface OfflinePackMetadata {
+  name: string;
+  createdAt: string;
+  version: number;
+  bounds: OfflinePackBounds;
+  minZoom: number;
+  maxZoom: number;
+  styleURL: string;
+}
+
+export interface OfflinePackBounds {
+  ne: [number, number]; // [longitude, latitude]
+  sw: [number, number]; // [longitude, latitude]
+}
+
+export interface OfflinePackProgress {
+  name: string;
+  state: "inactive" | "active" | "complete" | "invalid" | "unknown";
+  percentage: number;
+  completedResourceCount: number;
+  completedResourceSize: number;
+  completedTileCount: number;
+  completedTileSize: number;
+  requiredResourceCount: number;
+  requiredResourceSize: number;
+}
+
+export interface OfflinePack {
+  name: string;
+  bounds: OfflinePackBounds;
+  metadata: OfflinePackMetadata;
+  status: OfflinePackProgress;
+}
+
+export interface DownloadOptions {
+  /** Pack name (unique identifier) */
+  name: string;
+  /** Map style URL */
+  styleURL?: string;
+  /** Bounding box for download area */
+  bounds?: OfflinePackBounds;
+  /** Minimum zoom level */
+  minZoom?: number;
+  /** Maximum zoom level */
+  maxZoom?: number;
+  /** Progress callback */
+  onProgress?: (progress: OfflinePackProgress) => void;
+}
+
+export interface OfflineMapResult {
+  success: boolean;
+  error?: string;
+}
+
+// ============================================================================
+// Constants
+// ============================================================================
+
+// BSU Campus bounds with padding
+export const BSU_OFFLINE_BOUNDS: OfflinePackBounds = {
+  // Northeast corner (top-right)
+  ne: [120.822, 14.864],
+  // Southwest corner (bottom-left)
+  sw: [120.808, 14.852],
+};
+
+// Default pack name for BSU campus
+export const BSU_PACK_NAME = "bsu-campus-offline";
+
+// Style URLs
+export const MAP_STYLES = {
+  streets: "mapbox://styles/mapbox/streets-v12",
+  outdoors: "mapbox://styles/mapbox/outdoors-v12",
+  light: "mapbox://styles/mapbox/light-v11",
+  dark: "mapbox://styles/mapbox/dark-v11",
+  satellite: "mapbox://styles/mapbox/satellite-streets-v12",
+} as const;
+
+// Recommended zoom levels for campus-scale offline maps
+const DEFAULT_MIN_ZOOM = 14;
+const DEFAULT_MAX_ZOOM = 18;
+
+// Estimated size per tile at different zoom levels (in KB)
+const TILE_SIZE_ESTIMATES: Record<number, number> = {
+  14: 25,
+  15: 30,
+  16: 35,
+  17: 40,
+  18: 50,
+};
+
+// ============================================================================
+// Helper Functions
+// ============================================================================
+
+/**
+ * Estimate download size for a region
+ */
+export function estimateDownloadSize(
+  bounds: OfflinePackBounds,
+  minZoom: number,
+  maxZoom: number,
+): { tiles: number; sizeMB: number } {
+  let totalTiles = 0;
+
+  for (let z = minZoom; z <= maxZoom; z++) {
+    // Calculate number of tiles at this zoom level
+    const [neLon, neLat] = bounds.ne;
+    const [swLon, swLat] = bounds.sw;
+
+    // Convert lat/lon to tile coordinates
+    const n = Math.pow(2, z);
+    const xMin = Math.floor(((swLon + 180) / 360) * n);
+    const xMax = Math.floor(((neLon + 180) / 360) * n);
+    const yMin = Math.floor(
+      ((1 -
+        Math.log(
+          Math.tan((neLat * Math.PI) / 180) +
+            1 / Math.cos((neLat * Math.PI) / 180),
+        ) /
+          Math.PI) /
+        2) *
+        n,
+    );
+    const yMax = Math.floor(
+      ((1 -
+        Math.log(
+          Math.tan((swLat * Math.PI) / 180) +
+            1 / Math.cos((swLat * Math.PI) / 180),
+        ) /
+          Math.PI) /
+        2) *
+        n,
+    );
+
+    const tilesAtZoom = (xMax - xMin + 1) * (yMax - yMin + 1);
+    totalTiles += tilesAtZoom;
+  }
+
+  // Estimate size based on average tile size
+  const avgTileSize =
+    Object.values(TILE_SIZE_ESTIMATES).reduce((a, b) => a + b, 0) /
+    Object.keys(TILE_SIZE_ESTIMATES).length;
+  const sizeMB = (totalTiles * avgTileSize) / 1024;
+
+  return {
+    tiles: totalTiles,
+    sizeMB: Math.round(sizeMB * 10) / 10,
+  };
+}
+
+// ============================================================================
+// Pack Management
+// ============================================================================
+
+/**
+ * Get all downloaded offline packs
+ */
+export async function getOfflinePacks(): Promise<OfflinePack[]> {
+  try {
+    const packs = await MapboxGL.offlineManager.getPacks();
+
+    if (!packs || packs.length === 0) {
+      return [];
+    }
+
+    return packs.map((pack: any) => ({
+      name: pack.name,
+      bounds: pack.bounds,
+      metadata: pack.metadata ? JSON.parse(pack.metadata) : {},
+      status: pack.status || {
+        state: "unknown",
+        percentage: 0,
+      },
+    }));
+  } catch (error) {
+    logger.error("[OfflineMaps] Error getting packs:", error);
+    return [];
+  }
+}
+
+/**
+ * Check if BSU campus pack is downloaded
+ */
+export async function isBSUPackDownloaded(): Promise<boolean> {
+  try {
+    const packs = await getOfflinePacks();
+    const bsuPack = packs.find((p) => p.name === BSU_PACK_NAME);
+    return bsuPack?.status?.state === "complete";
+  } catch (error) {
+    logger.error("[OfflineMaps] Error checking BSU pack:", error);
+    return false;
+  }
+}
+
+/**
+ * Get BSU pack download progress (0-100)
+ */
+export async function getBSUPackProgress(): Promise<number> {
+  try {
+    const packs = await getOfflinePacks();
+    const bsuPack = packs.find((p) => p.name === BSU_PACK_NAME);
+    return bsuPack?.status?.percentage ?? 0;
+  } catch (error) {
+    return 0;
+  }
+}
+
+// ============================================================================
+// Download Management
+// ============================================================================
+
+/**
+ * Download BSU campus offline map pack
+ */
+export async function downloadBSUCampus(
+  onProgress?: (progress: OfflinePackProgress) => void,
+  styleURL: string = MAP_STYLES.streets,
+): Promise<OfflineMapResult> {
+  return downloadOfflinePack({
+    name: BSU_PACK_NAME,
+    styleURL,
+    bounds: BSU_OFFLINE_BOUNDS,
+    minZoom: DEFAULT_MIN_ZOOM,
+    maxZoom: DEFAULT_MAX_ZOOM,
+    onProgress,
+  });
+}
+
+/**
+ * Download a custom offline map pack
+ */
+export async function downloadOfflinePack(
+  options: DownloadOptions,
+): Promise<OfflineMapResult> {
+  const {
+    name,
+    styleURL = MAP_STYLES.streets,
+    bounds = BSU_OFFLINE_BOUNDS,
+    minZoom = DEFAULT_MIN_ZOOM,
+    maxZoom = DEFAULT_MAX_ZOOM,
+    onProgress,
+  } = options;
+
+  logger.log("[OfflineMaps] Starting download:", {
+    name,
+    bounds,
+    minZoom,
+    maxZoom,
+  });
+
+  const estimate = estimateDownloadSize(bounds, minZoom, maxZoom);
+  logger.log("[OfflineMaps] Estimated size:", estimate);
+
+  try {
+    // Create metadata for the pack
+    const metadata: OfflinePackMetadata = {
+      name,
+      createdAt: new Date().toISOString(),
+      version: 1,
+      bounds,
+      minZoom,
+      maxZoom,
+      styleURL,
+    };
+
+    // Set up progress listener
+    const progressListener = (
+      offlineRegion: any,
+      status: OfflinePackProgress,
+    ) => {
+      if (offlineRegion.name === name) {
+        logger.log("[OfflineMaps] Progress:", {
+          name,
+          percentage: status.percentage,
+          state: status.state,
+        });
+        onProgress?.(status);
+      }
+    };
+
+    // Subscribe to progress events
+    MapboxGL.offlineManager.subscribe(name, progressListener);
+
+    // Create the offline pack
+    await MapboxGL.offlineManager.createPack(
+      {
+        name,
+        styleURL,
+        bounds: [bounds.ne, bounds.sw],
+        minZoom,
+        maxZoom,
+        metadata: JSON.stringify(metadata),
+      },
+      progressListener,
+    );
+
+    logger.log("[OfflineMaps] Pack created successfully:", name);
+
+    return { success: true };
+  } catch (error) {
+    logger.error("[OfflineMaps] Download error:", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Download failed",
+    };
+  }
+}
+
+/**
+ * Pause an active download
+ */
+export async function pauseDownload(name: string): Promise<OfflineMapResult> {
+  try {
+    await MapboxGL.offlineManager.pausePack(name);
+    logger.log("[OfflineMaps] Paused:", name);
+    return { success: true };
+  } catch (error) {
+    logger.error("[OfflineMaps] Pause error:", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Pause failed",
+    };
+  }
+}
+
+/**
+ * Resume a paused download
+ */
+export async function resumeDownload(name: string): Promise<OfflineMapResult> {
+  try {
+    await MapboxGL.offlineManager.resumePack(name);
+    logger.log("[OfflineMaps] Resumed:", name);
+    return { success: true };
+  } catch (error) {
+    logger.error("[OfflineMaps] Resume error:", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Resume failed",
+    };
+  }
+}
+
+/**
+ * Delete an offline pack
+ */
+export async function deletePack(name: string): Promise<OfflineMapResult> {
+  try {
+    await MapboxGL.offlineManager.deletePack(name);
+    logger.log("[OfflineMaps] Deleted:", name);
+    return { success: true };
+  } catch (error) {
+    logger.error("[OfflineMaps] Delete error:", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Delete failed",
+    };
+  }
+}
+
+/**
+ * Delete BSU campus pack
+ */
+export async function deleteBSUCampus(): Promise<OfflineMapResult> {
+  return deletePack(BSU_PACK_NAME);
+}
+
+/**
+ * Reset the pack database (use with caution!)
+ */
+export async function resetDatabase(): Promise<OfflineMapResult> {
+  try {
+    await MapboxGL.offlineManager.resetDatabase();
+    logger.log("[OfflineMaps] Database reset");
+    return { success: true };
+  } catch (error) {
+    logger.error("[OfflineMaps] Reset error:", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Reset failed",
+    };
+  }
+}
+
+// ============================================================================
+// Utility Functions
+// ============================================================================
+
+/**
+ * Get estimated download info for BSU campus
+ */
+export function getBSUDownloadInfo(): {
+  tiles: number;
+  sizeMB: number;
+  bounds: OfflinePackBounds;
+} {
+  const estimate = estimateDownloadSize(
+    BSU_OFFLINE_BOUNDS,
+    DEFAULT_MIN_ZOOM,
+    DEFAULT_MAX_ZOOM,
+  );
+
+  return {
+    ...estimate,
+    bounds: BSU_OFFLINE_BOUNDS,
+  };
+}
+
+/**
+ * Create bounds from center point and radius in meters
+ */
+export function createBoundsFromCenter(
+  center: { latitude: number; longitude: number },
+  radiusMeters: number,
+): OfflinePackBounds {
+  // Approximate conversion: 1 degree ≈ 111,320 meters
+  const latDelta = radiusMeters / 111320;
+  const lonDelta =
+    radiusMeters / (111320 * Math.cos((center.latitude * Math.PI) / 180));
+
+  return {
+    ne: [center.longitude + lonDelta, center.latitude + latDelta],
+    sw: [center.longitude - lonDelta, center.latitude - latDelta],
+  };
+}
+
+/**
+ * Create bounds around BSU with custom radius
+ */
+export function createBSUBounds(radiusMeters: number = 500): OfflinePackBounds {
+  return createBoundsFromCenter(
+    {
+      latitude: LOCATION.BSU_COORDINATES.latitude,
+      longitude: LOCATION.BSU_COORDINATES.longitude,
+    },
+    radiusMeters,
+  );
+}

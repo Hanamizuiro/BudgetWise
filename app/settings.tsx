@@ -8,7 +8,16 @@ import {
 import { useToast } from "@/components/ui/Toast";
 import { APP_INFO } from "@/constants/config";
 import { useAuth } from "@/contexts/AuthContext";
+import { useNotifications } from "@/contexts/NotificationContext";
 import { useTheme } from "@/contexts/ThemeContext";
+import {
+  DeleteAccountFormData,
+  deleteAccountSchema,
+  InviteCodeFormData,
+  inviteCodeSchema,
+  SupportTicketFormData,
+  supportTicketSchema,
+} from "@/lib/validations";
 import {
   deleteUserAccount,
   getCurrentUser,
@@ -19,13 +28,20 @@ import {
   getMyCollaborations,
   leaveCollaboration,
 } from "@/services/collaboratorService";
+import {
+  getNotificationPreferences,
+  NotificationPreferences,
+  updateNotificationPreferences,
+} from "@/services/notificationService";
 import { getOwnerStatus } from "@/services/spotSubmissionService";
 import { submitSupportMessage } from "@/services/supportService";
 import { logger } from "@/utils/logger";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -42,6 +58,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 export default function SettingsScreen() {
   const { theme, toggleTheme, isDark } = useTheme();
   const { user } = useAuth();
+  const { notificationsEnabled, pushSupported } = useNotifications();
   const router = useRouter();
   const colors = theme.colors;
   const { showAlert, AlertComponent } = useCustomAlert();
@@ -55,19 +72,101 @@ export default function SettingsScreen() {
     { id: string; name: string; owner_name: string }[]
   >([]);
   const [joinModalVisible, setJoinModalVisible] = useState(false);
-  const [inviteCode, setInviteCode] = useState("");
   const [isJoining, setIsJoining] = useState(false);
 
   // Password confirmation modal state
   const [deleteModalVisible, setDeleteModalVisible] = useState(false);
-  const [password, setPassword] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
 
   // Help & Support modal state
   const [helpModalVisible, setHelpModalVisible] = useState(false);
-  const [supportType, setSupportType] = useState<'bug' | 'feedback' | 'question'>('question');
-  const [supportSubject, setSupportSubject] = useState("");
-  const [supportMessage, setSupportMessage] = useState("");
+
+  // Invite code form
+  const {
+    control: inviteControl,
+    handleSubmit: handleInviteSubmit,
+    reset: resetInviteForm,
+    formState: { errors: inviteErrors },
+  } = useForm<InviteCodeFormData>({
+    resolver: zodResolver(inviteCodeSchema),
+    defaultValues: { code: "" },
+  });
+
+  // Delete account form
+  const {
+    control: deleteControl,
+    handleSubmit: handleDeleteSubmit,
+    reset: resetDeleteForm,
+    formState: { errors: deleteErrors },
+  } = useForm<DeleteAccountFormData>({
+    resolver: zodResolver(deleteAccountSchema),
+    defaultValues: { password: "" },
+  });
+
+  // Support ticket form
+  const {
+    control: supportControl,
+    handleSubmit: handleSupportSubmit,
+    reset: resetSupportForm,
+    watch: watchSupport,
+    setValue: setSupportValue,
+    formState: { errors: supportErrors },
+  } = useForm<SupportTicketFormData>({
+    resolver: zodResolver(supportTicketSchema),
+    defaultValues: { type: "question", subject: "", message: "" },
+  });
+
+  const supportType = watchSupport("type");
+
+  // Notification preferences state
+  const [notifPrefs, setNotifPrefs] = useState<NotificationPreferences>({
+    priceChangeAlerts: true,
+    favoriteSpotAlerts: true,
+    promotionAlerts: true,
+    reviewReplies: true,
+  });
+  const [loadingPrefs, setLoadingPrefs] = useState(true);
+
+  // Load notification preferences
+  useEffect(() => {
+    const loadPrefs = async () => {
+      if (!user) return;
+      try {
+        const prefs = await getNotificationPreferences(user.id);
+        setNotifPrefs(prefs);
+      } catch (error) {
+        logger.error("[Settings] Error loading notification prefs:", error);
+      } finally {
+        setLoadingPrefs(false);
+      }
+    };
+    loadPrefs();
+  }, [user]);
+
+  // Update notification preference
+  const handleNotifPrefChange = useCallback(
+    async (key: keyof NotificationPreferences, value: boolean) => {
+      if (!user) return;
+
+      // Optimistic update
+      setNotifPrefs((prev) => ({ ...prev, [key]: value }));
+
+      try {
+        const success = await updateNotificationPreferences(user.id, {
+          [key]: value,
+        });
+        if (!success) {
+          // Revert on failure
+          setNotifPrefs((prev) => ({ ...prev, [key]: !value }));
+          showToast("Failed to update preference", "error");
+        }
+      } catch (error) {
+        setNotifPrefs((prev) => ({ ...prev, [key]: !value }));
+        showToast("Failed to update preference", "error");
+      }
+    },
+    [user, showToast],
+  );
 
   // Check owner status on mount
   const checkOwnerStatus = useCallback(async () => {
@@ -97,15 +196,7 @@ export default function SettingsScreen() {
     setHelpModalVisible(true);
   };
 
-  const handleSubmitSupport = async () => {
-    if (!supportMessage.trim()) {
-      showToast({
-        message: "Please enter a message",
-        type: "error",
-      });
-      return;
-    }
-
+  const onSubmitSupport = async (data: SupportTicketFormData) => {
     if (!user?.email) {
       showToast({
         message: "Please log in to send a support message",
@@ -116,18 +207,16 @@ export default function SettingsScreen() {
 
     try {
       const result = await submitSupportMessage({
-        messageType: supportType,
-        subject: supportSubject.trim() || undefined,
-        message: supportMessage.trim(),
+        messageType: data.type,
+        subject: data.subject?.trim() || undefined,
+        message: data.message.trim(),
         userEmail: user.email,
         userId: user.id,
       });
 
       if (result.success) {
         // Reset form
-        setSupportSubject("");
-        setSupportMessage("");
-        setSupportType('question');
+        resetSupportForm();
         setHelpModalVisible(false);
         showToast({
           message: "Message sent! Our team will review it shortly.",
@@ -174,23 +263,14 @@ export default function SettingsScreen() {
     });
   };
 
-  const handleJoinStore = async () => {
-    const code = inviteCode.trim().toUpperCase();
-    if (!code || code.length !== 8) {
-      showToast({
-        message: "Enter an 8-character code from the store owner",
-        type: "error",
-      });
-      return;
-    }
-
+  const handleJoinStore = async (data: InviteCodeFormData) => {
     setIsJoining(true);
-    const result = await acceptInvite(code);
+    const result = await acceptInvite(data.code);
     setIsJoining(false);
 
     if (result.success) {
       setJoinModalVisible(false);
-      setInviteCode("");
+      resetInviteForm();
       showToast({
         message: `Welcome! You can now help manage ${result.restaurant_name} 🎉`,
         type: "success",
@@ -221,7 +301,7 @@ export default function SettingsScreen() {
             const result = await leaveCollaboration(collab.id);
             if (result.success) {
               setCollaborations((prev) =>
-                prev.filter((c) => c.id !== collab.id)
+                prev.filter((c) => c.id !== collab.id),
               );
               showToast({
                 message: `You've left "${collab.name}"`,
@@ -258,15 +338,7 @@ export default function SettingsScreen() {
     });
   };
 
-  const handleConfirmDelete = async () => {
-    if (!password.trim()) {
-      showToast({
-        message: "Please enter your password to confirm",
-        type: "error",
-      });
-      return;
-    }
-
+  const handleConfirmDelete = async (data: DeleteAccountFormData) => {
     setIsDeleting(true);
 
     try {
@@ -284,7 +356,7 @@ export default function SettingsScreen() {
       // Reauthenticate with password
       const { success } = await reauthenticateWithPassword(
         user.email,
-        password
+        data.password,
       );
 
       if (!success) {
@@ -293,7 +365,7 @@ export default function SettingsScreen() {
           type: "error",
         });
         setIsDeleting(false);
-        setPassword("");
+        resetDeleteForm();
         return;
       }
 
@@ -311,7 +383,7 @@ export default function SettingsScreen() {
 
       // Success - close modal and redirect to login
       setDeleteModalVisible(false);
-      setPassword("");
+      resetDeleteForm();
       setIsDeleting(false);
 
       showAlert({
@@ -400,6 +472,134 @@ export default function SettingsScreen() {
               </View>
               <ThemedSwitch value={isDark} onValueChange={toggleTheme} />
             </View>
+          </ThemedCard>
+        </Animated.View>
+
+        {/* Notifications Section */}
+        <Animated.View
+          entering={FadeInDown.delay(150).springify()}
+          style={styles.section}
+        >
+          <ThemedText
+            variant="small"
+            weight="semiBold"
+            color="secondary"
+            style={styles.sectionTitle}
+          >
+            NOTIFICATIONS
+          </ThemedText>
+          <ThemedCard variant="default" style={styles.card}>
+            {/* Price Change Alerts */}
+            <View style={styles.settingRow}>
+              <View style={styles.settingLeft}>
+                <View
+                  style={[
+                    styles.iconCircle,
+                    { backgroundColor: colors.successBackground },
+                  ]}
+                >
+                  <Ionicons name="pricetag" size={20} color={colors.success} />
+                </View>
+                <View style={styles.settingContent}>
+                  <ThemedText variant="body" weight="medium">
+                    Price Change Alerts
+                  </ThemedText>
+                  <ThemedText variant="small" color="secondary">
+                    Get notified when prices change
+                  </ThemedText>
+                </View>
+              </View>
+              <ThemedSwitch
+                value={notifPrefs.priceChangeAlerts}
+                onValueChange={(v) =>
+                  handleNotifPrefChange("priceChangeAlerts", v)
+                }
+                disabled={!pushSupported || loadingPrefs}
+              />
+            </View>
+
+            <View
+              style={[styles.divider, { backgroundColor: colors.border }]}
+            />
+
+            {/* Favorite Spot Alerts */}
+            <View style={styles.settingRow}>
+              <View style={styles.settingLeft}>
+                <View
+                  style={[
+                    styles.iconCircle,
+                    { backgroundColor: colors.errorBackground },
+                  ]}
+                >
+                  <Ionicons name="heart" size={20} color={colors.error} />
+                </View>
+                <View style={styles.settingContent}>
+                  <ThemedText variant="body" weight="medium">
+                    Favorite Spot Updates
+                  </ThemedText>
+                  <ThemedText variant="small" color="secondary">
+                    Updates from your favorite restaurants
+                  </ThemedText>
+                </View>
+              </View>
+              <ThemedSwitch
+                value={notifPrefs.favoriteSpotAlerts}
+                onValueChange={(v) =>
+                  handleNotifPrefChange("favoriteSpotAlerts", v)
+                }
+                disabled={!pushSupported || loadingPrefs}
+              />
+            </View>
+
+            <View
+              style={[styles.divider, { backgroundColor: colors.border }]}
+            />
+
+            {/* Promotion Alerts */}
+            <View style={styles.settingRow}>
+              <View style={styles.settingLeft}>
+                <View
+                  style={[
+                    styles.iconCircle,
+                    { backgroundColor: colors.warningBackground },
+                  ]}
+                >
+                  <Ionicons name="megaphone" size={20} color={colors.warning} />
+                </View>
+                <View style={styles.settingContent}>
+                  <ThemedText variant="body" weight="medium">
+                    Promotions & Deals
+                  </ThemedText>
+                  <ThemedText variant="small" color="secondary">
+                    Special offers and discounts
+                  </ThemedText>
+                </View>
+              </View>
+              <ThemedSwitch
+                value={notifPrefs.promotionAlerts}
+                onValueChange={(v) =>
+                  handleNotifPrefChange("promotionAlerts", v)
+                }
+                disabled={!pushSupported || loadingPrefs}
+              />
+            </View>
+
+            {!pushSupported && (
+              <View style={styles.notificationWarning}>
+                <Ionicons
+                  name="alert-circle-outline"
+                  size={16}
+                  color={colors.warning}
+                />
+                <ThemedText
+                  variant="small"
+                  color="secondary"
+                  style={{ marginLeft: 8, flex: 1 }}
+                >
+                  Push notifications require a physical device
+                </ThemedText>
+              </View>
+            )}
           </ThemedCard>
         </Animated.View>
 
@@ -527,37 +727,37 @@ export default function SettingsScreen() {
                               styles.iconCircle,
                               { backgroundColor: colors.successBackground },
                             ]}
+                          >
+                            <Ionicons
+                              name="storefront-outline"
+                              size={20}
+                              color={colors.success}
+                            />
+                          </View>
+                          <View style={styles.settingContent}>
+                            <ThemedText variant="body" weight="medium">
+                              {collab.name}
+                            </ThemedText>
+                            <ThemedText variant="small" color="secondary">
+                              Owner: {collab.owner_name}
+                            </ThemedText>
+                          </View>
+                        </View>
+                        <TouchableOpacity
+                          onPress={() => handleLeaveCollaboration(collab)}
+                          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                         >
                           <Ionicons
-                            name="storefront-outline"
+                            name="exit-outline"
                             size={20}
-                            color={colors.success}
+                            color={colors.error}
                           />
-                        </View>
-                        <View style={styles.settingContent}>
-                          <ThemedText variant="body" weight="medium">
-                            {collab.name}
-                          </ThemedText>
-                          <ThemedText variant="small" color="secondary">
-                            Owner: {collab.owner_name}
-                          </ThemedText>
-                        </View>
+                        </TouchableOpacity>
                       </View>
-                      <TouchableOpacity
-                        onPress={() => handleLeaveCollaboration(collab)}
-                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                      >
-                        <Ionicons
-                          name="exit-outline"
-                          size={20}
-                          color={colors.error}
-                        />
-                      </TouchableOpacity>
-                    </View>
-                  </React.Fragment>
-                ))}
-              </>
-            )}
+                    </React.Fragment>
+                  ))}
+                </>
+              )}
             </ThemedCard>
           </Animated.View>
         )}
@@ -827,95 +1027,99 @@ export default function SettingsScreen() {
               { backgroundColor: colors.background },
             ]}
           >
-          <View
-            style={[styles.modalHeader, { borderBottomColor: colors.border }]}
-          >
-            <ThemedText variant="h3" weight="bold">
-              Join a Store
-            </ThemedText>
-            <TouchableOpacity
-              onPress={() => {
-                setJoinModalVisible(false);
-                setInviteCode("");
-              }}
-              disabled={isJoining}
-            >
-              <Ionicons name="close" size={28} color={colors.text} />
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.modalContent}>
             <View
-              style={[
-                styles.infoBox,
-                { backgroundColor: colors.primary },
-              ]}
+              style={[styles.modalHeader, { borderBottomColor: colors.border }]}
             >
-              <Ionicons
-                name="information-circle"
-                size={32}
-                color="#FFFFFF"
-              />
-              <Text style={[styles.infoTitle, { color: "#FFFFFF" }]}>
-                Collaborate on a Store
-              </Text>
-              <ThemedText
-                variant="small"
-                color="inverse"
-                style={styles.warningText}
-              >
-                Enter the 8-character invite code shared by the store owner to
-                start collaborating.
+              <ThemedText variant="h3" weight="bold">
+                Join a Store
               </ThemedText>
+              <TouchableOpacity
+                onPress={() => {
+                  setJoinModalVisible(false);
+                  setInviteCode("");
+                }}
+                disabled={isJoining}
+              >
+                <Ionicons name="close" size={28} color={colors.text} />
+              </TouchableOpacity>
             </View>
 
-            <View style={styles.inputGroup}>
-              <ThemedText
-                variant="body"
-                weight="medium"
-                style={styles.inputLabel}
+            <View style={styles.modalContent}>
+              <View
+                style={[styles.infoBox, { backgroundColor: colors.primary }]}
               >
-                Invite Code
-              </ThemedText>
-              <ThemedInput
-                value={inviteCode}
-                onChangeText={(text) => setInviteCode(text.toUpperCase())}
-                placeholder="Enter 8-character code"
-                autoCapitalize="characters"
-                autoCorrect={false}
-                maxLength={8}
-                editable={!isJoining}
-                style={{ letterSpacing: 4, textAlign: "center", fontSize: 18 }}
-              />
+                <Ionicons name="information-circle" size={32} color="#FFFFFF" />
+                <Text style={[styles.infoTitle, { color: "#FFFFFF" }]}>
+                  Collaborate on a Store
+                </Text>
+                <ThemedText
+                  variant="small"
+                  color="inverse"
+                  style={styles.warningText}
+                >
+                  Enter the 8-character invite code shared by the store owner to
+                  start collaborating.
+                </ThemedText>
+              </View>
+
+              <View style={styles.inputGroup}>
+                <ThemedText
+                  variant="body"
+                  weight="medium"
+                  style={styles.inputLabel}
+                >
+                  Invite Code
+                </ThemedText>
+                <Controller
+                  control={inviteControl}
+                  name="code"
+                  render={({ field: { onChange, value } }) => (
+                    <ThemedInput
+                      value={value}
+                      onChangeText={(text) => onChange(text.toUpperCase())}
+                      placeholder="Enter 8-character code"
+                      autoCapitalize="characters"
+                      autoCorrect={false}
+                      maxLength={8}
+                      editable={!isJoining}
+                      style={{
+                        letterSpacing: 4,
+                        textAlign: "center",
+                        fontSize: 18,
+                      }}
+                      error={inviteErrors.code?.message}
+                    />
+                  )}
+                />
+              </View>
+
+              <TouchableOpacity
+                style={[
+                  styles.joinButton,
+                  { backgroundColor: isJoining ? "#BDBDBD" : colors.primary },
+                ]}
+                onPress={handleInviteSubmit(handleJoinStore)}
+                disabled={isJoining}
+              >
+                <Text style={styles.deleteButtonText}>
+                  {isJoining ? "Joining..." : "Join Store"}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.cancelButton, { borderColor: colors.border }]}
+                onPress={() => {
+                  setJoinModalVisible(false);
+                  resetInviteForm();
+                }}
+                disabled={isJoining}
+              >
+                <ThemedText variant="body" weight="medium" color="secondary">
+                  Cancel
+                </ThemedText>
+              </TouchableOpacity>
             </View>
-
-            <TouchableOpacity
-              style={[
-                styles.joinButton,
-                { backgroundColor: isJoining ? "#BDBDBD" : colors.primary },
-              ]}
-              onPress={handleJoinStore}
-              disabled={isJoining}
-            >
-              <Text style={styles.deleteButtonText}>
-                {isJoining ? "Joining..." : "Join Store"}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.cancelButton, { borderColor: colors.border }]}
-              onPress={() => {
-                setJoinModalVisible(false);
-                setInviteCode("");
-              }}
-              disabled={isJoining}
-            >
-              <ThemedText variant="body" weight="medium" color="secondary">
-                Cancel
-              </ThemedText>
-            </TouchableOpacity>
-          </View>
-        </SafeAreaView>
+          </SafeAreaView>
         </KeyboardAvoidingView>
       </Modal>
 
@@ -936,84 +1140,91 @@ export default function SettingsScreen() {
               { backgroundColor: colors.background },
             ]}
           >
-          <View
-            style={[styles.modalHeader, { borderBottomColor: colors.border }]}
-          >
-            <ThemedText variant="h3" weight="bold">
-              Confirm Deletion
-            </ThemedText>
-            <TouchableOpacity
-              onPress={() => {
-                setDeleteModalVisible(false);
-                setPassword("");
-              }}
-              disabled={isDeleting}
+            <View
+              style={[styles.modalHeader, { borderBottomColor: colors.border }]}
             >
-              <Ionicons name="close" size={28} color={colors.text} />
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.modalContent}>
-            <View style={[styles.warningBox, { backgroundColor: "#FFEBEE" }]}>
-              <Ionicons name="warning" size={32} color="#D32F2F" />
-              <Text style={[styles.warningTitle, { color: "#D32F2F" }]}>
-                This action is permanent!
-              </Text>
-              <ThemedText
-                variant="small"
-                color="secondary"
-                style={styles.warningText}
-              >
-                To confirm account deletion, please enter your password below.
+              <ThemedText variant="h3" weight="bold">
+                Confirm Deletion
               </ThemedText>
+              <TouchableOpacity
+                onPress={() => {
+                  setDeleteModalVisible(false);
+                  setPassword("");
+                }}
+                disabled={isDeleting}
+              >
+                <Ionicons name="close" size={28} color={colors.text} />
+              </TouchableOpacity>
             </View>
 
-            <View style={styles.inputGroup}>
-              <ThemedText
-                variant="body"
-                weight="medium"
-                style={styles.inputLabel}
+            <View style={styles.modalContent}>
+              <View style={[styles.warningBox, { backgroundColor: "#FFEBEE" }]}>
+                <Ionicons name="warning" size={32} color="#D32F2F" />
+                <Text style={[styles.warningTitle, { color: "#D32F2F" }]}>
+                  This action is permanent!
+                </Text>
+                <ThemedText
+                  variant="small"
+                  color="secondary"
+                  style={styles.warningText}
+                >
+                  To confirm account deletion, please enter your password below.
+                </ThemedText>
+              </View>
+
+              <View style={styles.inputGroup}>
+                <ThemedText
+                  variant="body"
+                  weight="medium"
+                  style={styles.inputLabel}
+                >
+                  Enter your password
+                </ThemedText>
+                <Controller
+                  control={deleteControl}
+                  name="password"
+                  render={({ field: { onChange, value } }) => (
+                    <ThemedInput
+                      value={value}
+                      onChangeText={onChange}
+                      placeholder="Password"
+                      secureTextEntry
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      editable={!isDeleting}
+                      error={deleteErrors.password?.message}
+                    />
+                  )}
+                />
+              </View>
+
+              <TouchableOpacity
+                style={[
+                  styles.deleteButton,
+                  { backgroundColor: isDeleting ? "#BDBDBD" : "#D32F2F" },
+                ]}
+                onPress={handleDeleteSubmit(handleConfirmDelete)}
+                disabled={isDeleting}
               >
-                Enter your password
-              </ThemedText>
-              <ThemedInput
-                value={password}
-                onChangeText={setPassword}
-                placeholder="Password"
-                secureTextEntry
-                autoCapitalize="none"
-                autoCorrect={false}
-                editable={!isDeleting}
-              />
+                <Text style={styles.deleteButtonText}>
+                  {isDeleting ? "Deleting Account..." : "Delete My Account"}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.cancelButton, { borderColor: colors.border }]}
+                onPress={() => {
+                  setDeleteModalVisible(false);
+                  resetDeleteForm();
+                }}
+                disabled={isDeleting}
+              >
+                <ThemedText variant="body" weight="medium" color="secondary">
+                  Cancel
+                </ThemedText>
+              </TouchableOpacity>
             </View>
-
-            <TouchableOpacity
-              style={[
-                styles.deleteButton,
-                { backgroundColor: isDeleting ? "#BDBDBD" : "#D32F2F" },
-              ]}
-              onPress={handleConfirmDelete}
-              disabled={isDeleting}
-            >
-              <Text style={styles.deleteButtonText}>
-                {isDeleting ? "Deleting Account..." : "Delete My Account"}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.cancelButton, { borderColor: colors.border }]}
-              onPress={() => {
-                setDeleteModalVisible(false);
-                setPassword("");
-              }}
-              disabled={isDeleting}
-            >
-              <ThemedText variant="body" weight="medium" color="secondary">
-                Cancel
-              </ThemedText>
-            </TouchableOpacity>
-          </View>
-        </SafeAreaView>
+          </SafeAreaView>
         </KeyboardAvoidingView>
       </Modal>
 
@@ -1034,200 +1245,256 @@ export default function SettingsScreen() {
               { backgroundColor: colors.background },
             ]}
           >
-          <View
-            style={[styles.modalHeader, { borderBottomColor: colors.border }]}
-          >
-            <ThemedText variant="h3" weight="bold">
-              Help & Support
-            </ThemedText>
-            <TouchableOpacity
-              onPress={() => {
-                setHelpModalVisible(false);
-                setSupportSubject("");
-                setSupportMessage("");
-                setSupportType('question');
-              }}
-            >
-              <Ionicons name="close" size={28} color={colors.text} />
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView style={styles.modalContent} showsVerticalScrollIndicator={false}>
             <View
-              style={[
-                styles.infoBox,
-                { backgroundColor: colors.primary },
-              ]}
+              style={[styles.modalHeader, { borderBottomColor: colors.border }]}
             >
-              <Ionicons
-                name="mail"
-                size={32}
-                color="#FFFFFF"
-              />
-              <Text style={[styles.infoTitle, { color: "#FFFFFF" }]}>
-                Contact Us
-              </Text>
-              <ThemedText
-                variant="small"
-                color="inverse"
-                style={styles.warningText}
-              >
-                Report a bug, send feedback, or ask a question.
+              <ThemedText variant="h3" weight="bold">
+                Help & Support
               </ThemedText>
+              <TouchableOpacity
+                onPress={() => {
+                  setHelpModalVisible(false);
+                  setSupportSubject("");
+                  setSupportMessage("");
+                  setSupportType("question");
+                }}
+              >
+                <Ionicons name="close" size={28} color={colors.text} />
+              </TouchableOpacity>
             </View>
 
-            {/* Support Type Selection */}
-            <View style={styles.inputGroup}>
-              <ThemedText
-                variant="body"
-                weight="medium"
-                style={styles.inputLabel}
+            <ScrollView
+              style={styles.modalContent}
+              showsVerticalScrollIndicator={false}
+            >
+              <View
+                style={[styles.infoBox, { backgroundColor: colors.primary }]}
               >
-                What can we help you with?
-              </ThemedText>
-              <View style={styles.supportTypeContainer}>
-                <TouchableOpacity
-                  style={[
-                    styles.supportTypeButton,
-                    { 
-                      backgroundColor: supportType === 'bug' ? colors.error : colors.surface,
-                      borderColor: supportType === 'bug' ? colors.error : colors.border,
-                    },
-                  ]}
-                  onPress={() => setSupportType('bug')}
+                <Ionicons name="mail" size={32} color="#FFFFFF" />
+                <Text style={[styles.infoTitle, { color: "#FFFFFF" }]}>
+                  Contact Us
+                </Text>
+                <ThemedText
+                  variant="small"
+                  color="inverse"
+                  style={styles.warningText}
                 >
-                  <Ionicons 
-                    name="bug" 
-                    size={20} 
-                    color={supportType === 'bug' ? '#FFF' : colors.text} 
-                  />
-                  <Text style={[
-                    styles.supportTypeText,
-                    { color: supportType === 'bug' ? '#FFF' : colors.text }
-                  ]}>
-                    Bug
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.supportTypeButton,
-                    { 
-                      backgroundColor: supportType === 'feedback' ? colors.primary : colors.surface,
-                      borderColor: supportType === 'feedback' ? colors.primary : colors.border,
-                    },
-                  ]}
-                  onPress={() => setSupportType('feedback')}
-                >
-                  <Ionicons 
-                    name="chatbubble" 
-                    size={20} 
-                    color={supportType === 'feedback' ? '#FFF' : colors.text} 
-                  />
-                  <Text style={[
-                    styles.supportTypeText,
-                    { color: supportType === 'feedback' ? '#FFF' : colors.text }
-                  ]}>
-                    Feedback
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.supportTypeButton,
-                    { 
-                      backgroundColor: supportType === 'question' ? colors.success : colors.surface,
-                      borderColor: supportType === 'question' ? colors.success : colors.border,
-                    },
-                  ]}
-                  onPress={() => setSupportType('question')}
-                >
-                  <Ionicons 
-                    name="help-circle" 
-                    size={20} 
-                    color={supportType === 'question' ? '#FFF' : colors.text} 
-                  />
-                  <Text style={[
-                    styles.supportTypeText,
-                    { color: supportType === 'question' ? '#FFF' : colors.text }
-                  ]}>
-                    Question
-                  </Text>
-                </TouchableOpacity>
+                  Report a bug, send feedback, or ask a question.
+                </ThemedText>
               </View>
-            </View>
 
-            {/* Subject */}
-            <View style={styles.inputGroup}>
-              <ThemedText
-                variant="body"
-                weight="medium"
-                style={styles.inputLabel}
+              {/* Support Type Selection */}
+              <View style={styles.inputGroup}>
+                <ThemedText
+                  variant="body"
+                  weight="medium"
+                  style={styles.inputLabel}
+                >
+                  What can we help you with?
+                </ThemedText>
+                <View style={styles.supportTypeContainer}>
+                  <TouchableOpacity
+                    style={[
+                      styles.supportTypeButton,
+                      {
+                        backgroundColor:
+                          supportType === "bug" ? colors.error : colors.surface,
+                        borderColor:
+                          supportType === "bug" ? colors.error : colors.border,
+                      },
+                    ]}
+                    onPress={() => setSupportValue("type", "bug")}
+                  >
+                    <Ionicons
+                      name="bug"
+                      size={20}
+                      color={
+                        supportType === "bug" ? colors.textInverse : colors.text
+                      }
+                    />
+                    <Text
+                      style={[
+                        styles.supportTypeText,
+                        {
+                          color:
+                            supportType === "bug"
+                              ? colors.textInverse
+                              : colors.text,
+                        },
+                      ]}
+                    >
+                      Bug
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[
+                      styles.supportTypeButton,
+                      {
+                        backgroundColor:
+                          supportType === "feedback"
+                            ? colors.primary
+                            : colors.surface,
+                        borderColor:
+                          supportType === "feedback"
+                            ? colors.primary
+                            : colors.border,
+                      },
+                    ]}
+                    onPress={() => setSupportValue("type", "feedback")}
+                  >
+                    <Ionicons
+                      name="chatbubble"
+                      size={20}
+                      color={
+                        supportType === "feedback"
+                          ? colors.textInverse
+                          : colors.text
+                      }
+                    />
+                    <Text
+                      style={[
+                        styles.supportTypeText,
+                        {
+                          color:
+                            supportType === "feedback"
+                              ? colors.textInverse
+                              : colors.text,
+                        },
+                      ]}
+                    >
+                      Feedback
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[
+                      styles.supportTypeButton,
+                      {
+                        backgroundColor:
+                          supportType === "question"
+                            ? colors.success
+                            : colors.surface,
+                        borderColor:
+                          supportType === "question"
+                            ? colors.success
+                            : colors.border,
+                      },
+                    ]}
+                    onPress={() => setSupportValue("type", "question")}
+                  >
+                    <Ionicons
+                      name="help-circle"
+                      size={20}
+                      color={
+                        supportType === "question"
+                          ? colors.textInverse
+                          : colors.text
+                      }
+                    />
+                    <Text
+                      style={[
+                        styles.supportTypeText,
+                        {
+                          color:
+                            supportType === "question"
+                              ? colors.textInverse
+                              : colors.text,
+                        },
+                      ]}
+                    >
+                      Question
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              {/* Subject */}
+              <View style={styles.inputGroup}>
+                <ThemedText
+                  variant="body"
+                  weight="medium"
+                  style={styles.inputLabel}
+                >
+                  Subject (optional)
+                </ThemedText>
+                <Controller
+                  control={supportControl}
+                  name="subject"
+                  render={({ field: { onChange, value } }) => (
+                    <ThemedInput
+                      value={value}
+                      onChangeText={onChange}
+                      placeholder="Brief description of your issue"
+                      autoCapitalize="sentences"
+                      autoCorrect={true}
+                      error={supportErrors.subject?.message}
+                    />
+                  )}
+                />
+              </View>
+
+              {/* Message */}
+              <View style={styles.inputGroup}>
+                <ThemedText
+                  variant="body"
+                  weight="medium"
+                  style={styles.inputLabel}
+                >
+                  Message *
+                </ThemedText>
+                <Controller
+                  control={supportControl}
+                  name="message"
+                  render={({ field: { onChange, value } }) => (
+                    <ThemedInput
+                      value={value}
+                      onChangeText={onChange}
+                      placeholder={
+                        supportType === "bug"
+                          ? "Please describe the bug and steps to reproduce it..."
+                          : supportType === "feedback"
+                            ? "Share your thoughts or suggestions..."
+                            : "What would you like to know?"
+                      }
+                      multiline
+                      numberOfLines={5}
+                      style={{ minHeight: 120, textAlignVertical: "top" }}
+                      error={supportErrors.message?.message}
+                    />
+                  )}
+                />
+              </View>
+
+              <TouchableOpacity
+                style={[styles.joinButton, { backgroundColor: colors.primary }]}
+                onPress={handleSupportSubmit(onSubmitSupport)}
               >
-                Subject (optional)
-              </ThemedText>
-              <ThemedInput
-                value={supportSubject}
-                onChangeText={setSupportSubject}
-                placeholder="Brief description of your issue"
-                autoCapitalize="sentences"
-                autoCorrect={true}
-              />
-            </View>
+                <Ionicons
+                  name="send"
+                  size={18}
+                  color={colors.textInverse}
+                  style={{ marginRight: 8 }}
+                />
+                <Text style={styles.deleteButtonText}>Send</Text>
+              </TouchableOpacity>
 
-            {/* Message */}
-            <View style={styles.inputGroup}>
-              <ThemedText
-                variant="body"
-                weight="medium"
-                style={styles.inputLabel}
+              <TouchableOpacity
+                style={[
+                  styles.cancelButton,
+                  { borderColor: colors.border, marginBottom: 40 },
+                ]}
+                onPress={() => {
+                  setHelpModalVisible(false);
+                  resetSupportForm();
+                }}
               >
-                Message *
-              </ThemedText>
-              <ThemedInput
-                value={supportMessage}
-                onChangeText={setSupportMessage}
-                placeholder={
-                  supportType === 'bug' 
-                    ? "Please describe the bug and steps to reproduce it..."
-                    : supportType === 'feedback'
-                    ? "Share your thoughts or suggestions..."
-                    : "What would you like to know?"
-                }
-                multiline
-                numberOfLines={5}
-                style={{ minHeight: 120, textAlignVertical: 'top' }}
-              />
-            </View>
-
-            <TouchableOpacity
-              style={[
-                styles.joinButton,
-                { backgroundColor: colors.primary },
-              ]}
-              onPress={handleSubmitSupport}
-            >
-              <Ionicons name="send" size={18} color="#FFF" style={{ marginRight: 8 }} />
-              <Text style={styles.deleteButtonText}>
-                Send
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.cancelButton, { borderColor: colors.border, marginBottom: 40 }]}
-              onPress={() => {
-                setHelpModalVisible(false);
-                setSupportSubject("");
-                setSupportMessage("");
-                setSupportType('question');
-              }}
-            >
-              <ThemedText variant="body" weight="medium" color="secondary">
-                Cancel
-              </ThemedText>
-            </TouchableOpacity>
-          </ScrollView>
-        </SafeAreaView>
+                <ThemedText variant="body" weight="medium" color="secondary">
+                  Cancel
+                </ThemedText>
+              </TouchableOpacity>
+            </ScrollView>
+          </SafeAreaView>
         </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
@@ -1290,6 +1557,14 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
+    marginLeft: 68,
+  },
+  notificationWarning: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 12,
+    paddingTop: 0,
+    marginTop: -4,
     marginLeft: 68,
   },
   footer: {

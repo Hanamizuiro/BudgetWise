@@ -1,9 +1,9 @@
 /**
  * Zustand Stores
- * 
+ *
  * Lightweight global state management replacing multiple React Contexts
  * Each store is independent and can be used anywhere without providers
- * 
+ *
  * Benefits:
  * - No provider nesting
  * - Automatic re-render optimization
@@ -108,8 +108,8 @@ export const useSearchStore = create<SearchState>()(
         searchHistory: state.searchHistory,
         activeFilters: state.activeFilters,
       }),
-    }
-  )
+    },
+  ),
 );
 
 // ============================================================================
@@ -167,6 +167,86 @@ export const useMapFocusStore = create<MapFocusState>()((set) => ({
 }));
 
 // ============================================================================
+// Map Layer Store (layer visibility toggles)
+// ============================================================================
+
+export type MapLayerMode = "food" | "services" | "both";
+
+interface MapLayerState {
+  // State
+  activeLayerMode: MapLayerMode;
+  showFoodSpots: boolean;
+  showCampusServices: boolean;
+
+  // Actions
+  setActiveLayerMode: (mode: MapLayerMode) => void;
+  toggleFoodSpots: () => void;
+  toggleCampusServices: () => void;
+}
+
+export const useMapLayerStore = create<MapLayerState>()(
+  persist(
+    (set, get) => ({
+      // Initial state - show both by default
+      activeLayerMode: "both",
+      showFoodSpots: true,
+      showCampusServices: true,
+
+      // Actions
+      setActiveLayerMode: (mode) => {
+        set({
+          activeLayerMode: mode,
+          showFoodSpots: mode === "food" || mode === "both",
+          showCampusServices: mode === "services" || mode === "both",
+        });
+      },
+
+      toggleFoodSpots: () => {
+        const current = get();
+        const newShowFood = !current.showFoodSpots;
+        // Determine new mode based on toggle states
+        let newMode: MapLayerMode;
+        if (newShowFood && current.showCampusServices) {
+          newMode = "both";
+        } else if (newShowFood) {
+          newMode = "food";
+        } else if (current.showCampusServices) {
+          newMode = "services";
+        } else {
+          // Can't disable both - keep food on
+          newMode = "food";
+          return set({ activeLayerMode: "food", showFoodSpots: true });
+        }
+        set({ activeLayerMode: newMode, showFoodSpots: newShowFood });
+      },
+
+      toggleCampusServices: () => {
+        const current = get();
+        const newShowServices = !current.showCampusServices;
+        // Determine new mode based on toggle states
+        let newMode: MapLayerMode;
+        if (current.showFoodSpots && newShowServices) {
+          newMode = "both";
+        } else if (newShowServices) {
+          newMode = "services";
+        } else if (current.showFoodSpots) {
+          newMode = "food";
+        } else {
+          // Can't disable both - keep services on
+          newMode = "services";
+          return set({ activeLayerMode: "services", showCampusServices: true });
+        }
+        set({ activeLayerMode: newMode, showCampusServices: newShowServices });
+      },
+    }),
+    {
+      name: "map-layer-store",
+      storage: createJSONStorage(() => mmkvStorage),
+    },
+  ),
+);
+
+// ============================================================================
 // UI Store (global UI state)
 // ============================================================================
 
@@ -187,7 +267,7 @@ interface UIState {
   setSelectedRestaurantId: (id: string | null) => void;
   addToast: (
     message: string,
-    type?: "success" | "error" | "info" | "warning"
+    type?: "success" | "error" | "info" | "warning",
   ) => void;
   removeToast: (id: string) => void;
 }
@@ -271,8 +351,8 @@ export const usePreferencesStore = create<PreferencesState>()(
     {
       name: "preferences-store",
       storage: createJSONStorage(() => mmkvStorage),
-    }
-  )
+    },
+  ),
 );
 
 // ============================================================================
@@ -287,6 +367,13 @@ export const useActiveFilters = () => useSearchStore((s) => s.activeFilters);
 // Map selectors
 export const useMapFocusRequest = () => useMapFocusStore((s) => s.request);
 export const useIsNavigating = () => useMapFocusStore((s) => s.isNavigating);
+
+// Map layer selectors
+export const useActiveLayerMode = () =>
+  useMapLayerStore((s) => s.activeLayerMode);
+export const useShowFoodSpots = () => useMapLayerStore((s) => s.showFoodSpots);
+export const useShowCampusServices = () =>
+  useMapLayerStore((s) => s.showCampusServices);
 
 // UI selectors
 export const useIsOffline = () => useUIStore((s) => s.isOffline);

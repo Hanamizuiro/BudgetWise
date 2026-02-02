@@ -12,21 +12,21 @@ export const TIMING = {
   // Debounce delays for preventing excessive updates
   DEBOUNCE_DELAY: 500,
   DEBOUNCE_SEARCH: 300,
-  
+
   // Throttle limits for high-frequency events
   THROTTLE_LIMIT: 1000,
   THROTTLE_SCROLL: 100,
-  
+
   // State propagation and sync delays
   STATE_PROPAGATION: 300,
   SESSION_REFRESH_DELAY: 500,
   OAUTH_SESSION_WAIT: 2000,
-  
+
   // Animation durations
   ANIMATION_SHORT: 200,
   ANIMATION_MEDIUM: 300,
   ANIMATION_LONG: 500,
-  
+
   // Timeout values
   API_TIMEOUT: 10000,
   NETWORK_CHECK_INTERVAL: 30000,
@@ -37,11 +37,11 @@ export const TIMING = {
  * All values in milliseconds
  */
 export const CACHE_EXPIRATION = {
-  DINING_SPOTS: 5 * 60 * 1000,    // 5 minutes
-  MENU: 10 * 60 * 1000,            // 10 minutes
+  DINING_SPOTS: 5 * 60 * 1000, // 5 minutes
+  MENU: 10 * 60 * 1000, // 10 minutes
   RECOMMENDATIONS: 15 * 60 * 1000, // 15 minutes
-  USER_PROFILE: 30 * 60 * 1000,   // 30 minutes
-  SEARCH_RESULTS: 5 * 60 * 1000,  // 5 minutes
+  USER_PROFILE: 30 * 60 * 1000, // 30 minutes
+  SEARCH_RESULTS: 5 * 60 * 1000, // 5 minutes
 } as const;
 
 /**
@@ -53,15 +53,15 @@ export const LIMITS = {
   RECOMMENDATIONS_MAX: 50,
   TOP_REVIEWED: 3,
   SEARCH_RESULTS_DEFAULT: 20,
-  
+
   // Pagination
   PAGE_SIZE: 20,
   INITIAL_BATCH: 10,
-  
+
   // Retry attempts
   MAX_RETRY_ATTEMPTS: 3,
   MAX_LOGIN_ATTEMPTS: 5,
-  
+
   // Input constraints
   MIN_PASSWORD_LENGTH: 8,
   MAX_PASSWORD_LENGTH: 128,
@@ -69,7 +69,7 @@ export const LIMITS = {
   MAX_COMMENT_LENGTH: 200,
   MAX_USERNAME_LENGTH: 30,
   MIN_USERNAME_LENGTH: 3,
-  
+
   // File uploads
   MAX_IMAGE_SIZE: 5 * 1024 * 1024, // 5MB
   MAX_IMAGES_PER_REVIEW: 4,
@@ -84,12 +84,12 @@ export const PERFORMANCE = {
   FLATLIST_MAX_TO_RENDER_PER_BATCH: 10,
   FLATLIST_UPDATE_CELLS_BATCHING_PERIOD: 50,
   FLATLIST_INITIAL_NUM_TO_RENDER: 5,
-  
+
   // Image optimization
   IMAGE_THUMBNAIL_SIZE: 100,
   IMAGE_PREVIEW_SIZE: 300,
   IMAGE_FULL_SIZE: 1024,
-  
+
   // Network
   CONCURRENT_REQUESTS_MAX: 5,
 } as const;
@@ -104,20 +104,20 @@ export const UI = {
   SPACING_MD: 16,
   SPACING_LG: 24,
   SPACING_XL: 32,
-  
+
   // Border radius
   RADIUS_SM: 8,
   RADIUS_MD: 12,
   RADIUS_LG: 16,
   RADIUS_FULL: 9999,
-  
+
   // Dimensions
   HEADER_HEIGHT: 60,
   TAB_BAR_HEIGHT: 60,
   BUTTON_HEIGHT: 48,
   INPUT_HEIGHT: 48,
   CARD_HEIGHT: 200,
-  
+
   // Opacity
   DISABLED_OPACITY: 0.5,
   OVERLAY_OPACITY: 0.6,
@@ -129,7 +129,8 @@ export const UI = {
  */
 export const VALIDATION = {
   // RFC 5322 compliant email regex
-  EMAIL: /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/,
+  EMAIL:
+    /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/,
   PASSWORD: {
     HAS_LETTER: /[a-zA-Z]/,
     HAS_NUMBER: /\d/,
@@ -145,24 +146,44 @@ export const VALIDATION = {
  */
 export const ERRORS = {
   NETWORK: {
-    NO_CONNECTION: 'No internet connection. Please check your network settings.',
-    TIMEOUT: 'Request timed out. Please try again.',
-    UNKNOWN: 'An unexpected network error occurred.',
+    NO_CONNECTION:
+      "No internet connection. Please check your network settings.",
+    TIMEOUT: "Request timed out. Please try again.",
+    UNKNOWN: "An unexpected network error occurred.",
   },
   AUTH: {
-    INVALID_CREDENTIALS: 'Invalid email or password.',
-    EMAIL_TAKEN: 'This email is already registered.',
-    WEAK_PASSWORD: 'Password must be at least 8 characters with letters and numbers.',
-    SESSION_EXPIRED: 'Your session has expired. Please log in again.',
+    INVALID_CREDENTIALS: "Invalid email or password.",
+    EMAIL_TAKEN: "This email is already registered.",
+    WEAK_PASSWORD:
+      "Password must be at least 8 characters with letters and numbers.",
+    SESSION_EXPIRED: "Your session has expired. Please log in again.",
   },
   VALIDATION: {
-    REQUIRED_FIELD: 'This field is required.',
-    INVALID_EMAIL: 'Please enter a valid email address.',
-    PASSWORD_MISMATCH: 'Passwords do not match.',
+    REQUIRED_FIELD: "This field is required.",
+    INVALID_EMAIL: "Please enter a valid email address.",
+    PASSWORD_MISMATCH: "Passwords do not match.",
     MIN_LENGTH: (min: number) => `Must be at least ${min} characters.`,
     MAX_LENGTH: (max: number) => `Must be no more than ${max} characters.`,
-    PROFANITY_DETECTED: 'Your content contains inappropriate language. Please revise before submitting.',
+    PROFANITY_DETECTED:
+      "Your content contains inappropriate language. Please revise before submitting.",
   },
+} as const;
+
+/**
+ * School Year Configuration
+ * Update annually when new academic year begins
+ */
+export const SCHOOL_YEAR = {
+  /** Current academic year label displayed on verified badges */
+  CURRENT: "2025-2026",
+  /** Display format for badges */
+  DISPLAY_TEXT: "Verified: SY 2025-2026",
+  /** Short display format */
+  SHORT_TEXT: "SY 2025-2026",
+  /** Start date of academic year (for validation) */
+  START_DATE: new Date("2025-06-01"),
+  /** End date of academic year */
+  END_DATE: new Date("2026-05-31"),
 } as const;
 
 /**
@@ -188,7 +209,7 @@ export const API = {
   RETRY_DELAY: 1000,
   RETRY_MULTIPLIER: 2,
   MAX_RETRY_DELAY: 10000,
-  
+
   // Rate limiting
   RATE_LIMIT_WINDOW: 60000, // 1 minute
   RATE_LIMIT_MAX_REQUESTS: 100,
@@ -199,11 +220,11 @@ export const API = {
  * Centralized AsyncStorage keys to prevent typos
  */
 export const STORAGE_KEYS = {
-  ONBOARDING_COMPLETE: '@onboarding_complete',
-  PREFERENCES_PREFIX: 'preferencesCompleted:',
-  THEME_MODE: '@theme_mode',
-  USER_CACHE_PREFIX: '@user_cache_',
-  LAST_SYNC: '@last_sync',
+  ONBOARDING_COMPLETE: "@onboarding_complete",
+  PREFERENCES_PREFIX: "preferencesCompleted:",
+  THEME_MODE: "@theme_mode",
+  USER_CACHE_PREFIX: "@user_cache_",
+  LAST_SYNC: "@last_sync",
 } as const;
 
 /**
@@ -211,9 +232,9 @@ export const STORAGE_KEYS = {
  * Centralized app metadata - single source of truth for version info
  */
 export const APP_INFO = {
-  NAME: 'BudgetWise',
-  VERSION: '1.0.0',
-  VERSION_LABEL: 'Alpha',
+  NAME: "BudgetWise",
+  VERSION: "1.0.0",
+  VERSION_LABEL: "Alpha",
   COPYRIGHT_YEAR: 2025,
   get versionDisplay() {
     return `${this.NAME} v${this.VERSION}`;
@@ -248,29 +269,29 @@ export const LOCATION = {
  */
 export const NAVIGATION = {
   // Distance thresholds in meters
-  STEP_ADVANCE_THRESHOLD: 20,      // Auto-advance when within 20m of maneuver
-  ARRIVAL_THRESHOLD: 30,           // Consider arrived when within 30m
-  OFF_ROUTE_THRESHOLD: 50,         // Reroute when 50m+ off route
-  
+  STEP_ADVANCE_THRESHOLD: 20, // Auto-advance when within 20m of maneuver
+  ARRIVAL_THRESHOLD: 30, // Consider arrived when within 30m
+  OFF_ROUTE_THRESHOLD: 50, // Reroute when 50m+ off route
+
   // Timing in milliseconds
-  LOCATION_UPDATE_INTERVAL: 1000,  // Location update frequency during nav
-  ROUTE_TRIM_INTERVAL: 500,        // How often to trim route behind user
-  
+  LOCATION_UPDATE_INTERVAL: 1000, // Location update frequency during nav
+  ROUTE_TRIM_INTERVAL: 500, // How often to trim route behind user
+
   // Search parameters
-  MAX_SEARCH_DISTANCE_KM: 50,      // Max search radius
-  DEFAULT_SUGGESTIONS: 15,          // Number of search suggestions
+  MAX_SEARCH_DISTANCE_KM: 50, // Max search radius
+  DEFAULT_SUGGESTIONS: 15, // Number of search suggestions
 } as const;
 
 /**
  * Helper function to get preferences key for a user
  */
-export const getPreferencesKey = (userId: string) => 
+export const getPreferencesKey = (userId: string) =>
   `${STORAGE_KEYS.PREFERENCES_PREFIX}${userId}`;
 
 /**
  * Helper function to get user cache key
  */
-export const getUserCacheKey = (userId: string) => 
+export const getUserCacheKey = (userId: string) =>
   `${STORAGE_KEYS.USER_CACHE_PREFIX}${userId}`;
 
 // Freeze all exports to prevent accidental modifications

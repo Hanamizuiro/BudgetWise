@@ -3,11 +3,12 @@ import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
-    approveRestaurantSubmission,
-    getPendingSubmissions,
-    rejectRestaurantSubmission,
-    RestaurantSubmission,
+  approveRestaurantSubmission,
+  getPendingSubmissions,
+  rejectRestaurantSubmission,
+  RestaurantSubmission,
 } from "@/services/adminService";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
@@ -17,17 +18,17 @@ import { FlashList } from "@shopify/flash-list";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -37,7 +38,6 @@ export default function PendingSubmissionsScreen() {
   const router = useRouter();
   const { showAlert, AlertComponent } = useCustomAlert();
   const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [submissions, setSubmissions] = useState<RestaurantSubmission[]>([]);
   const [selectedSubmission, setSelectedSubmission] =
     useState<RestaurantSubmission | null>(null);
@@ -59,18 +59,15 @@ export default function PendingSubmissionsScreen() {
       });
     } finally {
       setIsLoading(false);
-      setIsRefreshing(false);
     }
   }, [showAlert]);
+
+  // Pull-to-refresh with haptics
+  const { isRefreshing, handleRefresh } = usePullToRefresh(loadSubmissions);
 
   useEffect(() => {
     loadSubmissions();
   }, [loadSubmissions]);
-
-  const handleRefresh = () => {
-    setIsRefreshing(true);
-    loadSubmissions();
-  };
 
   const handleApprove = async (submission: RestaurantSubmission) => {
     if (!user?.id) return;
@@ -89,7 +86,7 @@ export default function PendingSubmissionsScreen() {
             try {
               const diningSpotId = await approveRestaurantSubmission(
                 submission.id,
-                user.id
+                user.id,
               );
               if (diningSpotId) {
                 haptics.success();
@@ -147,7 +144,7 @@ export default function PendingSubmissionsScreen() {
     try {
       const success = await rejectRestaurantSubmission(
         selectedSubmission.id,
-        rejectionReason
+        rejectionReason,
       );
       if (success) {
         showAlert({

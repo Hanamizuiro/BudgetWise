@@ -1,3 +1,4 @@
+import { SubmissionQueueStatus } from "@/components/features/offline/OfflineIndicator";
 import { LocationPickerButton } from "@/components/features/submission/LocationPickerButton";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import {
@@ -8,6 +9,10 @@ import {
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
+import {
+  SpotSubmissionFormData,
+  spotSubmissionSchema,
+} from "@/lib/validations";
 import {
   getOwnerStatus,
   getUserSubmissions,
@@ -21,9 +26,11 @@ import { haptics } from "@/utils/haptics";
 import { compressImage } from "@/utils/imageCompression";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
+import { zodResolver } from "@hookform/resolvers/zod";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
 import {
   ActivityIndicator,
   Image,
@@ -57,16 +64,29 @@ export default function SubmitSpotScreen() {
 
   // Registration form - simplified for students
 
-  // Spot submission form
-  const [spotName, setSpotName] = useState("");
-  const [description, setDescription] = useState("");
-  const [address, setAddress] = useState("");
-  const [latitude, setLatitude] = useState("");
-  const [longitude, setLongitude] = useState("");
-  const [foodCategory, setFoodCategory] = useState("");
-  const [spotPhone, setSpotPhone] = useState("");
-  const [website, setWebsite] = useState("");
-  const [hours, setHours] = useState("");
+  // Spot submission form with react-hook-form
+  const {
+    control,
+    handleSubmit,
+    reset,
+    setValue,
+    watch,
+    formState: { errors },
+  } = useForm<SpotSubmissionFormData>({
+    resolver: zodResolver(spotSubmissionSchema),
+    defaultValues: {
+      name: "",
+      description: "",
+      address: "",
+      latitude: "",
+      longitude: "",
+      foodCategory: "",
+      phone: "",
+      website: "",
+      hours: "",
+    },
+  });
+
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [localImageUri, setLocalImageUri] = useState<string | null>(null);
 
@@ -115,7 +135,7 @@ export default function SubmitSpotScreen() {
       }
 
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
+        mediaTypes: ["images"],
         allowsEditing: true,
         aspect: [16, 9],
         quality: 0.8,
@@ -149,7 +169,7 @@ export default function SubmitSpotScreen() {
   };
 
   const uploadImageToStorage = async (
-    submissionId: string
+    submissionId: string,
   ): Promise<string | null> => {
     if (!localImageUri) return null;
 
@@ -216,20 +236,19 @@ export default function SubmitSpotScreen() {
     }
   };
 
-  const handleSubmitSpot = async () => {
-    if (!spotName || !address || !latitude || !longitude) {
+  const handleSubmitSpot = async (data: SpotSubmissionFormData) => {
+    if (!data.latitude || !data.longitude) {
       haptics.warning();
       showAlert({
-        title: "Required Fields Missing",
-        message:
-          "Please fill in the store name, address, and location coordinates before submitting.",
+        title: "Location Required",
+        message: "Please use the map pin to set your location coordinates.",
         buttons: [{ text: "OK" }],
       });
       return;
     }
 
-    const lat = parseFloat(latitude);
-    const lng = parseFloat(longitude);
+    const lat = parseFloat(data.latitude);
+    const lng = parseFloat(data.longitude);
     if (isNaN(lat) || isNaN(lng)) {
       haptics.warning();
       showAlert({
@@ -255,17 +274,17 @@ export default function SubmitSpotScreen() {
 
     const submissionData = {
       owner_id: owner.id,
-      name: spotName,
-      description: description || null,
-      address,
+      name: data.name,
+      description: data.description || null,
+      address: data.address,
       latitude: lat,
       longitude: lng,
       price_range: 2, // Default price range (auto-set)
-      food_category: foodCategory || null,
-      phone: spotPhone || null,
-      website: website || null,
+      food_category: data.foodCategory || null,
+      phone: data.phone || null,
+      website: data.website || null,
       foodpanda_url: null,
-      hours: hours || null,
+      hours: data.hours || null,
       image_url: imageUrl,
       logo_image: null,
     };
@@ -275,7 +294,7 @@ export default function SubmitSpotScreen() {
 
     if (result.success) {
       haptics.success();
-      
+
       // Immediately add the new submission to local state
       // This ensures the user sees their submission right away
       const newSubmission: SpotSubmission = {
@@ -290,24 +309,16 @@ export default function SubmitSpotScreen() {
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };
-      
+
       setSubmissions([newSubmission, ...submissions]);
-      
-      // Reset form fields
-      setSpotName("");
-      setDescription("");
-      setAddress("");
-      setLatitude("");
-      setLongitude("");
-      setFoodCategory("");
-      setSpotPhone("");
-      setWebsite("");
-      setHours("");
+
+      // Reset form
+      reset();
       setLocalImageUri(null);
-      
+
       // Switch to submissions view
       setCurrentStep("submissions");
-      
+
       showAlert({
         title: "Submitted! 🎉",
         message:
@@ -667,7 +678,7 @@ export default function SubmitSpotScreen() {
                               styles.statusText,
                               {
                                 color: getStatusColor(
-                                  submission.submission_status
+                                  submission.submission_status,
                                 ),
                               },
                             ]}
@@ -764,39 +775,67 @@ export default function SubmitSpotScreen() {
               <View style={styles.formSection}>
                 <View style={styles.sectionHeader}>
                   <View
-                    style={[styles.sectionIcon, { backgroundColor: "#E8F5E9" }]}
+                    style={[
+                      styles.sectionIcon,
+                      { backgroundColor: colors.successBackground },
+                    ]}
                   >
-                    <Ionicons name="storefront" size={18} color="#4CAF50" />
+                    <Ionicons
+                      name="storefront"
+                      size={18}
+                      color={colors.success}
+                    />
                   </View>
                   <ThemedText variant="body" weight="bold">
                     Basic Information
                   </ThemedText>
                 </View>
 
-                <ThemedInput
-                  label="Store/Eatery Name *"
-                  placeholder="Enter your store name"
-                  value={spotName}
-                  onChangeText={setSpotName}
-                  editable={!isSaving}
+                <Controller
+                  control={control}
+                  name="name"
+                  render={({ field: { onChange, value } }) => (
+                    <ThemedInput
+                      label="Store/Eatery Name *"
+                      placeholder="Enter your store name"
+                      value={value}
+                      onChangeText={onChange}
+                      editable={!isSaving}
+                      error={errors.name?.message}
+                    />
+                  )}
                 />
 
-                <ThemedInput
-                  label="Description"
-                  placeholder="Tell students about your food..."
-                  value={description}
-                  onChangeText={setDescription}
-                  multiline
-                  numberOfLines={3}
-                  editable={!isSaving}
+                <Controller
+                  control={control}
+                  name="description"
+                  render={({ field: { onChange, value } }) => (
+                    <ThemedInput
+                      label="Description"
+                      placeholder="Tell students about your food..."
+                      value={value}
+                      onChangeText={onChange}
+                      multiline
+                      numberOfLines={3}
+                      editable={!isSaving}
+                      error={errors.description?.message}
+                    />
+                  )}
                 />
 
-                <ThemedInput
-                  label="Food Category"
-                  placeholder="e.g., Filipino, Chinese, Japanese, Street Food"
-                  value={foodCategory}
-                  onChangeText={setFoodCategory}
-                  editable={!isSaving}
+                <Controller
+                  control={control}
+                  name="foodCategory"
+                  render={({ field: { onChange, value } }) => (
+                    <ThemedInput
+                      label="Food Category"
+                      placeholder="e.g., Filipino, Chinese, Japanese, Street Food"
+                      value={value}
+                      onChangeText={onChange}
+                      editable={!isSaving}
+                      error={errors.foodCategory?.message}
+                    />
+                  )}
                 />
               </View>
 
@@ -804,55 +843,79 @@ export default function SubmitSpotScreen() {
               <View style={[styles.formSection, { marginTop: 24 }]}>
                 <View style={styles.sectionHeader}>
                   <View
-                    style={[styles.sectionIcon, { backgroundColor: "#E3F2FD" }]}
+                    style={[
+                      styles.sectionIcon,
+                      { backgroundColor: colors.infoBackground },
+                    ]}
                   >
-                    <Ionicons name="location" size={18} color="#2196F3" />
+                    <Ionicons name="location" size={18} color={colors.info} />
                   </View>
                   <ThemedText variant="body" weight="bold">
                     Location
                   </ThemedText>
                 </View>
 
-                <ThemedInput
-                  label="Address *"
-                  placeholder="Complete address of your store"
-                  value={address}
-                  onChangeText={setAddress}
-                  multiline
-                  numberOfLines={2}
-                  editable={!isSaving}
+                <Controller
+                  control={control}
+                  name="address"
+                  render={({ field: { onChange, value } }) => (
+                    <ThemedInput
+                      label="Address *"
+                      placeholder="Complete address of your store"
+                      value={value}
+                      onChangeText={onChange}
+                      multiline
+                      numberOfLines={2}
+                      editable={!isSaving}
+                      error={errors.address?.message}
+                    />
+                  )}
                 />
 
                 <View style={styles.row}>
                   <View style={styles.halfWidth}>
-                    <ThemedInput
-                      label="Latitude *"
-                      placeholder="14.8578"
-                      value={latitude}
-                      onChangeText={setLatitude}
-                      keyboardType="decimal-pad"
-                      editable={!isSaving}
+                    <Controller
+                      control={control}
+                      name="latitude"
+                      render={({ field: { onChange, value } }) => (
+                        <ThemedInput
+                          label="Latitude *"
+                          placeholder="14.8578"
+                          value={value}
+                          onChangeText={onChange}
+                          keyboardType="decimal-pad"
+                          editable={!isSaving}
+                          error={errors.latitude?.message}
+                        />
+                      )}
                     />
                   </View>
                   <View style={styles.halfWidth}>
-                    <ThemedInput
-                      label="Longitude *"
-                      placeholder="120.8136"
-                      value={longitude}
-                      onChangeText={setLongitude}
-                      keyboardType="decimal-pad"
-                      editable={!isSaving}
+                    <Controller
+                      control={control}
+                      name="longitude"
+                      render={({ field: { onChange, value } }) => (
+                        <ThemedInput
+                          label="Longitude *"
+                          placeholder="120.8136"
+                          value={value}
+                          onChangeText={onChange}
+                          keyboardType="decimal-pad"
+                          editable={!isSaving}
+                          error={errors.longitude?.message}
+                        />
+                      )}
                     />
                   </View>
                 </View>
 
                 <LocationPickerButton
                   onLocationPicked={(lat, lng) => {
-                    setLatitude(lat);
-                    setLongitude(lng);
+                    setValue("latitude", lat);
+                    setValue("longitude", lng);
                   }}
-                  currentLatitude={latitude}
-                  currentLongitude={longitude}
+                  currentLatitude={watch("latitude")}
+                  currentLongitude={watch("longitude")}
                   disabled={isSaving}
                 />
               </View>
@@ -861,40 +924,64 @@ export default function SubmitSpotScreen() {
               <View style={[styles.formSection, { marginTop: 24 }]}>
                 <View style={styles.sectionHeader}>
                   <View
-                    style={[styles.sectionIcon, { backgroundColor: "#FFF3E0" }]}
+                    style={[
+                      styles.sectionIcon,
+                      { backgroundColor: colors.warningBackground },
+                    ]}
                   >
-                    <Ionicons name="call" size={18} color="#FF9800" />
+                    <Ionicons name="call" size={18} color={colors.warning} />
                   </View>
                   <ThemedText variant="body" weight="bold">
                     Contact & Hours
                   </ThemedText>
                 </View>
 
-                <ThemedInput
-                  label="Phone Number"
-                  placeholder="e.g., 0917-123-4567"
-                  value={spotPhone}
-                  onChangeText={setSpotPhone}
-                  keyboardType="phone-pad"
-                  editable={!isSaving}
+                <Controller
+                  control={control}
+                  name="phone"
+                  render={({ field: { onChange, value } }) => (
+                    <ThemedInput
+                      label="Phone Number"
+                      placeholder="e.g., 0917-123-4567"
+                      value={value}
+                      onChangeText={onChange}
+                      keyboardType="phone-pad"
+                      editable={!isSaving}
+                      error={errors.phone?.message}
+                    />
+                  )}
                 />
 
-                <ThemedInput
-                  label="Website (Optional)"
-                  placeholder="https://yourstore.com"
-                  value={website}
-                  onChangeText={setWebsite}
-                  keyboardType="url"
-                  autoCapitalize="none"
-                  editable={!isSaving}
+                <Controller
+                  control={control}
+                  name="website"
+                  render={({ field: { onChange, value } }) => (
+                    <ThemedInput
+                      label="Website (Optional)"
+                      placeholder="https://yourstore.com"
+                      value={value}
+                      onChangeText={onChange}
+                      keyboardType="url"
+                      autoCapitalize="none"
+                      editable={!isSaving}
+                      error={errors.website?.message}
+                    />
+                  )}
                 />
 
-                <ThemedInput
-                  label="Operating Hours"
-                  placeholder="e.g., Mon-Sat 7AM-8PM, Sun Closed"
-                  value={hours}
-                  onChangeText={setHours}
-                  editable={!isSaving}
+                <Controller
+                  control={control}
+                  name="hours"
+                  render={({ field: { onChange, value } }) => (
+                    <ThemedInput
+                      label="Operating Hours"
+                      placeholder="e.g., Mon-Sat 7AM-8PM, Sun Closed"
+                      value={value}
+                      onChangeText={onChange}
+                      editable={!isSaving}
+                      error={errors.hours?.message}
+                    />
+                  )}
                 />
               </View>
 
@@ -902,9 +989,12 @@ export default function SubmitSpotScreen() {
               <View style={[styles.formSection, { marginTop: 24 }]}>
                 <View style={styles.sectionHeader}>
                   <View
-                    style={[styles.sectionIcon, { backgroundColor: "#F3E5F5" }]}
+                    style={[
+                      styles.sectionIcon,
+                      { backgroundColor: colors.secondaryBackground },
+                    ]}
                   >
-                    <Ionicons name="image" size={18} color="#9C27B0" />
+                    <Ionicons name="image" size={18} color={colors.secondary} />
                   </View>
                   <ThemedText variant="body" weight="bold">
                     Store Image
@@ -978,9 +1068,12 @@ export default function SubmitSpotScreen() {
                 </ThemedText>
               </View>
 
+              {/* Queue Status Indicator */}
+              <SubmissionQueueStatus />
+
               <ThemedButton
                 variant="primary"
-                onPress={handleSubmitSpot}
+                onPress={handleSubmit(handleSubmitSpot)}
                 disabled={isSaving}
                 loading={isSaving}
                 style={styles.submitButton}

@@ -1,0 +1,238 @@
+/**
+ * Notification Context
+ *
+ * Provides notification management across the app:
+ * - Push token registration
+ * - Notification listeners
+ * - Unread count tracking
+ * - Navigation on notification tap
+ */
+
+import {
+  addNotificationReceivedListener,
+  addNotificationResponseListener,
+  clearBadgeCount,
+  getLastNotificationResponse,
+  getUnreadNotificationCount,
+  registerForPushNotifications,
+  savePushToken,
+  setBadgeCount,
+} from "@/services/notificationService";
+import { logger } from "@/utils/logger";
+import { useRouter } from "expo-router";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { useAuth } from "./AuthContext";
+
+// ============================================================================
+// Types
+// ============================================================================
+
+interface NotificationContextValue {
+  /** Number of unread notifications */
+  unreadCount: number;
+  /** Refresh the unread count from server */
+  refreshUnreadCount: () => Promise<void>;
+  /** Whether notifications are enabled */
+  notificationsEnabled: boolean;
+  /** Whether push notifications are supported on this device */
+  pushSupported: boolean;
+}
+
+// ============================================================================
+// Context
+// ============================================================================
+
+const NotificationContext = createContext<NotificationContextValue | undefined>(
+  undefined,
+);
+
+// ============================================================================
+// Provider
+// ============================================================================
+
+export function NotificationProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const { user, session } = useAuth();
+  const router = useRouter();
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
+  const [pushSupported, setPushSupported] = useState(false);
+  const notificationListenerRef = useRef<any>(null);
+  const responseListenerRef = useRef<any>(null);
+
+  // Handle navigation when notification is tapped
+  const handleNotificationNavigation = useCallback(
+    (data: any) => {
+      if (!data) return;
+
+      switch (data.type) {
+        case "price_change":
+          // Navigate to the restaurant detail
+          if (data.restaurantId) {
+            router.push({
+              pathname: "/(tabs)/map",
+              params: { spotId: data.restaurantId },
+            });
+          }
+          break;
+
+        case "review_reply":
+          // Navigate to reviews
+          if (data.restaurantId) {
+            router.push({
+              pathname: "/(tabs)/map",
+              params: { spotId: data.restaurantId, tab: "reviews" },
+            });
+          }
+          break;
+
+        default:
+          logger.log(
+            "[NotificationContext] Unknown notification type:",
+            data.type,
+          );
+      }
+    },
+    [router],
+  );
+
+  // Refresh unread notification count
+  const refreshUnreadCount = useCallback(async () => {
+    if (!user) return;
+
+    try {
+      const count = await getUnreadNotificationCount(user.id);
+      setUnreadCount(count);
+      setBadgeCount(count);
+    } catch (error) {
+      logger.error("[NotificationContext] Failed to get unread count:", error);
+    }
+  }, [user]);
+
+  // Register for push notifications when user logs in
+  useEffect(() => {
+    if (!user || !session) {
+      return;
+    }
+
+    const setupNotifications = async () => {
+      try {
+        const pushToken = await registerForPushNotifications();
+
+        if (pushToken) {
+          setPushSupported(true);
+          setNotificationsEnabled(true);
+
+          // Save token to database
+          const saved = await savePushToken(user.id, pushToken);
+          if (saved) {
+            logger.log("[NotificationContext] Push token saved for user");
+          }
+        } else {
+          setPushSupported(false);
+          logger.log("[NotificationContext] Push notifications not available");
+        }
+      } catch (error) {
+        logger.error(
+          "[NotificationContext] Failed to setup notifications:",
+          error,
+        );
+      }
+    };
+
+    setupNotifications();
+  }, [user, session]);
+
+  // Setup notification listeners
+  useEffect(() => {
+    // Listener for notifications received while app is in foreground
+    notificationListenerRef.current = addNotificationReceivedListener(
+      (notification) => {
+        logger.log(
+          "[NotificationContext] Notification received:",
+          notification.request.content.title,
+        );
+
+        // Update unread count
+        setUnreadCount((prev) => prev + 1);
+      },
+    );
+
+    // Listener for when user taps on a notification
+    responseListenerRef.current = addNotificationResponseListener(
+      (response) => {
+        const data = response.notification.request.content.data;
+        logger.log("[NotificationContext] Notification tapped:", data);
+
+        // Navigate based on notification type
+        handleNotificationNavigation(data);
+      },
+    );
+
+    // Check if app was opened from a notification
+    getLastNotificationResponse().then((response) => {
+      if (response) {
+        const data = response.notification.request.content.data;
+        logger.log("[NotificationContext] App opened from notification:", data);
+        handleNotificationNavigation(data);
+      }
+    });
+
+    return () => {
+      if (notificationListenerRef.current) {
+        notificationListenerRef.current.remove();
+      }
+      if (responseListenerRef.current) {
+        responseListenerRef.current.remove();
+      }
+    };
+  }, [handleNotificationNavigation]);
+
+  // Fetch unread count when user changes
+  useEffect(() => {
+    if (!user) {
+      setUnreadCount(0);
+      clearBadgeCount();
+      return;
+    }
+
+    refreshUnreadCount();
+  }, [user, refreshUnreadCount]);
+
+  return (
+    <NotificationContext.Provider
+      value={{
+        unreadCount,
+        refreshUnreadCount,
+        notificationsEnabled,
+        pushSupported,
+      }}
+    >
+      {children}
+    </NotificationContext.Provider>
+  );
+}
+
+// ============================================================================
+// Hook
+// ============================================================================
+
+export function useNotifications(): NotificationContextValue {
+  const context = useContext(NotificationContext);
+  if (!context) {
+    throw new Error(
+      "useNotifications must be used within a NotificationProvider",
+    );
+  }
+  return context;
+}

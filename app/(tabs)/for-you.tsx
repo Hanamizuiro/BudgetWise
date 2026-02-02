@@ -1,23 +1,25 @@
-﻿import OptimizedImage from "@/components/common/OptimizedImage";
+﻿import RestaurantCard from "@/components/common/RestaurantCard";
 import { LoadingScreenSkeleton } from "@/components/common/SkeletonLoader";
+import RecommendationSectionComponent from "@/components/features/recommendations/RecommendationSection";
 import RestaurantDetailScreen from "@/components/features/restaurant/RestaurantDetailScreen";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
+import { useRecommendations } from "@/hooks/useRecommendations";
 import {
-    hasCompletedPreferences,
-    hasSelectedPreferences,
+  hasCompletedPreferences,
+  hasSelectedPreferences,
 } from "@/services/preferencesService";
 import {
-    subscribeToDiningSpotsChanges,
-    subscribeToReviewsChanges,
-    unsubscribeChannel,
+  subscribeToDiningSpotsChanges,
+  subscribeToReviewsChanges,
+  unsubscribeChannel,
 } from "@/services/realtimeSync";
 import {
-    DiningSpot,
-    formatPriceRange,
-    getPersonalizedRecommendationsOffline,
-    getTopReviewedRestaurants,
+  DiningSpot,
+  getAllDiningSpots,
+  getPersonalizedRecommendationsOffline,
+  getTopReviewedRestaurants,
 } from "@/services/restaurantService";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
@@ -28,12 +30,13 @@ import { RealtimeChannel } from "@supabase/supabase-js";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-    Modal,
-    RefreshControl,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 
 /**
@@ -50,16 +53,28 @@ const RecommendedScreen: React.FC = () => {
   const { user } = useAuth();
   const router = useRouter();
   const [recommendations, setRecommendations] = useState<DiningSpot[]>([]);
+  const [allSpots, setAllSpots] = useState<DiningSpot[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [selectedRestaurant, setSelectedRestaurant] =
     useState<DiningSpot | null>(null);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
   const [hasPreferences, setHasPreferences] = useState<boolean>(false); // Track if user has preferences
+  const [viewMode, setViewMode] = useState<"sections" | "list">("sections"); // Toggle between views
   const isLoadingRef = useRef(false);
   const isMountedRef = useRef(true); // Track if component is mounted
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
   const hasCheckedPreferences = useRef(false); // One-time check per mount
+
+  // Use recommendations hook for section-based view
+  const {
+    sections: recommendationSections,
+    isLoading: isSectionsLoading,
+    refresh: refreshSections,
+  } = useRecommendations(
+    allSpots,
+    viewMode === "sections" && allSpots.length > 0,
+  );
 
   // Cleanup on unmount
   useEffect(() => {
@@ -67,6 +82,21 @@ const RecommendedScreen: React.FC = () => {
     return () => {
       isMountedRef.current = false;
     };
+  }, []);
+
+  // Load all spots for recommendation engine
+  useEffect(() => {
+    const loadAllSpots = async () => {
+      try {
+        const spots = await getAllDiningSpots();
+        if (isMountedRef.current) {
+          setAllSpots(spots);
+        }
+      } catch (error) {
+        logger.error("[ForYou] Error loading all spots:", error);
+      }
+    };
+    loadAllSpots();
   }, []);
 
   // Check preferences ONCE on mount - Industry standard pattern
@@ -148,15 +178,15 @@ const RecommendedScreen: React.FC = () => {
         isLoadingRef.current = false;
       }
     },
-    [user]
+    [user],
   );
 
   const handleRefresh = useCallback(async () => {
     if (isRefreshing) return;
     setIsRefreshing(true);
-    await loadRecommendations(false);
+    await Promise.all([loadRecommendations(false), refreshSections()]);
     setIsRefreshing(false);
-  }, [loadRecommendations, isRefreshing]);
+  }, [loadRecommendations, refreshSections, isRefreshing]);
 
   // Haptic-enabled pull-to-refresh
   const { isRefreshing: isHapticRefreshing, handleRefresh: onRefresh } =
@@ -181,16 +211,16 @@ const RecommendedScreen: React.FC = () => {
       return () => {
         // Cleanup if needed
       };
-    }, [loadRecommendations, user?.id])
+    }, [loadRecommendations, user?.id]),
   );
 
   useEffect(() => {
     if (!user) return;
     const spotsChannel = subscribeToDiningSpotsChanges(() =>
-      loadRecommendations(false)
+      loadRecommendations(false),
     );
     const reviewsChannel = subscribeToReviewsChanges(() =>
-      loadRecommendations(false)
+      loadRecommendations(false),
     );
     realtimeChannelsRef.current = [spotsChannel, reviewsChannel];
     return () => {
@@ -209,115 +239,13 @@ const RecommendedScreen: React.FC = () => {
 
   const renderRestaurantCard = useCallback(
     ({ item }: { item: DiningSpot }) => (
-      <TouchableOpacity
-        style={[
-          styles.restaurantCard,
-          { backgroundColor: theme.colors.surface },
-        ]}
-        onPress={() => handleRestaurantPress(item)}
-        activeOpacity={0.7}
-        accessibilityRole="button"
-        accessibilityLabel={`View ${item.name || "restaurant"} details. ${
-          item.average_rating
-            ? `Rating ${item.average_rating.toFixed(1)} stars`
-            : ""
-        }`}
-      >
-        <View style={styles.imageContainer}>
-          <OptimizedImage
-            source={item.image_url || require("@/assets/images/logo-bg.png")}
-            style={[
-              styles.restaurantImage,
-              { backgroundColor: theme.colors.surfaceVariant },
-            ]}
-            contentFit="cover"
-            fallbackIcon="restaurant-outline"
-            recyclingKey={item.id}
-            priority="normal"
-          />
-          {item.food_category &&
-            (() => {
-              const categories = item.food_category
-                .split(",")
-                .map((c) => c.trim())
-                .filter(Boolean);
-              const firstCategory = categories[0];
-              const extraCount = categories.length - 1;
-              return (
-                <View
-                  style={[
-                    styles.categoryBadge,
-                    { backgroundColor: "rgba(0, 0, 0, 0.7)" },
-                  ]}
-                >
-                  <Text style={[styles.categoryText, { color: "#FFFFFF" }]}>
-                    {firstCategory}
-                    {extraCount > 0 ? ` +${extraCount}` : ""}
-                  </Text>
-                </View>
-              );
-            })()}
-        </View>
-        <View style={styles.restaurantInfo}>
-          <Text
-            style={[styles.restaurantName, { color: theme.colors.text }]}
-            numberOfLines={2}
-          >
-            {item.name || "Unknown"}
-          </Text>
-          {item.address && (
-            <View style={[styles.detailRow, { marginBottom: 8 }]}>
-              <Ionicons
-                name="location-outline"
-                size={16}
-                color={theme.colors.textSecondary}
-              />
-              <Text
-                style={[
-                  styles.addressText,
-                  { color: theme.colors.textSecondary },
-                ]}
-                numberOfLines={1}
-              >
-                {item.address}
-              </Text>
-            </View>
-          )}
-          <View style={styles.restaurantDetails}>
-            <View style={styles.detailRow}>
-              <Ionicons name="wallet" size={18} color={theme.colors.primary} />
-              <Text style={[styles.detailText, { color: theme.colors.text }]}>
-                {formatPriceRange(item) || "Price not set"}
-              </Text>
-            </View>
-            {item.average_rating !== null &&
-              item.average_rating !== undefined && (
-                <View style={styles.detailRow}>
-                  <Ionicons name="star" size={18} color={theme.colors.accent} />
-                  <Text
-                    style={[styles.detailText, { color: theme.colors.text }]}
-                  >
-                    {item.average_rating.toFixed(1)}
-                  </Text>
-                  {item.total_reviews !== null &&
-                    item.total_reviews !== undefined &&
-                    item.total_reviews > 0 && (
-                      <Text
-                        style={[
-                          styles.reviewCount,
-                          { color: theme.colors.textSecondary },
-                        ]}
-                      >
-                        ({item.total_reviews})
-                      </Text>
-                    )}
-                </View>
-              )}
-          </View>
-        </View>
-      </TouchableOpacity>
+      <RestaurantCard
+        restaurant={item}
+        onPress={handleRestaurantPress}
+        variant="default"
+      />
     ),
-    [theme, handleRestaurantPress]
+    [handleRestaurantPress],
   );
 
   const renderEmptyState = () => (
@@ -376,7 +304,11 @@ const RecommendedScreen: React.FC = () => {
     </View>
   );
 
-  if (isLoading && recommendations.length === 0) {
+  if (
+    isLoading &&
+    recommendations.length === 0 &&
+    recommendationSections.length === 0
+  ) {
     return (
       <View
         style={[styles.container, { backgroundColor: theme.colors.background }]}
@@ -386,12 +318,39 @@ const RecommendedScreen: React.FC = () => {
     );
   }
 
+  // Render sections view
+  const renderSectionsView = () => (
+    <ScrollView
+      style={styles.sectionsContainer}
+      contentContainerStyle={styles.sectionsContent}
+      showsVerticalScrollIndicator={false}
+      refreshControl={
+        <RefreshControl
+          refreshing={isRefreshing || isHapticRefreshing}
+          onRefresh={onRefresh}
+          tintColor={theme.colors.primary}
+          colors={[theme.colors.primary]}
+        />
+      }
+    >
+      {recommendationSections.length > 0
+        ? recommendationSections.map((section, index) => (
+            <RecommendationSectionComponent
+              key={`${section.title}-${index}`}
+              section={section}
+              onSpotPress={handleRestaurantPress}
+            />
+          ))
+        : renderEmptyState()}
+    </ScrollView>
+  );
+
   return (
     <View
       style={[styles.container, { backgroundColor: theme.colors.background }]}
     >
-      {/* Header with Edit Preferences */}
-      {user && recommendations.length > 0 ? (
+      {/* Header with Edit Preferences and View Toggle */}
+      {user ? (
         <View
           style={[
             styles.header,
@@ -403,7 +362,7 @@ const RecommendedScreen: React.FC = () => {
         >
           <View style={{ flex: 1 }}>
             <Text style={[styles.headerTitle, { color: theme.colors.text }]}>
-              {hasPreferences ? "For You" : "Popular Spots"}
+              {hasPreferences ? "For You" : "Discover"}
             </Text>
             {!hasPreferences && (
               <Text
@@ -412,10 +371,53 @@ const RecommendedScreen: React.FC = () => {
                   { color: theme.colors.textSecondary },
                 ]}
               >
-                Top-rated restaurants by the community
+                Personalized recommendations
               </Text>
             )}
           </View>
+
+          {/* View Toggle */}
+          <View style={styles.viewToggle}>
+            <TouchableOpacity
+              onPress={() => setViewMode("sections")}
+              style={[
+                styles.toggleButton,
+                viewMode === "sections" && {
+                  backgroundColor: theme.colors.primary + "20",
+                },
+              ]}
+            >
+              <Ionicons
+                name="grid-outline"
+                size={18}
+                color={
+                  viewMode === "sections"
+                    ? theme.colors.primary
+                    : theme.colors.textSecondary
+                }
+              />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => setViewMode("list")}
+              style={[
+                styles.toggleButton,
+                viewMode === "list" && {
+                  backgroundColor: theme.colors.primary + "20",
+                },
+              ]}
+            >
+              <Ionicons
+                name="list-outline"
+                size={18}
+                color={
+                  viewMode === "list"
+                    ? theme.colors.primary
+                    : theme.colors.textSecondary
+                }
+              />
+            </TouchableOpacity>
+          </View>
+
           <TouchableOpacity
             onPress={() => {
               router.push("/(tabs)/preferences");
@@ -439,23 +441,29 @@ const RecommendedScreen: React.FC = () => {
         </View>
       ) : null}
 
-      <FlashList
-        data={recommendations}
-        renderItem={renderRestaurantCard}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.listContent}
-        refreshControl={
-          <RefreshControl
-            refreshing={isRefreshing || isHapticRefreshing}
-            onRefresh={onRefresh}
-            tintColor={theme.colors.primary}
-            colors={[theme.colors.primary]}
-          />
-        }
-        ListEmptyComponent={renderEmptyState}
-        showsVerticalScrollIndicator={false}
-        {...FLASHLIST_CONFIG}
-      />
+      {/* Content based on view mode */}
+      {viewMode === "sections" ? (
+        renderSectionsView()
+      ) : (
+        <FlashList
+          data={recommendations}
+          renderItem={renderRestaurantCard}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={styles.listContent}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefreshing || isHapticRefreshing}
+              onRefresh={onRefresh}
+              tintColor={theme.colors.primary}
+              colors={[theme.colors.primary]}
+            />
+          }
+          ListEmptyComponent={renderEmptyState}
+          showsVerticalScrollIndicator={false}
+          {...FLASHLIST_CONFIG}
+        />
+      )}
+
       <Modal
         visible={detailModalVisible}
         animationType="slide"
@@ -514,6 +522,23 @@ const styles = StyleSheet.create({
   editButtonText: {
     fontSize: 14,
     fontWeight: "700",
+  },
+  viewToggle: {
+    flexDirection: "row",
+    borderRadius: 10,
+    overflow: "hidden",
+    gap: 2,
+  },
+  toggleButton: {
+    padding: 8,
+    borderRadius: 8,
+  },
+  sectionsContainer: {
+    flex: 1,
+  },
+  sectionsContent: {
+    paddingTop: 16,
+    paddingBottom: 40,
   },
   listContent: {
     padding: 20,

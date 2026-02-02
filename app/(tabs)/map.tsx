@@ -1,5 +1,15 @@
+import FilterSheet, {
+  FilterSheetRef,
+} from "@/components/features/map/FilterSheet";
+import LongPressLocationPopup, {
+  LongPressLocation,
+} from "@/components/features/map/LongPressLocationPopup";
+import MapLayerToggle from "@/components/features/map/MapLayerToggle";
 import NavigationPanel from "@/components/features/map/NavigationPanel";
 import SearchBar from "@/components/features/map/SearchBar";
+import TravelModeSelector, {
+  TravelMode,
+} from "@/components/features/map/TravelModeSelector";
 import RestaurantBottomSheet from "@/components/features/restaurant/RestaurantBottomSheet";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { LOCATION, NAVIGATION, TIMING } from "@/constants/config";
@@ -7,6 +17,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useMapFocus } from "@/contexts/MapFocusContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useDebounce } from "@/hooks/useDebounce";
+import { getDirections as getMapboxDirections } from "@/services/mapboxDirections";
 import { isOnline } from "@/services/networkDetector";
 import {
   subscribeToDiningSpotsChanges,
@@ -17,6 +28,7 @@ import {
   DiningSpot,
   getDiningSpotsOffline,
 } from "@/services/restaurantService";
+import { useMapLayerStore } from "@/stores";
 import { LineStringGeometry, RouteFeature, RouteStep } from "@/types";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
@@ -65,12 +77,12 @@ try {
   if (!mapboxToken || mapboxToken === "pk.PLACEHOLDER") {
     logger.error("[Map] CRITICAL: Mapbox access token is missing!");
     logger.error(
-      "[Map] Map functionality will be limited. Check EAS Secrets configuration."
+      "[Map] Map functionality will be limited. Check EAS Secrets configuration.",
     );
   } else {
     logger.log(
       "[Map] Mapbox token found:",
-      mapboxToken.substring(0, 10) + "..."
+      mapboxToken.substring(0, 10) + "...",
     );
   }
 
@@ -154,12 +166,18 @@ const MapScreen: React.FC = () => {
   const [isMapReady, setIsMapReady] = useState(false);
   const [, setIsOfflineMode] = useState(!isOnline());
   const [showHeatmap] = useState(false);
-  const [showCampusServices] = useState(true);
+  // Layer visibility from store - persisted via MMKV
+  const { showFoodSpots, showCampusServices } = useMapLayerStore();
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null); // GPS accuracy in meters
   const [userHeading, setUserHeading] = useState<number | null>(null); // Compass heading
   const [isRerouting, setIsRerouting] = useState(false); // Show rerouting state
-  const [navigationDestination, setNavigationDestination] = useState<DiningSpot | null>(null); // Current navigation target
+  const [navigationDestination, setNavigationDestination] =
+    useState<DiningSpot | null>(null); // Current navigation target
   const [distanceFromRoute, setDistanceFromRoute] = useState<number>(0); // Distance from closest point on route
+  const [travelMode, setTravelMode] = useState<TravelMode>("walking"); // Travel mode for directions
+  const [longPressLocation, setLongPressLocation] =
+    useState<LongPressLocation | null>(null); // Long-press dropped pin
+  const [showLongPressPopup, setShowLongPressPopup] = useState(false); // Show dropped pin popup
 
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
   const isMountedRef = useRef(true);
@@ -168,31 +186,60 @@ const MapScreen: React.FC = () => {
     latitude: BSU_COORDINATES[1],
     longitude: BSU_COORDINATES[0],
   });
-  
+
   // GPS smoothing refs - prevents jittery location updates like Google Maps does
-  const smoothedLocationRef = useRef<{ latitude: number; longitude: number } | null>(null);
-  const lastRawLocationRef = useRef<{ latitude: number; longitude: number; timestamp: number } | null>(null);
+  const smoothedLocationRef = useRef<{
+    latitude: number;
+    longitude: number;
+  } | null>(null);
+  const lastRawLocationRef = useRef<{
+    latitude: number;
+    longitude: number;
+    timestamp: number;
+  } | null>(null);
   const lastSpeedRef = useRef<number>(0); // meters per second
   const lastRerouteTimeRef = useRef<number>(0); // Timestamp of last reroute to prevent spam
+  const smoothedHeadingRef = useRef<number | null>(null); // Smoothed heading for camera rotation
+  const filterSheetRef = useRef<FilterSheetRef>(null); // Filter bottom sheet ref
   const REROUTE_COOLDOWN = 5000; // 5 seconds between reroutes
-  const REROUTE_THRESHOLD = 50; // 50 meters deviation triggers reroute
+  const REROUTE_THRESHOLD = 30; // 30 meters deviation triggers reroute (tighter than before)
+  const ARRIVAL_THRESHOLD = 15; // 15 meters to consider arrived at destination
+  const HEADING_SMOOTHING_ALPHA = 0.3; // Heading smoothing factor (lower = smoother)
 
   const sheetRef = useRef<BottomSheet>(null);
   const cameraRef = useRef<any>(null);
   const snapPoints = useMemo(() => ["25%", "50%", "90%"], []);
 
+  // Filter spots based on layer toggle states
   const filteredSpots = useMemo(() => {
-    if (showCampusServices) {
-      return diningSpots;
-    }
-    return diningSpots.filter(
-      (spot) => !spot.spot_type || spot.spot_type === "dining"
-    );
-  }, [diningSpots, showCampusServices]);
+    return diningSpots.filter((spot) => {
+      const isFood = !spot.spot_type || spot.spot_type === "dining";
+      const isService = spot.spot_type === "campus_service";
+
+      // Show based on toggle states
+      if (isFood && showFoodSpots) return true;
+      if (isService && showCampusServices) return true;
+      return false;
+    });
+  }, [diningSpots, showFoodSpots, showCampusServices]);
+
+  // Calculate spot counts for toggle badges
+  const spotCounts = useMemo(() => {
+    let foodCount = 0;
+    let serviceCount = 0;
+    diningSpots.forEach((spot) => {
+      if (!spot.spot_type || spot.spot_type === "dining") {
+        foodCount++;
+      } else if (spot.spot_type === "campus_service") {
+        serviceCount++;
+      }
+    });
+    return { foodCount, serviceCount };
+  }, [diningSpots]);
 
   const spotsGeoJSON = useMemo(
     () => convertToGeoJSON(filteredSpots),
-    [filteredSpots]
+    [filteredSpots],
   );
 
   const spotsById = useMemo(() => {
@@ -206,7 +253,7 @@ const MapScreen: React.FC = () => {
       if (!isMapReady || !cameraRef.current) return;
       cameraRef.current.setCamera(config);
     },
-    [isMapReady]
+    [isMapReady],
   );
 
   // Ref for Mapbox cluster expansion helpers
@@ -218,10 +265,123 @@ const MapScreen: React.FC = () => {
       return getDistance(
         { latitude: lat1, longitude: lon1 },
         { latitude: lat2, longitude: lon2 },
-        0.01 // Accuracy in meters (higher precision)
+        0.01, // Accuracy in meters (higher precision)
       );
     },
-    []
+    [],
+  );
+
+  /**
+   * Project a point onto a line segment (for snap-to-route behavior like Google Maps)
+   * Returns the closest point on the segment and the parametric position (0-1)
+   *
+   * This is essential for accurate route trimming - instead of just finding the nearest
+   * coordinate point, we find the exact position on the route line where the user is.
+   */
+  const projectPointToLineSegment = useCallback(
+    (
+      pointLat: number,
+      pointLng: number,
+      segStartLat: number,
+      segStartLng: number,
+      segEndLat: number,
+      segEndLng: number,
+    ): { lat: number; lng: number; t: number; distance: number } => {
+      // Vector from segment start to point
+      const dx = pointLng - segStartLng;
+      const dy = pointLat - segStartLat;
+
+      // Vector from segment start to segment end
+      const segDx = segEndLng - segStartLng;
+      const segDy = segEndLat - segStartLat;
+
+      // Squared length of segment
+      const segLengthSq = segDx * segDx + segDy * segDy;
+
+      // Handle degenerate case (segment is a point)
+      if (segLengthSq === 0) {
+        return {
+          lat: segStartLat,
+          lng: segStartLng,
+          t: 0,
+          distance: calculateDistance(
+            pointLat,
+            pointLng,
+            segStartLat,
+            segStartLng,
+          ),
+        };
+      }
+
+      // Parametric position along segment (0 = start, 1 = end)
+      // Clamped to [0, 1] to stay within segment bounds
+      const t = Math.max(
+        0,
+        Math.min(1, (dx * segDx + dy * segDy) / segLengthSq),
+      );
+
+      // Calculate projected point
+      const projLat = segStartLat + t * segDy;
+      const projLng = segStartLng + t * segDx;
+
+      // Calculate distance from original point to projected point
+      const distance = calculateDistance(pointLat, pointLng, projLat, projLng);
+
+      return { lat: projLat, lng: projLng, t, distance };
+    },
+    [calculateDistance],
+  );
+
+  /**
+   * Find the closest point on the entire route polyline to user's position
+   * Returns the projected point, segment index, and parametric position
+   */
+  const findClosestPointOnRoute = useCallback(
+    (
+      coords: [number, number][],
+      userLat: number,
+      userLng: number,
+    ): {
+      closestPoint: { lat: number; lng: number };
+      segmentIndex: number;
+      t: number;
+      distanceFromRoute: number;
+    } => {
+      let minDistance = Infinity;
+      let closestPoint = { lat: coords[0][1], lng: coords[0][0] };
+      let bestSegmentIndex = 0;
+      let bestT = 0;
+
+      // Check each segment of the route
+      for (let i = 0; i < coords.length - 1; i++) {
+        const [lng1, lat1] = coords[i];
+        const [lng2, lat2] = coords[i + 1];
+
+        const projection = projectPointToLineSegment(
+          userLat,
+          userLng,
+          lat1,
+          lng1,
+          lat2,
+          lng2,
+        );
+
+        if (projection.distance < minDistance) {
+          minDistance = projection.distance;
+          closestPoint = { lat: projection.lat, lng: projection.lng };
+          bestSegmentIndex = i;
+          bestT = projection.t;
+        }
+      }
+
+      return {
+        closestPoint,
+        segmentIndex: bestSegmentIndex,
+        t: bestT,
+        distanceFromRoute: minDistance,
+      };
+    },
+    [projectPointToLineSegment],
   );
 
   // GPS Location Smoothing - Exponential Moving Average (like Google Maps)
@@ -231,11 +391,11 @@ const MapScreen: React.FC = () => {
       rawLat: number,
       rawLng: number,
       accuracy: number | undefined,
-      speed: number | undefined
+      speed: number | undefined,
     ): { latitude: number; longitude: number } => {
       const now = Date.now();
       const rawLocation = { latitude: rawLat, longitude: rawLng };
-      
+
       // First location - no smoothing possible yet
       if (!smoothedLocationRef.current || !lastRawLocationRef.current) {
         smoothedLocationRef.current = rawLocation;
@@ -249,11 +409,12 @@ const MapScreen: React.FC = () => {
         lastRawLocationRef.current.latitude,
         lastRawLocationRef.current.longitude,
         rawLat,
-        rawLng
+        rawLng,
       );
 
       // Calculate actual speed from GPS data or measured distance
-      const actualSpeed = speed ?? (timeDelta > 0 ? distanceMoved / timeDelta : 0);
+      const actualSpeed =
+        speed ?? (timeDelta > 0 ? distanceMoved / timeDelta : 0);
       lastSpeedRef.current = actualSpeed;
 
       // Adaptive smoothing factor based on movement and accuracy
@@ -278,7 +439,7 @@ const MapScreen: React.FC = () => {
       // Minimum movement threshold - ignore micro-movements (GPS noise)
       // This is the key to preventing jitter when standing still
       const MIN_MOVEMENT_THRESHOLD = 3; // meters (like Google Maps)
-      
+
       if (distanceMoved < MIN_MOVEMENT_THRESHOLD && actualSpeed < 0.5) {
         // User is essentially stationary - don't update position
         lastRawLocationRef.current = { ...rawLocation, timestamp: now };
@@ -287,8 +448,10 @@ const MapScreen: React.FC = () => {
 
       // Apply exponential moving average
       const smoothed = {
-        latitude: smoothedLocationRef.current.latitude * (1 - alpha) + rawLat * alpha,
-        longitude: smoothedLocationRef.current.longitude * (1 - alpha) + rawLng * alpha,
+        latitude:
+          smoothedLocationRef.current.latitude * (1 - alpha) + rawLat * alpha,
+        longitude:
+          smoothedLocationRef.current.longitude * (1 - alpha) + rawLng * alpha,
       };
 
       smoothedLocationRef.current = smoothed;
@@ -296,66 +459,79 @@ const MapScreen: React.FC = () => {
 
       return smoothed;
     },
-    [calculateDistance]
+    [calculateDistance],
   );
 
-  // Trim route to show only remaining path ahead of user
-  // Returns: trimmed geometry, remaining distance, and distance from route (for rerouting check)
+  /**
+   * Trim route to show only remaining path ahead of user (like Google Maps)
+   * Uses segment projection for accurate trimming - route starts exactly at user's projected position
+   * Returns: trimmed geometry, remaining distance, distance from route, and snapped position
+   */
   const getTrimmedRoute = useCallback(
     (
       fullGeometry: LineStringGeometry | null,
       userLat: number,
-      userLng: number
-    ): { geometry: LineStringGeometry | null; remainingDistance: number; distanceFromRoute: number } => {
+      userLng: number,
+    ): {
+      geometry: LineStringGeometry | null;
+      remainingDistance: number;
+      distanceFromRoute: number;
+      snappedPosition: { lat: number; lng: number } | null;
+    } => {
       if (
         !fullGeometry ||
         !fullGeometry.coordinates ||
         fullGeometry.coordinates.length === 0
       ) {
-        return { geometry: fullGeometry, remainingDistance: 0, distanceFromRoute: 0 };
+        return {
+          geometry: fullGeometry,
+          remainingDistance: 0,
+          distanceFromRoute: 0,
+          snappedPosition: null,
+        };
       }
 
       const coords = fullGeometry.coordinates;
-      let closestIndex = 0;
-      let minDistance = Infinity;
 
-      // Find closest point on route to user's current location
-      // Also check for perpendicular distance to line segments for more accurate snapping
-      for (let i = 0; i < coords.length; i++) {
-        const [lng, lat] = coords[i];
-        const dist = calculateDistance(userLat, userLng, lat, lng);
-        if (dist < minDistance) {
-          minDistance = dist;
-          closestIndex = i;
-        }
+      // Use segment-aware projection for accurate route snapping (like Google Maps)
+      const { closestPoint, segmentIndex, t, distanceFromRoute } =
+        findClosestPointOnRoute(coords, userLat, userLng);
+
+      // Build trimmed route starting from the projected point on the current segment
+      const trimmedCoords: [number, number][] = [];
+
+      // Start with the projected point (exact position on route)
+      trimmedCoords.push([closestPoint.lng, closestPoint.lat]);
+
+      // If we're not at the end of the current segment, add the segment endpoint
+      if (t < 1 && segmentIndex < coords.length - 1) {
+        trimmedCoords.push(coords[segmentIndex + 1]);
       }
 
-      // Store the distance from route for rerouting check
-      const distanceFromRoute = minDistance;
+      // Add all remaining coordinates after the current segment
+      for (let i = segmentIndex + 2; i < coords.length; i++) {
+        trimmedCoords.push(coords[i]);
+      }
 
-      // Calculate remaining distance along the route from closest point to end
+      // Calculate remaining distance along the trimmed route
       let remainingDistance = 0;
-      for (let i = closestIndex; i < coords.length - 1; i++) {
-        const [lng1, lat1] = coords[i];
-        const [lng2, lat2] = coords[i + 1];
+      for (let i = 0; i < trimmedCoords.length - 1; i++) {
+        const [lng1, lat1] = trimmedCoords[i];
+        const [lng2, lat2] = trimmedCoords[i + 1];
         remainingDistance += calculateDistance(lat1, lng1, lat2, lng2);
       }
 
-      // Add distance from user to closest point on route (for accuracy)
-      remainingDistance += minDistance;
-
-      // Return only coordinates from closest point onwards (path ahead)
-      // This ensures real-time trimming as user progresses
       return {
         geometry: {
           ...fullGeometry,
-          coordinates: coords.slice(closestIndex),
+          coordinates: trimmedCoords,
         },
         remainingDistance,
         distanceFromRoute,
+        snappedPosition: closestPoint,
       };
     },
-    [calculateDistance]
+    [calculateDistance, findClosestPointOnRoute],
   );
 
   // Focus camera on BSU once the map has finished loading
@@ -403,13 +579,38 @@ const MapScreen: React.FC = () => {
 
             if (loc && loc.coords) {
               // Update GPS accuracy indicator
-              if (loc.coords.accuracy !== undefined && loc.coords.accuracy !== null) {
+              if (
+                loc.coords.accuracy !== undefined &&
+                loc.coords.accuracy !== null
+              ) {
                 setGpsAccuracy(Math.round(loc.coords.accuracy));
               }
-              
-              // Update heading if available
-              if (loc.coords.heading !== undefined && loc.coords.heading !== null && loc.coords.heading >= 0) {
-                setUserHeading(loc.coords.heading);
+
+              // Update and smooth heading for camera rotation (like Google Maps)
+              if (
+                loc.coords.heading !== undefined &&
+                loc.coords.heading !== null &&
+                loc.coords.heading >= 0
+              ) {
+                const rawHeading = loc.coords.heading;
+
+                // Apply heading smoothing to prevent jerky camera rotation
+                if (smoothedHeadingRef.current === null) {
+                  smoothedHeadingRef.current = rawHeading;
+                } else {
+                  // Handle wrap-around at 360 degrees for smooth interpolation
+                  let diff = rawHeading - smoothedHeadingRef.current;
+                  if (diff > 180) diff -= 360;
+                  if (diff < -180) diff += 360;
+
+                  smoothedHeadingRef.current =
+                    (smoothedHeadingRef.current +
+                      diff * HEADING_SMOOTHING_ALPHA +
+                      360) %
+                    360;
+                }
+
+                setUserHeading(smoothedHeadingRef.current);
               }
 
               // Apply GPS smoothing to filter jitter (like Google Maps)
@@ -417,7 +618,7 @@ const MapScreen: React.FC = () => {
                 loc.coords.latitude,
                 loc.coords.longitude,
                 loc.coords.accuracy ?? undefined,
-                loc.coords.speed ?? undefined
+                loc.coords.speed ?? undefined,
               );
 
               // Update both state (for display) and ref (for fetchSpots)
@@ -438,7 +639,7 @@ const MapScreen: React.FC = () => {
                       smoothedLocation.latitude,
                       smoothedLocation.longitude,
                       stepLocation[1],
-                      stepLocation[0]
+                      stepLocation[0],
                     );
 
                     // Auto-advance to next step if within threshold of maneuver
@@ -448,7 +649,7 @@ const MapScreen: React.FC = () => {
                     ) {
                       logger.log(
                         "[Map] Advancing to next step:",
-                        currentStepIndex + 1
+                        currentStepIndex + 1,
                       );
                       setCurrentStepIndex(currentStepIndex + 1);
                     }
@@ -457,15 +658,57 @@ const MapScreen: React.FC = () => {
 
                 // Trim route to show only path ahead and get accurate remaining distance
                 if (fullRouteGeometry) {
-                  const { geometry: trimmedGeometry, remainingDistance, distanceFromRoute: routeDeviation } =
-                    getTrimmedRoute(
-                      fullRouteGeometry,
-                      smoothedLocation.latitude,
-                      smoothedLocation.longitude
-                    );
+                  const {
+                    geometry: trimmedGeometry,
+                    remainingDistance,
+                    distanceFromRoute: routeDeviation,
+                    snappedPosition,
+                  } = getTrimmedRoute(
+                    fullRouteGeometry,
+                    smoothedLocation.latitude,
+                    smoothedLocation.longitude,
+                  );
 
                   // Update distance from route for UI/rerouting
                   setDistanceFromRoute(routeDeviation);
+
+                  // Check for arrival at destination (like Google Maps)
+                  if (
+                    navigationDestination &&
+                    remainingDistance < ARRIVAL_THRESHOLD
+                  ) {
+                    logger.log(
+                      "[Map] Arrived at destination:",
+                      navigationDestination.name,
+                    );
+                    haptics.notification("success");
+                    showAlert({
+                      title: "You've Arrived! 🎉",
+                      message: `You have arrived at ${navigationDestination.name}`,
+                      buttons: [
+                        {
+                          text: "End Navigation",
+                          onPress: () => {
+                            setIsNavigating(false);
+                            setRouteGeoJSON(null);
+                            setFullRouteGeometry(null);
+                            setNavigationDestination(null);
+                            setRouteSteps([]);
+                            setCurrentStepIndex(0);
+                            // Reset camera to normal view
+                            safeSetCamera({
+                              zoomLevel: 16,
+                              pitch: 0,
+                              heading: 0,
+                              animationDuration: 800,
+                            });
+                          },
+                        },
+                        { text: "Continue", style: "cancel" },
+                      ],
+                    });
+                    return; // Stop processing this update
+                  }
 
                   // Check if user has deviated too far from route - set flag for reroute
                   const now = Date.now();
@@ -476,10 +719,11 @@ const MapScreen: React.FC = () => {
                     !isRerouting
                   ) {
                     logger.log(
-                      `[Map] User deviated ${routeDeviation.toFixed(0)}m from route, triggering reroute`
+                      `[Map] User deviated ${routeDeviation.toFixed(0)}m from route, triggering reroute`,
                     );
                     lastRerouteTimeRef.current = now;
                     setIsRerouting(true);
+                    haptics.impact("light"); // Subtle feedback for reroute
                     // Reroute will be handled by a separate useEffect
                   }
 
@@ -497,32 +741,35 @@ const MapScreen: React.FC = () => {
                     // Calculate remaining time using actual speed or walking average
                     // This provides more accurate ETA like Google Maps
                     const actualSpeed = lastSpeedRef.current;
-                    
+
                     if (actualSpeed > 0.5) {
                       // Use actual walking speed for ETA (more accurate)
                       setEstimatedTimeRemaining(
-                        Math.round(remainingDistance / actualSpeed)
+                        Math.round(remainingDistance / actualSpeed),
                       );
-                    } else if (totalRouteDistance > 0 && totalRouteDuration > 0) {
+                    } else if (
+                      totalRouteDistance > 0 &&
+                      totalRouteDuration > 0
+                    ) {
                       // Use progress-based calculation if stationary
                       const progressRatio =
                         remainingDistance / totalRouteDistance;
                       const newEstimatedTime = Math.round(
-                        totalRouteDuration * progressRatio
+                        totalRouteDuration * progressRatio,
                       );
                       setEstimatedTimeRemaining(newEstimatedTime);
                     } else {
                       // Fallback: assume average walking speed of 5 km/h
                       const walkingSpeedMps = 5000 / 3600; // ~1.39 m/s
                       setEstimatedTimeRemaining(
-                        Math.round(remainingDistance / walkingSpeedMps)
+                        Math.round(remainingDistance / walkingSpeedMps),
                       );
                     }
                   }
                 }
               }
             }
-          }
+          },
         );
       } catch (err) {
         logger.error("Error starting location watch:", err);
@@ -537,6 +784,7 @@ const MapScreen: React.FC = () => {
       // Reset smoothing refs on unmount
       smoothedLocationRef.current = null;
       lastRawLocationRef.current = null;
+      smoothedHeadingRef.current = null;
       if (subscriber) {
         subscriber.remove();
       }
@@ -553,7 +801,28 @@ const MapScreen: React.FC = () => {
     smoothLocation,
     navigationDestination,
     isRerouting,
+    safeSetCamera,
+    showAlert,
   ]);
+
+  // Camera follow mode during navigation - rotates to match user heading (like Google Maps)
+  useEffect(() => {
+    if (!isNavigating || !isMapReady || smoothedHeadingRef.current === null) {
+      return;
+    }
+
+    // Only update camera heading when user is moving (speed > 0.5 m/s)
+    // This prevents constant rotation when standing still
+    if (lastSpeedRef.current > 0.5) {
+      safeSetCamera({
+        heading: smoothedHeadingRef.current,
+        centerCoordinate: [userLocation.longitude, userLocation.latitude],
+        zoomLevel: 18.5,
+        pitch: 60,
+        animationDuration: 500, // Smooth transition
+      });
+    }
+  }, [isNavigating, isMapReady, userHeading, userLocation, safeSetCamera]);
 
   // Handle budget input - convert to actual peso amount for filtering
   const handleBudgetChange = useCallback((value: string) => {
@@ -598,7 +867,7 @@ const MapScreen: React.FC = () => {
       const spots = await getDiningSpotsOffline(
         maxBudget,
         "none",
-        userLocationRef.current
+        userLocationRef.current,
       );
       logger.log("[Map] Loaded filtered spots:", {
         count: spots.length,
@@ -614,7 +883,7 @@ const MapScreen: React.FC = () => {
       const spots = await getDiningSpotsOffline(
         undefined,
         "none",
-        userLocationRef.current
+        userLocationRef.current,
       );
       logger.log("[Map] Fallback spots loaded:", spots.length);
       setDiningSpots(spots);
@@ -639,7 +908,7 @@ const MapScreen: React.FC = () => {
     const diningSpotsChannel = subscribeToDiningSpotsChanges((payload) => {
       logger.log(
         "[Map] Food spot changed, refreshing data:",
-        payload.eventType
+        payload.eventType,
       );
       fetchSpotsRef.current();
     });
@@ -667,7 +936,7 @@ const MapScreen: React.FC = () => {
     (
       spot: DiningSpot,
       menuItemId?: string,
-      pressedCoordinate?: { longitude: number; latitude: number }
+      pressedCoordinate?: { longitude: number; latitude: number },
     ) => {
       haptics.light();
 
@@ -692,7 +961,7 @@ const MapScreen: React.FC = () => {
         animationDuration: 300,
       });
     },
-    [safeSetCamera]
+    [safeSetCamera],
   );
 
   // Handle cluster press - zoom in to expand cluster or show individual marker
@@ -719,12 +988,12 @@ const MapScreen: React.FC = () => {
         let newZoom: number | null = null;
 
         try {
-          if (
-            diningSpotsSourceRef.current?.getClusterExpansionZoom
-          ) {
+          if (diningSpotsSourceRef.current?.getClusterExpansionZoom) {
             // NOTE: @rnmapbox/maps expects a GeoJSON Feature object here.
             const expansionZoom =
-              await diningSpotsSourceRef.current.getClusterExpansionZoom(feature);
+              await diningSpotsSourceRef.current.getClusterExpansionZoom(
+                feature,
+              );
             // Add a small bump so we actually expand beyond the computed threshold.
             newZoom = Math.min(Number(expansionZoom ?? 0) + 0.75, 20);
           }
@@ -754,8 +1023,96 @@ const MapScreen: React.FC = () => {
         }
       }
     },
-    [safeSetCamera, spotsById, handleMarkerPress]
+    [safeSetCamera, spotsById, handleMarkerPress],
   );
+
+  // Handle long-press on map to show dropped pin with reverse geocoding
+  const handleMapLongPress = useCallback(
+    (event: { geometry: { coordinates: number[] } }) => {
+      if (!event.geometry?.coordinates) return;
+
+      const [longitude, latitude] = event.geometry.coordinates;
+      haptics.medium();
+
+      logger.log("[Map] Long press detected:", { latitude, longitude });
+
+      // Set the dropped pin location and show popup
+      setLongPressLocation({ latitude, longitude });
+      setShowLongPressPopup(true);
+
+      // Close bottom sheet if open
+      if (sheetRef.current) {
+        sheetRef.current.close();
+      }
+      setSelectedSpot(null);
+    },
+    [],
+  );
+
+  // Handle getting directions to a dropped pin location
+  const handleDirectionsToDroppedPin = useCallback(
+    async (location: LongPressLocation) => {
+      setShowLongPressPopup(false);
+      setIsLoadingRoute(true);
+
+      try {
+        const result = await getMapboxDirections(
+          {
+            latitude: userLocation.latitude,
+            longitude: userLocation.longitude,
+          },
+          { latitude: location.latitude, longitude: location.longitude },
+          travelMode === "driving" ? "driving" : "walking",
+        );
+
+        if (result && result.routes && result.routes.length > 0) {
+          const route = result.routes[0];
+          const routeCoords = route.geometry.coordinates;
+
+          const routeFeature: RouteFeature = {
+            type: "Feature",
+            geometry: {
+              type: "LineString",
+              coordinates: routeCoords,
+            },
+            properties: {
+              name: "Dropped Pin Route",
+            },
+          };
+
+          setRouteGeoJSON(routeFeature);
+          setFullRouteGeometry(routeFeature.geometry);
+          setRouteSteps(route.legs[0]?.steps || []);
+          setTotalRouteDistance(route.distance || 0);
+          setTotalRouteDuration(route.duration || 0);
+          setEstimatedTimeRemaining(route.duration || 0);
+          setDistanceToDestination(route.distance || 0);
+
+          logger.log("[Map] Route to dropped pin calculated:", {
+            distance: route.distance,
+            duration: route.duration,
+          });
+        }
+      } catch (error) {
+        logger.error("[Map] Failed to get directions to dropped pin:", error);
+        showAlert({
+          title: "Route Error",
+          message: "Could not calculate route to this location.",
+          buttons: [{ text: "OK", style: "default" }],
+        });
+      } finally {
+        setIsLoadingRoute(false);
+        setLongPressLocation(null);
+      }
+    },
+    [userLocation, travelMode, showAlert],
+  );
+
+  // Close long-press popup
+  const handleCloseLongPressPopup = useCallback(() => {
+    setShowLongPressPopup(false);
+    setLongPressLocation(null);
+  }, []);
 
   const handleSheetClose = useCallback(() => {
     setSelectedSpot(null);
@@ -764,11 +1121,13 @@ const MapScreen: React.FC = () => {
   // Handle spot updates from child components (when reviews are added/updated)
   const handleSpotUpdate = useCallback((updatedSpot: DiningSpot) => {
     setDiningSpots((prevSpots) =>
-      prevSpots.map((spot) => (spot.id === updatedSpot.id ? updatedSpot : spot))
+      prevSpots.map((spot) =>
+        spot.id === updatedSpot.id ? updatedSpot : spot,
+      ),
     );
 
     setSelectedSpot((prevSpot) =>
-      prevSpot?.id === updatedSpot.id ? updatedSpot : prevSpot
+      prevSpot?.id === updatedSpot.id ? updatedSpot : prevSpot,
     );
   }, []);
   // Auto-follow user during navigation with smooth camera updates
@@ -786,7 +1145,7 @@ const MapScreen: React.FC = () => {
     });
   }, [userLocation, isNavigating, safeSetCamera]);
 
-  // Fetch walking directions from Mapbox Directions API with enhanced navigation
+  // Fetch directions using Mapbox SDK
   const handleGetDirections = useCallback(
     async (targetSpot: DiningSpot) => {
       const destinationSpot = targetSpot;
@@ -796,19 +1155,8 @@ const MapScreen: React.FC = () => {
         return;
       }
 
-      logger.log("[Directions] Destination spot object:", {
-        id: destinationSpot.id,
-        name: destinationSpot.name,
-        latitude: destinationSpot.latitude,
-        longitude: destinationSpot.longitude,
-        keys: Object.keys(destinationSpot),
-      });
-
       if (!destinationSpot.latitude || !destinationSpot.longitude) {
-        logger.error(
-          "[Directions] Missing coordinates in destination spot:",
-          destinationSpot
-        );
+        logger.error("[Directions] Missing coordinates:", destinationSpot.name);
         showAlert({
           title: "Invalid Location",
           message:
@@ -818,11 +1166,11 @@ const MapScreen: React.FC = () => {
         return;
       }
 
+      // Get fresh user location
       let currentLocation = userLocation;
       try {
         const { status } = await Location.requestForegroundPermissionsAsync();
         if (status !== "granted") {
-          logger.log("[Directions] Location permission not granted");
           showAlert({
             title: "Location Required",
             message: "Please enable location services to get directions.",
@@ -835,27 +1183,19 @@ const MapScreen: React.FC = () => {
           accuracy: Location.Accuracy.High,
         });
 
-        if (freshLocation && freshLocation.coords) {
+        if (freshLocation?.coords) {
           currentLocation = {
             latitude: freshLocation.coords.latitude,
             longitude: freshLocation.coords.longitude,
           };
           setUserLocation(currentLocation);
           userLocationRef.current = currentLocation;
-          logger.log(
-            "[Directions] Got fresh device location:",
-            currentLocation
-          );
         }
       } catch (locationError) {
-        logger.warn(
-          "[Directions] Could not get fresh location, using cached:",
-          locationError
-        );
+        logger.warn("[Directions] Using cached location:", locationError);
       }
 
       if (!currentLocation) {
-        logger.log("[Directions] No user location available");
         showAlert({
           title: "Location Required",
           message: "Please enable location services to get directions.",
@@ -864,135 +1204,102 @@ const MapScreen: React.FC = () => {
         return;
       }
 
-      logger.log("[Directions] Starting directions request", {
-        destination: destinationSpot.name,
-        userLocation: `${currentLocation.latitude}, ${currentLocation.longitude}`,
-        destinationLocation: `${destinationSpot.latitude}, ${destinationSpot.longitude}`,
-      });
-
       setIsLoadingRoute(true);
       setRouteGeoJSON(null);
 
-      try {
-        const origin = `${currentLocation.longitude},${currentLocation.latitude}`;
-        const destination = `${destinationSpot.longitude},${destinationSpot.latitude}`;
-        const accessToken =
-          Constants.expoConfig?.extra?.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN ||
-          mapboxToken;
+      // Use the Mapbox SDK service
+      const result = await getMapboxDirections(
+        currentLocation,
+        {
+          latitude: destinationSpot.latitude,
+          longitude: destinationSpot.longitude,
+        },
+        travelMode,
+      );
 
-        logger.log(
-          "[Directions] Mapbox token available:",
-          !!accessToken,
-          `(length: ${accessToken?.length})`
-        );
-
-        const url = `https://api.mapbox.com/directions/v5/mapbox/walking/${origin};${destination}?geometries=geojson&overview=full&steps=true&banner_instructions=true&voice_instructions=true&annotations=distance,duration,speed&alternatives=false&access_token=${accessToken}`;
-
-        logger.log(
-          "[Directions] API URL:",
-          url.replace(accessToken || "", "pk.***")
-        );
-
-        const response = await fetch(url);
-        logger.log(
-          "[Directions] Response status:",
-          response.status,
-          response.statusText
-        );
-
-        const data = await response.json();
-        logger.log("[Directions] API Response:", {
-          hasRoutes: !!data.routes,
-          routesCount: data.routes?.length || 0,
-          code: data.code,
-          message: data.message,
-          error: data.error,
-        });
-
-        if (data.routes && data.routes.length > 0) {
-          const route = data.routes[0];
-          logger.log("[Directions] Route found:", {
-            distance: route.distance,
-            duration: route.duration,
-            steps: route.legs[0]?.steps?.length || 0,
-          });
-
-          const routeFeature: RouteFeature = {
-            type: "Feature" as const,
-            properties: {},
-            geometry: route.geometry,
-          };
-
-          setRouteSteps(route.legs[0].steps || []);
-          setCurrentStepIndex(0);
-
-          setTotalRouteDistance(route.distance);
-          setTotalRouteDuration(route.duration);
-          setDistanceToDestination(route.distance);
-          setEstimatedTimeRemaining(route.duration);
-
-          setFullRouteGeometry(route.geometry);
-          setRouteGeoJSON(routeFeature);
-          setNavigationDestination(destinationSpot); // Store destination for rerouting
-          setIsNavigating(true);
-          setDistanceFromRoute(0); // Reset distance from route
-
-          sheetRef.current?.close();
-
-          // Smoothly transition to navigation view with consistent two-step animation
-          if (isMapReady) {
-            // Step 1: Reset camera to a neutral overview position
-            // This ensures we always start from the same state for consistency
-            safeSetCamera({
-              centerCoordinate: [
-                currentLocation.longitude,
-                currentLocation.latitude,
-              ],
-              zoomLevel: 14,
-              pitch: 0,
-              heading: 0,
-              animationDuration: 300,
-            });
-
-            // Step 2: Smoothly zoom into navigation view (after reset completes)
-            const navLocation = currentLocation;
-            setTimeout(() => {
-              safeSetCamera({
-                centerCoordinate: [navLocation.longitude, navLocation.latitude],
-                zoomLevel: 18.5,
-                pitch: 60,
-                heading: 0,
-                animationDuration: 1200,
-              });
-            }, 350);
-          }
-        } else {
-          logger.error("[Directions] No routes returned by API", {
-            fullResponse: JSON.stringify(data, null, 2),
-            origin,
-            destination,
-          });
-          showAlert({
-            title: "No Route Found",
-            message:
-              data.message ||
-              data.error ||
-              "Could not find a walking route to this location. This might be due to:\n\n• Location too far away\n• No pedestrian paths available\n• Invalid coordinates\n\nPlease try a closer location.",
-            buttons: [{ text: "OK" }],
-          });
-        }
-      } catch (error) {
-        logger.error("[Directions] Error fetching directions:", error);
+      if (!result.success || !result.route) {
         showAlert({
-          title: "Connection Error",
-          message: `Failed to fetch directions: ${error instanceof Error ? error.message : "Unknown error"}. Please check your internet connection and try again.`,
+          title: "No Route Found",
+          message: result.error || "Could not find a route to this location.",
           buttons: [{ text: "OK" }],
         });
-      } finally {
         setIsLoadingRoute(false);
+        return;
+      }
+
+      // Transform to our route format
+      const routeFeature: RouteFeature = {
+        type: "Feature" as const,
+        properties: {},
+        geometry: result.route.geometry,
+      };
+
+      // Map SDK steps to our RouteStep format
+      const steps = result.route.steps.map((step) => ({
+        distance: step.distance,
+        duration: step.duration,
+        maneuver: step.maneuver,
+        name: step.name,
+        geometry: step.geometry,
+      }));
+
+      setRouteSteps(steps as RouteStep[]);
+      setCurrentStepIndex(0);
+      setTotalRouteDistance(result.route.distance);
+      setTotalRouteDuration(result.route.duration);
+      setDistanceToDestination(result.route.distance);
+      setEstimatedTimeRemaining(result.route.duration);
+      setFullRouteGeometry(result.route.geometry as LineStringGeometry);
+      setRouteGeoJSON(routeFeature);
+      setNavigationDestination(destinationSpot);
+      setIsNavigating(true);
+      setDistanceFromRoute(0);
+
+      sheetRef.current?.close();
+
+      // Animate camera to navigation view
+      if (isMapReady) {
+        safeSetCamera({
+          centerCoordinate: [
+            currentLocation.longitude,
+            currentLocation.latitude,
+          ],
+          zoomLevel: 14,
+          pitch: 0,
+          heading: 0,
+          animationDuration: 300,
+        });
+
+        setTimeout(() => {
+          safeSetCamera({
+            centerCoordinate: [
+              currentLocation.longitude,
+              currentLocation.latitude,
+            ],
+            zoomLevel: 18.5,
+            pitch: 60,
+            heading: 0,
+            animationDuration: 1200,
+          });
+        }, 350);
+      }
+
+      setIsLoadingRoute(false);
+    },
+    [safeSetCamera, isMapReady, showAlert, userLocation, travelMode],
+  );
+
+  // Handle travel mode change - recalculate route with new mode
+  const handleTravelModeChange = useCallback(
+    (mode: TravelMode) => {
+      setTravelMode(mode);
+      // Recalculate route with new mode if we have an active destination
+      if (navigationDestination) {
+        // Trigger a reroute by setting the flag (the effect will handle it)
+        setIsRerouting(true);
       }
     },
-    [safeSetCamera, isMapReady, showAlert, userLocation]
+    [navigationDestination],
   );
 
   // Handle rerouting when user deviates from route
@@ -1019,7 +1326,7 @@ const MapScreen: React.FC = () => {
 
     if (diningSpots.length === 0) {
       logger.log(
-        "[Map] Focus request received, waiting for food spots to load..."
+        "[Map] Focus request received, waiting for food spots to load...",
       );
       return;
     }
@@ -1136,6 +1443,7 @@ const MapScreen: React.FC = () => {
         styleURL={mapStyle}
         onDidFinishLoadingMap={() => setIsMapReady(true)}
         onDidFinishRenderingFrameFully={() => setIsMapReady(true)}
+        onLongPress={handleMapLongPress}
       >
         <>
           <Camera
@@ -1197,51 +1505,94 @@ const MapScreen: React.FC = () => {
           )}
 
           {/* Dotted line to destination marker - like Google Maps */}
-          {isMapReady && isNavigating && navigationDestination && routeGeoJSON?.geometry?.coordinates && (
-            <ShapeSource
-              id="destinationLineSource"
-              shape={{
-                type: "Feature",
-                properties: {},
-                geometry: {
-                  type: "LineString",
-                  coordinates: [
-                    // Last point of the current route
-                    routeGeoJSON.geometry.coordinates[routeGeoJSON.geometry.coordinates.length - 1] || [
-                      navigationDestination.longitude,
-                      navigationDestination.latitude,
+          {isMapReady &&
+            isNavigating &&
+            navigationDestination &&
+            routeGeoJSON?.geometry?.coordinates && (
+              <ShapeSource
+                id="destinationLineSource"
+                shape={{
+                  type: "Feature",
+                  properties: {},
+                  geometry: {
+                    type: "LineString",
+                    coordinates: [
+                      // Last point of the current route
+                      routeGeoJSON.geometry.coordinates[
+                        routeGeoJSON.geometry.coordinates.length - 1
+                      ] || [
+                        navigationDestination.longitude,
+                        navigationDestination.latitude,
+                      ],
+                      // Destination point
+                      [
+                        navigationDestination.longitude,
+                        navigationDestination.latitude,
+                      ],
                     ],
-                    // Destination point
-                    [navigationDestination.longitude, navigationDestination.latitude],
-                  ],
-                },
-              }}
-            >
-              <LineLayer
-                id="destinationDottedLine"
-                style={{
-                  lineColor: "#E53935", // Red dotted line
-                  lineWidth: 4,
-                  lineDasharray: [2, 4], // Dotted pattern
-                  lineCap: "round",
-                  lineOpacity: 0.8,
+                  },
                 }}
-              />
-            </ShapeSource>
-          )}
+              >
+                <LineLayer
+                  id="destinationDottedLine"
+                  style={{
+                    lineColor: "#E53935", // Red dotted line
+                    lineWidth: 4,
+                    lineDasharray: [2, 4], // Dotted pattern
+                    lineCap: "round",
+                    lineOpacity: 0.8,
+                  }}
+                />
+              </ShapeSource>
+            )}
 
           {/* Destination marker - Red pin at the destination */}
-          {isMapReady && isNavigating && navigationDestination && MarkerView && (
-            <MarkerView
-              id="destinationMarker"
-              coordinate={[navigationDestination.longitude, navigationDestination.latitude]}
-              anchor={{ x: 0.5, y: 1 }}
-            >
-              <View style={styles.destinationMarker}>
-                <Ionicons name="location" size={36} color="#E53935" />
-              </View>
-            </MarkerView>
-          )}
+          {isMapReady &&
+            isNavigating &&
+            navigationDestination &&
+            MarkerView && (
+              <MarkerView
+                id="destinationMarker"
+                coordinate={[
+                  navigationDestination.longitude,
+                  navigationDestination.latitude,
+                ]}
+                anchor={{ x: 0.5, y: 1 }}
+              >
+                <View
+                  style={styles.destinationMarker}
+                  accessible={true}
+                  accessibilityLabel="Navigation destination marker"
+                  accessibilityRole="image"
+                >
+                  <Ionicons name="location" size={36} color="#E53935" />
+                </View>
+              </MarkerView>
+            )}
+
+          {/* Dropped pin marker - Shows when user long-presses */}
+          {isMapReady &&
+            longPressLocation &&
+            showLongPressPopup &&
+            MarkerView && (
+              <MarkerView
+                id="droppedPinMarker"
+                coordinate={[
+                  longPressLocation.longitude,
+                  longPressLocation.latitude,
+                ]}
+                anchor={{ x: 0.5, y: 1 }}
+              >
+                <View
+                  style={styles.droppedPinMarker}
+                  accessible={true}
+                  accessibilityLabel={`Dropped pin at ${longPressLocation.address || "selected location"}`}
+                  accessibilityRole="image"
+                >
+                  <Ionicons name="pin" size={32} color={theme.colors.primary} />
+                </View>
+              </MarkerView>
+            )}
 
           {/* Affordability Heatmap Layer - Shows budget-friendly areas */}
           {isMapReady &&
@@ -1374,16 +1725,31 @@ const MapScreen: React.FC = () => {
       {/* Navigation Panel - Google Maps style with turn-by-turn instructions */}
       {isNavigating && routeGeoJSON && (
         <NavigationPanel
-          currentInstruction={routeSteps[currentStepIndex]?.maneuver?.instruction}
+          currentInstruction={
+            routeSteps[currentStepIndex]?.maneuver?.instruction
+          }
           distanceToNext={routeSteps[currentStepIndex]?.distance}
           distanceToDestination={distanceToDestination || 0}
           estimatedTime={estimatedTimeRemaining}
           onEndNavigation={handleEndNavigation}
           maneuverType={routeSteps[currentStepIndex]?.maneuver?.type}
           maneuverModifier={routeSteps[currentStepIndex]?.maneuver?.modifier}
-          nextInstruction={routeSteps[currentStepIndex + 1]?.maneuver?.instruction}
+          nextInstruction={
+            routeSteps[currentStepIndex + 1]?.maneuver?.instruction
+          }
           isRerouting={isRerouting}
           destinationName={navigationDestination?.name}
+        />
+      )}
+
+      {/* Travel Mode Selector - Shows when navigating */}
+      {isNavigating && routeGeoJSON && !isRerouting && (
+        <TravelModeSelector
+          selectedMode={travelMode}
+          onModeChange={handleTravelModeChange}
+          estimatedDuration={estimatedTimeRemaining}
+          distance={distanceToDestination || 0}
+          isLoading={isLoadingRoute}
         />
       )}
 
@@ -1397,23 +1763,19 @@ const MapScreen: React.FC = () => {
                 gpsAccuracy <= 5
                   ? "#4CAF50" // Excellent (green)
                   : gpsAccuracy <= 15
-                  ? "#8BC34A" // Good (light green)
-                  : gpsAccuracy <= 30
-                  ? "#FFC107" // Fair (yellow)
-                  : "#F44336", // Poor (red)
+                    ? "#8BC34A" // Good (light green)
+                    : gpsAccuracy <= 30
+                      ? "#FFC107" // Fair (yellow)
+                      : "#F44336", // Poor (red)
             },
           ]}
         >
           <Ionicons
-            name={
-              gpsAccuracy <= 15 ? "navigate" : "navigate-outline"
-            }
+            name={gpsAccuracy <= 15 ? "navigate" : "navigate-outline"}
             size={12}
             color="#FFFFFF"
           />
-          <Text style={styles.gpsIndicatorText}>
-            ±{gpsAccuracy}m
-          </Text>
+          <Text style={styles.gpsIndicatorText}>±{gpsAccuracy}m</Text>
         </View>
       )}
 
@@ -1426,8 +1788,66 @@ const MapScreen: React.FC = () => {
           onRestaurantSelect={handleMarkerPress}
           userLocation={userLocation}
           maxBudget={maxBudget}
+          onFilterPress={() => filterSheetRef.current?.open()}
         />
       )}
+
+      {/* Filter Bottom Sheet */}
+      <FilterSheet
+        ref={filterSheetRef}
+        onFiltersApplied={(filters) => {
+          logger.log("[Map] Filters applied:", filters);
+        }}
+      />
+
+      {/* Layer Toggle Controls - Floating switches for Food/Services visibility */}
+      {!isNavigating && (
+        <MapLayerToggle
+          disabled={isLoadingRoute}
+          foodSpotsCount={spotCounts.foodCount}
+          serviceSpotsCount={spotCounts.serviceCount}
+        />
+      )}
+
+      {/* Empty State - When no layers are visible */}
+      {!isNavigating && !showFoodSpots && !showCampusServices && (
+        <View style={styles.emptyStateOverlay}>
+          <View
+            style={[
+              styles.emptyStateCard,
+              { backgroundColor: theme.colors.surface, ...theme.shadows.lg },
+            ]}
+          >
+            <Ionicons
+              name="layers-outline"
+              size={48}
+              color={theme.colors.textSecondary}
+            />
+            <Text
+              style={[styles.emptyStateTitle, { color: theme.colors.text }]}
+            >
+              No Layers Enabled
+            </Text>
+            <Text
+              style={[
+                styles.emptyStateMessage,
+                { color: theme.colors.textSecondary },
+              ]}
+            >
+              Enable at least one layer using the toggles above to see spots on
+              the map.
+            </Text>
+          </View>
+        </View>
+      )}
+
+      {/* Long Press Location Popup - Shows reverse geocoded address */}
+      <LongPressLocationPopup
+        location={longPressLocation}
+        visible={showLongPressPopup}
+        onClose={handleCloseLongPressPopup}
+        onGetDirections={handleDirectionsToDroppedPin}
+      />
 
       {/* **Optimized BottomSheet with faster animation** */}
       <BottomSheet
@@ -1566,6 +1986,43 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 4,
     elevation: 5,
+  },
+  // Dropped pin marker (long-press)
+  droppedPinMarker: {
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  // Empty state overlay when no layers enabled
+  emptyStateOverlay: {
+    position: "absolute",
+    top: 200,
+    left: 16,
+    right: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyStateCard: {
+    padding: 24,
+    borderRadius: 16,
+    alignItems: "center",
+    maxWidth: 320,
+    width: "100%",
+  },
+  emptyStateTitle: {
+    fontSize: 18,
+    fontWeight: "600",
+    marginTop: 12,
+    marginBottom: 8,
+  },
+  emptyStateMessage: {
+    fontSize: 14,
+    textAlign: "center",
+    lineHeight: 20,
   },
 });
 

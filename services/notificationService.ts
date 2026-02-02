@@ -1,0 +1,497 @@
+/**
+ * Push Notification Service
+ *
+ * Handles push notification registration, permissions, and delivery
+ * for price change alerts and other app notifications.
+ */
+
+import { logger } from "@/utils/logger";
+import * as Device from "expo-device";
+import * as Notifications from "expo-notifications";
+import { Platform } from "react-native";
+import { supabase } from "./supabase";
+
+// ============================================================================
+// Types
+// ============================================================================
+
+export interface PushToken {
+  token: string;
+  platform: "ios" | "android" | "web";
+}
+
+export interface NotificationPreferences {
+  priceChangeAlerts: boolean;
+  priceDropOnly: boolean; // Only notify on price drops, not increases
+  minPriceChangePercent: number; // Minimum % change to notify (default: 5.0)
+  favoriteSpotAlerts: boolean;
+  promotionAlerts: boolean;
+  reviewReplies: boolean;
+  quietHoursStart: string | null; // Time format: "HH:MM:SS"
+  quietHoursEnd: string | null;
+}
+
+export interface PriceChangeNotification {
+  id: string;
+  userId: string;
+  menuItemId: string;
+  menuItemName: string;
+  restaurantId: string;
+  restaurantName: string;
+  oldPrice: number;
+  newPrice: number;
+  changePercent: number;
+  changeType: "increase" | "decrease";
+  isRead: boolean;
+  readAt: string | null;
+  pushSent: boolean;
+  pushSentAt: string | null;
+  createdAt: string;
+}
+
+// ============================================================================
+// Configuration
+// ============================================================================
+
+// Configure how notifications are handled when app is in foreground
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
+    priority: Notifications.AndroidNotificationPriority.HIGH,
+  }),
+});
+
+// ============================================================================
+// Push Token Registration
+// ============================================================================
+
+/**
+ * Register for push notifications and get the Expo push token
+ * Returns null if permissions are denied or device doesn't support push
+ */
+export async function registerForPushNotifications(): Promise<PushToken | null> {
+  // Must be a physical device for push notifications
+  if (!Device.isDevice) {
+    logger.warn("[Notifications] Push notifications require a physical device");
+    return null;
+  }
+
+  try {
+    // Check existing permissions
+    const { status: existingStatus } =
+      await Notifications.getPermissionsAsync();
+    let finalStatus = existingStatus;
+
+    // Request permissions if not already granted
+    if (existingStatus !== "granted") {
+      const { status } = await Notifications.requestPermissionsAsync();
+      finalStatus = status;
+    }
+
+    if (finalStatus !== "granted") {
+      logger.warn("[Notifications] Push notification permission denied");
+      return null;
+    }
+
+    // Get the Expo push token
+    const tokenData = await Notifications.getExpoPushTokenAsync({
+      projectId: "3db7e316-51ea-40a5-b2ba-dcb15f8dab2b", // From app.config.js
+    });
+
+    const token = tokenData.data;
+    const platform = Platform.OS as "ios" | "android" | "web";
+
+    logger.log(
+      "[Notifications] Push token registered:",
+      token.substring(0, 20) + "...",
+    );
+
+    // Configure Android notification channel
+    if (Platform.OS === "android") {
+      await Notifications.setNotificationChannelAsync("price-alerts", {
+        name: "Price Alerts",
+        description: "Notifications when menu prices change",
+        importance: Notifications.AndroidImportance.HIGH,
+        vibrationPattern: [0, 250, 250, 250],
+        lightColor: "#4CAF50",
+        sound: "default",
+      });
+
+      await Notifications.setNotificationChannelAsync("general", {
+        name: "General",
+        description: "General app notifications",
+        importance: Notifications.AndroidImportance.DEFAULT,
+        sound: "default",
+      });
+    }
+
+    return { token, platform };
+  } catch (error) {
+    logger.error(
+      "[Notifications] Failed to register for push notifications:",
+      error,
+    );
+    return null;
+  }
+}
+
+/**
+ * Save the push token to Supabase for the current user
+ */
+export async function savePushToken(
+  userId: string,
+  pushToken: PushToken,
+): Promise<boolean> {
+  try {
+    const { error } = await supabase.from("user_push_tokens").upsert(
+      {
+        user_id: userId,
+        push_token: pushToken.token,
+        platform: pushToken.platform,
+        updated_at: new Date().toISOString(),
+      },
+      {
+        onConflict: "user_id",
+      },
+    );
+
+    if (error) {
+      logger.error("[Notifications] Failed to save push token:", error);
+      return false;
+    }
+
+    logger.log("[Notifications] Push token saved successfully");
+    return true;
+  } catch (error) {
+    logger.error("[Notifications] Error saving push token:", error);
+    return false;
+  }
+}
+
+/**
+ * Remove push token when user signs out
+ */
+export async function removePushToken(userId: string): Promise<void> {
+  try {
+    await supabase.from("user_push_tokens").delete().eq("user_id", userId);
+    logger.log("[Notifications] Push token removed");
+  } catch (error) {
+    logger.error("[Notifications] Failed to remove push token:", error);
+  }
+}
+
+// ============================================================================
+// Notification Preferences
+// ============================================================================
+
+const DEFAULT_PREFERENCES: NotificationPreferences = {
+  priceChangeAlerts: true,
+  priceDropOnly: false,
+  minPriceChangePercent: 5.0,
+  favoriteSpotAlerts: true,
+  promotionAlerts: true,
+  reviewReplies: true,
+  quietHoursStart: null,
+  quietHoursEnd: null,
+};
+
+/**
+ * Get user's notification preferences
+ */
+export async function getNotificationPreferences(
+  userId: string,
+): Promise<NotificationPreferences> {
+  try {
+    const { data, error } = await supabase
+      .from("user_notification_preferences")
+      .select("*")
+      .eq("user_id", userId)
+      .single();
+
+    if (error || !data) {
+      return DEFAULT_PREFERENCES;
+    }
+
+    return {
+      priceChangeAlerts: data.price_change_alerts ?? true,
+      priceDropOnly: data.price_drop_only ?? false,
+      minPriceChangePercent: data.min_price_change_percent ?? 5.0,
+      favoriteSpotAlerts: data.favorite_spot_alerts ?? true,
+      promotionAlerts: data.promotion_alerts ?? true,
+      reviewReplies: data.review_replies ?? true,
+      quietHoursStart: data.quiet_hours_start ?? null,
+      quietHoursEnd: data.quiet_hours_end ?? null,
+    };
+  } catch (error) {
+    logger.error("[Notifications] Failed to get preferences:", error);
+    return DEFAULT_PREFERENCES;
+  }
+}
+
+/**
+ * Update user's notification preferences
+ */
+export async function updateNotificationPreferences(
+  userId: string,
+  preferences: Partial<NotificationPreferences>,
+): Promise<boolean> {
+  try {
+    const { error } = await supabase
+      .from("user_notification_preferences")
+      .upsert(
+        {
+          user_id: userId,
+          price_change_alerts: preferences.priceChangeAlerts,
+          price_drop_only: preferences.priceDropOnly,
+          min_price_change_percent: preferences.minPriceChangePercent,
+          favorite_spot_alerts: preferences.favoriteSpotAlerts,
+          promotion_alerts: preferences.promotionAlerts,
+          review_replies: preferences.reviewReplies,
+          quiet_hours_start: preferences.quietHoursStart,
+          quiet_hours_end: preferences.quietHoursEnd,
+          updated_at: new Date().toISOString(),
+        },
+        {
+          onConflict: "user_id",
+        },
+      );
+
+    if (error) {
+      logger.error("[Notifications] Failed to update preferences:", error);
+      return false;
+    }
+
+    return true;
+  } catch (error) {
+    logger.error("[Notifications] Error updating preferences:", error);
+    return false;
+  }
+}
+
+// ============================================================================
+// Price Change Notifications
+// ============================================================================
+
+/**
+ * Get unread price change notifications for the user
+ */
+export async function getPriceChangeNotifications(
+  userId: string,
+  limit: number = 50,
+): Promise<PriceChangeNotification[]> {
+  try {
+    const { data, error } = await supabase
+      .from("price_change_notifications")
+      .select(
+        `
+        id,
+        user_id,
+        menu_item_id,
+        menu_item_name,
+        restaurant_id,
+        restaurant_name,
+        old_price,
+        new_price,
+        change_percent,
+        change_type,
+        is_read,
+        read_at,
+        push_sent,
+        push_sent_at,
+        created_at
+      `,
+      )
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+
+    if (error) {
+      logger.error(
+        "[Notifications] Failed to fetch price notifications:",
+        error,
+      );
+      return [];
+    }
+
+    return (data || []).map((n) => ({
+      id: n.id,
+      userId: n.user_id,
+      menuItemId: n.menu_item_id,
+      menuItemName: n.menu_item_name,
+      restaurantId: n.restaurant_id,
+      restaurantName: n.restaurant_name,
+      oldPrice: n.old_price,
+      newPrice: n.new_price,
+      changePercent: n.change_percent,
+      changeType: n.change_type as "increase" | "decrease",
+      isRead: n.is_read,
+      readAt: n.read_at,
+      pushSent: n.push_sent,
+      pushSentAt: n.push_sent_at,
+      createdAt: n.created_at,
+    }));
+  } catch (error) {
+    logger.error("[Notifications] Error fetching notifications:", error);
+    return [];
+  }
+}
+
+/**
+ * Mark notification as read
+ */
+export async function markNotificationAsRead(
+  notificationId: string,
+): Promise<void> {
+  try {
+    await supabase
+      .from("price_change_notifications")
+      .update({ is_read: true, read_at: new Date().toISOString() })
+      .eq("id", notificationId);
+  } catch (error) {
+    logger.error("[Notifications] Failed to mark as read:", error);
+  }
+}
+
+/**
+ * Mark all notifications as read for a user
+ */
+export async function markAllNotificationsAsRead(
+  userId: string,
+): Promise<void> {
+  try {
+    await supabase
+      .from("price_change_notifications")
+      .update({ is_read: true, read_at: new Date().toISOString() })
+      .eq("user_id", userId)
+      .eq("is_read", false);
+  } catch (error) {
+    logger.error("[Notifications] Failed to mark all as read:", error);
+  }
+}
+
+/**
+ * Get unread notification count
+ */
+export async function getUnreadNotificationCount(
+  userId: string,
+): Promise<number> {
+  try {
+    const { count, error } = await supabase
+      .from("price_change_notifications")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .eq("is_read", false);
+
+    if (error) {
+      return 0;
+    }
+
+    return count || 0;
+  } catch {
+    return 0;
+  }
+}
+
+// ============================================================================
+// Local Notifications (for testing/fallback)
+// ============================================================================
+
+/**
+ * Schedule a local notification (useful for testing)
+ */
+export async function scheduleLocalNotification(
+  title: string,
+  body: string,
+  data?: Record<string, unknown>,
+): Promise<string | null> {
+  try {
+    const id = await Notifications.scheduleNotificationAsync({
+      content: {
+        title,
+        body,
+        data,
+        sound: "default",
+      },
+      trigger: null, // Send immediately
+    });
+    return id;
+  } catch (error) {
+    logger.error(
+      "[Notifications] Failed to schedule local notification:",
+      error,
+    );
+    return null;
+  }
+}
+
+/**
+ * Send a price change notification locally (for immediate display)
+ */
+export async function sendPriceChangeNotification(
+  menuItemName: string,
+  restaurantName: string,
+  oldPrice: number,
+  newPrice: number,
+  restaurantId: string,
+): Promise<void> {
+  const changePercent = ((newPrice - oldPrice) / oldPrice) * 100;
+  const isIncrease = newPrice > oldPrice;
+
+  const title = isIncrease ? "📈 Price Increase" : "📉 Price Drop!";
+  const body = `${menuItemName} at ${restaurantName} is now ₱${newPrice.toFixed(2)} (${isIncrease ? "+" : ""}${changePercent.toFixed(1)}%)`;
+
+  await scheduleLocalNotification(title, body, {
+    type: "price_change",
+    restaurantId,
+    menuItemName,
+    oldPrice,
+    newPrice,
+  });
+}
+
+// ============================================================================
+// Notification Listeners Setup
+// ============================================================================
+
+/**
+ * Add listener for when a notification is received while app is foregrounded
+ */
+export function addNotificationReceivedListener(
+  callback: (notification: Notifications.Notification) => void,
+): Notifications.EventSubscription {
+  return Notifications.addNotificationReceivedListener(callback);
+}
+
+/**
+ * Add listener for when user taps on a notification
+ */
+export function addNotificationResponseListener(
+  callback: (response: Notifications.NotificationResponse) => void,
+): Notifications.EventSubscription {
+  return Notifications.addNotificationResponseReceivedListener(callback);
+}
+
+/**
+ * Get the last notification response (if app was opened from a notification)
+ */
+export async function getLastNotificationResponse(): Promise<Notifications.NotificationResponse | null> {
+  return Notifications.getLastNotificationResponseAsync();
+}
+
+/**
+ * Clear the badge count
+ */
+export async function clearBadgeCount(): Promise<void> {
+  await Notifications.setBadgeCountAsync(0);
+}
+
+/**
+ * Set the badge count
+ */
+export async function setBadgeCount(count: number): Promise<void> {
+  await Notifications.setBadgeCountAsync(count);
+}

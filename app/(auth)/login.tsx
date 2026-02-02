@@ -1,34 +1,41 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import {
-    ThemedButton,
-    ThemedDivider,
-    ThemedInput,
-    ThemedText,
+  ThemedButton,
+  ThemedDivider,
+  ThemedInput,
+  ThemedText,
 } from "@/components/ui/ThemedComponents";
 import { useTheme } from "@/contexts";
 import { loginSchema, type LoginFormData } from "@/lib/validations";
 import { signIn, signInWithGoogle } from "@/services/authService";
+import {
+  authenticateWithBiometrics,
+  getBiometricCapabilities,
+  getBiometricTypeName,
+  isBiometricEnabled,
+} from "@/services/biometricAuth";
+import { secureGet, secureSet } from "@/services/secureStorage";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import {
-    checkRateLimit,
-    formatCooldown,
-    resetRateLimit,
+  checkRateLimit,
+  formatCooldown,
+  resetRateLimit,
 } from "@/utils/rateLimit";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "expo-router";
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
-    Image,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    TouchableOpacity,
-    View,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 
@@ -37,6 +44,104 @@ export default function LoginScreen() {
   const { showAlert, AlertComponent } = useCustomAlert();
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [biometricAvailable, setBiometricAvailable] = useState(false);
+  const [biometricName, setBiometricName] = useState<string>("Biometric");
+  const [biometricIcon, setBiometricIcon] = useState<"finger-print" | "scan">(
+    "finger-print",
+  );
+
+  // Check biometric availability on mount
+  const checkBiometricAvailability = useCallback(async () => {
+    try {
+      const capabilities = await getBiometricCapabilities();
+      const enabled = await isBiometricEnabled();
+
+      // Only show biometric login if: hardware available, enrolled, AND user has enabled it
+      if (capabilities.isAvailable && enabled) {
+        // Check if we have stored credentials
+        const hasStoredEmail = await secureGet("biometric_user_email");
+        if (hasStoredEmail) {
+          setBiometricAvailable(true);
+          setBiometricName(getBiometricTypeName(capabilities.biometricTypes));
+          // Set icon based on type
+          if (capabilities.biometricTypes.includes("facial")) {
+            setBiometricIcon("scan");
+          } else {
+            setBiometricIcon("finger-print");
+          }
+        }
+      }
+    } catch (error) {
+      logger.error("[Login] Error checking biometric availability:", error);
+    }
+  }, []);
+
+  useEffect(() => {
+    checkBiometricAvailability();
+  }, [checkBiometricAvailability]);
+
+  // Handle biometric login
+  const handleBiometricLogin = async () => {
+    await haptics.medium();
+    setIsLoading(true);
+
+    try {
+      const result = await authenticateWithBiometrics(
+        `Sign in with ${biometricName}`,
+      );
+
+      if (result.success) {
+        // Get stored credentials
+        const storedEmail = await secureGet("biometric_user_email");
+        const storedPassword = await secureGet("biometric_user_password");
+
+        if (storedEmail && storedPassword) {
+          const { user, error } = await signIn(storedEmail, storedPassword);
+
+          if (error) {
+            await haptics.error();
+            showAlert({
+              title: "Login Failed",
+              message:
+                "Your stored credentials may have expired. Please sign in with your email and password.",
+              buttons: [{ text: "OK" }],
+            });
+          } else if (user) {
+            await haptics.success();
+            logger.log("[Login] Biometric login successful");
+            // Navigation will be handled automatically by _layout.tsx
+          }
+        } else {
+          await haptics.warning();
+          showAlert({
+            title: "Setup Required",
+            message:
+              "Please sign in with your email and password first, then enable biometric login in Settings.",
+            buttons: [{ text: "OK" }],
+          });
+        }
+      } else if (result.errorCode !== "USER_CANCEL") {
+        await haptics.warning();
+        showAlert({
+          title: "Authentication Failed",
+          message:
+            result.error || "Please try again or use your email and password.",
+          buttons: [{ text: "OK" }],
+        });
+      }
+    } catch (error) {
+      await haptics.error();
+      logger.error("[Login] Biometric login error:", error);
+      showAlert({
+        title: "Error",
+        message:
+          "An error occurred. Please try signing in with your email and password.",
+        buttons: [{ text: "OK" }],
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   // React Hook Form with Zod validation
   const {
@@ -86,6 +191,15 @@ export default function LoginScreen() {
         await haptics.success(); // Success feedback
         resetRateLimit(rateLimitKey); // Reset on success
         logger.log("[Login] Login successful");
+
+        // Store credentials for biometric login (only if biometric is available)
+        const capabilities = await getBiometricCapabilities();
+        if (capabilities.isAvailable) {
+          await secureSet("biometric_user_email", trimmedEmail);
+          await secureSet("biometric_user_password", trimmedPassword);
+          logger.log("[Login] Credentials stored for biometric login");
+        }
+
         // Navigation will be handled automatically by _layout.tsx
       }
     } catch (error) {
@@ -317,6 +431,29 @@ export default function LoginScreen() {
               Continue with Google
             </ThemedButton>
 
+            {/* Biometric Login Button */}
+            {biometricAvailable && (
+              <Animated.View entering={FadeIn.delay(100).duration(300)}>
+                <ThemedButton
+                  variant="outline"
+                  size="large"
+                  onPress={handleBiometricLogin}
+                  disabled={isLoading}
+                  fullWidth
+                  style={styles.biometricButton}
+                  leftIcon={
+                    <Ionicons
+                      name={biometricIcon}
+                      size={24}
+                      color={colors.primary}
+                    />
+                  }
+                >
+                  Sign in with {biometricName}
+                </ThemedButton>
+              </Animated.View>
+            )}
+
             {/* Sign Up Link */}
             <View style={styles.signUpContainer}>
               <ThemedText variant="body" color="secondary">
@@ -383,6 +520,9 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     marginRight: 12,
+  },
+  biometricButton: {
+    marginTop: 12,
   },
   signUpContainer: {
     flexDirection: "row",

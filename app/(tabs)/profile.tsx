@@ -1,30 +1,32 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import {
-    ThemedAvatar,
-    ThemedButton,
-    ThemedCard,
-    ThemedInput,
-    ThemedText,
+  ThemedAvatar,
+  ThemedButton,
+  ThemedCard,
+  ThemedInput,
+  ThemedText,
 } from "@/components/ui/ThemedComponents";
 import { APP_INFO } from "@/constants/config";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { checkIsAdmin } from "@/services/adminService";
+import { getPriceChangeNotifications } from "@/services/notificationService";
 import { pickAndUploadAvatar, updateProfile } from "@/services/profileService";
 import { getOwnedRestaurants } from "@/services/restaurantService";
+import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
 
@@ -40,11 +42,23 @@ export default function ProfileScreen() {
   const [isUpdating, setIsUpdating] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [hasApprovedSpot, setHasApprovedSpot] = useState(false);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   const checkAdminStatus = useCallback(async () => {
     if (!user) return;
     const adminStatus = await checkIsAdmin(user.id);
     setIsAdmin(adminStatus);
+  }, [user]);
+
+  const checkNotificationCount = useCallback(async () => {
+    if (!user) return;
+    try {
+      const notifications = await getPriceChangeNotifications(user.id, 100);
+      const unread = notifications.filter((n) => !n.isRead).length;
+      setUnreadNotifications(unread);
+    } catch (error) {
+      logger.error("[Profile] Error checking notifications:", error);
+    }
   }, [user]);
 
   const checkOwnerStatus = useCallback(async () => {
@@ -66,6 +80,7 @@ export default function ProfileScreen() {
       refreshProfile(),
       checkAdminStatus(),
       checkOwnerStatus(),
+      checkNotificationCount(),
     ]);
   });
 
@@ -73,17 +88,18 @@ export default function ProfileScreen() {
     if (user) {
       checkAdminStatus();
       checkOwnerStatus();
+      checkNotificationCount();
     }
-  }, [user, checkAdminStatus, checkOwnerStatus]);
+  }, [user, checkAdminStatus, checkOwnerStatus, checkNotificationCount]);
 
-  // Auto-refresh owner status when screen gains focus
-  // This ensures Submit Eatery button appears if user is removed as owner
+  // Auto-refresh when screen gains focus
   useFocusEffect(
     useCallback(() => {
       if (user) {
         checkOwnerStatus();
+        checkNotificationCount();
       }
-    }, [user, checkOwnerStatus])
+    }, [user, checkOwnerStatus, checkNotificationCount]),
   );
 
   const handleUpdateName = async () => {
@@ -204,6 +220,39 @@ export default function ProfileScreen() {
     >
       {AlertComponent}
       <Animated.View entering={FadeInDown.duration(500)} style={styles.content}>
+        {/* Notifications Bell */}
+        <TouchableOpacity
+          style={[
+            styles.notificationButton,
+            { backgroundColor: colors.surface },
+            theme.shadows.sm,
+          ]}
+          onPress={() => {
+            haptics.light();
+            router.push("/notifications");
+          }}
+          accessibilityLabel={`Notifications${unreadNotifications > 0 ? `, ${unreadNotifications} unread` : ""}`}
+          accessibilityRole="button"
+        >
+          <Ionicons
+            name="notifications-outline"
+            size={24}
+            color={colors.text}
+          />
+          {unreadNotifications > 0 && (
+            <View
+              style={[
+                styles.notificationBadge,
+                { backgroundColor: colors.error },
+              ]}
+            >
+              <Text style={styles.notificationBadgeText}>
+                {unreadNotifications > 99 ? "99+" : unreadNotifications}
+              </Text>
+            </View>
+          )}
+        </TouchableOpacity>
+
         {/* Profile Header */}
         <Animated.View
           entering={FadeInUp.delay(100).springify()}
@@ -222,6 +271,9 @@ export default function ProfileScreen() {
                 { backgroundColor: colors.surface },
               ]}
               onPress={handleAvatarUpload}
+              accessibilityLabel="Change profile photo"
+              accessibilityRole="button"
+              accessibilityHint="Opens image picker to select a new profile photo"
             >
               <Ionicons name="camera" size={20} color={colors.primary} />
             </TouchableOpacity>
@@ -246,6 +298,8 @@ export default function ProfileScreen() {
                     styles.iconButton,
                     { backgroundColor: colors.primary },
                   ]}
+                  accessibilityLabel="Save name changes"
+                  accessibilityRole="button"
                 >
                   {isUpdating ? (
                     <ActivityIndicator size="small" color="white" />
@@ -263,6 +317,8 @@ export default function ProfileScreen() {
                     styles.iconButton,
                     { backgroundColor: colors.backgroundSecondary },
                   ]}
+                  accessibilityLabel="Cancel name editing"
+                  accessibilityRole="button"
                 >
                   <Ionicons
                     name="close"
@@ -275,6 +331,8 @@ export default function ProfileScreen() {
               <TouchableOpacity
                 onPress={() => setIsEditingName(true)}
                 style={styles.nameButton}
+                accessibilityLabel={`Edit name. Current name: ${profile?.full_name || "User"}`}
+                accessibilityRole="button"
               >
                 <ThemedText variant="h3" weight="bold">
                   {profile?.full_name || "User"}
@@ -450,7 +508,9 @@ export default function ProfileScreen() {
                 style={styles.actionRow}
                 onPress={() => router.push("/(owner)/join-team")}
               >
-                <View style={[styles.iconCircle, { backgroundColor: "#E0F7FA" }]}>
+                <View
+                  style={[styles.iconCircle, { backgroundColor: "#E0F7FA" }]}
+                >
                   <Ionicons name="people-outline" size={20} color="#00ACC1" />
                 </View>
                 <View style={styles.infoContent}>
@@ -594,5 +654,32 @@ const styles = StyleSheet.create({
   version: {
     textAlign: "center",
     marginBottom: 16,
+  },
+  notificationButton: {
+    position: "absolute",
+    top: 16,
+    right: 16,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 10,
+  },
+  notificationBadge: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 4,
+  },
+  notificationBadgeText: {
+    color: "#FFFFFF",
+    fontSize: 10,
+    fontWeight: "700",
   },
 });

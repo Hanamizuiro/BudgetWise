@@ -1,47 +1,122 @@
 /**
  * React Query Configuration
- * 
+ *
  * Centralized configuration for TanStack Query
  * Provides automatic caching, background refetching, and offline support
+ *
+ * Features:
+ * - Smart retry with exponential backoff
+ * - Network-aware query behavior
+ * - Optimistic updates support
+ * - Cache persistence ready
  */
 
 import { logger } from "@/utils/logger";
-import { QueryClient } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
+
+// ============================================================================
+// Error Handling
+// ============================================================================
+
+/**
+ * Determine if an error is a network error (should retry)
+ */
+const isNetworkError = (error: unknown): boolean => {
+  if (error instanceof Error) {
+    const message = error.message.toLowerCase();
+    return (
+      message.includes("network") ||
+      message.includes("fetch") ||
+      message.includes("timeout") ||
+      message.includes("connection")
+    );
+  }
+  return false;
+};
+
+/**
+ * Determine if we should retry based on error type
+ */
+const shouldRetryQuery = (failureCount: number, error: unknown): boolean => {
+  // Don't retry more than 3 times
+  if (failureCount >= 3) return false;
+
+  // Always retry network errors
+  if (isNetworkError(error)) return true;
+
+  // Don't retry 4xx errors (client errors)
+  if (error instanceof Error && "status" in error) {
+    const status = (error as Error & { status: number }).status;
+    if (status >= 400 && status < 500) return false;
+  }
+
+  // Retry other errors up to 2 times
+  return failureCount < 2;
+};
 
 // ============================================================================
 // Query Client Configuration
 // ============================================================================
 
 export const queryClient = new QueryClient({
+  queryCache: new QueryCache({
+    onError: (error, query) => {
+      // Only log errors for queries that have already been cached
+      // (to avoid logging initial fetch errors)
+      if (query.state.data !== undefined) {
+        logger.error(`[Query Error] ${query.queryKey}:`, error);
+      }
+    },
+  }),
+  mutationCache: new MutationCache({
+    onError: (error, _variables, _context, mutation) => {
+      logger.error(
+        `[Mutation Error] ${mutation.options.mutationKey ?? "unnamed"}:`,
+        error,
+      );
+    },
+    onSuccess: (_data, _variables, _context, mutation) => {
+      logger.debug(
+        `[Mutation Success] ${mutation.options.mutationKey ?? "unnamed"}`,
+      );
+    },
+  }),
   defaultOptions: {
     queries: {
       // Cache data for 5 minutes by default
       staleTime: 5 * 60 * 1000,
-      
+
       // Keep unused data in cache for 30 minutes
       gcTime: 30 * 60 * 1000,
-      
-      // Retry failed requests 2 times
-      retry: 2,
+
+      // Smart retry with custom logic
+      retry: shouldRetryQuery,
       retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000),
-      
+
       // Refetch on window focus (useful when app comes back to foreground)
       refetchOnWindowFocus: true,
-      
-      // Don't refetch on mount if data is fresh
+
+      // Refetch on mount if data is stale
       refetchOnMount: true,
-      
-      // Refetch on reconnect
-      refetchOnReconnect: true,
+
+      // Refetch on reconnect (important for mobile)
+      refetchOnReconnect: "always",
+
+      // Network mode: always try to fetch, but serve stale data if offline
+      networkMode: "offlineFirst",
+
+      // Structural sharing for better performance
+      structuralSharing: true,
     },
     mutations: {
-      // Retry mutations once
-      retry: 1,
-      
-      // Log mutation errors
-      onError: (error) => {
-        logger.error("[Mutation Error]", error);
+      // Retry mutations once on network errors only
+      retry: (failureCount, error) => {
+        if (failureCount >= 1) return false;
+        return isNetworkError(error);
       },
+
+      // Network mode for mutations
+      networkMode: "offlineFirst",
     },
   },
 });
@@ -74,8 +149,7 @@ export const queryKeys = {
     all: ["menus"] as const,
     detail: (restaurantId: string) =>
       [...queryKeys.menus.all, restaurantId] as const,
-    item: (itemId: string) =>
-      [...queryKeys.menus.all, "item", itemId] as const,
+    item: (itemId: string) => [...queryKeys.menus.all, "item", itemId] as const,
   },
 
   // Reviews
@@ -154,7 +228,7 @@ export const invalidateFavorites = (userId: string) => {
  */
 export const prefetchRestaurant = async (
   id: string,
-  fetchFn: () => Promise<unknown>
+  fetchFn: () => Promise<unknown>,
 ) => {
   await queryClient.prefetchQuery({
     queryKey: queryKeys.restaurants.detail(id),

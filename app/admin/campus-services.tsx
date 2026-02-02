@@ -1,16 +1,17 @@
+import { LocationPickerButton } from "@/components/features/submission/LocationPickerButton";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import {
-    CampusServiceSpot,
-    checkIsAdmin,
-    createCampusService,
-    deleteCampusService,
-    getCampusServices,
-    SERVICE_CATEGORY_LABELS,
-    updateCampusService,
+  CampusServiceSpot,
+  checkIsAdmin,
+  createCampusService,
+  deleteCampusService,
+  getCampusServices,
+  SERVICE_CATEGORY_LABELS,
+  updateCampusService,
 } from "@/services/adminService";
 import { supabase } from "@/services/supabase";
 import { CampusServiceCategory } from "@/types";
@@ -18,24 +19,23 @@ import { compressImage } from "@/utils/imageCompression";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
-import * as Location from "expo-location";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    Image,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Switch,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Alert,
+  Image,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -84,17 +84,28 @@ const CATEGORY_ICONS: Record<
 
 // Helper to get display text for service categories
 const getCategoryDisplayText = (categoryString: string): string => {
-  const categories = categoryString.split(',').map(c => c.trim()).filter(Boolean);
-  return categories.map(cat => {
-    const label = SERVICE_CATEGORY_LABELS[cat as CampusServiceCategory];
-    return label || cat.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-  }).join(', ');
+  const categories = categoryString
+    .split(",")
+    .map((c) => c.trim())
+    .filter(Boolean);
+  return categories
+    .map((cat) => {
+      const label = SERVICE_CATEGORY_LABELS[cat as CampusServiceCategory];
+      return (
+        label || cat.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
+      );
+    })
+    .join(", ");
 };
 
 // Helper to get the first category icon
-const getFirstCategoryIcon = (categoryString: string): keyof typeof Ionicons.glyphMap => {
-  const firstCategory = categoryString.split(',')[0]?.trim() as CampusServiceCategory;
-  return CATEGORY_ICONS[firstCategory] || 'ellipsis-horizontal';
+const getFirstCategoryIcon = (
+  categoryString: string,
+): keyof typeof Ionicons.glyphMap => {
+  const firstCategory = categoryString
+    .split(",")[0]
+    ?.trim() as CampusServiceCategory;
+  return CATEGORY_ICONS[firstCategory] || "ellipsis-horizontal";
 };
 
 export default function CampusServicesScreen() {
@@ -168,21 +179,41 @@ export default function CampusServicesScreen() {
     setEditingService(service);
     // Parse comma-separated categories
     const categories = service.service_category
-      ? service.service_category.split(',').map(c => c.trim()).filter(Boolean) as CampusServiceCategory[]
+      ? (service.service_category
+          .split(",")
+          .map((c) => c.trim())
+          .filter(Boolean) as CampusServiceCategory[])
       : [];
     // Check if there's a custom category (not in predefined list)
-    const predefinedCategories: CampusServiceCategory[] = ['printing', 'photocopy', 'souvenir', 'laundry', 'school_supplies', 'services', 'other'];
-    const customCats = categories.filter(c => !predefinedCategories.includes(c));
-    const standardCats = categories.filter(c => predefinedCategories.includes(c));
-    
+    const predefinedCategories: CampusServiceCategory[] = [
+      "printing",
+      "photocopy",
+      "souvenir",
+      "laundry",
+      "school_supplies",
+      "services",
+      "other",
+    ];
+    const customCats = categories.filter(
+      (c) => !predefinedCategories.includes(c),
+    );
+    const standardCats = categories.filter((c) =>
+      predefinedCategories.includes(c),
+    );
+
     setFormData({
       name: service.name,
       description: service.description || "",
       address: service.address || "",
       latitude: service.latitude.toString(),
       longitude: service.longitude.toString(),
-      service_categories: standardCats.length > 0 ? standardCats : (customCats.length > 0 ? ['other'] : []),
-      custom_category: customCats.join(', '),
+      service_categories:
+        standardCats.length > 0
+          ? standardCats
+          : customCats.length > 0
+            ? ["other"]
+            : [],
+      custom_category: customCats.join(", "),
       phone: service.phone || "",
       hours: service.hours || "",
       image_url: service.image_url || "",
@@ -214,7 +245,7 @@ export default function CampusServicesScreen() {
       }
 
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
+        mediaTypes: ["images"],
         allowsEditing: true,
         aspect: [16, 9],
         quality: 0.8,
@@ -250,7 +281,7 @@ export default function CampusServicesScreen() {
   };
 
   const uploadImageToStorage = async (
-    serviceId: string
+    serviceId: string,
   ): Promise<string | null> => {
     if (!localImageUri) return formData.image_url || null;
 
@@ -289,26 +320,6 @@ export default function CampusServicesScreen() {
     setFormData({ ...formData, image_url: "" });
   };
 
-  const getCurrentLocation = async () => {
-    try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== "granted") {
-        showToast({ message: "Location permission denied", type: "error" });
-        return;
-      }
-
-      const location = await Location.getCurrentPositionAsync({});
-      setFormData({
-        ...formData,
-        latitude: location.coords.latitude.toString(),
-        longitude: location.coords.longitude.toString(),
-      });
-      showToast({ message: "Location updated", type: "success" });
-    } catch (error) {
-      showToast({ message: "Failed to get location", type: "error" });
-    }
-  };
-
   const handleSave = async () => {
     // Validation
     if (!formData.name.trim()) {
@@ -317,7 +328,10 @@ export default function CampusServicesScreen() {
     }
 
     if (formData.service_categories.length === 0) {
-      showToast({ message: "Please select at least one category", type: "error" });
+      showToast({
+        message: "Please select at least one category",
+        type: "error",
+      });
       return;
     }
 
@@ -351,13 +365,21 @@ export default function CampusServicesScreen() {
 
       // Build the service_category string
       let categoryString: string;
-      if (formData.service_categories.includes('other') && formData.custom_category.trim()) {
+      if (
+        formData.service_categories.includes("other") &&
+        formData.custom_category.trim()
+      ) {
         // Replace 'other' with custom category, keep other selected categories
-        const nonOtherCategories = formData.service_categories.filter(c => c !== 'other');
-        const allCategories = [...nonOtherCategories, formData.custom_category.trim()];
-        categoryString = allCategories.join(', ');
+        const nonOtherCategories = formData.service_categories.filter(
+          (c) => c !== "other",
+        );
+        const allCategories = [
+          ...nonOtherCategories,
+          formData.custom_category.trim(),
+        ];
+        categoryString = allCategories.join(", ");
       } else {
-        categoryString = formData.service_categories.join(', ');
+        categoryString = formData.service_categories.join(", ");
       }
 
       const serviceData = {
@@ -435,7 +457,7 @@ export default function CampusServicesScreen() {
             }
           },
         },
-      ]
+      ],
     );
   };
 
@@ -640,7 +662,11 @@ export default function CampusServicesScreen() {
               {/* Manage Items Section */}
               {service.has_items_list && (
                 <TouchableOpacity
-                  onPress={() => router.push(`/admin/service-items?spotId=${service.id}&spotName=${encodeURIComponent(service.name)}`)}
+                  onPress={() =>
+                    router.push(
+                      `/admin/service-items?spotId=${service.id}&spotName=${encodeURIComponent(service.name)}`,
+                    )
+                  }
                   style={[
                     styles.manageItemsSection,
                     {
@@ -651,7 +677,12 @@ export default function CampusServicesScreen() {
                 >
                   <View style={styles.manageItemsContent}>
                     <Ionicons name="cube-outline" size={20} color="#FFFFFF" />
-                    <Text style={[styles.manageItemsSectionText, { color: "#FFFFFF" }]}>
+                    <Text
+                      style={[
+                        styles.manageItemsSectionText,
+                        { color: "#FFFFFF" },
+                      ]}
+                    >
                       Manage Items & Services
                     </Text>
                   </View>
@@ -717,7 +748,7 @@ export default function CampusServicesScreen() {
           </View>
 
           {/* Modal Form */}
-          <ScrollView 
+          <ScrollView
             style={styles.modalContent}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
@@ -753,9 +784,12 @@ export default function CampusServicesScreen() {
               </Text>
               <View style={styles.categoryChipsContainer}>
                 {(
-                  Object.keys(SERVICE_CATEGORY_LABELS) as CampusServiceCategory[]
+                  Object.keys(
+                    SERVICE_CATEGORY_LABELS,
+                  ) as CampusServiceCategory[]
                 ).map((category) => {
-                  const isSelected = formData.service_categories.includes(category);
+                  const isSelected =
+                    formData.service_categories.includes(category);
                   return (
                     <TouchableOpacity
                       key={category}
@@ -772,20 +806,25 @@ export default function CampusServicesScreen() {
                       ]}
                       onPress={() => {
                         const newCategories = isSelected
-                          ? formData.service_categories.filter((c) => c !== category)
+                          ? formData.service_categories.filter(
+                              (c) => c !== category,
+                            )
                           : [...formData.service_categories, category];
-                        setFormData({ ...formData, service_categories: newCategories });
+                        setFormData({
+                          ...formData,
+                          service_categories: newCategories,
+                        });
                       }}
                     >
                       <Ionicons
                         name={CATEGORY_ICONS[category]}
                         size={16}
-                        color={isSelected ? '#FFFFFF' : theme.colors.primary}
+                        color={isSelected ? "#FFFFFF" : theme.colors.primary}
                       />
                       <Text
                         style={[
                           styles.categoryChipText,
-                          { color: isSelected ? '#FFFFFF' : theme.colors.text },
+                          { color: isSelected ? "#FFFFFF" : theme.colors.text },
                         ]}
                       >
                         {SERVICE_CATEGORY_LABELS[category]}
@@ -797,11 +836,16 @@ export default function CampusServicesScreen() {
                   );
                 })}
               </View>
-              
+
               {/* Custom "Other" input */}
-              {formData.service_categories.includes('other') && (
+              {formData.service_categories.includes("other") && (
                 <View style={{ marginTop: 12 }}>
-                  <Text style={[styles.label, { color: theme.colors.textSecondary, fontSize: 12 }]}>
+                  <Text
+                    style={[
+                      styles.label,
+                      { color: theme.colors.textSecondary, fontSize: 12 },
+                    ]}
+                  >
                     Specify "Other" category:
                   </Text>
                   <TextInput
@@ -875,24 +919,20 @@ export default function CampusServicesScreen() {
 
             {/* Location */}
             <View style={styles.formGroup}>
-              <View style={styles.labelRow}>
-                <Text style={[styles.label, { color: theme.colors.text }]}>
-                  Location Coordinates *
-                </Text>
-                <TouchableOpacity
-                  onPress={getCurrentLocation}
-                  style={styles.locationButton}
-                >
-                  <Ionicons
-                    name="locate"
-                    size={16}
-                    color={theme.colors.primary}
-                  />
-                  <Text style={{ color: theme.colors.primary, marginLeft: 4 }}>
-                    Use Current
-                  </Text>
-                </TouchableOpacity>
-              </View>
+              <Text style={[styles.label, { color: theme.colors.text }]}>
+                Location Coordinates *
+              </Text>
+              <LocationPickerButton
+                currentLatitude={formData.latitude}
+                currentLongitude={formData.longitude}
+                onLocationPicked={(lat, lng) => {
+                  setFormData({
+                    ...formData,
+                    latitude: lat,
+                    longitude: lng,
+                  });
+                }}
+              />
               <View style={styles.coordRow}>
                 <TextInput
                   style={[
@@ -1093,7 +1133,8 @@ export default function CampusServicesScreen() {
                       { color: theme.colors.textSecondary },
                     ]}
                   >
-                    Allow adding a list of items or services offered (e.g., printing prices, products)
+                    Allow adding a list of items or services offered (e.g.,
+                    printing prices, products)
                   </Text>
                 </View>
                 <Switch
@@ -1108,7 +1149,6 @@ export default function CampusServicesScreen() {
                 />
               </View>
             </View>
-
           </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
