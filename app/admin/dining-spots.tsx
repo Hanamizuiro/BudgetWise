@@ -3,38 +3,42 @@ import { LocationPickerButton } from "@/components/features/submission/LocationP
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useToast } from "@/components/ui/Toast";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
-  assignUserAsOwner,
-  createDiningSpot,
-  deleteDiningSpot,
-  DiningSpotWithOwner,
-  getAllUsersForOwnerAssignment,
-  getDiningSpotsWithOwners,
-  updateDiningSpot,
+    assignUserAsOwner,
+    createDiningSpot,
+    deleteDiningSpot,
+    DiningSpotWithOwner,
+    getAllUsersForOwnerAssignment,
+    getDiningSpotsWithOwners,
+    updateDiningSpot,
 } from "@/services/adminService";
 import { toggleDiningSpotVisibility } from "@/services/spotSubmissionService";
+import { supabase } from "@/services/supabase";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
+import { compressImage } from "@/utils/imageCompression";
 import { logger } from "@/utils/logger";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
+import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Image,
+    KeyboardAvoidingView,
+    Modal,
+    Platform,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Switch,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
 
 export default function DiningSpotsManagementScreen() {
@@ -88,6 +92,10 @@ export default function DiningSpotsManagementScreen() {
     owner_id: "",
   });
 
+  // Image upload state
+  const [localImageUri, setLocalImageUri] = useState<string | null>(null);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+
   useEffect(() => {
     loadSpots();
     loadOwners();
@@ -130,6 +138,7 @@ export default function DiningSpotsManagementScreen() {
       owner_id: "",
     });
     setSelectedUserId("");
+    setLocalImageUri(null);
     setModalVisible(true);
   };
 
@@ -148,9 +157,100 @@ export default function DiningSpotsManagementScreen() {
       image_url: spot.image_url || "",
       owner_id: spot.owner_id || "",
     });
+    setLocalImageUri(null);
     // owner_id is the user_id directly (not restaurant_owner_id)
     setSelectedUserId(spot.owner_id || "");
     setModalVisible(true);
+  };
+
+  // Image picker function
+  const pickImage = async () => {
+    try {
+      const permissionResult =
+        await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (!permissionResult.granted) {
+        showToast({
+          message: "Allow photo access in settings to add images",
+          type: "error",
+        });
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsEditing: true,
+        aspect: [16, 9],
+        quality: 0.8,
+      });
+
+      if (!result.canceled && result.assets[0]) {
+        setIsUploadingImage(true);
+        try {
+          const compressedUri = await compressImage(result.assets[0].uri, {
+            maxWidth: 1200,
+            maxHeight: 800,
+            quality: 0.8,
+          });
+          setLocalImageUri(compressedUri);
+          showToast({ message: "Image selected", type: "success" });
+        } catch (error) {
+          logger.error("[DiningSpots] Error compressing image:", error);
+          setLocalImageUri(result.assets[0].uri);
+        } finally {
+          setIsUploadingImage(false);
+        }
+      }
+    } catch (error) {
+      logger.error("[DiningSpots] Error picking image:", error);
+      setIsUploadingImage(false);
+      showToast({
+        message: "Couldn't load that image. Please try another one.",
+        type: "error",
+      });
+    }
+  };
+
+  // Upload image to storage
+  const uploadImageToStorage = async (
+    spotId: string,
+  ): Promise<string | null> => {
+    if (!localImageUri) return formData.image_url || null;
+
+    try {
+      const response = await fetch(localImageUri);
+      const blob = await response.blob();
+      const arrayBuffer = await new Response(blob).arrayBuffer();
+
+      const fileName = `dining-spots/${spotId}/${Date.now()}.jpg`;
+
+      const { error: uploadError } = await supabase.storage
+        .from("dining-spot-images")
+        .upload(fileName, arrayBuffer, {
+          contentType: "image/jpeg",
+          upsert: true,
+        });
+
+      if (uploadError) {
+        logger.error("[DiningSpots] Upload error:", uploadError);
+        return formData.image_url || null;
+      }
+
+      const { data: urlData } = supabase.storage
+        .from("dining-spot-images")
+        .getPublicUrl(fileName);
+
+      return urlData.publicUrl;
+    } catch (error) {
+      logger.error("[DiningSpots] Error uploading image:", error);
+      return formData.image_url || null;
+    }
+  };
+
+  // Remove image
+  const removeImage = () => {
+    setLocalImageUri(null);
+    setFormData({ ...formData, image_url: "" });
   };
 
   const handleSave = async () => {
@@ -176,6 +276,14 @@ export default function DiningSpotsManagementScreen() {
 
     try {
       if (editingSpot) {
+        // Upload image if there's a local image
+        let finalImageUrl = formData.image_url || null;
+        if (localImageUri) {
+          setIsUploadingImage(true);
+          finalImageUrl = await uploadImageToStorage(editingSpot.id);
+          setIsUploadingImage(false);
+        }
+
         // Update existing spot (without owner_id - we'll handle that separately)
         const success = await updateDiningSpot(editingSpot.id, {
           name: formData.name,
@@ -187,7 +295,7 @@ export default function DiningSpotsManagementScreen() {
           food_category: formData.food_category || null,
           phone: formData.phone || null,
           website: formData.website || null,
-          image_url: formData.image_url || null,
+          image_url: finalImageUrl,
         });
 
         if (!success) {
@@ -237,7 +345,7 @@ export default function DiningSpotsManagementScreen() {
           ],
         });
       } else {
-        // Create new spot
+        // Create new spot - first create without image to get ID
         const newId = await createDiningSpot({
           name: formData.name,
           description: formData.description || null,
@@ -248,13 +356,23 @@ export default function DiningSpotsManagementScreen() {
           food_category: formData.food_category || null,
           phone: formData.phone || null,
           website: formData.website || null,
-          image_url: formData.image_url || null,
+          image_url: null,
           logo_image: null,
           foodpanda_url: null,
           hours: null,
         });
 
         if (newId) {
+          // Upload image if there's a local image
+          if (localImageUri) {
+            setIsUploadingImage(true);
+            const imageUrl = await uploadImageToStorage(newId);
+            setIsUploadingImage(false);
+            if (imageUrl) {
+              await updateDiningSpot(newId, { image_url: imageUrl });
+            }
+          }
+
           showAlert({
             title: "Success",
             message:
@@ -411,7 +529,14 @@ export default function DiningSpotsManagementScreen() {
                     size={12}
                     color={theme.colors.textInverse}
                   />
-                  <Text style={styles.hiddenBadgeText}>Hidden</Text>
+                  <Text
+                    style={[
+                      styles.hiddenBadgeText,
+                      { color: theme.colors.textInverse },
+                    ]}
+                  >
+                    Hidden
+                  </Text>
                 </View>
               )}
             </View>
@@ -550,7 +675,14 @@ export default function DiningSpotsManagementScreen() {
                 size={18}
                 color={theme.colors.textInverse}
               />
-              <Text style={styles.actionButtonText}>Delete</Text>
+              <Text
+                style={[
+                  styles.actionButtonText,
+                  { color: theme.colors.textInverse },
+                ]}
+              >
+                Delete
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -753,6 +885,14 @@ export default function DiningSpotsManagementScreen() {
             />
             <View style={styles.row}>
               <View style={styles.halfWidth}>
+                <Text
+                  style={[
+                    styles.coordLabel,
+                    { color: theme.colors.textSecondary },
+                  ]}
+                >
+                  Latitude
+                </Text>
                 <TextInput
                   style={[
                     styles.input,
@@ -766,12 +906,20 @@ export default function DiningSpotsManagementScreen() {
                   onChangeText={(text) =>
                     setFormData({ ...formData, latitude: text })
                   }
-                  placeholder="Latitude (14.8578)"
+                  placeholder="14.8578"
                   placeholderTextColor={theme.colors.textSecondary}
                   keyboardType="numeric"
                 />
               </View>
               <View style={styles.halfWidth}>
+                <Text
+                  style={[
+                    styles.coordLabel,
+                    { color: theme.colors.textSecondary },
+                  ]}
+                >
+                  Longitude
+                </Text>
                 <TextInput
                   style={[
                     styles.input,
@@ -785,7 +933,7 @@ export default function DiningSpotsManagementScreen() {
                   onChangeText={(text) =>
                     setFormData({ ...formData, longitude: text })
                   }
-                  placeholder="Longitude (120.8136)"
+                  placeholder="120.8136"
                   placeholderTextColor={theme.colors.textSecondary}
                   keyboardType="numeric"
                 />
@@ -862,8 +1010,71 @@ export default function DiningSpotsManagementScreen() {
             />
 
             <ThemedText variant="subtitle" style={styles.formLabel}>
-              Image URL
+              Store Image
             </ThemedText>
+
+            {/* Image Preview */}
+            {(localImageUri || formData.image_url) && (
+              <View style={styles.imagePreviewContainer}>
+                <Image
+                  source={{ uri: localImageUri || formData.image_url }}
+                  style={styles.imagePreview}
+                  resizeMode="cover"
+                />
+                <TouchableOpacity
+                  style={styles.removeImageButton}
+                  onPress={removeImage}
+                >
+                  <Ionicons
+                    name="close-circle"
+                    size={28}
+                    color={theme.colors.error}
+                  />
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {/* Upload Button */}
+            <TouchableOpacity
+              style={[
+                styles.uploadButton,
+                { backgroundColor: theme.colors.primary },
+              ]}
+              onPress={pickImage}
+              disabled={isUploadingImage}
+            >
+              {isUploadingImage ? (
+                <ActivityIndicator
+                  size="small"
+                  color={theme.colors.textInverse}
+                />
+              ) : (
+                <>
+                  <Ionicons
+                    name="cloud-upload"
+                    size={20}
+                    color={theme.colors.textInverse}
+                  />
+                  <Text
+                    style={[
+                      styles.uploadButtonText,
+                      { color: theme.colors.textInverse },
+                    ]}
+                  >
+                    {localImageUri || formData.image_url
+                      ? "Change Image"
+                      : "Upload Image"}
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+
+            {/* Or enter URL */}
+            <Text
+              style={[styles.orText, { color: theme.colors.textSecondary }]}
+            >
+              Or enter image URL:
+            </Text>
             <TextInput
               style={[
                 styles.input,
@@ -874,9 +1085,10 @@ export default function DiningSpotsManagementScreen() {
                 },
               ]}
               value={formData.image_url}
-              onChangeText={(text) =>
-                setFormData({ ...formData, image_url: text })
-              }
+              onChangeText={(text) => {
+                setFormData({ ...formData, image_url: text });
+                if (text) setLocalImageUri(null);
+              }}
               placeholder="https://example.com/image.jpg"
               placeholderTextColor={theme.colors.textSecondary}
               keyboardType="url"
@@ -973,7 +1185,12 @@ export default function DiningSpotsManagementScreen() {
               ]}
               onPress={handleSave}
             >
-              <Text style={styles.saveButtonText}>
+              <Text
+                style={[
+                  styles.saveButtonText,
+                  { color: theme.colors.textInverse },
+                ]}
+              >
                 {editingSpot ? "Update Store" : "Create Store"}
               </Text>
             </TouchableOpacity>
@@ -1190,7 +1407,6 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   hiddenBadgeText: {
-    color: "#FFF",
     fontSize: 11,
     fontWeight: "600",
   },
@@ -1224,7 +1440,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     gap: 4,
   },
-  actionButtonText: { color: "#FFF", fontSize: 14, fontWeight: "600" },
+  actionButtonText: { fontSize: 14, fontWeight: "600" },
   modalContainer: { flex: 1 },
   modalHeader: {
     flexDirection: "row",
@@ -1260,7 +1476,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: "center",
   },
-  saveButtonText: { color: "#FFF", fontSize: 16, fontWeight: "bold" },
+  saveButtonText: { fontSize: 16, fontWeight: "bold" },
   // Owner info styles
   ownerInfoContainer: {
     flexDirection: "row",
@@ -1378,5 +1594,49 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: 4,
     paddingHorizontal: 8,
+  },
+  // Coordinate label styles
+  coordLabel: {
+    fontSize: 13,
+    marginBottom: 6,
+    fontWeight: "500",
+  },
+  // Image upload styles
+  imagePreviewContainer: {
+    position: "relative",
+    marginBottom: 12,
+    borderRadius: 12,
+    overflow: "hidden",
+  },
+  imagePreview: {
+    width: "100%",
+    height: 180,
+    borderRadius: 12,
+  },
+  removeImageButton: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    backgroundColor: "rgba(255,255,255,0.9)",
+    borderRadius: 14,
+  },
+  uploadButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 14,
+    borderRadius: 10,
+    gap: 8,
+    marginBottom: 8,
+  },
+  uploadButtonText: {
+    fontSize: 15,
+    fontWeight: "600",
+  },
+  orText: {
+    fontSize: 13,
+    marginBottom: 8,
+    marginTop: 4,
+    textAlign: "center",
   },
 });

@@ -1,23 +1,22 @@
-import { SchoolYearBadge } from "@/components/common/SchoolYearBadge";
 import { AllergenBadges } from "@/components/features/restaurant/AllergenBadges";
 import { CalorieDisplay } from "@/components/features/restaurant/CalorieDisplay";
 import { NutritionalInfoModal } from "@/components/features/restaurant/NutritionalInfoModal";
 import PriceSparkline from "@/components/features/restaurant/PriceSparkline";
 import { SmartFoodDescription } from "@/components/features/restaurant/SmartFoodDescription";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
-  getRestaurantMenuOffline,
-  MenuCategoryWithItems,
-  MenuItem,
-  MenuItemVariant,
+    getRestaurantMenuOffline,
+    MenuCategoryWithItems,
+    MenuItem,
+    MenuItemVariant,
 } from "@/services/menuService";
 import {
-  subscribeToMenuCategoriesChanges,
-  subscribeToMenuItemsChanges,
-  subscribeToMenuItemVariantsChanges,
-  unsubscribeChannel,
+    subscribeToMenuCategoriesChanges,
+    subscribeToMenuItemsChanges,
+    subscribeToMenuItemVariantsChanges,
+    unsubscribeChannel,
 } from "@/services/realtimeSync";
 import { supabase } from "@/services/supabase";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { menuItemLabel } from "@/utils/accessibility";
 import { logger } from "@/utils/logger";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
@@ -26,13 +25,13 @@ import { FlashList } from "@shopify/flash-list";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
-  findNodeHandle,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    findNodeHandle,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 
 interface MenuTabProps {
@@ -281,12 +280,6 @@ export default function MenuTab({
 
   const renderHeader = () => (
     <>
-      {/* School Year Verification Badge */}
-      {menuCategories.length > 0 && (
-        <View style={styles.verificationHeader}>
-          <SchoolYearBadge variant="full" size="medium" showInfo />
-        </View>
-      )}
       {menuCategories.length === 0 && !loading && (
         <View
           style={[

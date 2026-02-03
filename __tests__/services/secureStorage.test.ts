@@ -37,14 +37,14 @@ jest.mock("@/utils/logger", () => ({
 }));
 
 // Import after mocks
-import * as SecureStore from "expo-secure-store";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
-  SecureStorageAdapter,
-  secureSet,
-  secureGet,
-  secureRemove,
+    SecureStorageAdapter,
+    secureGet,
+    secureRemove,
+    secureSet,
 } from "@/services/secureStorage";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as SecureStore from "expo-secure-store";
 
 describe("secureStorage", () => {
   beforeEach(() => {

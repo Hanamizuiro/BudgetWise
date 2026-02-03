@@ -9,14 +9,17 @@ import { TIMING } from "@/constants/config";
 import { useDebounce } from "@/hooks/useDebounce";
 import { isOnline } from "@/services/networkDetector";
 import {
-    subscribeToDiningSpotsChanges,
-    subscribeToReviewsChanges,
-    unsubscribeChannel,
+  subscribeToDiningSpotsChanges,
+  subscribeToReviewsChanges,
+  unsubscribeChannel,
 } from "@/services/realtimeSync";
 import {
-    DiningSpot,
-    getDiningSpotsOffline,
+  CampusService,
+  DiningSpot,
+  getCampusServicesForMap,
+  getDiningSpotsOffline,
 } from "@/services/restaurantService";
+import { UnifiedSpot } from "@/types";
 import { logger } from "@/utils/logger";
 import { convertToGeoJSON } from "@/utils/mapClustering";
 import { RealtimeChannel } from "@supabase/supabase-js";
@@ -31,21 +34,23 @@ interface UseMapDataOptions {
 interface UseMapDataReturn {
   // Data
   diningSpots: DiningSpot[];
-  filteredSpots: DiningSpot[];
+  campusServices: CampusService[];
+  allSpots: UnifiedSpot[];
+  filteredSpots: UnifiedSpot[];
   spotsGeoJSON: ReturnType<typeof convertToGeoJSON>;
-  spotsById: Map<string, DiningSpot>;
-  selectedSpot: DiningSpot | null;
-  
+  spotsById: Map<string, UnifiedSpot>;
+  selectedSpot: UnifiedSpot | null;
+
   // Budget filter
   budget: string;
   maxBudget: number | undefined;
   handleBudgetChange: (value: string) => void;
-  
+
   // Actions
-  setSelectedSpot: React.Dispatch<React.SetStateAction<DiningSpot | null>>;
-  handleSpotUpdate: (updatedSpot: DiningSpot) => void;
+  setSelectedSpot: React.Dispatch<React.SetStateAction<UnifiedSpot | null>>;
+  handleSpotUpdate: (updatedSpot: UnifiedSpot) => void;
   refreshSpots: () => Promise<void>;
-  
+
   // Status
   isOfflineMode: boolean;
 }
@@ -58,7 +63,8 @@ export function useMapData(options: UseMapDataOptions): UseMapDataReturn {
 
   // State
   const [diningSpots, setDiningSpots] = useState<DiningSpot[]>([]);
-  const [selectedSpot, setSelectedSpot] = useState<DiningSpot | null>(null);
+  const [campusServices, setCampusServices] = useState<CampusService[]>([]);
+  const [selectedSpot, setSelectedSpot] = useState<UnifiedSpot | null>(null);
   const [budget, setBudget] = useState("");
   const [maxBudget, setMaxBudget] = useState<number | undefined>(undefined);
   const [isOfflineMode, setIsOfflineMode] = useState(!isOnline());
@@ -70,28 +76,42 @@ export function useMapData(options: UseMapDataOptions): UseMapDataReturn {
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
   const fetchSpotsRef = useRef<() => Promise<void>>(() => Promise.resolve());
 
+  // Combine dining spots and campus services into unified spots with spot_type
+  const allSpots = useMemo((): UnifiedSpot[] => {
+    const diningWithType: UnifiedSpot[] = diningSpots.map((spot) => ({
+      ...spot,
+      spot_type: "dining" as const,
+    }));
+
+    const servicesWithType: UnifiedSpot[] = campusServices.map((spot) => ({
+      ...spot,
+      spot_type: "campus_service" as const,
+    }));
+
+    return [...diningWithType, ...servicesWithType];
+  }, [diningSpots, campusServices]);
+
   // Filter spots based on campus services toggle
   const filteredSpots = useMemo(() => {
     if (showCampusServices) {
-      return diningSpots;
+      return allSpots;
     }
-    return diningSpots.filter(
-      (spot) => !spot.spot_type || spot.spot_type === "dining"
-    );
-  }, [diningSpots, showCampusServices]);
+    // Only show dining spots when campus services toggle is off
+    return allSpots.filter((spot) => spot.spot_type === "dining");
+  }, [allSpots, showCampusServices]);
 
   // Convert to GeoJSON for Mapbox
   const spotsGeoJSON = useMemo(
     () => convertToGeoJSON(filteredSpots),
-    [filteredSpots]
+    [filteredSpots],
   );
 
   // Create lookup map by ID
   const spotsById = useMemo(() => {
-    const map = new Map<string, DiningSpot>();
-    diningSpots.forEach((spot) => map.set(spot.id, spot));
+    const map = new Map<string, UnifiedSpot>();
+    allSpots.forEach((spot) => map.set(spot.id, spot));
     return map;
-  }, [diningSpots]);
+  }, [allSpots]);
 
   // Handle budget input
   const handleBudgetChange = useCallback((value: string) => {
@@ -119,40 +139,44 @@ export function useMapData(options: UseMapDataOptions): UseMapDataReturn {
       maxBudget,
       budgetString: budget,
       hasUser: !!userId,
+      showCampusServices,
     });
 
     try {
       setIsOfflineMode(!isOnline());
 
-      const spots = await getDiningSpotsOffline(
-        maxBudget,
-        "none",
-        userLocationRef.current
-      );
+      // Fetch both dining spots and campus services in parallel
+      const [diningData, servicesData] = await Promise.all([
+        getDiningSpotsOffline(maxBudget, "none", userLocationRef.current),
+        getCampusServicesForMap(),
+      ]);
 
       logger.log("[MapData] Loaded filtered spots:", {
-        count: spots.length,
+        diningCount: diningData.length,
+        servicesCount: servicesData.length,
         maxBudget,
-        firstFewSpots: spots
-          .slice(0, 3)
-          .map((s) => ({ id: s.id, name: s.name, min_price: s.min_price })),
       });
 
-      setDiningSpots(spots);
+      setDiningSpots(diningData);
+      setCampusServices(servicesData);
     } catch (error) {
-      logger.error("[MapData] Error fetching food spots:", error);
-      
+      logger.error("[MapData] Error fetching spots:", error);
+
       // Fallback to cached data without filter
-      const spots = await getDiningSpotsOffline(
-        undefined,
-        "none",
-        userLocationRef.current
-      );
-      
-      logger.log("[MapData] Fallback spots loaded:", spots.length);
-      setDiningSpots(spots);
+      try {
+        const spots = await getDiningSpotsOffline(
+          undefined,
+          "none",
+          userLocationRef.current,
+        );
+
+        logger.log("[MapData] Fallback spots loaded:", spots.length);
+        setDiningSpots(spots);
+      } catch (fallbackError) {
+        logger.error("[MapData] Fallback also failed:", fallbackError);
+      }
     }
-  }, [maxBudget, budget, userId, userLocationRef]);
+  }, [maxBudget, budget, userId, userLocationRef, showCampusServices]);
 
   // Keep ref updated with latest fetchSpots
   useEffect(() => {
@@ -190,19 +214,31 @@ export function useMapData(options: UseMapDataOptions): UseMapDataReturn {
   }, []);
 
   // Handle spot updates from child components
-  const handleSpotUpdate = useCallback((updatedSpot: DiningSpot) => {
-    setDiningSpots((prevSpots) =>
-      prevSpots.map((spot) => (spot.id === updatedSpot.id ? updatedSpot : spot))
-    );
+  const handleSpotUpdate = useCallback((updatedSpot: UnifiedSpot) => {
+    if (updatedSpot.spot_type === "dining") {
+      setDiningSpots((prevSpots) =>
+        prevSpots.map((spot) =>
+          spot.id === updatedSpot.id ? updatedSpot : spot,
+        ),
+      );
+    } else {
+      setCampusServices((prevSpots) =>
+        prevSpots.map((spot) =>
+          spot.id === updatedSpot.id ? updatedSpot : spot,
+        ),
+      );
+    }
 
     setSelectedSpot((prevSpot) =>
-      prevSpot?.id === updatedSpot.id ? updatedSpot : prevSpot
+      prevSpot?.id === updatedSpot.id ? updatedSpot : prevSpot,
     );
   }, []);
 
   return {
     // Data
     diningSpots,
+    campusServices,
+    allSpots,
     filteredSpots,
     spotsGeoJSON,
     spotsById,

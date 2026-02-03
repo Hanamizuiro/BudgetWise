@@ -1,13 +1,13 @@
 /**
  * Supabase Database Types
- * 
+ *
  * This file provides strict typing for Supabase queries.
  * Use these types with the Supabase client for full type safety.
- * 
+ *
  * Usage:
  * ```typescript
  * import { Database, Tables, Enums } from '@/types/database';
- * 
+ *
  * // Type a query result
  * const { data } = await supabase
  *   .from('dining_spots')
@@ -35,8 +35,6 @@ export type Database = {
           address: string | null;
           longitude: number;
           latitude: number;
-          spot_type: "dining" | "campus_service";
-          service_category: string | null;
           price_range: number;
           min_price: number | null;
           max_price: number | null;
@@ -45,13 +43,16 @@ export type Database = {
           image_url: string | null;
           logo_image: string | null;
           phone: string | null;
+          email: string | null;
           website: string | null;
           foodpanda_url: string | null;
           hours: string | null;
+          accepts_gcash: boolean;
           average_rating: number;
           total_reviews: number;
           is_visible: boolean;
-          has_items_list: boolean;
+          has_menu: boolean;
+          owner_id: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -62,8 +63,6 @@ export type Database = {
           address?: string | null;
           longitude: number;
           latitude: number;
-          spot_type?: "dining" | "campus_service";
-          service_category?: string | null;
           price_range?: number;
           min_price?: number | null;
           max_price?: number | null;
@@ -72,13 +71,16 @@ export type Database = {
           image_url?: string | null;
           logo_image?: string | null;
           phone?: string | null;
+          email?: string | null;
           website?: string | null;
           foodpanda_url?: string | null;
           hours?: string | null;
+          accepts_gcash?: boolean;
           average_rating?: number;
           total_reviews?: number;
           is_visible?: boolean;
-          has_items_list?: boolean;
+          has_menu?: boolean;
+          owner_id?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -89,8 +91,6 @@ export type Database = {
           address?: string | null;
           longitude?: number;
           latitude?: number;
-          spot_type?: "dining" | "campus_service";
-          service_category?: string | null;
           price_range?: number;
           min_price?: number | null;
           max_price?: number | null;
@@ -99,50 +99,206 @@ export type Database = {
           image_url?: string | null;
           logo_image?: string | null;
           phone?: string | null;
+          email?: string | null;
           website?: string | null;
           foodpanda_url?: string | null;
           hours?: string | null;
+          accepts_gcash?: boolean;
           average_rating?: number;
           total_reviews?: number;
           is_visible?: boolean;
-          has_items_list?: boolean;
+          has_menu?: boolean;
+          owner_id?: string | null;
           created_at?: string;
           updated_at?: string;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: "dining_spots_owner_id_fkey";
+            columns: ["owner_id"];
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      campus_services: {
+        Row: {
+          id: string;
+          name: string;
+          description: string | null;
+          address: string | null;
+          longitude: number;
+          latitude: number;
+          service_category: string;
+          price_range: number;
+          min_price: number | null;
+          max_price: number | null;
+          price_range_text: string | null;
+          image_url: string | null;
+          logo_image: string | null;
+          phone: string | null;
+          email: string | null;
+          website: string | null;
+          hours: string | null;
+          accepts_gcash: boolean;
+          average_rating: number;
+          total_reviews: number;
+          is_visible: boolean;
+          has_items: boolean;
+          owner_id: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          description?: string | null;
+          address?: string | null;
+          longitude: number;
+          latitude: number;
+          service_category: string;
+          price_range?: number;
+          min_price?: number | null;
+          max_price?: number | null;
+          price_range_text?: string | null;
+          image_url?: string | null;
+          logo_image?: string | null;
+          phone?: string | null;
+          email?: string | null;
+          website?: string | null;
+          hours?: string | null;
+          accepts_gcash?: boolean;
+          average_rating?: number;
+          total_reviews?: number;
+          is_visible?: boolean;
+          has_items?: boolean;
+          owner_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          name?: string;
+          description?: string | null;
+          address?: string | null;
+          longitude?: number;
+          latitude?: number;
+          service_category?: string;
+          price_range?: number;
+          min_price?: number | null;
+          max_price?: number | null;
+          price_range_text?: string | null;
+          image_url?: string | null;
+          logo_image?: string | null;
+          phone?: string | null;
+          email?: string | null;
+          website?: string | null;
+          hours?: string | null;
+          accepts_gcash?: boolean;
+          average_rating?: number;
+          total_reviews?: number;
+          is_visible?: boolean;
+          has_items?: boolean;
+          owner_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "campus_services_owner_id_fkey";
+            columns: ["owner_id"];
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       favorites: {
         Row: {
           id: string;
           user_id: string;
-          restaurant_id: string;
+          dining_spot_id: string | null;
+          campus_service_id: string | null;
           created_at: string;
         };
         Insert: {
           id?: string;
           user_id: string;
-          restaurant_id: string;
+          dining_spot_id?: string | null;
+          campus_service_id?: string | null;
           created_at?: string;
         };
         Update: {
           id?: string;
           user_id?: string;
-          restaurant_id?: string;
+          dining_spot_id?: string | null;
+          campus_service_id?: string | null;
           created_at?: string;
         };
         Relationships: [
           {
-            foreignKeyName: "favorites_restaurant_id_fkey";
-            columns: ["restaurant_id"];
+            foreignKeyName: "favorites_dining_spot_id_fkey";
+            columns: ["dining_spot_id"];
             referencedRelation: "dining_spots";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "favorites_campus_service_id_fkey";
+            columns: ["campus_service_id"];
+            referencedRelation: "campus_services";
             referencedColumns: ["id"];
           },
           {
             foreignKeyName: "favorites_user_id_fkey";
             columns: ["user_id"];
-            referencedRelation: "profiles";
+            referencedRelation: "users";
             referencedColumns: ["id"];
-          }
+          },
+        ];
+      };
+      service_items: {
+        Row: {
+          id: string;
+          campus_service_id: string;
+          name: string;
+          description: string | null;
+          price: number | null;
+          category: string | null;
+          is_available: boolean;
+          sort_order: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          campus_service_id: string;
+          name: string;
+          description?: string | null;
+          price?: number | null;
+          category?: string | null;
+          is_available?: boolean;
+          sort_order?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          campus_service_id?: string;
+          name?: string;
+          description?: string | null;
+          price?: number | null;
+          category?: string | null;
+          is_available?: boolean;
+          sort_order?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "service_items_campus_service_id_fkey";
+            columns: ["campus_service_id"];
+            referencedRelation: "campus_services";
+            referencedColumns: ["id"];
+          },
         ];
       };
       menu_items: {
@@ -254,7 +410,7 @@ export type Database = {
             columns: ["section_id"];
             referencedRelation: "menu_sections";
             referencedColumns: ["id"];
-          }
+          },
         ];
       };
       menu_sections: {
@@ -291,7 +447,7 @@ export type Database = {
             columns: ["dining_spot_id"];
             referencedRelation: "dining_spots";
             referencedColumns: ["id"];
-          }
+          },
         ];
       };
       profiles: {
@@ -333,68 +489,56 @@ export type Database = {
       reviews: {
         Row: {
           id: string;
-          restaurant_id: string;
           user_id: string;
+          dining_spot_id: string | null;
+          campus_service_id: string | null;
           rating: number;
-          title: string | null;
           comment: string | null;
-          visit_date: string | null;
-          photo_urls: string[] | null;
-          is_hidden: boolean;
-          is_verified: boolean;
-          moderation_reason: string | null;
-          moderated_by: string | null;
-          moderated_at: string | null;
+          is_visible: boolean;
           created_at: string;
           updated_at: string;
         };
         Insert: {
           id?: string;
-          restaurant_id: string;
           user_id: string;
+          dining_spot_id?: string | null;
+          campus_service_id?: string | null;
           rating: number;
-          title?: string | null;
           comment?: string | null;
-          visit_date?: string | null;
-          photo_urls?: string[] | null;
-          is_hidden?: boolean;
-          is_verified?: boolean;
-          moderation_reason?: string | null;
-          moderated_by?: string | null;
-          moderated_at?: string | null;
+          is_visible?: boolean;
           created_at?: string;
           updated_at?: string;
         };
         Update: {
           id?: string;
-          restaurant_id?: string;
           user_id?: string;
+          dining_spot_id?: string | null;
+          campus_service_id?: string | null;
           rating?: number;
-          title?: string | null;
           comment?: string | null;
-          visit_date?: string | null;
-          photo_urls?: string[] | null;
-          is_hidden?: boolean;
-          is_verified?: boolean;
-          moderation_reason?: string | null;
-          moderated_by?: string | null;
-          moderated_at?: string | null;
+          is_visible?: boolean;
           created_at?: string;
           updated_at?: string;
         };
         Relationships: [
           {
-            foreignKeyName: "reviews_restaurant_id_fkey";
-            columns: ["restaurant_id"];
+            foreignKeyName: "reviews_dining_spot_id_fkey";
+            columns: ["dining_spot_id"];
             referencedRelation: "dining_spots";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "reviews_campus_service_id_fkey";
+            columns: ["campus_service_id"];
+            referencedRelation: "campus_services";
             referencedColumns: ["id"];
           },
           {
             foreignKeyName: "reviews_user_id_fkey";
             columns: ["user_id"];
-            referencedRelation: "profiles";
+            referencedRelation: "users";
             referencedColumns: ["id"];
-          }
+          },
         ];
       };
       restaurant_owners: {
@@ -449,7 +593,7 @@ export type Database = {
             columns: ["user_id"];
             referencedRelation: "profiles";
             referencedColumns: ["id"];
-          }
+          },
         ];
       };
       spot_submissions: {
@@ -469,7 +613,11 @@ export type Database = {
           hours: string | null;
           image_url: string | null;
           logo_image: string | null;
-          submission_status: "pending" | "approved" | "rejected" | "changes_requested";
+          submission_status:
+            | "pending"
+            | "approved"
+            | "rejected"
+            | "changes_requested";
           admin_notes: string | null;
           rejection_reason: string | null;
           reviewed_by: string | null;
@@ -494,7 +642,11 @@ export type Database = {
           hours?: string | null;
           image_url?: string | null;
           logo_image?: string | null;
-          submission_status?: "pending" | "approved" | "rejected" | "changes_requested";
+          submission_status?:
+            | "pending"
+            | "approved"
+            | "rejected"
+            | "changes_requested";
           admin_notes?: string | null;
           rejection_reason?: string | null;
           reviewed_by?: string | null;
@@ -519,7 +671,11 @@ export type Database = {
           hours?: string | null;
           image_url?: string | null;
           logo_image?: string | null;
-          submission_status?: "pending" | "approved" | "rejected" | "changes_requested";
+          submission_status?:
+            | "pending"
+            | "approved"
+            | "rejected"
+            | "changes_requested";
           admin_notes?: string | null;
           rejection_reason?: string | null;
           reviewed_by?: string | null;
@@ -534,7 +690,7 @@ export type Database = {
             columns: ["owner_id"];
             referencedRelation: "restaurant_owners";
             referencedColumns: ["id"];
-          }
+          },
         ];
       };
       user_preferences: {
@@ -577,7 +733,7 @@ export type Database = {
             columns: ["user_id"];
             referencedRelation: "profiles";
             referencedColumns: ["id"];
-          }
+          },
         ];
       };
     };
@@ -640,7 +796,11 @@ export type Database = {
     Enums: {
       spot_type: "dining" | "campus_service";
       verification_status: "pending" | "approved" | "rejected";
-      submission_status: "pending" | "approved" | "rejected" | "changes_requested";
+      submission_status:
+        | "pending"
+        | "approved"
+        | "rejected"
+        | "changes_requested";
       user_role: "user" | "owner" | "admin";
       nutrition_source: "api" | "manual" | "estimated";
     };

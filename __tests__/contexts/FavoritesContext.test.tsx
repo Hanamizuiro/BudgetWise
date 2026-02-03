@@ -5,8 +5,8 @@
  * The context now delegates to useFavoritesStore for state management.
  */
 
+import { act, renderHook, waitFor } from "@testing-library/react-native";
 import React from "react";
-import { renderHook, act, waitFor } from "@testing-library/react-native";
 
 // Create mock store state that can be mutated between tests
 let mockStoreState = {
@@ -73,17 +73,16 @@ jest.mock("@/contexts/AuthContext", () => ({
   useAuth: jest.fn(),
 }));
 
-import { FavoritesProvider, useFavorites } from "@/contexts/FavoritesContext";
 import { useAuth } from "@/contexts/AuthContext";
-import {
-  useFavoritesStore,
-  useFavorites as useFavoritesSelector,
-  useFavoriteIds,
-  useFavoritesLoading,
-  useFavoritesError,
-} from "@/stores/favoritesStore";
-import { DiningSpot } from "@/services/restaurantService";
+import { FavoritesProvider, useFavorites } from "@/contexts/FavoritesContext";
 import { Favorite } from "@/services/favoritesService";
+import { DiningSpot } from "@/services/restaurantService";
+import {
+    useFavoriteIds,
+    useFavoritesError,
+    useFavoritesLoading,
+    useFavorites as useFavoritesSelector
+} from "@/stores/favoritesStore";
 
 // Mock user
 const mockUser = {

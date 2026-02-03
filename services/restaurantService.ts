@@ -1,21 +1,23 @@
 import {
-    DiningSpot as DiningSpotType,
-    MenuItemWithSection,
-    SortOption as SortOptionType,
+  CampusService as CampusServiceType,
+  DiningSpot as DiningSpotType,
+  MenuItemWithSection,
+  SortOption as SortOptionType,
 } from "@/types";
 import { logger } from "@/utils/logger";
 import { isOnline } from "./networkDetector";
 import {
-    cacheDiningSpots,
-    cacheRecommendations,
-    getCachedDiningSpots,
-    getCachedRecommendations,
-    updateLastSyncTime,
+  cacheDiningSpots,
+  cacheRecommendations,
+  getCachedDiningSpots,
+  getCachedRecommendations,
+  updateLastSyncTime,
 } from "./offlineCache";
 import { supabase } from "./supabase";
 
 // Re-export types from centralized location for backward compatibility
 export type DiningSpot = DiningSpotType;
+export type CampusService = CampusServiceType;
 export type SortOption = SortOptionType;
 
 const PRICE_RANGE_FALLBACK: Record<number, string> = {
@@ -34,7 +36,7 @@ export const formatPriceRange = (
       DiningSpot,
       "price_range_text" | "min_price" | "max_price" | "price_range"
     >
-  >
+  >,
 ): string => {
   const text = spot.price_range_text?.trim();
   if (text) {
@@ -60,7 +62,7 @@ export const formatPriceRange = (
  */
 export const getPersonalizedRecommendations = async (
   userId: string,
-  limit: number = 10
+  limit: number = 10,
 ): Promise<DiningSpot[]> => {
   if (!userId) {
     logger.warn("[Recommendations] Missing userId, returning fallback list");
@@ -77,7 +79,7 @@ export const getPersonalizedRecommendations = async (
     if (preferencesError) {
       logger.error(
         "[Recommendations] Failed to load user preferences, using fallback list:",
-        preferencesError
+        preferencesError,
       );
       return getTopReviewedRestaurants(limit);
     }
@@ -85,12 +87,12 @@ export const getPersonalizedRecommendations = async (
     const hasCuisineSelections = Boolean(
       preferences?.food_categories &&
       Array.isArray(preferences.food_categories) &&
-      preferences.food_categories.length > 0
+      preferences.food_categories.length > 0,
     );
 
     if (!hasCuisineSelections) {
       logger.log(
-        "[Recommendations] No saved cuisine preferences found, returning fallback list"
+        "[Recommendations] No saved cuisine preferences found, returning fallback list",
       );
       return getTopReviewedRestaurants(limit);
     }
@@ -100,7 +102,7 @@ export const getPersonalizedRecommendations = async (
       {
         user_id_input: userId,
         limit_count: limit,
-      }
+      },
     );
 
     if (error) {
@@ -111,7 +113,7 @@ export const getPersonalizedRecommendations = async (
 
     if (!data || data.length === 0) {
       logger.log(
-        "[Recommendations] No personalized results yet, falling back to most reviewed spots"
+        "[Recommendations] No personalized results yet, falling back to most reviewed spots",
       );
       return getTopReviewedRestaurants(limit);
     }
@@ -127,7 +129,7 @@ export const getPersonalizedRecommendations = async (
  * Get top-rated restaurants as fallback for new users
  */
 export const getTopRatedRestaurants = async (
-  limit: number = 10
+  limit: number = 10,
 ): Promise<DiningSpot[]> => {
   const { data, error } = await supabase
     .from("dining_spots")
@@ -149,7 +151,7 @@ export const getTopRatedRestaurants = async (
  * Only returns restaurants that actually have reviews
  */
 export const getTopReviewedRestaurants = async (
-  limit: number = 10
+  limit: number = 10,
 ): Promise<DiningSpot[]> => {
   const { data, error } = await supabase
     .from("dining_spots")
@@ -192,7 +194,7 @@ export const calculateDistance = (
   lat1: number,
   lon1: number,
   lat2: number,
-  lon2: number
+  lon2: number,
 ): number => {
   const R = 6371; // Earth's radius in km
   const dLat = ((lat2 - lat1) * Math.PI) / 180;
@@ -211,7 +213,7 @@ export const calculateDistance = (
 export const getDiningSpots = async (
   maxBudget?: number,
   sortBy: SortOption = "none",
-  userLocation?: { latitude: number; longitude: number }
+  userLocation?: { latitude: number; longitude: number },
 ): Promise<DiningSpot[]> => {
   let query = supabase.from("dining_spots").select("*");
 
@@ -240,13 +242,13 @@ export const getDiningSpots = async (
           userLocation.latitude,
           userLocation.longitude,
           spot.latitude,
-          spot.longitude
+          spot.longitude,
         ),
       }))
       .sort((a, b) => (a.distance || 0) - (b.distance || 0));
   } else if (sortBy === "highest-rated") {
     spots = spots.sort(
-      (a, b) => (b.average_rating || 0) - (a.average_rating || 0)
+      (a, b) => (b.average_rating || 0) - (a.average_rating || 0),
     );
   }
 
@@ -257,7 +259,7 @@ export const getDiningSpots = async (
  * Get a single dining spot by ID
  */
 export const getDiningSpotById = async (
-  id: string
+  id: string,
 ): Promise<DiningSpot | null> => {
   const { data, error } = await supabase
     .from("dining_spots")
@@ -301,7 +303,7 @@ export const getNearbyDiningSpots = async (
   latitude: number,
   longitude: number,
   radiusMiles: number = 5,
-  limit: number = 20
+  limit: number = 20,
 ): Promise<(DiningSpot & { distance_miles: number })[]> => {
   const { data, error } = await supabase.rpc("get_nearby_dining_spots", {
     user_latitude: latitude,
@@ -351,7 +353,7 @@ export interface SearchResult {
 }
 
 /**
- * Service item with joined dining spot data from Supabase query
+ * Service item with joined campus service data from Supabase query
  */
 interface ServiceItemQueryResult {
   id: string;
@@ -359,15 +361,15 @@ interface ServiceItemQueryResult {
   description: string | null;
   price: number;
   category: string | null;
-  dining_spot_id: string;
-  dining_spots: {
+  campus_service_id: string;
+  campus_services: {
     id: string;
     name: string;
     latitude: number;
     longitude: number;
     average_rating: number;
-    spot_type: string;
-    has_items_list: boolean;
+    service_category: string;
+    has_items: boolean;
   };
 }
 
@@ -379,7 +381,7 @@ export const searchDiningSpots = async (
   searchQuery?: string,
   maxPriceRange?: number,
   minRating?: number,
-  limit: number = 20
+  limit: number = 20,
 ): Promise<DiningSpot[]> => {
   // If offline, search cached dining spots
   if (!isOnline()) {
@@ -399,21 +401,21 @@ export const searchDiningSpots = async (
           spot.name.toLowerCase().includes(query) ||
           spot.description?.toLowerCase().includes(query) ||
           spot.food_category?.toLowerCase().includes(query) ||
-          spot.address?.toLowerCase().includes(query)
+          spot.address?.toLowerCase().includes(query),
       );
     }
 
     // Filter by price range
     if (maxPriceRange) {
       results = results.filter(
-        (spot) => !spot.price_range || spot.price_range <= maxPriceRange
+        (spot) => !spot.price_range || spot.price_range <= maxPriceRange,
       );
     }
 
     // Filter by minimum rating
     if (minRating) {
       results = results.filter(
-        (spot) => spot.average_rating && spot.average_rating >= minRating
+        (spot) => spot.average_rating && spot.average_rating >= minRating,
       );
     }
 
@@ -437,7 +439,7 @@ export const searchDiningSpots = async (
       if (searchQuery) {
         const query = searchQuery.toLowerCase();
         results = results.filter((spot) =>
-          spot.name.toLowerCase().includes(query)
+          spot.name.toLowerCase().includes(query),
         );
       }
       return results.slice(0, limit);
@@ -454,13 +456,17 @@ export const searchDiningSpots = async (
  *
  * @param budget - Maximum budget amount
  * @param userLocation - User's current location for distance calculation (optional)
- * @param limit - Maximum number of results (default: 30)
+ * @param limit - Maximum number of results (default: 50)
+ * @param includeServices - Whether to include service items in results (default: false)
+ * @param offset - Pagination offset for loading more results (default: 0)
  * @returns Array of SearchResult objects sorted by value score
  */
 export const searchByBudget = async (
   budget: number,
   userLocation?: { latitude: number; longitude: number },
-  limit: number = 30
+  limit: number = 50,
+  includeServices: boolean = false,
+  offset: number = 0,
 ): Promise<SearchResult[]> => {
   const results: SearchResult[] = [];
 
@@ -487,7 +493,7 @@ export const searchByBudget = async (
                         food_category
                     )
                 )
-            `
+            `,
       )
       .eq("is_available", true)
       .lte("price", budget)
@@ -515,7 +521,7 @@ export const searchByBudget = async (
           userLocation.latitude,
           userLocation.longitude,
           restaurant.latitude,
-          restaurant.longitude
+          restaurant.longitude,
         );
 
         distanceText =
@@ -578,107 +584,111 @@ export const searchByBudget = async (
       });
     }
 
-    // Get campus service items within budget
-    const { data: serviceItems, error: serviceError } = await supabase
-      .from("service_items")
-      .select(
-        `
+    // Only get campus service items if includeServices is true
+    if (includeServices) {
+      const { data: serviceItems, error: serviceError } = await supabase
+        .from("service_items")
+        .select(
+          `
           id,
           name,
           description,
           price,
           category,
-          dining_spot_id,
-          dining_spots!inner (
+          campus_service_id,
+          campus_services!inner (
             id,
             name,
             latitude,
             longitude,
             average_rating,
-            spot_type,
-            has_items_list
+            service_category,
+            has_items
           )
-        `
-      )
-      .eq("is_available", true)
-      .lte("price", budget)
-      .eq("dining_spots.spot_type", "campus_service")
-      .eq("dining_spots.has_items_list", true)
-      .order("price", { ascending: true });
+        `,
+        )
+        .eq("is_available", true)
+        .lte("price", budget)
+        .eq("campus_services.has_items", true)
+        .order("price", { ascending: true });
 
-    if (serviceError) {
-      logger.error("[SearchByBudget] Error fetching service items:", serviceError);
-    }
-
-    if (serviceItems) {
-      for (const item of serviceItems as unknown as ServiceItemQueryResult[]) {
-        const spot = item.dining_spots;
-        if (!spot) continue;
-
-        let relevanceScore = 0;
-        const matchReasons: string[] = [];
-        let distance: number | undefined;
-        let distanceText: string | undefined;
-
-        if (userLocation) {
-          distance = calculateDistance(
-            userLocation.latitude,
-            userLocation.longitude,
-            spot.latitude,
-            spot.longitude
-          );
-
-          distanceText =
-            distance < 1
-              ? `${Math.round(distance * 1000)}m away`
-              : `${distance.toFixed(1)}km away`;
-
-          if (distance < 1) {
-            relevanceScore += 25;
-          } else if (distance < 3) {
-            relevanceScore += 15;
-          } else if (distance < 5) {
-            relevanceScore += 10;
-          }
-        }
-
-        // Value score - cheaper services get higher scores
-        const itemPrice = typeof item.price === "number" ? item.price : 0;
-        const priceRatio = itemPrice / budget;
-        if (priceRatio <= 0.3) {
-          relevanceScore += 30;
-        } else if (priceRatio <= 0.5) {
-          relevanceScore += 20;
-        } else if (priceRatio <= 0.7) {
-          relevanceScore += 10;
-        } else {
-          relevanceScore += 5;
-        }
-        matchReasons.push("Within budget");
-
-        // Rating boost from spot
-        if (spot.average_rating) {
-          relevanceScore += spot.average_rating * 3;
-        }
-
-        results.push({
-          type: "service_item",
-          relevanceScore,
-          distance,
-          distanceText,
-          serviceItem: {
-            id: item.id,
-            name: item.name,
-            description: item.description,
-            price: item.price ?? null,
-            category: item.category ?? null,
-            spotName: spot.name,
-            spotId: spot.id,
-            matchReason: matchReasons.join(" • "),
-          },
-        });
+      if (serviceError) {
+        logger.error(
+          "[SearchByBudget] Error fetching service items:",
+          serviceError,
+        );
       }
-    }
+
+      if (serviceItems) {
+        for (const item of serviceItems as unknown as ServiceItemQueryResult[]) {
+          const spot = item.campus_services;
+          if (!spot) continue;
+
+          let relevanceScore = 0;
+          const matchReasons: string[] = [];
+          let distance: number | undefined;
+          let distanceText: string | undefined;
+
+          if (userLocation) {
+            distance = calculateDistance(
+              userLocation.latitude,
+              userLocation.longitude,
+              spot.latitude,
+              spot.longitude,
+            );
+
+            distanceText =
+              distance < 1
+                ? `${Math.round(distance * 1000)}m away`
+                : `${distance.toFixed(1)}km away`;
+
+            if (distance < 1) {
+              relevanceScore += 25;
+            } else if (distance < 3) {
+              relevanceScore += 15;
+            } else if (distance < 5) {
+              relevanceScore += 10;
+            }
+          }
+
+          // Value score - cheaper services get higher scores
+          const itemPrice = typeof item.price === "number" ? item.price : 0;
+          const priceRatio = itemPrice / budget;
+          if (priceRatio <= 0.3) {
+            relevanceScore += 30;
+          } else if (priceRatio <= 0.5) {
+            relevanceScore += 20;
+          } else if (priceRatio <= 0.7) {
+            relevanceScore += 10;
+          } else {
+            relevanceScore += 5;
+          }
+          matchReasons.push("Within budget");
+
+          // Rating boost from spot
+          if (spot.average_rating) {
+            relevanceScore += spot.average_rating * 3;
+          }
+
+          results.push({
+            type: "service_item",
+            relevanceScore,
+            distance,
+            distanceText,
+            serviceItem: {
+              id: item.id,
+              name: item.name,
+              description: item.description,
+              price: item.price ?? null,
+              category: item.category ?? null,
+              spotName: spot.name,
+              spotId: spot.id,
+              matchReason: matchReasons.join(" • "),
+            },
+          });
+        }
+      }
+    } // End of includeServices block
 
     // Sort by relevance score (descending), then by price (ascending for budget searches)
     results.sort((a, b) => {
@@ -710,7 +720,8 @@ export const searchByBudget = async (
  * @param maxBudget - Maximum budget filter (optional)
  * @param userLocation - User's current location for distance calculation (optional)
  * @param maxDistanceKm - Maximum distance in kilometers (default: 10km)
- * @param limit - Maximum number of results (default: 20)
+ * @param limit - Maximum number of results (default: 50)
+ * @param includeServices - Whether to include service items in results (default: false)
  * @returns Array of SearchResult objects sorted by relevance and distance
  */
 export const searchWithMenuItems = async (
@@ -718,7 +729,8 @@ export const searchWithMenuItems = async (
   maxBudget?: number,
   userLocation?: { latitude: number; longitude: number },
   maxDistanceKm: number = 10,
-  limit: number = 20
+  limit: number = 50,
+  includeServices: boolean = false,
 ): Promise<SearchResult[]> => {
   const results: SearchResult[] = [];
   const queryLower = query.toLowerCase().trim();
@@ -746,7 +758,7 @@ export const searchWithMenuItems = async (
             userLocation.latitude,
             userLocation.longitude,
             spot.latitude,
-            spot.longitude
+            spot.longitude,
           );
 
           distanceText =
@@ -846,7 +858,7 @@ export const searchWithMenuItems = async (
                         average_rating
                     )
                 )
-            `
+            `,
       )
       .eq("is_available", true);
 
@@ -874,7 +886,7 @@ export const searchWithMenuItems = async (
             userLocation.latitude,
             userLocation.longitude,
             restaurant.latitude,
-            restaurant.longitude
+            restaurant.longitude,
           );
 
           distanceText =
@@ -959,133 +971,142 @@ export const searchWithMenuItems = async (
       }
     }
 
-    // Search campus service items (service_items)
-    const { data: serviceItems, error: serviceError } = await supabase
-      .from("service_items")
-      .select(
-        `
+    // Search campus service items (only if includeServices is true)
+    if (includeServices) {
+      const { data: serviceItems, error: serviceError } = await supabase
+        .from("service_items")
+        .select(
+          `
           id,
           name,
           description,
           price,
           category,
-          dining_spot_id,
-          dining_spots!inner (
+          campus_service_id,
+          campus_services!inner (
             id,
             name,
             latitude,
             longitude,
             average_rating,
-            spot_type,
-            has_items_list
+            service_category,
+            has_items
           )
-        `
-      )
-      .eq("is_available", true)
-      .eq("dining_spots.spot_type", "campus_service")
-      .eq("dining_spots.has_items_list", true);
+        `,
+        )
+        .eq("is_available", true)
+        .eq("campus_services.has_items", true);
 
-    if (!serviceError && serviceItems) {
-      for (const item of serviceItems as unknown as ServiceItemQueryResult[]) {
-        const spot = item.dining_spots;
-        if (!spot) continue;
+      if (!serviceError && serviceItems) {
+        for (const item of serviceItems as unknown as ServiceItemQueryResult[]) {
+          const spot = item.campus_services;
+          if (!spot) continue;
 
-        // Budget filter (keep items with null price, or within budget)
-        if (
-          typeof maxBudget === "number" &&
-          maxBudget > 0 &&
-          typeof item.price === "number" &&
-          item.price > maxBudget
-        ) {
-          continue;
-        }
+          // Budget filter (keep items with null price, or within budget)
+          if (
+            typeof maxBudget === "number" &&
+            maxBudget > 0 &&
+            typeof item.price === "number" &&
+            item.price > maxBudget
+          ) {
+            continue;
+          }
 
-        let relevanceScore = 0;
-        const matchReasons: string[] = [];
-        let distance: number | undefined;
-        let distanceText: string | undefined;
-        let hasTextMatch = false;
+          let relevanceScore = 0;
+          const matchReasons: string[] = [];
+          let distance: number | undefined;
+          let distanceText: string | undefined;
+          let hasTextMatch = false;
 
-        if (userLocation) {
-          distance = calculateDistance(
-            userLocation.latitude,
-            userLocation.longitude,
-            spot.latitude,
-            spot.longitude
-          );
+          if (userLocation) {
+            distance = calculateDistance(
+              userLocation.latitude,
+              userLocation.longitude,
+              spot.latitude,
+              spot.longitude,
+            );
 
-          distanceText =
-            distance < 1
-              ? `${Math.round(distance * 1000)}m away`
-              : `${distance.toFixed(1)}km away`;
-        }
+            distanceText =
+              distance < 1
+                ? `${Math.round(distance * 1000)}m away`
+                : `${distance.toFixed(1)}km away`;
+          }
 
-        const nameLower = String(item.name || "").toLowerCase();
-        if (nameLower === queryLower) {
-          relevanceScore += 80;
-          matchReasons.push("Exact service match");
-          hasTextMatch = true;
-        } else if (nameLower.includes(queryLower)) {
-          relevanceScore += 40;
-          matchReasons.push("Service match");
-          hasTextMatch = true;
-        } else if (
-          nameLower
-            .split(" ")
-            .some((word: string) => word.startsWith(queryLower))
-        ) {
-          relevanceScore += 25;
-          matchReasons.push("Service match");
-          hasTextMatch = true;
-        }
+          const nameLower = String(item.name || "").toLowerCase();
+          if (nameLower === queryLower) {
+            relevanceScore += 80;
+            matchReasons.push("Exact service match");
+            hasTextMatch = true;
+          } else if (nameLower.includes(queryLower)) {
+            relevanceScore += 40;
+            matchReasons.push("Service match");
+            hasTextMatch = true;
+          } else if (
+            nameLower
+              .split(" ")
+              .some((word: string) => word.startsWith(queryLower))
+          ) {
+            relevanceScore += 25;
+            matchReasons.push("Service match");
+            hasTextMatch = true;
+          }
 
-        if (String(item.category || "").toLowerCase().includes(queryLower)) {
-          relevanceScore += 20;
-          matchReasons.push(`${item.category} section`);
-          hasTextMatch = true;
-        }
+          if (
+            String(item.category || "")
+              .toLowerCase()
+              .includes(queryLower)
+          ) {
+            relevanceScore += 20;
+            matchReasons.push(`${item.category} section`);
+            hasTextMatch = true;
+          }
 
-        if (String(item.description || "").toLowerCase().includes(queryLower)) {
-          relevanceScore += 15;
-          matchReasons.push("In description");
-          hasTextMatch = true;
-        }
+          if (
+            String(item.description || "")
+              .toLowerCase()
+              .includes(queryLower)
+          ) {
+            relevanceScore += 15;
+            matchReasons.push("In description");
+            hasTextMatch = true;
+          }
 
-        if (hasTextMatch) {
-          if (userLocation && distance !== undefined) {
-            if (distance < 1) {
-              relevanceScore += 10;
-              matchReasons.push("Nearby");
-            } else if (distance < 3) {
-              relevanceScore += 5;
+          if (hasTextMatch) {
+            if (userLocation && distance !== undefined) {
+              if (distance < 1) {
+                relevanceScore += 10;
+                matchReasons.push("Nearby");
+              } else if (distance < 3) {
+                relevanceScore += 5;
+              }
+            }
+
+            if (spot.average_rating && spot.average_rating >= 4.0) {
+              relevanceScore += spot.average_rating * 2;
             }
           }
 
-          if (spot.average_rating && spot.average_rating >= 4.0) {
-            relevanceScore += spot.average_rating * 2;
+          if (hasTextMatch && relevanceScore >= 15) {
+            results.push({
+              type: "service_item",
+              relevanceScore,
+              distance,
+              distanceText,
+              serviceItem: {
+                id: item.id,
+                name: item.name,
+                description: item.description ?? null,
+                price: item.price ?? null,
+                category: item.category ?? null,
+                spotName: spot.name,
+                spotId: spot.id,
+                matchReason: matchReasons.join(" • "),
+              },
+            });
           }
         }
-
-        if (hasTextMatch && relevanceScore >= 15) {
-          results.push({
-            type: "service_item",
-            relevanceScore,
-            distance,
-            distanceText,
-            serviceItem: {
-              id: item.id,
-              name: item.name,
-              description: item.description ?? null,
-              price: item.price ?? null,
-              category: item.category ?? null,
-              spotName: spot.name,
-              spotId: spot.id,
-              matchReason: matchReasons.join(" • "),
-            },
-          });
-        }
       }
-    }
+    } // End of includeServices block
 
     // Sort by relevance score (descending), then by distance (ascending)
     results.sort((a, b) => {
@@ -1128,7 +1149,7 @@ export const searchWithMenuItems = async (
 export const getDiningSpotsOffline = async (
   maxBudget?: number,
   sortBy: SortOption = "none",
-  userLocation?: { latitude: number; longitude: number }
+  userLocation?: { latitude: number; longitude: number },
 ): Promise<DiningSpot[]> => {
   try {
     logger.log("[getDiningSpotsOffline] Called with:", {
@@ -1149,7 +1170,7 @@ export const getDiningSpotsOffline = async (
         cached,
         maxBudget,
         sortBy,
-        userLocation
+        userLocation,
       );
 
       logger.log("[Offline] After filtering:", {
@@ -1192,11 +1213,11 @@ export const getDiningSpotsOffline = async (
       allSpots,
       maxBudget,
       sortBy,
-      userLocation
+      userLocation,
     );
     logger.log(
       "[Offline] After applying filters to fresh data:",
-      filteredSpots.length
+      filteredSpots.length,
     );
 
     return filteredSpots;
@@ -1216,7 +1237,7 @@ export const getDiningSpotsOffline = async (
 async function refreshDiningSpotsInBackground(
   maxBudget?: number,
   sortBy: SortOption = "none",
-  userLocation?: { latitude: number; longitude: number }
+  userLocation?: { latitude: number; longitude: number },
 ): Promise<void> {
   try {
     // CRITICAL FIX: Always fetch ALL spots without filters for caching
@@ -1267,7 +1288,7 @@ function applyFiltersToSpots(
   spots: DiningSpot[],
   maxBudget?: number,
   sortBy: SortOption = "none",
-  userLocation?: { latitude: number; longitude: number }
+  userLocation?: { latitude: number; longitude: number },
 ): DiningSpot[] {
   logger.log("[applyFiltersToSpots] Input:", {
     spotsCount: spots.length,
@@ -1288,18 +1309,18 @@ function applyFiltersToSpots(
   if (maxBudget && maxBudget > 0) {
     logger.log(
       "[applyFiltersToSpots] Applying budget filter, maxBudget:",
-      maxBudget
+      maxBudget,
     );
     filtered = filtered.filter(
       (spot) =>
         spot.min_price !== null &&
         spot.min_price !== undefined &&
-        spot.min_price <= maxBudget
+        spot.min_price <= maxBudget,
     );
     logger.log("[applyFiltersToSpots] After budget filter:", filtered.length);
   } else {
     logger.log(
-      "[applyFiltersToSpots] No budget filter applied (maxBudget is undefined or 0)"
+      "[applyFiltersToSpots] No budget filter applied (maxBudget is undefined or 0)",
     );
   }
 
@@ -1312,19 +1333,48 @@ function applyFiltersToSpots(
           userLocation.latitude,
           userLocation.longitude,
           spot.latitude,
-          spot.longitude
+          spot.longitude,
         ),
       }))
       .sort((a, b) => (a.distance || 0) - (b.distance || 0));
   } else if (sortBy === "highest-rated") {
     filtered = filtered.sort(
-      (a, b) => (b.average_rating || 0) - (a.average_rating || 0)
+      (a, b) => (b.average_rating || 0) - (a.average_rating || 0),
     );
   }
 
   logger.log("[applyFiltersToSpots] Final result:", filtered.length);
   return filtered;
 }
+
+/**
+ * Get visible campus services for map display
+ * Returns all campus services that are marked as visible
+ *
+ * @returns Promise<CampusService[]>
+ */
+export const getCampusServicesForMap = async (): Promise<CampusService[]> => {
+  try {
+    logger.log("[CampusServices] Fetching visible campus services for map");
+
+    const { data, error } = await supabase
+      .from("campus_services")
+      .select("*")
+      .eq("is_visible", true)
+      .order("name", { ascending: true });
+
+    if (error) {
+      logger.error("[CampusServices] Error fetching campus services:", error);
+      throw error;
+    }
+
+    logger.log("[CampusServices] Fetched campus services:", data?.length ?? 0);
+    return data || [];
+  } catch (error) {
+    logger.error("[CampusServices] Error in getCampusServicesForMap:", error);
+    return [];
+  }
+};
 
 /**
  * Get personalized recommendations with offline support
@@ -1335,7 +1385,7 @@ function applyFiltersToSpots(
  */
 export const getPersonalizedRecommendationsOffline = async (
   userId: string,
-  limit: number = 10
+  limit: number = 10,
 ): Promise<DiningSpot[]> => {
   if (!userId) {
     logger.warn("[Recommendations] Missing userId, returning fallback");
@@ -1363,7 +1413,7 @@ export const getPersonalizedRecommendationsOffline = async (
             // Silently fail - don't affect user experience
             logger.error(
               "[Offline] Recommendations background sync failed (non-critical):",
-              err
+              err,
             );
           });
       }
@@ -1388,7 +1438,7 @@ export const getPersonalizedRecommendationsOffline = async (
   } catch (error) {
     logger.error(
       "[Offline] Error in getPersonalizedRecommendationsOffline:",
-      error
+      error,
     );
 
     // Fallback to cache or top reviewed
@@ -1403,7 +1453,7 @@ export const getPersonalizedRecommendationsOffline = async (
  * @example parseFoodCategories("Coffee, Snacks, Desserts") => ["Coffee", "Snacks", "Desserts"]
  */
 export const parseFoodCategories = (
-  category: string | null | undefined
+  category: string | null | undefined,
 ): string[] => {
   if (!category || typeof category !== "string") return [];
   return category
@@ -1446,7 +1496,7 @@ export const getAvailableFoodCategories = async (): Promise<string[]> => {
       if (error) {
         logger.error(
           "[RestaurantService] Error fetching food categories:",
-          error
+          error,
         );
       } else if (Array.isArray(data)) {
         data.forEach((row) => {
@@ -1461,7 +1511,7 @@ export const getAvailableFoodCategories = async (): Promise<string[]> => {
   } catch (error) {
     logger.error(
       "[RestaurantService] Failed to assemble food categories:",
-      error
+      error,
     );
     return [];
   }
@@ -1474,7 +1524,7 @@ export const getAvailableFoodCategories = async (): Promise<string[]> => {
  * @param ownerOnly - If true, only returns restaurants owned by the user (ignores admin status)
  */
 export const getOwnedRestaurants = async (
-  ownerOnly: boolean = false
+  ownerOnly: boolean = false,
 ): Promise<DiningSpot[]> => {
   try {
     const {
@@ -1485,7 +1535,7 @@ export const getOwnedRestaurants = async (
       "[RestaurantService] getOwnedRestaurants called, ownerOnly:",
       ownerOnly,
       "user:",
-      user?.id
+      user?.id,
     );
 
     if (!user) {
@@ -1504,7 +1554,7 @@ export const getOwnedRestaurants = async (
       // If user is an admin, return all restaurants
       if (adminData) {
         logger.log(
-          "[RestaurantService] Admin user detected, fetching all restaurants"
+          "[RestaurantService] Admin user detected, fetching all restaurants",
         );
         const { data, error } = await supabase
           .from("dining_spots")
@@ -1514,7 +1564,7 @@ export const getOwnedRestaurants = async (
         if (error) {
           logger.error(
             "[RestaurantService] Error fetching all restaurants for admin:",
-            error
+            error,
           );
           return [];
         }
@@ -1527,7 +1577,7 @@ export const getOwnedRestaurants = async (
     // dining_spots.owner_id references users.id directly
     logger.log(
       "[RestaurantService] Querying dining_spots for owner_id:",
-      user.id
+      user.id,
     );
     const { data, error } = await supabase
       .from("dining_spots")
@@ -1547,7 +1597,7 @@ export const getOwnedRestaurants = async (
     if (error) {
       logger.error(
         "[RestaurantService] Error fetching owned restaurants:",
-        error
+        error,
       );
       return [];
     }
@@ -1581,7 +1631,7 @@ export const updateDiningSpot = async (
       | "latitude"
       | "longitude"
     >
-  >
+  >,
 ): Promise<{ success: boolean; error?: string }> => {
   try {
     const {

@@ -1,36 +1,37 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { ScreenLayout } from "@/components/ui/ScreenLayout";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { checkIsAdmin } from "@/services/adminService";
 import {
-  getPendingReports,
-  getReportStats,
-  Report,
-  REPORT_CATEGORIES,
-  ReportStatus,
-  ReportTargetType,
-  updateReportStatus,
+    getPendingReports,
+    getReportStats,
+    Report,
+    REPORT_CATEGORIES,
+    ReportStatus,
+    ReportTargetType,
+    updateReportStatus,
 } from "@/services/reportService";
 import { adminDeleteReview, hideReview } from "@/services/reviewsService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Alert,
+    KeyboardAvoidingView,
+    Modal,
+    Platform,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -125,7 +126,7 @@ export default function ReportsScreen() {
       const result = await updateReportStatus(
         selectedReport.id,
         newStatus,
-        resolutionNotes.trim() || undefined
+        resolutionNotes.trim() || undefined,
       );
 
       if (result.success) {
@@ -220,12 +221,12 @@ export default function ReportsScreen() {
             }
           },
         },
-      ]
+      ],
     );
   };
 
   const getTargetTypeIcon = (
-    type: ReportTargetType
+    type: ReportTargetType,
   ): keyof typeof Ionicons.glyphMap => {
     switch (type) {
       case "review":
@@ -244,15 +245,15 @@ export default function ReportsScreen() {
   const getTargetTypeColor = (type: ReportTargetType): string => {
     switch (type) {
       case "review":
-        return "#FFC107";
+        return theme.colors.accent;
       case "restaurant":
-        return "#4CAF50";
+        return theme.colors.success;
       case "user":
-        return "#2196F3";
+        return theme.colors.info;
       case "menu_item":
-        return "#FF9800";
+        return theme.colors.warning;
       default:
-        return "#9E9E9E";
+        return theme.colors.textTertiary;
     }
   };
 
@@ -268,9 +269,7 @@ export default function ReportsScreen() {
 
   if (!isAdmin || isLoading) {
     return (
-      <View
-        style={[styles.container, { backgroundColor: theme.colors.background }]}
-      >
+      <ScreenLayout centered>
         {AlertComponent}
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={theme.colors.primary} />
@@ -280,18 +279,24 @@ export default function ReportsScreen() {
             {isLoading ? "Loading reports..." : "Checking access..."}
           </Text>
         </View>
-      </View>
+      </ScreenLayout>
     );
   }
 
   return (
-    <View
-      style={[styles.container, { backgroundColor: theme.colors.background }]}
-    >
+    <ScreenLayout style={styles.container} edges={["top"]} noPadding>
       {AlertComponent}
 
       {/* Header */}
-      <View style={[styles.header, { borderBottomColor: theme.colors.border, paddingTop: insets.top + 16 }]}>
+      <View
+        style={[
+          styles.header,
+          {
+            borderBottomColor: theme.colors.border,
+            paddingTop: insets.top + 16,
+          },
+        ]}
+      >
         <TouchableOpacity
           onPress={() => router.back()}
           style={styles.backButton}
@@ -333,7 +338,7 @@ export default function ReportsScreen() {
                 { backgroundColor: theme.colors.surface },
               ]}
             >
-              <Text style={[styles.statValue, { color: "#FF5722" }]}>
+              <Text style={[styles.statValue, { color: theme.colors.warning }]}>
                 {stats.pending}
               </Text>
               <Text
@@ -351,7 +356,7 @@ export default function ReportsScreen() {
                 { backgroundColor: theme.colors.surface },
               ]}
             >
-              <Text style={[styles.statValue, { color: "#FF9800" }]}>
+              <Text style={[styles.statValue, { color: theme.colors.info }]}>
                 {stats.underReview}
               </Text>
               <Text
@@ -369,7 +374,7 @@ export default function ReportsScreen() {
                 { backgroundColor: theme.colors.surface },
               ]}
             >
-              <Text style={[styles.statValue, { color: "#4CAF50" }]}>
+              <Text style={[styles.statValue, { color: theme.colors.success }]}>
                 {stats.resolvedThisWeek}
               </Text>
               <Text
@@ -415,7 +420,7 @@ export default function ReportsScreen() {
                     {
                       color:
                         filter === filterOption
-                          ? "#FFFFFF"
+                          ? theme.colors.textInverse
                           : theme.colors.textSecondary,
                     },
                   ]}
@@ -449,7 +454,11 @@ export default function ReportsScreen() {
                 { backgroundColor: theme.colors.surface },
               ]}
             >
-              <Ionicons name="checkmark-circle" size={48} color="#4CAF50" />
+              <Ionicons
+                name="checkmark-circle"
+                size={48}
+                color={theme.colors.success}
+              />
               <Text
                 style={[
                   styles.emptyText,
@@ -511,7 +520,9 @@ export default function ReportsScreen() {
                       styles.statusBadge,
                       {
                         backgroundColor:
-                          report.status === "pending" ? "#FFF3E0" : "#E3F2FD",
+                          report.status === "pending"
+                            ? theme.colors.warningBackground
+                            : theme.colors.infoBackground,
                       },
                     ]}
                   >
@@ -520,7 +531,9 @@ export default function ReportsScreen() {
                         styles.statusText,
                         {
                           color:
-                            report.status === "pending" ? "#FF9800" : "#2196F3",
+                            report.status === "pending"
+                              ? theme.colors.warning
+                              : theme.colors.info,
                         },
                       ]}
                     >
@@ -729,14 +742,21 @@ export default function ReportsScreen() {
                     <TouchableOpacity
                       style={[
                         styles.actionButton,
-                        { backgroundColor: "#FFF3E0" },
+                        { backgroundColor: theme.colors.warningBackground },
                       ]}
                       onPress={() => handleTakeAction("hide")}
                       disabled={isProcessing}
                     >
-                      <Ionicons name="eye-off" size={20} color="#FF9800" />
+                      <Ionicons
+                        name="eye-off"
+                        size={20}
+                        color={theme.colors.warning}
+                      />
                       <Text
-                        style={[styles.actionButtonText, { color: "#FF9800" }]}
+                        style={[
+                          styles.actionButtonText,
+                          { color: theme.colors.warning },
+                        ]}
                       >
                         Hide Review
                       </Text>
@@ -744,14 +764,21 @@ export default function ReportsScreen() {
                     <TouchableOpacity
                       style={[
                         styles.actionButton,
-                        { backgroundColor: "#FFEBEE" },
+                        { backgroundColor: theme.colors.errorBackground },
                       ]}
                       onPress={() => handleTakeAction("delete")}
                       disabled={isProcessing}
                     >
-                      <Ionicons name="trash" size={20} color="#F44336" />
+                      <Ionicons
+                        name="trash"
+                        size={20}
+                        color={theme.colors.error}
+                      />
                       <Text
-                        style={[styles.actionButtonText, { color: "#F44336" }]}
+                        style={[
+                          styles.actionButtonText,
+                          { color: theme.colors.error },
+                        ]}
                       >
                         Delete Review
                       </Text>
@@ -769,21 +796,30 @@ export default function ReportsScreen() {
               ]}
             >
               <TouchableOpacity
-                style={[styles.footerButton, { backgroundColor: "#E8F5E9" }]}
+                style={[
+                  styles.footerButton,
+                  { backgroundColor: theme.colors.successBackground },
+                ]}
                 onPress={() => handleResolve("resolve")}
                 disabled={isProcessing}
               >
                 {isProcessing ? (
-                  <ActivityIndicator size="small" color="#4CAF50" />
+                  <ActivityIndicator
+                    size="small"
+                    color={theme.colors.success}
+                  />
                 ) : (
                   <>
                     <Ionicons
                       name="checkmark-circle"
                       size={20}
-                      color="#4CAF50"
+                      color={theme.colors.success}
                     />
                     <Text
-                      style={[styles.footerButtonText, { color: "#4CAF50" }]}
+                      style={[
+                        styles.footerButtonText,
+                        { color: theme.colors.success },
+                      ]}
                     >
                       Mark Resolved
                     </Text>
@@ -791,12 +827,24 @@ export default function ReportsScreen() {
                 )}
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.footerButton, { backgroundColor: "#ECEFF1" }]}
+                style={[
+                  styles.footerButton,
+                  { backgroundColor: theme.colors.backgroundSecondary },
+                ]}
                 onPress={() => handleResolve("dismiss")}
                 disabled={isProcessing}
               >
-                <Ionicons name="close-circle" size={20} color="#607D8B" />
-                <Text style={[styles.footerButtonText, { color: "#607D8B" }]}>
+                <Ionicons
+                  name="close-circle"
+                  size={20}
+                  color={theme.colors.textSecondary}
+                />
+                <Text
+                  style={[
+                    styles.footerButtonText,
+                    { color: theme.colors.textSecondary },
+                  ]}
+                >
                   Dismiss
                 </Text>
               </TouchableOpacity>
@@ -804,7 +852,7 @@ export default function ReportsScreen() {
           </KeyboardAvoidingView>
         )}
       </Modal>
-    </View>
+    </ScreenLayout>
   );
 }
 

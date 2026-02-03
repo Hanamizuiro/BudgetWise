@@ -1,0 +1,634 @@
+{
+  "file_name": "GPS Coordinates BulSU Stalls_2.pdf",
+  "data_type": "Food Menus and Prices",
+  "content": [
+    {
+      "stall_name": "UNIVERSITY CANTEEN",
+      "payment_methods": ["GCash Available"],
+      "menu": [
+        "Iced Coffee Latte - 39",
+        "Iced Coffee (with sugar) - 29",
+        "Iced Americano (No Sugar) - 29",
+        "Brewed Coffee Hot - 25",
+        "Kikiam (5 pieces) - 15",
+        "Fish Ball (10 pieces) - 15",
+        "Squid Ball (3 pieces) - 15",
+        "Hotdog on Stick - 35",
+        "Hungarian Sausage on Stick - 50",
+        "Pancit Canton - 35",
+        "Sizzling Pork Sisig - 119",
+        "Sizzling Burger Steak - 129",
+        "Sizzling Hungarian - 99",
+        "Spicy Hotdog - 109",
+        "Sizzling Chicken - 129",
+        "Sizzling Tofu - 69",
+        "Sizzling Bangus - 119",
+        "Sizzling Pork - 139",
+        "Sizzling Shawarma - 129",
+        "Lutong Ulam with Rice - 90"
+      ]
+    },
+    {
+      "stall_name": "KUYA BUDDY'S SHAWARMA & QUESADILLAS",
+      "payment_methods": ["GCash Available"],
+      "menu": [
+        "Tosilog - 60",
+        "Longsilog - 60",
+        "Burgersilog - 60",
+        "Chicken Nuggets Silog - 60",
+        "Shanghaisilog - 60",
+        "Hotsilog - 60",
+        "Tapa - 60",
+        "Siomaisilog - 60",
+        "Sisig - 60",
+        "Shawarma Rice (Regular) - 75",
+        "Shawarma Rice (Large) - 99",
+        "Quesadillas (Regular) - 75",
+        "Quesadillas (Large) - 115",
+        "Shawarma (Regular) - 75",
+        "Shawarma (Large) - 120",
+        "Pancit Canton Combo Meals - 60",
+        "Burger with Egg and Cheese - 55",
+        "Cheese Burger - 40",
+        "Burger with Veggie - 35",
+        "Cucumber/Lemon Iced Tea/Melon/Gulaman - 25",
+        "Water - 15"
+      ]
+    },
+    {
+      "stall_name": "TRI-A'S FOOD HOUSE",
+      "menu": [
+        "Siomai (5 pieces) - 25",
+        "Japanese Siomai (5 pieces) - 30",
+        "1 Meal (Meat and Rice) - 70",
+        "1 Meal (Gulay and Rice) - 60",
+        "Fried Siomai with Rice - 70",
+        "Dinuguan with Rice - 70",
+        "Torta Talong with Rice - 60",
+        "Sweet and Sour Tilapya with Rice - 70",
+        "Fries (Small 25, Medium 40, Large 60)",
+        "Buko/Mango/Banana/Melon Shake (Large) - 48",
+        "Buko/Mango/Banana/Melon Shake (Extra Large) - 58"
+      ]
+    },
+    {
+      "stall_name": "JIGZ 2 GO",
+      "menu": [
+        "Japanese Cake (Oreo, Cheese, Chocolate, Dulce de Leche) - 15",
+        "Fries (Small 25, Medium 40, Large 60)",
+        "Cheese Sticks (4 pieces) - 25",
+        "Siomai (4 pieces) - 25",
+        "Tapsilog - 65",
+        "Spamsilog - 60",
+        "Nuggets (3 pieces) - 55",
+        "Burger Steak - 60",
+        "Chicken Pastil - 50",
+        "Siomai Rice (4 pieces) - 45",
+        "Magnolia Healthtea - 17",
+        "Fruit Soda (16 oz 30, 22 oz 40)",
+        "Thailand Ice Popsicle - 16"
+      ]
+    },
+    {
+      "stall_name": "MOMMY'S VARIETY STORE",
+      "payment_methods": ["GCash Available"],
+      "menu": [
+        "Strawberry Blast - 70",
+        "Spanish Latte - 60",
+        "Caramel Macchiato - 60",
+        "Bacon and Egg - 60",
+        "Egg Sandwich - 30",
+        "TJ Hotdog on Stick - 30",
+        "TJ Hotdog Sandwich - 40",
+        "Hamburger - 40",
+        "Cheese Burger - 50",
+        "Aloha Burger - 70",
+        "Ham and Egg - 50",
+        "Ham and Cheese - 45",
+        "French Fries (Small 25, Medium 40, Large 60)",
+        "Pancit Canton - 30",
+        "Cup Noodles - 35",
+        "Buldak Cheese - 100",
+        "Buldak Carbonara - 110",
+        "Red Iced Tea (16oz 20, 22oz 30)",
+        "Pineapple Juice (16oz 25, 22oz 35)"
+      ]
+    },
+    {
+      "stall_name": "CESILYA KITCHENETTE X BARRIO ALIMENTOS",
+      "payment_methods": ["GCash Available"],
+      "menu": [
+        "Siomai Rice - 40",
+        "Longsilog - 50",
+        "Hotsilog - 50",
+        "Hamsilog - 50",
+        "Burger Steak - 50",
+        "Longgadog - 50",
+        "Pork Binagoongan with Rice - 85",
+        "Pork Menudo with Rice - 85",
+        "Chicken Adobo with Rice - 75",
+        "Sinigang na Manok with Rice - 75",
+        "Fried Chicken with Rice - 75",
+        "Fried Tilapya with Rice - 65",
+        "Tortang Talong with Rice - 55",
+        "Golden Twists (Sesame 55, Cinnamon 65, Nutella 70, Biscoff 85, Matcha 65, Creamy Spinach 95)",
+        "Coffee (Cebu, Meztizo, Kalinga, Agta, Takip Silim) - 60-114",
+        "Milk Based Drinks (Tagalog, Bukang Liwayway, Laguna, Baguio) - 60-99"
+      ]
+    },
+    {
+      "stall_name": "SHOW MAI LUV",
+      "menu": [
+        "Steamed Siomai with Rice - 40",
+        "Fried Siomai with Rice - 45",
+        "Fried Sharksfin Siomai with Rice - 50",
+        "Chicken/Pork Hotdog with Rice - 40-57",
+        "Skinless Longganisa with Rice - 54-56",
+        "Embutido with Rice - 48-50",
+        "Shanghai with Rice - 43-51",
+        "Longgadog with Rice - 50-55",
+        "Ulam Burger with Rice - 50-55",
+        "Ham/Luncheon Meat with Rice - 45-54",
+        "Yakisoba/Pancit Canton/Mi Goreng - 42-53",
+        "Nestea Pitcher - 50",
+        "Coffee/Milo - 15-30",
+        "Lechon Kawali with Rice - 85",
+        "Pork Steak with Rice - 85",
+        "Chicken Curry with Rice - 75",
+        "Tofu Sisig with Rice - 55"
+      ]
+    },
+    {
+      "stall_name": "MIG'S BREADHOUSE",
+      "menu": [
+        "Choconada/Ube/Ham and Cheese - 8",
+        "Mojacko/Pan de Coco/Melted Cheese/Crinkles/Pudding - 10",
+        "Hopia/Cinnamon - 12",
+        "Empanadas/Taiyaki/Banana Bread - 15",
+        "Choco Muffins/Ensaymada - 20",
+        "Red Velvet - 10",
+        "Baked Mac - 50",
+        "Palabok - 40",
+        "Breaded Ham and Cheese/Egg - 35",
+        "Chicken Croquettes Sandwich - 40",
+        "Sisig with Rice - 40"
+      ]
+    },
+    {
+      "stall_name": "4GD FOOD HOUSE FLYING SAUCER",
+      "payment_methods": ["GCash Available"],
+      "menu": [
+        "Flying Saucer (Shawarma, Pizza, Tuna, Egg & Cheese, Ham & Egg, Hotdog & Cheese) - 25",
+        "Hungarian Sausage with Egg Rice - 55",
+        "Spam Egg Rice - 55",
+        "Chicken Onion Ring Rice - 55",
+        "Rice Toppings (Chicken Fillet, Tapa, Teriyaki, Litson Kawali, Liempo, Porkchop, Sisig, Shawarma) - 65",
+        "Kimchi Rice Egg with Seaweeds - 65",
+        "Kimbap with Kimchi - 100",
+        "Musubi - 50",
+        "Fish Cake - 30",
+        "Rice Cake - 25",
+        "Pork Siomai (3 pcs 15, 5 pcs 20)",
+        "Siomai Rice - 45"
+      ]
+    },
+    {
+      "stall_name": "DEAN'S VARIETY STORE",
+      "menu": [
+        "Sopas/Champorado - 43",
+        "Spaghetti/Carbonara - 50",
+        "Sandwiches (Egg, Bacon, Burger, Ham, Hotdog, Tuna) - 30",
+        "Drinks (Zesto, Chuckie, Coffee, Milk, Energen) - 16-30",
+        "Turon - 20",
+        "Cup Noodles/Mami - 30",
+        "Pancit Canton/Yakisoba - 35",
+        "Dan Eric's Grand Ice Cream (Medium 21, Big 28)"
+      ]
+    },
+    {
+      "stall_name": "POTATO CORNER",
+      "payment_methods": ["GCash Available"],
+      "menu": [
+        "Fries (Regular 41, Large 67, Jumbo 97, Mega 127, Giga 198, Tera 228)",
+        "Crunchy Chicken Pops (Solo 75, Large 99, with Rice 130)",
+        "Mega Mix Combos (Pops + Fries/Loopys) - 149"
+      ]
+    },
+    {
+      "stall_name": "KIAMPONG BOWL",
+      "menu": [
+        "Famous Bowls (Siomai/Sharksfin/Gyoza) with Kiampong Rice - 55",
+        "Pork Tonkatzu with Kiampong Rice - 65",
+        "Hungarian Sausage with Kiampong Rice - 65",
+        "Luncheon Meat with Kiampong Rice - 65",
+        "Creamy Shifudo Ramen - 50",
+        "Spicy Chizu Men - 50",
+        "Dimsums (Siomai, Gyoza, Sharksfin) - 30",
+        "Black Gulaman/Red Tea - 20"
+      ]
+    },
+    {
+      "stall_name": "BOSS KAPE",
+      "payment_methods": ["GCash Available"],
+      "menu": [
+        "Hot Coffee (Americano, Latte, Spanish, Matcha, etc.) (8 oz) - 49",
+        "Iced Coffee (Amerikano, Mestiza, Morena, Dulce, Acuzar) (18oz 59, 22oz 79)",
+        "Frappe (Mocha, Coffee Jelly, Choco Chip, Salted Caramel, Oreo) (18oz 89, 22oz 109)",
+        "Cheesecake Series (Oreo, Strawberry, Blueberry, Matcha, Ube, Mango, Avocado) (18oz 99, 22oz 109)",
+        "Iced Latte/Non-Coffee (Strawberry, Matcha, Chocolate, Ube) (18oz 69, 22oz 89)",
+        "Sparkling Fruit Drink/Lemon Series - 59-79",
+        "Special Pasta (Sausage & Spinach, Tuna Marinara, Baked Mac, Chicken Alfredo, Carbonara, Pesto) - 85",
+        "Salad (Caesar, Vegetable) - 85",
+        "Potato Salad - 60"
+      ]
+    },
+    {
+      "stall_name": "MUNCHIES TAKE OUT EATING PLACE",
+      "menu": [
+        "Corned Beef with Rice - 60",
+        "Chicken Pastil with Rice - 60",
+        "Tofu with Rice - 60",
+        "Chicken Adobo with Rice - 70",
+        "Iced Tea/Juices - 20",
+        "Siomai (per piece) - 11"
+      ]
+    },
+    {
+      "stall_name": "FED STORE KATABI NG BOSS KAPE (ANALYN CARAIG)",
+      "payment_methods": ["GCash Available"],
+      "menu": [
+        "Hotdog with Cheese - 48",
+        "Cheese Burger - 45",
+        "Classic Egg - 30",
+        "Regular Burger - 35",
+        "Shanghai Rice - 55",
+        "Siomai Rice - 55",
+        "Siomai (3 pcs) - 20",
+        "Cheese Sticks (5 pcs) - 20",
+        "French Fries (Small 20, Medium 40, Large 70)",
+        "Gulaman/Blue Lemonade - 15",
+        "Chicken Poppers - 70"
+      ]
+    },
+    {
+      "stall_name": "FED STORE KATABI NG POTATO CORNER",
+      "menu": [
+        "Drinks (Lemon, Red Tea, Four Season) - 20",
+        "Fries (Small 20, Medium 35, Large 55)",
+        "Streetfoods (Fish, Kikiam, Squid Ball) - 15",
+        "Mango/Banana Shake - 45",
+        "Combined Shake - 60",
+        "Chicharon - 25",
+        "Liza's Biscocho - 35"
+      ]
+    },
+    {
+      "stall_name": "NOODLE HOUSE",
+      "payment_methods": ["GCash Available"],
+      "menu": [
+        "Fried Noodles - 45",
+        "Fried Noodles with Pork/Beef Siomai - 55",
+        "Fried Noodles with Beef Teriyaki - 65",
+        "Fried Noodles with Wanton Siomai - 57",
+        "Black Gulaman - 18"
+      ]
+    },
+    {
+      "stall_name": "NONO'S FOOD STALL",
+      "payment_methods": ["GCash Available"],
+      "menu": [
+        "Rice Meals with Egg (Bacon, Hungarian, Spam, Hotdog, Nuggets, Tocino) - 70-80",
+        "Burger Steak (Single 55, Double 65)",
+        "Tapa - 85",
+        "Longganisa - 80",
+        "Rice Meals (Siomai, Dumpling, Tofu Sisig, Tonkatsu) - 45-85",
+        "Chao Fan - 50",
+        "Siomai/Sharksfin (4 pcs) - 30-35",
+        "Hotdog on Stick - 25"
+      ]
+    },
+    {
+      "stall_name": "TJ HOTDOG SANDWICH",
+      "payment_methods": ["GCash Available"],
+      "menu": [
+        "TJ Jumbo (Stick 25, Sandwich 35)",
+        "TJ Kingsize (Stick 35, Sandwich 45)",
+        "TJ Giant (Stick 45, Sandwich 55)"
+      ]
+    },
+    {
+      "stall_name": "LEROY'S FOOD STALL",
+      "payment_methods": ["GCash Available"],
+      "menu": [
+        "Iced Americano - 45",
+        "Biscoff Latte - 95",
+        "Caramel Macchiato/White Choco Mocha/French Vanilla - 70",
+        "Dirty Matcha - 80",
+        "Refreshments (Lychee, Peach, Kiwi, Green Apple, etc.) - 45",
+        "Fruity Soda - 55",
+        "Matcha Latte - 70",
+        "Milky Strawberry/Blueberry - 60-65",
+        "Milo Dinosaur - 60",
+        "Coffee/Soda/Chuckie Float - 75-90",
+        "Flavored Fries (Medium 35, Large 45)",
+        "Friescream (Medium 60, Large 70)"
+      ]
+    },
+    {
+      "stall_name": "BIBIMYUMMY BY WOK-N-RUN",
+      "menu": [
+        "Kimchi Egg Bokkeumbap - 49",
+        "Samgyup On The Go (Pork 99, Beef 129)",
+        "Meat Lover Bibimbap (Pork 99, Beef 129)",
+        "Chicken Donkaseu - 119",
+        "K-Drinks (Blueberry, Green Apple, Strawberry) - 29",
+        "K-Street Foods (Mandu, Lobster, Odeng, Scallop, Tteokbokki, Crab Stick, Shrimp, Fish, Tofu, Squid, Sausage, Cheese) - 35-50"
+      ]
+    },
+    {
+      "stall_name": "MOMMY ALI SNACK KIOSK",
+      "menu": [
+        "Burger/Ham Sandwich - 25",
+        "Bacon Sandwich - 25",
+        "Hotdog Sandwich - 30",
+        "Burger/Ham with Cheese - 30",
+        "Bacon with Cheese - 35",
+        "Burger/Ham with Egg - 33-35",
+        "Burger/Ham/Bacon with Egg & Cheese - 40",
+        "Fries (Small 20, Medium 30, Footlong 50)",
+        "Chowpan (Chicken Fillet, Shanghai, Longgadog, Luncheon Meat, Siomai) - 50"
+      ]
+    },
+    {
+      "stall_name": "NENG'S FOOD STALL",
+      "menu": [
+        "1 Rice - 15",
+        "1 Ulam - 60",
+        "1 Veggie - 50",
+        "1 Veggie with 1 Rice - 60",
+        "1 Ulam with 1 Rice - 70",
+        "1 Ulam with 1 Veggie and 1 Rice - 80",
+        "2 Ulam with 1 Rice - 120"
+      ]
+    },
+    {
+      "stall_name": "SONNY & MILA CUISINE",
+      "menu": [
+        "1 Ulam with 1 Rice - 70",
+        "1 Ulam with 1 Veggie and 1 Rice - 85",
+        "1 Veggie with 1 Rice - 60",
+        "Lugaw & Toge - 27",
+        "Carbonara - 40",
+        "Goto - 35",
+        "Lugaw (Plain 12, w/ Egg 27, w/ Tokwa 27)"
+      ]
+    },
+    {
+      "stall_name": "CAMPUS CHICKEN",
+      "menu": [
+        "1-Piece Chicken with Java Rice - 75",
+        "2-Piece Chicken with Java Rice - 125",
+        "Chicken BBQ/Shiracha/Teriyaki/Garlic Butter with Java Rice - 80",
+        "Hungarian Sausage with Java Rice - 80"
+      ]
+    },
+    {
+      "stall_name": "MAIBA CON YELO",
+      "menu": [
+        "Shake with Any Combination - 45",
+        "Halo-Halo (Regular 40, Big 50)",
+        "Shakes (Guyabano, Grapes, Papaya, Banana, Buko, Capuccinno, Mango, Milo, Melon) (Regular 50, Big 70)"
+      ]
+    },
+    {
+      "stall_name": "JERELLE'S FOOD AND BEVERAGE HOUSE",
+      "menu": [
+        "Special Shake (Vanilla, Chocolate) - 40",
+        "Premium Shake (Oreo, Graham, Mango, Java Chips, Blueberry) - 50-75",
+        "Fries (Small 28, Medium 48, Large 55)",
+        "Iced Coffee (22 oz) - 40",
+        "Hot Coffee (Cafe Americano 60, Cappucino 70)",
+        "Milky Donuts (Cheese 13, Milky 18, Strawberry/Bavarian/Caramel 20)",
+        "Fruit Tea (16 oz 30, 22 oz 40)",
+        "Leche Flan/Buko Pandan - 40"
+      ]
+    },
+    {
+      "stall_name": "TAKOYUMYUM",
+      "menu": [
+        "Takoyaki Octopus & Vegetables (4 pieces) - 35",
+        "Ham & Cheese (4 pieces) - 35",
+        "Tuna with Pasta - 75",
+        "Lemonade - 15"
+      ]
+    },
+    {
+      "stall_name": "SHAWTIME",
+      "payment_methods": ["GCash Available"],
+      "menu": [
+        "Hungarian Rice - 70",
+        "Shawrice - 65",
+        "Siomai Rice - 55",
+        "Sisig Rice - 65",
+        "Beef/Pork Siomai (3 pcs) - 35",
+        "Japanese Siomai (3 pcs) - 40"
+      ]
+    },
+    {
+      "stall_name": "WAFFLE TIME",
+      "payment_methods": ["GCash Available"],
+      "menu": [
+        "German Cheese Franks - 35",
+        "Bavarian Cream - 28",
+        "Ham N' Cheese - 32",
+        "American Hotdog - 32",
+        "Chicken Hotdog - 32",
+        "Tuna Salad - 32",
+        "Bacon & Cheese - 35",
+        "Cheesedog - 35",
+        "Belgian Chocolate - 30",
+        "Ultimate Ube - 26",
+        "Cream Cheese - 35",
+        "Cheese Delite - 25"
+      ]
+    },
+    {
+      "stall_name": "JJ'S SIOMAI",
+      "menu": [
+        "Pork Siomai (5 pieces) - 20",
+        "Beef Siomai (5 pieces) - 23",
+        "Shark's Fin (5 pieces) - 23",
+        "Japanese Siomai (3 pieces) - 20",
+        "Combo Siomai (5 pieces) - 25",
+        "Chicken Pastil with 2 Rice and 3 Siomai - 60",
+        "Chicken Pastil with 1 Rice and 4 Siomai - 55",
+        "Black Gulaman/Lemonade/Pineapple - 10"
+      ]
+    },
+    {
+      "stall_name": "DONG'S SIZZLING SIZZLER FOODHOUSE",
+      "payment_methods": ["GCash Available"],
+      "menu": [
+        "Hotsilog - 50",
+        "Longsilog - 50",
+        "Pork Meals (Asado, Sisig Tofu, Bicol Express, Menudo) - 70",
+        "Chicken Meals (Fillet, Nilaga, Sinigang, Kare-Kare) - 70",
+        "Vegetable Meals (Chop Suey, Pork Broccoli) - 60"
+      ]
+    },
+    {
+      "stall_name": "BENCH WARMER CAFE",
+      "menu": [
+        "Egg Sandwich - 25",
+        "Egg with Cheese - 31",
+        "Ham Sandwich - 27",
+        "Ham with Egg/Cheese - 32-38",
+        "Bacon Sandwich - 27",
+        "Footlong with Cheese - 50",
+        "Halflong with Cheese - 25",
+        "Regular Burger - 22",
+        "Burger with Egg/Cheese - 30-35",
+        "Lucky Me Pancit Canton (Plain 30, w/ Egg 45)",
+        "Payless Pancit Canton (Plain 40, w/ Egg 55)",
+        "Kasalo Pancit Canton (Plain 40)"
+      ]
+    },
+    {
+      "stall_name": "MOTHER & SON BY GADO",
+      "menu": [
+        "Biryani - 85",
+        "Sirloin Steak - 85",
+        "Chicsilog - 80",
+        "Hotsilog - 70",
+        "Chicken Tenders/Poppers - 70",
+        "Fish Filler - 70",
+        "Chicken Katsu - 70",
+        "Chic Chao Fan - 65",
+        "Chicken (1 pc 70, 2 pcs 110)",
+        "Sauces: Teriyaki, Korean BBQ, Buffalo, Mango Habanero, Peri Peri, Honey Mustard, Ranch, Garlic Parmesan, Salted Egg"
+      ]
+    },
+    {
+      "stall_name": "GOTO MY LOVE",
+      "menu": [
+        "Amerikano/Iced Coffee - 40",
+        "Caramel/Vanilla/Matcha/Chocolate Coffee - 45",
+        "Shakes (Chocolate, Melon, Avocado, Mango, Leche Flan, Taro, Strawberry) - 45",
+        "Halo-Halo/Con Yelo - 45",
+        "Fishball/Squidball (10 pcs) - 15",
+        "Pugo (4 pcs) - 25",
+        "Pork Siomai (4 pcs) - 20",
+        "Fries (Regular 35, Large 55)",
+        "Siopao - 30",
+        "Hamburger with Egg - 40",
+        "Nacho Sarap (Regular 35, Large 55)",
+        "Hungarian Overload - 50",
+        "Corndog - 35",
+        "Rice Meals (Kaldereta, Chop Suey, Lechon Paksiw, Bistek, Chicken BBQ, Pork Steak, Meatballs, Buttered Chicken, Chicken Curry, Menudo, Fish Fillet, Beef Broccoli, Giniling) - 70-120"
+      ]
+    },
+    {
+      "stall_name": "SEÑORA CAROLINA",
+      "menu": [
+        "1 Veggie with Rice - 60",
+        "1 Viand Meat with Rice - 70",
+        "1 Viand Meat and Veggie with Rice - 85",
+        "2 Viand Meat with Rice - 120",
+        "Available Viands: Mongo, Ginisang Sayote, Chicken Honey Garlic, Pork Bicol Express, Pork BBQ, Crispy Kare-Kare, Creamy Chicken Buffalo, Sisig, Calamares, Chicken Fillet, Tortang Talong"
+      ]
+    },
+    {
+      "stall_name": "E.N.D DINER",
+      "menu": [
+        "1 Veggie with Rice - 60",
+        "1 Viand Meat with Rice - 70",
+        "1 Viand Meat and Veggie with Rice - 85",
+        "2 Viand Meat with Rice - 120"
+      ]
+    },
+    {
+      "stall_name": "KUYA ROLLY'S BJ BUKO JUICE STALL",
+      "menu": [
+        "1 Veggie with Rice - 60",
+        "1 Viand Meat with Rice - 70",
+        "1 Viand Meat and Veggie with Rice - 85",
+        "2 Viand Meat with Rice - 120"
+      ]
+    },
+    {
+      "stall_name": "CORITA FOOD HUB",
+      "menu": [
+        "1 Veggie with Rice - 60",
+        "1 Viand Meat with Rice - 70",
+        "Giniling with Rice - 70",
+        "Chop Suey with Rice - 60",
+        "Pork Sinigang with Rice - 70",
+        "Menudo with Rice - 70",
+        "Fried Chicken with Rice - 70",
+        "Breakfast Meal (Hotdog/Egg/Ham/Burger/Longganisa) - 30-35"
+      ]
+    },
+    {
+      "stall_name": "ALONBEE'S CHICKEN WINGS",
+      "menu": [
+        "Chicken Wings (4 pcs) with Rice - 75",
+        "Chicken Tenders (3 pcs) with Rice - 70",
+        "Calamares (6 pcs) with Rice - 70",
+        "Chicken Sausage with Egg and Rice - 55",
+        "Sauces: Cheese, Garlic Mayo, Garlic Butter, Sweet Spicy, Barbecue",
+        "Lemonade/Lychee (16 oz 25, 22 oz 40)",
+        "Lemonade/Lychee with Yakult (16 oz 35, 22 oz 50)",
+        "Wonton Fritters with Rice - 60"
+      ]
+    },
+    {
+      "stall_name": "ARABIYA",
+      "payment_methods": ["GCash Available"],
+      "menu": [
+        "Burger Steak with Rice - 70",
+        "Sisig with Rice - 70",
+        "Bulalo - 70",
+        "Crispy Chicken with Rice - 75",
+        "Tapa with Rice - 75",
+        "Tonkatsu with Rice - 75",
+        "Yangchow and Wanton Dumplings - 85",
+        "Jollysilog - 55",
+        "Shanghai Rice - 55",
+        "Crispy Liempo - 75",
+        "Chicken/Beef Shawarma with Rice - 80-90",
+        "Chicken Kebab Shawarma - 110",
+        "Mix Kebab - 195",
+        "Milktea (Okinawa, Matcha, Dark Choco, Taro, Wintermelon, Cookies and Cream, Red Velvet, Black Forest) (16 oz 45, 22 oz 55)",
+        "Lemonade (Blueberry, Strawberry, Plain) - 45-55",
+        "Squidballs/Chickenballs/Kikiam - 20",
+        "Kwek-Kwek - 20",
+        "Cheesy Burger - 35",
+        "Shawarma Burger - 45-55"
+      ]
+    },
+    {
+      "stall_name": "BREADHOUSE SA CON",
+      "menu": [
+        "Banana Bread - 25",
+        "Choco Cream - 25",
+        "Pan de Chicken Floss - 30",
+        "Coffee Bun - 30",
+        "Pan de Coco/Ube/Mojacko/Melted Cheese/Ham and Cheese - 10"
+      ]
+    },
+    {
+      "stall_name": "BULSU MPC COOP STORE",
+      "menu": [
+        "Samgyupsal Rice (Pork) (Small 79, Medium 99, Large 159)",
+        "Samgyupsal (Pork) Only (Small 69, Medium 89, Large 149)",
+        "Woosamgyup Rice (Beef) (Small 99, Medium 118, Large 198)",
+        "Woosamgyup (Beef) Only (Small 88, Medium 108, Large 188)",
+        "Chicken Bulgogi/Spicy Chicken with Rice (Small 88, Medium 108, Large 129)"
+      ]
+    },
+    {
+      "stall_name": "KA EK EK STORE",
+      "menu": ["First store katabi ng Bench Warmer Cafe (Menu not detailed)"]
+    }
+  ]
+}

@@ -78,13 +78,21 @@ export const useThemeStore = create<ThemeStore>()(
       isHydrated: false,
 
       // Computed values (recalculated on access)
+      // Note: Prefer using external selectors (selectIsDark, selectTheme) for better reactivity
       get isDark(): boolean {
         const { themeMode, systemColorScheme } = get();
-        return themeMode === "auto" ? systemColorScheme === "dark" : themeMode === "dark";
+        return themeMode === "auto"
+          ? systemColorScheme === "dark"
+          : themeMode === "dark";
       },
 
       get theme(): Theme {
-        const { isDark } = get();
+        // Compute isDark inline to avoid getter-calling-getter issues in Zustand
+        const { themeMode, systemColorScheme } = get();
+        const isDark =
+          themeMode === "auto"
+            ? systemColorScheme === "dark"
+            : themeMode === "dark";
         return createTheme(isDark);
       },
 
@@ -98,9 +106,10 @@ export const useThemeStore = create<ThemeStore>()(
         // Compute isDark directly instead of using the getter
         // This avoids Zustand getter evaluation issues
         const { themeMode, systemColorScheme } = get();
-        const isDark = themeMode === "auto" 
-          ? systemColorScheme === "dark" 
-          : themeMode === "dark";
+        const isDark =
+          themeMode === "auto"
+            ? systemColorScheme === "dark"
+            : themeMode === "dark";
         const newMode = isDark ? "light" : "dark";
         logger.log("[ThemeStore] Toggling theme to:", newMode);
         set({ themeMode: newMode });
@@ -123,10 +132,13 @@ export const useThemeStore = create<ThemeStore>()(
       }),
       onRehydrateStorage: () => (state) => {
         state?.setHydrated();
-        logger.log("[ThemeStore] Hydrated from storage, mode:", state?.themeMode);
+        logger.log(
+          "[ThemeStore] Hydrated from storage, mode:",
+          state?.themeMode,
+        );
       },
-    }
-  )
+    },
+  ),
 );
 
 // ============================================================================
@@ -134,7 +146,9 @@ export const useThemeStore = create<ThemeStore>()(
 // ============================================================================
 
 // Subscribe to system appearance changes
-let appearanceSubscription: ReturnType<typeof Appearance.addChangeListener> | null = null;
+let appearanceSubscription: ReturnType<
+  typeof Appearance.addChangeListener
+> | null = null;
 
 /**
  * Initialize the theme store and subscribe to system appearance changes
@@ -170,7 +184,8 @@ export function initializeThemeStore(): () => void {
 /**
  * Get just the theme colors (minimizes re-renders)
  */
-export const useThemeColors = () => useThemeStore((state) => state.theme.colors);
+export const useThemeColors = () =>
+  useThemeStore((state) => state.theme.colors);
 
 /**
  * Get just the isDark value

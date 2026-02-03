@@ -1,5 +1,4 @@
 import { useSearch } from "@/contexts/SearchContext";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
   BSU_CENTER,
   GeocodingFeature,
@@ -12,7 +11,8 @@ import {
   searchWithMenuItems,
 } from "@/services/restaurantService";
 import { useMapLayerStore, useSearchStore } from "@/stores";
-import { DiningSpotWithHighlight } from "@/types";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { UnifiedSpot } from "@/types";
 import { buttonA11yProps, searchInputA11yProps } from "@/utils/accessibility";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
@@ -38,7 +38,7 @@ interface SearchBarProps {
   budget: string;
   onBudgetChange: (value: string) => void;
   allSpots: DiningSpot[]; // All available dining spots for suggestions
-  onRestaurantSelect?: (spot: DiningSpot, menuItemId?: string) => void; // Callback when restaurant is selected
+  onRestaurantSelect?: (spot: UnifiedSpot, menuItemId?: string) => void; // Callback when restaurant or service is selected
   userLocation?: { latitude: number; longitude: number }; // User location for distance calculation
   maxBudget?: number; // Maximum budget for filtering
   onFilterPress?: () => void; // Callback when filter button is pressed
@@ -72,13 +72,14 @@ export default function SearchBar({
   const [isSearching, setIsSearching] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
   const [noResults, setNoResults] = useState(false);
+  const [displayLimit, setDisplayLimit] = useState(15); // Initial display limit for pagination
+  const [hasMoreResults, setHasMoreResults] = useState(false);
 
   // Count active filters for badge
   const activeFilterCount = useMemo(() => {
     let count = 0;
     if (activeFilters.dietary && activeFilters.dietary.length > 0) count++;
     if (activeFilters.minRating && activeFilters.minRating > 0) count++;
-    if (activeFilters.priceRange && activeFilters.priceRange.max < 500) count++;
     if (activeFilters.openNow) count++;
     return count;
   }, [activeFilters]);
@@ -197,8 +198,9 @@ export default function SearchBar({
       if (!searchTerm) return [];
 
       const results: SearchResult[] = [];
+      // Filter to spots that have service_category (campus services)
       const serviceSpots = allSpots.filter(
-        (spot) => spot.spot_type === "campus_service",
+        (spot) => "service_category" in spot && spot.service_category,
       );
 
       for (const spot of serviceSpots) {
@@ -306,10 +308,15 @@ export default function SearchBar({
           const budgetAmount = parseFloat(budgetOnlyMatch![1]);
           logger.log("[SearchBar] Budget-only search:", budgetAmount);
 
+          // Only include services if layer mode is "both" or "services"
+          const includeServices =
+            activeLayerMode === "both" || activeLayerMode === "services";
+
           results = await searchByBudget(
             budgetAmount,
             userLocation,
-            30, // More results for budget search
+            50, // More results for budget search
+            includeServices,
           );
         } else {
           // Regular search with optional budget extracted from query
@@ -324,13 +331,18 @@ export default function SearchBar({
             .replace(/[₱]?\d+(?:\.\d{1,2})?/g, "")
             .trim();
 
+          // Only include services if layer mode is "both" or "services"
+          const includeServices =
+            activeLayerMode === "both" || activeLayerMode === "services";
+
           // Use enhanced search with menu items
           results = await searchWithMenuItems(
             textQuery || trimmedQuery, // Use original if no text remains
             searchBudget,
             userLocation,
             100, // 100km max distance for much wider search
-            20, // More suggestions
+            50, // More suggestions
+            includeServices,
           );
 
           // Also search for places via geocoding (parallel search)
@@ -373,6 +385,8 @@ export default function SearchBar({
         setGeocodeResults(places);
         setShowSuggestions(results.length > 0 || places.length > 0);
         setNoResults(results.length === 0 && places.length === 0);
+        setHasMoreResults(results.length > displayLimit);
+        setDisplayLimit(15); // Reset display limit for new search
       } catch (error) {
         logger.error("[SearchBar] Search error:", error);
         // Fallback to local search on error (use service search in services mode)
@@ -384,6 +398,7 @@ export default function SearchBar({
         setGeocodeResults([]);
         setShowSuggestions(localResults.length > 0);
         setNoResults(localResults.length === 0);
+        setHasMoreResults(false);
       } finally {
         setIsSearching(false);
       }
@@ -445,7 +460,8 @@ export default function SearchBar({
       result.restaurant &&
       onRestaurantSelect
     ) {
-      onRestaurantSelect(result.restaurant);
+      // Add spot_type for UnifiedSpot compatibility
+      onRestaurantSelect({ ...result.restaurant, spot_type: "dining" });
     } else if (
       result.type === "menu_item" &&
       result.menuItem &&
@@ -456,8 +472,11 @@ export default function SearchBar({
         (spot) => spot.id === result.menuItem!.restaurantId,
       );
       if (restaurant) {
-        // Pass menu item ID for deep linking
-        onRestaurantSelect(restaurant, result.menuItem.id);
+        // Pass menu item ID for deep linking with spot_type
+        onRestaurantSelect(
+          { ...restaurant, spot_type: "dining" },
+          result.menuItem.id,
+        );
       }
     } else if (
       result.type === "service_item" &&
@@ -467,11 +486,13 @@ export default function SearchBar({
       const spot = allSpots.find((s) => s.id === result.serviceItem!.spotId);
       if (spot) {
         // Create extended spot with highlighted service item for deep linking
-        const spotWithHighlight: DiningSpotWithHighlight = {
+        // Note: This still passes DiningSpot since allSpots only contains dining spots
+        // Campus service items would need separate handling
+        onRestaurantSelect({
           ...spot,
+          spot_type: "dining",
           _highlightedServiceItemId: result.serviceItem.id,
-        };
-        onRestaurantSelect(spotWithHighlight);
+        });
       }
     }
 
@@ -479,6 +500,14 @@ export default function SearchBar({
       isSelectingRef.current = false;
     }, 100);
   };
+
+  const handleLoadMore = useCallback(() => {
+    setDisplayLimit((prev) => {
+      const newLimit = prev + 15;
+      setHasMoreResults(suggestions.length > newLimit);
+      return newLimit;
+    });
+  }, [suggestions.length]);
 
   const handleHistoryItemPress = (query: string) => {
     isSelectingRef.current = true;
@@ -904,7 +933,7 @@ export default function SearchBar({
             bounces={true}
             overScrollMode="always"
           >
-            {suggestions.map((result, index) => {
+            {suggestions.slice(0, displayLimit).map((result, index) => {
               const isRestaurant = result.type === "restaurant";
               const isMenuItem = result.type === "menu_item";
               const isServiceItem = result.type === "service_item";
@@ -1041,7 +1070,7 @@ export default function SearchBar({
                       )}
                       {isRestaurant &&
                         result.restaurant?.price_range_text &&
-                        result.restaurant?.spot_type !== "campus_service" && (
+                        !("service_category" in result.restaurant) && (
                           <Text
                             style={[
                               styles.priceRangeText,
@@ -1089,6 +1118,29 @@ export default function SearchBar({
                 </TouchableOpacity>
               );
             })}
+
+            {/* Load More Button */}
+            {suggestions.length > displayLimit && (
+              <TouchableOpacity
+                style={[
+                  styles.loadMoreButton,
+                  { borderColor: theme.colors.border },
+                ]}
+                onPress={handleLoadMore}
+                activeOpacity={0.7}
+              >
+                <Ionicons
+                  name="chevron-down"
+                  size={18}
+                  color={theme.colors.primary}
+                />
+                <Text
+                  style={[styles.loadMoreText, { color: theme.colors.primary }]}
+                >
+                  Show more ({suggestions.length - displayLimit} remaining)
+                </Text>
+              </TouchableOpacity>
+            )}
 
             {/* Geocoding Results - Places/Locations */}
             {geocodeResults.length > 0 && (
@@ -1187,28 +1239,29 @@ export default function SearchBar({
 const styles = StyleSheet.create({
   container: {
     position: "absolute",
-    top: 60,
+    top: 56,
     left: 16,
     right: 16,
     flexDirection: "row",
     alignItems: "center",
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     gap: 10,
-    zIndex: 1000,
-    elevation: 5,
+    zIndex: 10000,
+    elevation: 6,
   },
   searchIconContainer: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
   },
   budgetInput: {
     flex: 1,
     fontSize: 15,
+    fontWeight: "500",
     paddingVertical: 8,
     paddingHorizontal: 4,
   },
@@ -1216,9 +1269,9 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   filterButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1.5,
@@ -1226,8 +1279,8 @@ const styles = StyleSheet.create({
   },
   filterBadge: {
     position: "absolute",
-    top: -4,
-    right: -4,
+    top: -5,
+    right: -5,
     width: 18,
     height: 18,
     borderRadius: 9,
@@ -1241,14 +1294,14 @@ const styles = StyleSheet.create({
   },
   suggestionsContainer: {
     position: "absolute",
-    top: 125,
+    top: 120,
     left: 16,
     right: 16,
-    borderRadius: 16,
+    borderRadius: 20,
     borderWidth: 1,
     maxHeight: 400,
     zIndex: 999,
-    elevation: 4,
+    elevation: 5,
     overflow: "hidden",
   },
   suggestionsList: {
@@ -1475,11 +1528,11 @@ const styles = StyleSheet.create({
   },
   serviceCategoriesContainer: {
     position: "absolute",
-    top: 70,
+    top: 68,
     left: 20,
     right: 20,
     maxHeight: 50,
-    borderRadius: 12,
+    borderRadius: 16,
     zIndex: 997,
   },
   serviceCategoriesContent: {
@@ -1499,6 +1552,23 @@ const styles = StyleSheet.create({
   },
   serviceCategoryText: {
     fontSize: 12,
+    fontWeight: "600",
+  },
+  loadMoreButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    marginHorizontal: 12,
+    marginVertical: 8,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    gap: 8,
+  },
+  loadMoreText: {
+    fontSize: 14,
     fontWeight: "600",
   },
 });

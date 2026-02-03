@@ -1,6 +1,7 @@
 import { useAuth } from "@/contexts/AuthContext";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { getOwnedRestaurants } from "@/services/restaurantService";
+import { useIsNavigating } from "@/stores";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs, useFocusEffect } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
@@ -8,6 +9,7 @@ import React, { useCallback, useMemo, useState } from "react";
 export default function TabLayout() {
   const { theme } = useTheme();
   const { user } = useAuth();
+  const isNavigating = useIsNavigating();
   const [hasOwnedStores, setHasOwnedStores] = useState(false);
 
   const checkOwnership = useCallback(async () => {
@@ -27,7 +29,7 @@ export default function TabLayout() {
   useFocusEffect(
     useCallback(() => {
       checkOwnership();
-    }, [checkOwnership])
+    }, [checkOwnership]),
   );
 
   const screenOptions = useMemo(
@@ -35,19 +37,21 @@ export default function TabLayout() {
       headerShown: false,
       tabBarActiveTintColor: theme.colors.primary,
       tabBarInactiveTintColor: theme.colors.textSecondary,
-      tabBarStyle: {
-        backgroundColor: theme.colors.surface,
-        borderTopColor: theme.colors.border,
-        paddingBottom: 8,
-        paddingTop: 8,
-        height: 60,
-      },
+      tabBarStyle: isNavigating
+        ? { display: "none" as const }
+        : {
+            backgroundColor: theme.colors.surface,
+            borderTopColor: theme.colors.border,
+            paddingBottom: 8,
+            paddingTop: 8,
+            height: 60,
+          },
       tabBarLabelStyle: {
         fontSize: 12,
         fontWeight: "600" as const,
       },
     }),
-    [theme]
+    [theme, isNavigating],
   );
 
   return (

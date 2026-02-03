@@ -26,9 +26,9 @@ export type {
   ImagesProps,
   LineLayerProps,
   LineLayerStyle,
+  MapboxLocation,
   MapViewProps,
   MapViewRef,
-  MapboxLocation,
   MarkerViewProps,
   PointAnnotationProps,
   ShapeSourceProps,
@@ -38,7 +38,7 @@ export type {
 } from "./mapbox";
 
 /**
- * Spot type classification
+ * Spot type classification for unified views
  * - dining: Food establishments (restaurants, cafeterias, food stalls)
  * - campus_service: Non-food establishments (printing, souvenir shops, etc.)
  */
@@ -61,7 +61,7 @@ export type CampusServiceCategory =
  * Maps to the dining_spots table in Supabase
  */
 export type DiningSpot = {
-  /** Unique identifier (maps from dining_spot_id in database) */
+  /** Unique identifier */
   id: string;
 
   /** Restaurant name */
@@ -76,12 +76,6 @@ export type DiningSpot = {
   /** Geographic coordinates */
   longitude: number;
   latitude: number;
-
-  /** Spot type: 'dining' for food, 'campus_service' for utilities */
-  spot_type: SpotType;
-
-  /** Category for campus services - comma-separated for multiple (null for dining spots) */
-  service_category: string | null;
 
   /** Price range indicator (1-4 scale: $, $$, $$$, $$$$) */
   price_range: number;
@@ -107,6 +101,9 @@ export type DiningSpot = {
   /** Contact phone number */
   phone: string | null;
 
+  /** Email address */
+  email: string | null;
+
   /** Website URL */
   website: string | null;
 
@@ -116,22 +113,124 @@ export type DiningSpot = {
   /** Operating hours */
   hours: string | null;
 
+  /** Accepts GCash payment */
+  accepts_gcash: boolean;
+
   /** Average rating (auto-calculated by database trigger) */
   average_rating: number;
 
   /** Total number of reviews (auto-calculated by database trigger) */
   total_reviews: number;
 
+  /** Visibility flag - controls if spot is shown to users */
+  is_visible: boolean;
+
+  /** Whether menu items exist for this spot */
+  has_menu: boolean;
+
+  /** Owner user ID */
+  owner_id: string | null;
+
   /** Timestamps */
   created_at: string;
   updated_at: string;
-
-  /** Visibility flag - controls if spot is shown to users */
-  is_visible?: boolean;
-
-  /** Enable items/services list for campus services */
-  has_items_list?: boolean;
 };
+
+/**
+ * CampusService represents a non-food service location (printing, souvenirs, etc.)
+ * Maps to the campus_services table in Supabase
+ */
+export type CampusService = {
+  /** Unique identifier */
+  id: string;
+
+  /** Service name */
+  name: string;
+
+  /** Service description */
+  description: string | null;
+
+  /** Physical address */
+  address: string | null;
+
+  /** Geographic coordinates */
+  longitude: number;
+  latitude: number;
+
+  /** Service category (printing, photocopy, souvenir, etc.) */
+  service_category: string;
+
+  /** Price range indicator */
+  price_range: number;
+
+  /** Minimum item price */
+  min_price: number | null;
+
+  /** Maximum item price */
+  max_price: number | null;
+
+  /** Human-readable price range */
+  price_range_text: string | null;
+
+  /** Main image URL */
+  image_url: string | null;
+
+  /** Logo image URL */
+  logo_image: string | null;
+
+  /** Contact phone number */
+  phone: string | null;
+
+  /** Email address */
+  email: string | null;
+
+  /** Website URL */
+  website: string | null;
+
+  /** Operating hours */
+  hours: string | null;
+
+  /** Accepts GCash payment */
+  accepts_gcash: boolean;
+
+  /** Average rating */
+  average_rating: number;
+
+  /** Total number of reviews */
+  total_reviews: number;
+
+  /** Visibility flag */
+  is_visible: boolean;
+
+  /** Whether service items exist for this spot */
+  has_items: boolean;
+
+  /** Owner user ID */
+  owner_id: string | null;
+
+  /** Timestamps */
+  created_at: string;
+  updated_at: string;
+};
+
+/**
+ * Unified spot type for map display and search results
+ * Can be either a dining spot or campus service
+ */
+export type UnifiedSpot =
+  | (DiningSpot & { spot_type: "dining" })
+  | (CampusService & { spot_type: "campus_service" });
+
+/**
+ * Extended UnifiedSpot with UI state for deep linking
+ * Used when navigating from search results to highlight specific items
+ */
+export type UnifiedSpotWithHighlight =
+  | (DiningSpot & { spot_type: "dining"; _highlightedMenuItemId?: string })
+  | (CampusService & {
+      spot_type: "campus_service";
+      _highlightedServiceItemId?: string;
+    });
 
 /**
  * Extended DiningSpot with UI state for deep linking
@@ -140,6 +239,12 @@ export type DiningSpot = {
 export type DiningSpotWithHighlight = DiningSpot & {
   /** Menu item ID to highlight when opening bottom sheet */
   _highlightedMenuItemId?: string;
+};
+
+/**
+ * Extended CampusService with UI state for deep linking
+ */
+export type CampusServiceWithHighlight = CampusService & {
   /** Service item ID to highlight when opening bottom sheet */
   _highlightedServiceItemId?: string;
 };
@@ -168,24 +273,14 @@ export type UserProfile = {
  */
 export type Review = {
   id: string;
-  restaurant_id: string; // Consistent with reviewsService and database
   user_id: string;
+  dining_spot_id: string | null;
+  campus_service_id: string | null;
   rating: number;
-  title: string | null;
   comment: string | null;
-  visit_date: string | null;
-  photo_urls: string[] | null; // URLs of review photos
+  is_visible: boolean;
   created_at: string;
   updated_at: string;
-  // Moderation fields
-  is_hidden?: boolean;
-  is_verified?: boolean;
-  moderation_reason?: string | null;
-  moderated_by?: string | null;
-  moderated_at?: string | null;
-  // Voting fields
-  helpful_count?: number;
-  unhelpful_count?: number;
   user?: {
     full_name: string;
     avatar_url: string | null;
@@ -219,9 +314,11 @@ export type ReviewSortOption =
 export type Favorite = {
   id: string;
   user_id: string;
-  restaurant_id: string; // Consistent naming with other types
+  dining_spot_id: string | null;
+  campus_service_id: string | null;
   created_at: string;
-  dining_spots?: DiningSpot; // Optional joined data
+  dining_spots?: DiningSpot;
+  campus_services?: CampusService;
 };
 
 /**
@@ -270,6 +367,23 @@ export type MenuItem = {
   display_order: number;
   has_variants: boolean; // Indicates if item has multiple variants
   base_price: number; // Base/starting price (typically lowest variant price)
+  created_at: string;
+  updated_at: string;
+};
+
+/**
+ * Service item for campus services (printing, souvenirs, etc.)
+ * Maps to the service_items table in Supabase
+ */
+export type ServiceItem = {
+  id: string;
+  campus_service_id: string;
+  name: string;
+  description: string | null;
+  price: number | null; // Can be null if price varies
+  category: string | null; // 'Printing', 'Photocopy', 'Binding', 'Apparel', etc.
+  is_available: boolean;
+  sort_order: number;
   created_at: string;
   updated_at: string;
 };

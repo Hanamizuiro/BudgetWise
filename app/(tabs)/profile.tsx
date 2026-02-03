@@ -1,19 +1,18 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import {
-  ThemedAvatar,
-  ThemedButton,
-  ThemedCard,
-  ThemedInput,
-  ThemedText,
+    ThemedAvatar,
+    ThemedButton,
+    ThemedCard,
+    ThemedInput,
+    ThemedText,
 } from "@/components/ui/ThemedComponents";
 import { APP_INFO } from "@/constants/config";
 import { useAuth } from "@/contexts/AuthContext";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { checkIsAdmin } from "@/services/adminService";
-import { getPriceChangeNotifications } from "@/services/notificationService";
 import { pickAndUploadAvatar, updateProfile } from "@/services/profileService";
 import { getOwnedRestaurants } from "@/services/restaurantService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { safePush } from "@/utils/router";
@@ -21,15 +20,16 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function ProfileScreen() {
   const { user, profile, signOut, refreshProfile } = useAuth();
@@ -37,29 +37,18 @@ export default function ProfileScreen() {
   const colors = theme.colors;
   const router = useRouter();
   const { showAlert, AlertComponent } = useCustomAlert();
+  const insets = useSafeAreaInsets();
 
   const [isEditingName, setIsEditingName] = useState(false);
   const [fullName, setFullName] = useState(profile?.full_name || "");
   const [isUpdating, setIsUpdating] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [hasApprovedSpot, setHasApprovedSpot] = useState(false);
-  const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   const checkAdminStatus = useCallback(async () => {
     if (!user) return;
     const adminStatus = await checkIsAdmin(user.id);
     setIsAdmin(adminStatus);
-  }, [user]);
-
-  const checkNotificationCount = useCallback(async () => {
-    if (!user) return;
-    try {
-      const notifications = await getPriceChangeNotifications(user.id, 100);
-      const unread = notifications.filter((n) => !n.isRead).length;
-      setUnreadNotifications(unread);
-    } catch (error) {
-      logger.error("[Profile] Error checking notifications:", error);
-    }
   }, [user]);
 
   const checkOwnerStatus = useCallback(async () => {
@@ -81,7 +70,6 @@ export default function ProfileScreen() {
       refreshProfile(),
       checkAdminStatus(),
       checkOwnerStatus(),
-      checkNotificationCount(),
     ]);
   });
 
@@ -89,18 +77,16 @@ export default function ProfileScreen() {
     if (user) {
       checkAdminStatus();
       checkOwnerStatus();
-      checkNotificationCount();
     }
-  }, [user, checkAdminStatus, checkOwnerStatus, checkNotificationCount]);
+  }, [user, checkAdminStatus, checkOwnerStatus]);
 
   // Auto-refresh when screen gains focus
   useFocusEffect(
     useCallback(() => {
       if (user) {
         checkOwnerStatus();
-        checkNotificationCount();
       }
-    }, [user, checkOwnerStatus, checkNotificationCount]),
+    }, [user, checkOwnerStatus]),
   );
 
   const handleUpdateName = async () => {
@@ -220,41 +206,11 @@ export default function ProfileScreen() {
       }
     >
       {AlertComponent}
-      <Animated.View entering={FadeInDown.duration(500)} style={styles.content}>
-        {/* Notifications Bell */}
-        <TouchableOpacity
-          style={[
-            styles.notificationButton,
-            { backgroundColor: colors.surface },
-            theme.shadows.sm,
-          ]}
-          onPress={() => {
-            haptics.light();
-            router.push("/notifications" as "/settings");
-          }}
-          accessibilityLabel={`Notifications${unreadNotifications > 0 ? `, ${unreadNotifications} unread` : ""}`}
-          accessibilityRole="button"
-        >
-          <Ionicons
-            name="notifications-outline"
-            size={24}
-            color={colors.text}
-          />
-          {unreadNotifications > 0 && (
-            <View
-              style={[
-                styles.notificationBadge,
-                { backgroundColor: colors.error },
-              ]}
-            >
-              <Text style={styles.notificationBadgeText}>
-                {unreadNotifications > 99 ? "99+" : unreadNotifications}
-              </Text>
-            </View>
-          )}
-        </TouchableOpacity>
-
-        {/* Profile Header */}
+      <Animated.View
+        entering={FadeInDown.duration(500)}
+        style={[styles.content, { paddingTop: insets.top + 16 }]}
+      >
+{/* Profile Header */}
         <Animated.View
           entering={FadeInUp.delay(100).springify()}
           style={styles.profileHeader}
@@ -427,8 +383,17 @@ export default function ProfileScreen() {
               style={styles.actionRow}
               onPress={() => router.push("/settings")}
             >
-              <View style={[styles.iconCircle, { backgroundColor: "#E3F2FD" }]}>
-                <Ionicons name="settings-outline" size={20} color="#2196F3" />
+              <View
+                style={[
+                  styles.iconCircle,
+                  { backgroundColor: colors.infoBackground },
+                ]}
+              >
+                <Ionicons
+                  name="settings-outline"
+                  size={20}
+                  color={colors.info}
+                />
               </View>
               <View style={styles.infoContent}>
                 <ThemedText variant="body" weight="medium">
@@ -452,9 +417,16 @@ export default function ProfileScreen() {
                 onPress={() => safePush("/admin")}
               >
                 <View
-                  style={[styles.iconCircle, { backgroundColor: "#FFE0B2" }]}
+                  style={[
+                    styles.iconCircle,
+                    { backgroundColor: colors.warningBackground },
+                  ]}
                 >
-                  <Ionicons name="shield-checkmark" size={20} color="#FF6F00" />
+                  <Ionicons
+                    name="shield-checkmark"
+                    size={20}
+                    color={colors.warning}
+                  />
                 </View>
                 <View style={styles.infoContent}>
                   <ThemedText variant="body" weight="medium">
@@ -479,12 +451,15 @@ export default function ProfileScreen() {
                 onPress={() => router.push("/submit-spot")}
               >
                 <View
-                  style={[styles.iconCircle, { backgroundColor: "#FFF3E0" }]}
+                  style={[
+                    styles.iconCircle,
+                    { backgroundColor: colors.warningBackground },
+                  ]}
                 >
                   <Ionicons
                     name="storefront-outline"
                     size={20}
-                    color="#FF9800"
+                    color={colors.warning}
                   />
                 </View>
                 <View style={styles.infoContent}>
@@ -510,9 +485,16 @@ export default function ProfileScreen() {
                 onPress={() => router.push("/(owner)/join-team")}
               >
                 <View
-                  style={[styles.iconCircle, { backgroundColor: "#E0F7FA" }]}
+                  style={[
+                    styles.iconCircle,
+                    { backgroundColor: colors.tealBackground },
+                  ]}
                 >
-                  <Ionicons name="people-outline" size={20} color="#00ACC1" />
+                  <Ionicons
+                    name="people-outline"
+                    size={20}
+                    color={colors.teal}
+                  />
                 </View>
                 <View style={styles.infoContent}>
                   <ThemedText variant="body" weight="medium">
@@ -628,9 +610,9 @@ const styles = StyleSheet.create({
   infoRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingBottom: 16,
-    marginBottom: 16,
-    borderBottomWidth: 1,
+    paddingVertical: 12,
+    marginBottom: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   infoContent: {
     marginLeft: 12,
@@ -639,7 +621,8 @@ const styles = StyleSheet.create({
   actionRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 4,
+    paddingVertical: 12,
+    marginBottom: 8,
   },
   iconCircle: {
     width: 40,
@@ -679,7 +662,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   notificationBadgeText: {
-    color: "#FFFFFF",
     fontSize: 10,
     fontWeight: "700",
   },

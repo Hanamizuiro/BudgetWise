@@ -32,7 +32,7 @@ jest.mock("@/utils/logger", () => ({
 }));
 
 // Import after mocks
-import { useThemeStore, initializeThemeStore } from "@/stores/themeStore";
+import { initializeThemeStore, useThemeStore } from "@/stores/themeStore";
 import { act } from "@testing-library/react-native";
 
 describe("themeStore", () => {

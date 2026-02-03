@@ -1,0 +1,173 @@
+{
+  "file_name": "GPS Coordinates BulSU Stalls_3.pdf",
+  "data_type": "Services and Menus",
+  "content": [
+    {
+      "stall_name": "GJ PHOTOCOPY SERVICES",
+      "contact_info": {
+        "phone": ["09273990413", "09070647442 "],
+        "email": "callscprintingservices@gmail.com"
+      },
+      "services_and_prices": [
+        "Photocopy (Short/Long) - 2.00 PHP / Page [cite: 9]",
+        "Printing (Black and White) Short - 3.00 PHP / Page [cite: 14]",
+        "Printing (Black and White) A4 - 3.00 PHP / Page [cite: 15]",
+        "Printing (Black and White) Long - 3.00 PHP / Page [cite: 16]",
+        "Printing (Colored) Short - 4.00 PHP / Page [cite: 18]",
+        "Printing (Colored) A4 - 4.00 PHP / Page [cite: 19]",
+        "Printing (Colored) Colored - 5.00 PHP / Page [cite: 20]",
+        "Own Paper (Long) - 3.00 PHP / Page [cite: 21]",
+        "Scan (Short/A4/Long) - 3.00 PHP / Page [cite: 24]",
+        "Scan Own Paper (A4/Short/Long) - 2.00 PHP / Page [cite: 25]"
+      ]
+    },
+    {
+      "stall_name": "MON'S PRINT AND PHOTOCOPY",
+      "contact_info": {
+        "email": "monsantos.1007@gmail.com [cite: 28]",
+        "messenger": "Mon's Photocopy [cite: 28]"
+      },
+      "payment_methods": ["GCash Available [cite: 27]"],
+      "services_and_prices": [
+        "Black and White (Short) - 3.00 PHP / Page [cite: 31]",
+        "Black and White (Short with Photo) - 5.00 PHP / Page [cite: 32]",
+        "Black and White (A4) - 5.00 PHP / Page [cite: 33]",
+        "Black and White (A4 with Photo) - 7.00 PHP / Page [cite: 34]",
+        "Black and White (Long) - 5.00 PHP / Page [cite: 35]",
+        "Black and White (Long with Photo) - 7.00 PHP / Page [cite: 36]",
+        "Full Photo (Short) - 5.00 PHP / Page [cite: 38]",
+        "Full Photo (A4 and Long) - 8.00 PHP / Page [cite: 39]",
+        "Partially Colored (Short) - 8.00 PHP / Page [cite: 41]",
+        "Partially Colored (A4) - 10.00 PHP / Page [cite: 42]",
+        "Partially Colored (Long) - 10.00 PHP / Page [cite: 43]",
+        "Fully Colored (Short) - 10.00 PHP / Page [cite: 45]",
+        "Fully Colored (A4) - 13.00 PHP / Page [cite: 46]",
+        "Fully Colored (Long) - 13.00 PHP / Page [cite: 47]",
+        "Photocopy (Short/Long) - 2.00 PHP / Page [cite: 49]"
+      ]
+    },
+    {
+      "stall_name": "PRINTING WITH COMPUTERS (NEAR COE)",
+      "services_and_prices": [
+        "Bookbind [cite: 50]",
+        "Xerox [cite: 51]",
+        "Scan [cite: 52]",
+        "Research [cite: 53]",
+        "Printing (Colored/Black) [cite: 54, 55]",
+        "CD-Burn [cite: 56]",
+        "Typing Job [cite: 57]"
+      ]
+    },
+    {
+      "stall_name": "RIONA PHOTOCOPY SERVICES",
+      "contact_info": {
+        "phone": ["09225637317 [cite: 63]"]
+      },
+      "operating_hours": "Monday to Saturday 6:30 AM to 5:00 PM [cite: 64]",
+      "services_and_prices": [
+        "Photocopy (Short/Long) - 2.00 PHP / Page [cite: 62]",
+        "Hard Bind [cite: 66]",
+        "Soft Bind [cite: 67]",
+        "Plastic Bind [cite: 68]",
+        "Ring Bind [cite: 69]"
+      ]
+    },
+    {
+      "stall_name": "UNIVERSITY SHOP",
+      "coordinates": "14.858275732855995, 120.81342097677786",
+      "categories": {
+        "Apparel and Accessories": [
+          "Alab Shirt (White, Black, Maroon) - 255 [cite: 72]",
+          "Bucket Hat - 115 [cite: 73]",
+          "Jacket (Black) - 662 [cite: 79]",
+          "Jacket (Maroon) - 374 [cite: 80]",
+          "Pouch - 212.75 / 103.50 [cite: 86, 87]",
+          "Totebag (Abacca Big) - 145 [cite: 89]",
+          "Totebag (Abacca Small) - 130 [cite: 90]",
+          "Totebag (Black) - 150 [cite: 91]",
+          "Totebag (White) - 92 [cite: 92]",
+          "Umbrella Big - 368 [cite: 95]",
+          "Umbrella Small - 184 [cite: 96]",
+          "Gucci Bag - 500 [cite: 146]",
+          "Backpack - 250 [cite: 147]",
+          "Hair Brush with Mirror (8 pieces) - 40 [cite: 148]"
+        ],
+        "Home and Lifestyle": [
+          "Ceramic Mug [cite: 74]",
+          "Clock - 287.50 / 103.50 [cite: 75, 76]",
+          "Cord Organizer - 250 [cite: 77]",
+          "Double Wall Mug - 356.50 [cite: 78]",
+          "Laptop Mat - 276 [cite: 81]",
+          "Leather Tray - 126.50 [cite: 82]",
+          "Pen Holder with Clock - 517.50 [cite: 84]",
+          "Phone Stand [cite: 85]",
+          "Spoon and Fork - 230 [cite: 88]",
+          "Tumbler Big - 426 [cite: 93]",
+          "Tumbler Small - 345 [cite: 94]",
+          "Perfume - 650 [cite: 97]",
+          "Victoria's Secret Mist - 250 [cite: 156]",
+          "Miniature Wooden House - 400 [cite: 136]"
+        ],
+        "Food and Snacks": [
+          "Chili Garlic - 130 [cite: 98]",
+          "Chili Oil - 130 [cite: 99]",
+          "Astra - 170 [cite: 100]",
+          "Pepero - 50 [cite: 101]",
+          "Almond Chocoball - 70 [cite: 102]",
+          "Fibisco Choco Mallows - 60 [cite: 103]",
+          "Toblerone - 11 [cite: 106]",
+          "Mars - 20 [cite: 107]",
+          "Bounty - 14 [cite: 108]",
+          "Snickers - 20 [cite: 109]",
+          "Maltesers Truffles - 18 [cite: 110]",
+          "Cadbury Big - 160 [cite: 113]",
+          "Pistachio Coco - 99 [cite: 114]",
+          "Kitkat Chunky - 50 [cite: 115]",
+          "Toblerone (S) - 90 [cite: 117]",
+          "Toblerone (B) - 210 [cite: 118]",
+          "Flavored Vinegar - 130 [cite: 134]",
+          "Peanut Butter - 180 [cite: 135]",
+          "Baguio's Best Dried Strawberry - 145 [cite: 144]",
+          "Salted Egg Chips - 60 [cite: 145]"
+        ],
+        "School Supplies": [
+          "Notebook - 138 [cite: 83]",
+          "Ballpen - 5 and 10 pesos [cite: 127]",
+          "Small notebook - 50 [cite: 128]",
+          "Correction Tape - 25 [cite: 130]",
+          "Scissors - 40 [cite: 131]"
+        ],
+        "Books": [
+          "Appreciate Art - 400 [cite: 138]",
+          "Araling Pilipino - 490 [cite: 139]",
+          "Ethics - 310 [cite: 140]",
+          "Field Study 2 - 310 [cite: 141]",
+          "Purposive Communication - 460 [cite: 142]",
+          "Rizal - 380 [cite: 143]"
+        ],
+        "Novelty and Accessories (Hope's Anik Anik)": [
+          "Keychain Pink Head (5 pieces) - 85 [cite: 120]",
+          "Keychain Purple Head (5 pieces) - 85 [cite: 121]",
+          "Keychain Capibara face Brown (5 pieces) - 75 [cite: 122]",
+          "Keychain Capibara face White (5 pieces) - 75 [cite: 123]",
+          "Stickers (26 pieces) - 70 [cite: 124]",
+          "Mobile Straps (11 pieces) - 55 [cite: 125]",
+          "Smiski Hippers Blind Box Green (12 pieces) - 75 [cite: 126]",
+          "Mofusand Hipper Blind Box Blue Cat (12 pieces) - 75 [cite: 126]",
+          "Sonny Angel HIPPERS - 120 [cite: 133]",
+          "Flower Keychain (22 pieces) - 30 [cite: 149]",
+          "Fluffy Monster Keychain (15 pieces) - 80 [cite: 150]",
+          "Keychain (1 piece) - 20 [cite: 151]",
+          "Frame Keychain (5 pieces) - 60 [cite: 152]",
+          "Med Student Keychain (1 piece) - 60 [cite: 153]",
+          "Ghost Keychain (3 pieces) - 60 [cite: 153]",
+          "Balloon Dog Keychain (5 pieces) - 60 [cite: 154]",
+          "Shell Keychain (6 pieces) - 60 [cite: 154]",
+          "Girl Keychain (6 pieces) - 80 [cite: 155]",
+          "Rose - 30 [cite: 104]"
+        ],
+        "Misc": ["Small wallet - 50 [cite: 129]", "Tissue - 15 [cite: 132]"]
+      }
+    }
+  ]
+}

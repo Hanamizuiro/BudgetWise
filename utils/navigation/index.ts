@@ -9,27 +9,13 @@
 
 // Deep Link Handling
 export {
-  handleDeepLink,
-  setupDeepLinkListeners,
-  parseDeepLink,
-  validateCsrfState,
-  handleAuthCallback,
-  type DeepLinkResult,
-  type DeepLinkHandlerOptions,
+    handleAuthCallback, handleDeepLink, parseDeepLink, setupDeepLinkListeners, validateCsrfState, type DeepLinkHandlerOptions, type DeepLinkResult
 } from './deepLinkHandler';
 
 // Navigation Guard
 export {
-  determineNavigation,
-  executeNavigation,
-  handleSegmentChange,
-  detectSegmentTransition,
-  checkOnboardingStatus,
-  completeOnboarding,
-  resetOnboarding,
-  getRouteChecks,
-  isInRouteGroup,
-  type NavigationState,
-  type NavigationGuardRefs,
-  type NavigationAction,
+    checkOnboardingStatus,
+    completeOnboarding, detectSegmentTransition, determineNavigation,
+    executeNavigation, getRouteChecks, handleSegmentChange, isInRouteGroup, resetOnboarding, type NavigationAction, type NavigationGuardRefs, type NavigationState
 } from './navigationGuard';
+

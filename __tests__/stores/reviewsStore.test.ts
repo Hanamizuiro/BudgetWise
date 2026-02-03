@@ -37,15 +37,15 @@ jest.mock("@/utils/date", () => ({
 }));
 
 // Import after mocks
-import { useReviewsStore } from "@/stores/reviewsStore";
-import {
-  getRestaurantReviews,
-  getUserReviewForRestaurant,
-  createReview as createReviewService,
-  updateReview as updateReviewService,
-  deleteReview as deleteReviewService,
-} from "@/services/reviewsService";
 import { isOnline } from "@/services/networkDetector";
+import {
+    createReview as createReviewService,
+    deleteReview as deleteReviewService,
+    getRestaurantReviews,
+    getUserReviewForRestaurant,
+    updateReview as updateReviewService,
+} from "@/services/reviewsService";
+import { useReviewsStore } from "@/stores/reviewsStore";
 import { act } from "@testing-library/react-native";
 
 describe("reviewsStore", () => {

@@ -6,14 +6,14 @@
  */
 
 import {
-  getAllRecommendationSections,
-  RecommendationSection,
+    getAllRecommendationSections,
+    RecommendationSection,
 } from "@/services/recommendationsService";
 import { DiningSpot } from "@/services/restaurantService";
 import { useSearchStore } from "@/stores";
 import { logger } from "@/utils/logger";
 import * as Location from "expo-location";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 interface UseRecommendationsResult {
   sections: RecommendationSection[];
@@ -33,6 +33,28 @@ export function useRecommendations(
   const [userLocation, setUserLocation] = useState<
     { latitude: number; longitude: number } | undefined
   >();
+
+  // Use refs for frequently-changing data to prevent excessive re-renders
+  const allSpotsRef = useRef<DiningSpot[]>(allSpots);
+  const searchHistoryRef = useRef<string[]>(searchHistory);
+  const isMountedRef = useRef(true);
+
+  // Update refs when values change
+  useEffect(() => {
+    allSpotsRef.current = allSpots;
+  }, [allSpots]);
+
+  useEffect(() => {
+    searchHistoryRef.current = searchHistory;
+  }, [searchHistory]);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   // Get user location once
   useEffect(() => {
@@ -55,9 +77,13 @@ export function useRecommendations(
     getLocation();
   }, []);
 
-  // Load recommendations
+  // Load recommendations - uses refs for frequently-changing data
   const loadRecommendations = useCallback(async () => {
-    if (!enabled || allSpots.length === 0) {
+    // Use ref values instead of closure values to prevent stale data
+    const spots = allSpotsRef.current;
+    const history = searchHistoryRef.current;
+
+    if (!enabled || spots.length === 0) {
       return;
     }
 
@@ -66,39 +92,60 @@ export function useRecommendations(
 
     try {
       logger.log("[useRecommendations] Loading recommendations...", {
-        spotsCount: allSpots.length,
-        historyCount: searchHistory.length,
+        spotsCount: spots.length,
+        historyCount: history.length,
         hasLocation: !!userLocation,
       });
 
       const recommendationSections = await getAllRecommendationSections(
-        allSpots,
-        searchHistory,
+        spots,
+        history,
         userLocation,
       );
 
-      setSections(recommendationSections);
-      logger.log(
-        "[useRecommendations] Loaded",
-        recommendationSections.length,
-        "sections",
-      );
+      // Only update state if still mounted
+      if (isMountedRef.current) {
+        setSections(recommendationSections);
+        logger.log(
+          "[useRecommendations] Loaded",
+          recommendationSections.length,
+          "sections",
+        );
+      }
     } catch (err) {
-      logger.error("[useRecommendations] Error:", err);
-      setError(
-        err instanceof Error
-          ? err
-          : new Error("Failed to load recommendations"),
-      );
+      if (isMountedRef.current) {
+        logger.error("[useRecommendations] Error:", err);
+        setError(
+          err instanceof Error
+            ? err
+            : new Error("Failed to load recommendations"),
+        );
+      }
     } finally {
-      setIsLoading(false);
+      if (isMountedRef.current) {
+        setIsLoading(false);
+      }
     }
-  }, [enabled, allSpots, searchHistory, userLocation]);
+  }, [enabled, userLocation]); // Only depend on stable values
 
-  // Initial load
+  // Load when enabled, location changes, or when spots become available
   useEffect(() => {
-    loadRecommendations();
-  }, [loadRecommendations]);
+    if (enabled && allSpots.length > 0) {
+      loadRecommendations();
+    }
+  }, [enabled, userLocation, loadRecommendations]);
+
+  // Also reload when allSpots changes significantly (not on every minor update)
+  const prevSpotsLengthRef = useRef(0);
+  useEffect(() => {
+    // Only reload if spots count changed significantly (new data loaded)
+    if (allSpots.length > 0 && prevSpotsLengthRef.current !== allSpots.length) {
+      prevSpotsLengthRef.current = allSpots.length;
+      if (enabled) {
+        loadRecommendations();
+      }
+    }
+  }, [allSpots.length, enabled, loadRecommendations]);
 
   // Refresh function
   const refresh = useCallback(async () => {

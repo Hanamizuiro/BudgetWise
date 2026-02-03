@@ -1,9 +1,9 @@
 /**
  * React Query Hooks
- * 
+ *
  * Custom hooks for data fetching using TanStack Query
  * Provides automatic caching, background refetching, and loading states
- * 
+ *
  * Usage:
  * ```tsx
  * const { data: restaurants, isLoading, error } = useRestaurants();
@@ -13,31 +13,35 @@
  */
 
 import { useAuth } from "@/contexts/AuthContext";
-import { invalidateFavorites, invalidateRestaurant, queryKeys } from "@/lib/queryClient";
 import {
-    addFavorite as addFavoriteService,
-    Favorite,
-    getFavorites,
-    removeFavorite as removeFavoriteService,
+  invalidateFavorites,
+  invalidateRestaurant,
+  queryKeys,
+} from "@/lib/queryClient";
+import {
+  addFavorite as addFavoriteService,
+  Favorite,
+  getFavorites,
+  removeFavorite as removeFavoriteService,
 } from "@/services/favoritesService";
 import {
-    getRestaurantMenuOffline,
-    MenuCategoryWithItems,
+  getRestaurantMenuOffline,
+  MenuCategoryWithItems,
 } from "@/services/menuService";
 import {
-    DiningSpot,
-    getDiningSpotById,
-    getDiningSpotsOffline,
-    getPersonalizedRecommendationsOffline,
-    getTopReviewedRestaurants,
-    searchDiningSpots,
+  DiningSpot,
+  getDiningSpotById,
+  getDiningSpotsOffline,
+  getPersonalizedRecommendationsOffline,
+  getTopReviewedRestaurants,
+  searchDiningSpots,
 } from "@/services/restaurantService";
 import {
-    createReview,
-    deleteReview,
-    getRestaurantReviews,
-    ReviewWithProfile,
-    updateReview,
+  createReview,
+  deleteReview,
+  getRestaurantReviews,
+  ReviewWithProfile,
+  updateReview,
 } from "@/services/reviewsService";
 import { logger } from "@/utils/logger";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -151,7 +155,7 @@ export function useCreateReview() {
         data.rating,
         data.title,
         data.comment,
-        data.visitDate
+        data.visitDate,
       );
       return result;
     },
@@ -240,19 +244,19 @@ export function useFavoritesQuery() {
 }
 
 /**
- * Add a restaurant to favorites
+ * Add a spot to favorites
  */
 export function useAddFavorite() {
   const queryClient = useQueryClient();
   const { user } = useAuth();
 
   return useMutation({
-    mutationFn: async (restaurant: DiningSpot) => {
+    mutationFn: async ({ spot, spotType = "dining" }: { spot: DiningSpot; spotType?: "dining" | "campus_service" }) => {
       if (!user?.id) throw new Error("User not authenticated");
-      const result = await addFavoriteService(user.id, restaurant.id);
+      const result = await addFavoriteService(user.id, spot.id, spotType);
       return result;
     },
-    onMutate: async (restaurant) => {
+    onMutate: async ({ spot, spotType = "dining" }) => {
       // Cancel outgoing refetches
       await queryClient.cancelQueries({
         queryKey: queryKeys.favorites.list(user?.id || ""),
@@ -260,7 +264,7 @@ export function useAddFavorite() {
 
       // Snapshot previous value
       const previousFavorites = queryClient.getQueryData<Favorite[]>(
-        queryKeys.favorites.list(user?.id || "")
+        queryKeys.favorites.list(user?.id || ""),
       );
 
       // Optimistically update
@@ -268,13 +272,14 @@ export function useAddFavorite() {
         const optimisticFavorite: Favorite = {
           id: `temp-${Date.now()}`,
           user_id: user.id,
-          restaurant_id: restaurant.id,
+          dining_spot_id: spotType === "dining" ? spot.id : null,
+          campus_service_id: spotType === "campus_service" ? spot.id : null,
           created_at: new Date().toISOString(),
-          dining_spots: restaurant,
+          dining_spots: spotType === "dining" ? spot : undefined,
         };
         queryClient.setQueryData<Favorite[]>(
           queryKeys.favorites.list(user.id),
-          [...previousFavorites, optimisticFavorite]
+          [...previousFavorites, optimisticFavorite],
         );
       }
 
@@ -285,7 +290,7 @@ export function useAddFavorite() {
       if (context?.previousFavorites && user?.id) {
         queryClient.setQueryData(
           queryKeys.favorites.list(user.id),
-          context.previousFavorites
+          context.previousFavorites,
         );
       }
     },
@@ -301,31 +306,31 @@ export function useAddFavorite() {
 }
 
 /**
- * Remove a restaurant from favorites
+ * Remove a spot from favorites
  */
 export function useRemoveFavorite() {
   const queryClient = useQueryClient();
   const { user } = useAuth();
 
   return useMutation({
-    mutationFn: async (restaurantId: string) => {
+    mutationFn: async ({ spotId, spotType = "dining" }: { spotId: string; spotType?: "dining" | "campus_service" }) => {
       if (!user?.id) throw new Error("User not authenticated");
-      await removeFavoriteService(user.id, restaurantId);
+      await removeFavoriteService(user.id, spotId, spotType);
     },
-    onMutate: async (restaurantId) => {
+    onMutate: async ({ spotId }) => {
       await queryClient.cancelQueries({
         queryKey: queryKeys.favorites.list(user?.id || ""),
       });
 
       const previousFavorites = queryClient.getQueryData<Favorite[]>(
-        queryKeys.favorites.list(user?.id || "")
+        queryKeys.favorites.list(user?.id || ""),
       );
 
       // Optimistically remove
       if (previousFavorites && user?.id) {
         queryClient.setQueryData<Favorite[]>(
           queryKeys.favorites.list(user.id),
-          previousFavorites.filter((f) => f.restaurant_id !== restaurantId)
+          previousFavorites.filter((f) => f.dining_spot_id !== spotId && f.campus_service_id !== spotId),
         );
       }
 
@@ -335,7 +340,7 @@ export function useRemoveFavorite() {
       if (context?.previousFavorites && user?.id) {
         queryClient.setQueryData(
           queryKeys.favorites.list(user.id),
-          context.previousFavorites
+          context.previousFavorites,
         );
       }
     },
@@ -356,7 +361,7 @@ export function useToggleFavorite() {
   const removeFavorite = useRemoveFavorite();
 
   const isFavorite = (restaurantId: string) => {
-    return favorites?.some((f) => f.restaurant_id === restaurantId) ?? false;
+    return favorites?.some((f) => f.dining_spot_id === restaurantId) ?? false;
   };
 
   const toggle = async (restaurant: DiningSpot) => {

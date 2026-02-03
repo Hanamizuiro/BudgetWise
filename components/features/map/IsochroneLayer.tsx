@@ -11,15 +11,18 @@
  * - Toggle visibility
  */
 
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
   getMultipleIsochrones,
   ISOCHRONE_COLORS,
   IsochroneProfile,
   IsochroneResponse,
 } from "@/services/mapboxIsochrone";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type MapboxComponent = React.ComponentType<any>;
 
 interface IsochroneLayerProps {
   /** User's current location */
@@ -35,11 +38,11 @@ interface IsochroneLayerProps {
   /** Line opacity (0-1) */
   lineOpacity?: number;
   /** ShapeSource component from @rnmapbox/maps */
-  ShapeSource: any;
+  ShapeSource: MapboxComponent;
   /** FillLayer component from @rnmapbox/maps */
-  FillLayer: any;
+  FillLayer: MapboxComponent;
   /** LineLayer component from @rnmapbox/maps */
-  LineLayer: any;
+  LineLayer: MapboxComponent;
   /** Callback when isochrone is loaded */
   onLoad?: (response: IsochroneResponse) => void;
   /** Callback when loading fails */
@@ -91,7 +94,7 @@ const IsochroneLayer: React.FC<IsochroneLayerProps> = ({
   onLoad,
   onError,
 }) => {
-  const { isDark } = useTheme();
+  const { isDark: _isDark } = useTheme();
   const [isochroneData, setIsochroneData] = useState<IsochroneResponse | null>(
     null,
   );
@@ -168,12 +171,7 @@ const IsochroneLayer: React.FC<IsochroneLayerProps> = ({
     if (visible && userLocation) {
       fetchIsochrone();
     }
-  }, [
-    visible,
-    userLocation?.latitude,
-    userLocation?.longitude,
-    fetchIsochrone,
-  ]);
+  }, [visible, userLocation, fetchIsochrone]);
 
   // Clear data when hidden
   useEffect(() => {

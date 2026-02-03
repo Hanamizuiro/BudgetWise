@@ -72,8 +72,24 @@ Notifications.setNotificationHandler({
 /**
  * Register for push notifications and get the Expo push token
  * Returns null if permissions are denied or device doesn't support push
+ *
+ * NOTE: Push notifications require Firebase setup (google-services.json for Android).
+ * If Firebase is not configured, the app gracefully falls back to in-app notifications only.
+ * 
+ * To enable push notifications:
+ * 1. Run: eas credentials (and follow prompts for Android push setup)
+ * 2. Download google-services.json from Firebase and place in android/app/
+ * 3. Rebuild the app: npx expo prebuild --clean && npx expo run:android
  */
 export async function registerForPushNotifications(): Promise<PushToken | null> {
+  // Must be a physical device for push notifications
+  if (!Device.isDevice) {
+    logger.log(
+      "[Notifications] Not a physical device. Using in-app notifications only.",
+    );
+    return null;
+  }
+
   // Must be a physical device for push notifications
   if (!Device.isDevice) {
     logger.warn("[Notifications] Push notifications require a physical device");
@@ -130,11 +146,22 @@ export async function registerForPushNotifications(): Promise<PushToken | null> 
     }
 
     return { token, platform };
-  } catch (error) {
-    logger.error(
-      "[Notifications] Failed to register for push notifications:",
-      error,
-    );
+  } catch (error: any) {
+    // E_REGISTRATION_FAILED is expected when Firebase/FCM is not configured (common in development)
+    const errorCode = error?.code || error?.message;
+    if (
+      errorCode === "E_REGISTRATION_FAILED" ||
+      errorCode === "ERR_NOTIFICATIONS_NOT_AVAILABLE"
+    ) {
+      logger.warn(
+        "[Notifications] Push notifications unavailable - FCM may not be configured. This is expected in development without google-services.json",
+      );
+    } else {
+      logger.error(
+        "[Notifications] Failed to register for push notifications:",
+        error,
+      );
+    }
     return null;
   }
 }
@@ -276,6 +303,10 @@ export async function updateNotificationPreferences(
 // Price Change Notifications
 // ============================================================================
 
+// Flag to track if notifications table exists (avoid repeated error logs)
+let notificationsTableChecked = false;
+let notificationsTableExists = true;
+
 /**
  * Get unread price change notifications for the user
  */
@@ -283,6 +314,11 @@ export async function getPriceChangeNotifications(
   userId: string,
   limit: number = 50,
 ): Promise<PriceChangeNotification[]> {
+  // Skip if we already know the table doesn't exist
+  if (notificationsTableChecked && !notificationsTableExists) {
+    return [];
+  }
+
   try {
     const { data, error } = await supabase
       .from("price_change_notifications")
@@ -310,12 +346,24 @@ export async function getPriceChangeNotifications(
       .limit(limit);
 
     if (error) {
+      // Check for table/column not found errors
+      if (error.code === "PGRST205" || error.code === "42703") {
+        notificationsTableChecked = true;
+        notificationsTableExists = false;
+        logger.warn(
+          "[Notifications] price_change_notifications table not configured. Feature disabled.",
+        );
+        return [];
+      }
       logger.error(
         "[Notifications] Failed to fetch price notifications:",
         error,
       );
       return [];
     }
+
+    notificationsTableChecked = true;
+    notificationsTableExists = true;
 
     return (data || []).map((n) => ({
       id: n.id,

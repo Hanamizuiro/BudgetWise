@@ -3,7 +3,6 @@ import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
   CampusServiceSpot,
   checkIsAdmin,
@@ -14,6 +13,7 @@ import {
   updateCampusService,
 } from "@/services/adminService";
 import { supabase } from "@/services/supabase";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { CampusServiceCategory } from "@/types";
 import { compressImage } from "@/utils/imageCompression";
 import { logger } from "@/utils/logger";
@@ -51,7 +51,7 @@ type FormData = {
   hours: string;
   image_url: string;
   is_visible: boolean;
-  has_items_list: boolean; // Enable items/services list feature
+  has_items: boolean; // Enable items/services list feature
 };
 
 const INITIAL_FORM: FormData = {
@@ -66,7 +66,7 @@ const INITIAL_FORM: FormData = {
   hours: "",
   image_url: "",
   is_visible: true,
-  has_items_list: false,
+  has_items: false,
 };
 
 const CATEGORY_ICONS: Record<
@@ -218,7 +218,7 @@ export default function CampusServicesScreen() {
       hours: service.hours || "",
       image_url: service.image_url || "",
       is_visible: service.is_visible,
-      has_items_list: service.has_items_list ?? false,
+      has_items: service.has_items ?? false,
     });
     setLocalImageUri(null);
     setModalVisible(true);
@@ -393,7 +393,7 @@ export default function CampusServicesScreen() {
         hours: formData.hours.trim() || null,
         image_url: imageUrl,
         is_visible: formData.is_visible,
-        has_items_list: formData.has_items_list,
+        has_items: formData.has_items,
       };
 
       let result;
@@ -553,7 +553,14 @@ export default function CampusServicesScreen() {
               ]}
               onPress={openAddModal}
             >
-              <Text style={styles.emptyButtonText}>Add First Service</Text>
+              <Text
+                style={[
+                  styles.emptyButtonText,
+                  { color: theme.colors.textInverse },
+                ]}
+              >
+                Add First Service
+              </Text>
             </TouchableOpacity>
           </View>
         ) : (
@@ -586,7 +593,7 @@ export default function CampusServicesScreen() {
                     <Ionicons
                       name={getFirstCategoryIcon(service.service_category)}
                       size={24}
-                      color="#FFFFFF"
+                      color={theme.colors.textInverse}
                     />
                   </View>
                 )}
@@ -626,7 +633,11 @@ export default function CampusServicesScreen() {
                     </Text>
                   )}
                   <View style={styles.serviceStats}>
-                    <Ionicons name="star" size={12} color="#FFC107" />
+                    <Ionicons
+                      name="star"
+                      size={12}
+                      color={theme.colors.accent}
+                    />
                     <Text
                       style={[
                         styles.statsText,
@@ -647,20 +658,31 @@ export default function CampusServicesScreen() {
                         { backgroundColor: theme.colors.warning },
                       ]}
                     >
-                      <Text style={styles.hiddenText}>Hidden</Text>
+                      <Text
+                        style={[
+                          styles.hiddenText,
+                          { color: theme.colors.textInverse },
+                        ]}
+                      >
+                        Hidden
+                      </Text>
                     </View>
                   )}
                   <TouchableOpacity
                     onPress={() => handleDelete(service)}
                     style={styles.deleteButton}
                   >
-                    <Ionicons name="trash-outline" size={20} color="#F44336" />
+                    <Ionicons
+                      name="trash-outline"
+                      size={20}
+                      color={theme.colors.error}
+                    />
                   </TouchableOpacity>
                 </View>
               </View>
 
               {/* Manage Items Section */}
-              {service.has_items_list && (
+              {service.has_items && (
                 <TouchableOpacity
                   onPress={() =>
                     router.push(
@@ -676,17 +698,25 @@ export default function CampusServicesScreen() {
                   ]}
                 >
                   <View style={styles.manageItemsContent}>
-                    <Ionicons name="cube-outline" size={20} color="#FFFFFF" />
+                    <Ionicons
+                      name="cube-outline"
+                      size={20}
+                      color={theme.colors.textInverse}
+                    />
                     <Text
                       style={[
                         styles.manageItemsSectionText,
-                        { color: "#FFFFFF" },
+                        { color: theme.colors.textInverse },
                       ]}
                     >
                       Manage Items & Services
                     </Text>
                   </View>
-                  <Ionicons name="chevron-forward" size={20} color="#FFFFFF" />
+                  <Ionicons
+                    name="chevron-forward"
+                    size={20}
+                    color={theme.colors.textInverse}
+                  />
                 </TouchableOpacity>
               )}
             </TouchableOpacity>
@@ -819,18 +849,30 @@ export default function CampusServicesScreen() {
                       <Ionicons
                         name={CATEGORY_ICONS[category]}
                         size={16}
-                        color={isSelected ? "#FFFFFF" : theme.colors.primary}
+                        color={
+                          isSelected
+                            ? theme.colors.textInverse
+                            : theme.colors.primary
+                        }
                       />
                       <Text
                         style={[
                           styles.categoryChipText,
-                          { color: isSelected ? "#FFFFFF" : theme.colors.text },
+                          {
+                            color: isSelected
+                              ? theme.colors.textInverse
+                              : theme.colors.text,
+                          },
                         ]}
                       >
                         {SERVICE_CATEGORY_LABELS[category]}
                       </Text>
                       {isSelected && (
-                        <Ionicons name="checkmark" size={14} color="#FFFFFF" />
+                        <Ionicons
+                          name="checkmark"
+                          size={14}
+                          color={theme.colors.textInverse}
+                        />
                       )}
                     </TouchableOpacity>
                   );
@@ -1038,7 +1080,11 @@ export default function CampusServicesScreen() {
                     style={styles.removeImageButton}
                     onPress={removeImage}
                   >
-                    <Ionicons name="close-circle" size={28} color="#F44336" />
+                    <Ionicons
+                      name="close-circle"
+                      size={28}
+                      color={theme.colors.error}
+                    />
                   </TouchableOpacity>
                 </View>
               )}
@@ -1054,11 +1100,25 @@ export default function CampusServicesScreen() {
                   disabled={isUploadingImage}
                 >
                   {isUploadingImage ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
+                    <ActivityIndicator
+                      size="small"
+                      color={theme.colors.textInverse}
+                    />
                   ) : (
                     <>
-                      <Ionicons name="image" size={18} color="#FFFFFF" />
-                      <Text style={styles.imageOptionText}>Upload Image</Text>
+                      <Ionicons
+                        name="image"
+                        size={18}
+                        color={theme.colors.textInverse}
+                      />
+                      <Text
+                        style={[
+                          styles.imageOptionText,
+                          { color: theme.colors.textInverse },
+                        ]}
+                      >
+                        Upload Image
+                      </Text>
                     </>
                   )}
                 </TouchableOpacity>
@@ -1138,9 +1198,9 @@ export default function CampusServicesScreen() {
                   </Text>
                 </View>
                 <Switch
-                  value={formData.has_items_list}
+                  value={formData.has_items}
                   onValueChange={(value) =>
-                    setFormData({ ...formData, has_items_list: value })
+                    setFormData({ ...formData, has_items: value })
                   }
                   trackColor={{
                     false: theme.colors.border,
@@ -1215,7 +1275,6 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   emptyButtonText: {
-    color: "#FFFFFF",
     fontWeight: "600",
   },
   serviceCard: {
@@ -1281,7 +1340,6 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   hiddenText: {
-    color: "#FFFFFF",
     fontSize: 10,
     fontWeight: "600",
   },
@@ -1457,7 +1515,6 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   imageOptionText: {
-    color: "#FFFFFF",
     fontSize: 14,
     fontWeight: "600",
   },

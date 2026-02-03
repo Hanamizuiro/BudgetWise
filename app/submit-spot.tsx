@@ -2,26 +2,26 @@ import { SubmissionQueueStatus } from "@/components/features/offline/OfflineIndi
 import { LocationPickerButton } from "@/components/features/submission/LocationPickerButton";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import {
-  ThemedButton,
-  ThemedInput,
-  ThemedText,
+    ThemedButton,
+    ThemedInput,
+    ThemedText,
 } from "@/components/ui/ThemedComponents";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
-  SpotSubmissionFormData,
-  spotSubmissionSchema,
+    SpotSubmissionFormData,
+    spotSubmissionSchema,
 } from "@/lib/validations";
 import {
-  getOwnerStatus,
-  getUserSubmissions,
-  registerAsOwner,
-  RestaurantOwner,
-  SpotSubmission,
-  submitDiningSpot,
+    getOwnerStatus,
+    getUserSubmissions,
+    registerAsOwner,
+    RestaurantOwner,
+    SpotSubmission,
+    submitDiningSpot,
 } from "@/services/spotSubmissionService";
 import { supabase } from "@/services/supabase";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { compressImage } from "@/utils/imageCompression";
 import { logger } from "@/utils/logger";
@@ -32,16 +32,16 @@ import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
-  ActivityIndicator,
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Image,
+    KeyboardAvoidingView,
+    Platform,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -340,13 +340,13 @@ export default function SubmitSpotScreen() {
   const getStatusColor = (status: string) => {
     switch (status) {
       case "approved":
-        return "#4CAF50";
+        return colors.success;
       case "rejected":
-        return "#F44336";
+        return colors.error;
       case "changes_requested":
-        return "#FF9800";
+        return colors.warning;
       default:
-        return "#2196F3";
+        return colors.info;
     }
   };
 
@@ -441,12 +441,15 @@ export default function SubmitSpotScreen() {
               <View style={styles.featureList}>
                 <View style={styles.featureItem}>
                   <View
-                    style={[styles.featureIcon, { backgroundColor: "#E8F5E9" }]}
+                    style={[
+                      styles.featureIcon,
+                      { backgroundColor: colors.successBackground },
+                    ]}
                   >
                     <Ionicons
                       name="checkmark-circle"
                       size={20}
-                      color="#4CAF50"
+                      color={colors.success}
                     />
                   </View>
                   <ThemedText variant="small" color="secondary">
@@ -455,9 +458,12 @@ export default function SubmitSpotScreen() {
                 </View>
                 <View style={styles.featureItem}>
                   <View
-                    style={[styles.featureIcon, { backgroundColor: "#E3F2FD" }]}
+                    style={[
+                      styles.featureIcon,
+                      { backgroundColor: colors.infoBackground },
+                    ]}
                   >
-                    <Ionicons name="people" size={20} color="#2196F3" />
+                    <Ionicons name="people" size={20} color={colors.info} />
                   </View>
                   <ThemedText variant="small" color="secondary">
                     Reach thousands of students
@@ -465,9 +471,12 @@ export default function SubmitSpotScreen() {
                 </View>
                 <View style={styles.featureItem}>
                   <View
-                    style={[styles.featureIcon, { backgroundColor: "#FFF3E0" }]}
+                    style={[
+                      styles.featureIcon,
+                      { backgroundColor: colors.warningBackground },
+                    ]}
                   >
-                    <Ionicons name="star" size={20} color="#FF9800" />
+                    <Ionicons name="star" size={20} color={colors.warning} />
                   </View>
                   <ThemedText variant="small" color="secondary">
                     Get reviews & build reputation
@@ -708,12 +717,12 @@ export default function SubmitSpotScreen() {
                         <View
                           style={[
                             styles.notesContainer,
-                            { backgroundColor: "#FFEBEE" },
+                            { backgroundColor: colors.errorBackground },
                           ]}
                         >
                           <ThemedText
                             variant="small"
-                            style={{ color: "#D32F2F" }}
+                            style={{ color: colors.error }}
                           >
                             <ThemedText weight="semiBold">
                               Rejection Reason:{" "}
@@ -722,7 +731,12 @@ export default function SubmitSpotScreen() {
                           </ThemedText>
                         </View>
                       )}
-                      <View style={styles.submissionFooter}>
+                      <View
+                        style={[
+                          styles.submissionFooter,
+                          { borderTopColor: colors.border },
+                        ]}
+                      >
                         <ThemedText variant="small" color="secondary">
                           Submitted{" "}
                           {new Date(submission.created_at).toLocaleDateString()}
@@ -758,7 +772,12 @@ export default function SubmitSpotScreen() {
 
           {currentStep === "form" && (
             <View style={[styles.card, { backgroundColor: colors.surface }]}>
-              <View style={styles.formHeader}>
+              <View
+                style={[
+                  styles.formHeader,
+                  { borderBottomColor: colors.border },
+                ]}
+              >
                 <TouchableOpacity
                   onPress={() => setCurrentStep("submissions")}
                   style={styles.formBackButton}
@@ -994,7 +1013,11 @@ export default function SubmitSpotScreen() {
                       { backgroundColor: colors.backgroundSecondary },
                     ]}
                   >
-                    <Ionicons name="image" size={18} color={colors.textSecondary} />
+                    <Ionicons
+                      name="image"
+                      size={18}
+                      color={colors.textSecondary}
+                    />
                   </View>
                   <ThemedText variant="body" weight="bold">
                     Store Image
@@ -1013,7 +1036,11 @@ export default function SubmitSpotScreen() {
                       style={styles.removeImageButton}
                       onPress={removeImage}
                     >
-                      <Ionicons name="close-circle" size={28} color="#F44336" />
+                      <Ionicons
+                        name="close-circle"
+                        size={28}
+                        color={colors.error}
+                      />
                     </TouchableOpacity>
                   </View>
                 )}
@@ -1028,11 +1055,23 @@ export default function SubmitSpotScreen() {
                   disabled={isUploadingImage || isSaving}
                 >
                   {isUploadingImage ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
+                    <ActivityIndicator
+                      size="small"
+                      color={colors.textInverse}
+                    />
                   ) : (
                     <>
-                      <Ionicons name="cloud-upload" size={20} color="#FFFFFF" />
-                      <Text style={styles.uploadButtonText}>
+                      <Ionicons
+                        name="cloud-upload"
+                        size={20}
+                        color={colors.textInverse}
+                      />
+                      <Text
+                        style={[
+                          styles.uploadButtonText,
+                          { color: colors.textInverse },
+                        ]}
+                      >
                         {localImageUri ? "Change Image" : "Upload Image"}
                       </Text>
                     </>
@@ -1251,7 +1290,6 @@ const styles = StyleSheet.create({
   notesContainer: { padding: 12, borderRadius: 10, marginBottom: 8 },
   submissionFooter: {
     borderTopWidth: 1,
-    borderTopColor: "#E0E0E0",
     paddingTop: 12,
     marginTop: 8,
   },
@@ -1264,7 +1302,6 @@ const styles = StyleSheet.create({
     marginBottom: 24,
     paddingBottom: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E0E0E0",
   },
   formBackButton: {
     width: 40,
@@ -1334,7 +1371,6 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   uploadButtonText: {
-    color: "#FFFFFF",
     fontSize: 15,
     fontWeight: "600",
   },

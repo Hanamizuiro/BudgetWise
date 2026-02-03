@@ -11,29 +11,30 @@
  * - Success/error states
  */
 
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
-    getReportCategoriesForType,
-    REPORT_CATEGORIES,
-    ReportCategory,
-    ReportTargetType,
-    submitReport,
+  getReportCategoriesForType,
+  REPORT_CATEGORIES,
+  ReportCategory,
+  ReportTargetType,
+  submitReport,
 } from "@/services/reportService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useState } from "react";
 import {
-    ActivityIndicator,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 interface ReportModalProps {
   visible: boolean;
@@ -67,6 +68,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
   targetName,
 }) => {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const [selectedCategory, setSelectedCategory] =
     useState<ReportCategory | null>(null);
   const [description, setDescription] = useState("");
@@ -90,7 +92,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
       targetType,
       targetId,
       selectedCategory,
-      description
+      description,
     );
 
     if (result.success) {
@@ -129,7 +131,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
 
   const renderSelectState = () => (
     <>
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <TouchableOpacity onPress={handleClose} style={styles.closeButton}>
           <Ionicons name="close" size={24} color={theme.colors.text} />
         </TouchableOpacity>
@@ -175,7 +177,10 @@ export const ReportModal: React.FC<ReportModalProps> = ({
             >
               <View style={styles.categoryContent}>
                 <Text
-                  style={[styles.categoryLabel, { color: isSelected ? "#FFFFFF" : theme.colors.text }]}
+                  style={[
+                    styles.categoryLabel,
+                    { color: isSelected ? "#FFFFFF" : theme.colors.text },
+                  ]}
                 >
                   {config.label}
                 </Text>

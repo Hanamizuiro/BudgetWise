@@ -11,9 +11,10 @@
  */
 
 import OptimizedImage from "@/components/common/OptimizedImage";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { DiningSpot, formatPriceRange } from "@/services/restaurantService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { restaurantCardLabel } from "@/utils/accessibility";
+import { isValidImageUrl } from "@/utils/validation";
 import { Ionicons } from "@expo/vector-icons";
 import React, { memo, useCallback } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
@@ -83,7 +84,9 @@ const RestaurantCard = memo<RestaurantCardProps>(
         <View style={styles.imageContainer}>
           <OptimizedImage
             source={
-              restaurant.image_url || require("@/assets/images/logo-bg.png")
+              isValidImageUrl(restaurant.image_url)
+                ? restaurant.image_url!
+                : require("@/assets/images/logo-bg.png")
             }
             style={[
               styles.image,

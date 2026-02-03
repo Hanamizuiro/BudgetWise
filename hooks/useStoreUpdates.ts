@@ -1,0 +1,109 @@
+/**
+ * useStoreUpdates Hook
+ *
+ * Hook to check for store updates when the app is opened
+ * or comes to foreground. Shows a modal with updates from
+ * stores the user has favorited.
+ */
+
+import {
+  getUnreadStoreUpdates,
+  getUnreadUpdateCount,
+  UserStoreUpdate,
+} from "@/services/storeUpdateService";
+import { useCallback, useEffect, useState } from "react";
+import { AppState, AppStateStatus } from "react-native";
+
+interface UseStoreUpdatesResult {
+  updates: UserStoreUpdate[];
+  unreadCount: number;
+  isLoading: boolean;
+  showModal: boolean;
+  setShowModal: (show: boolean) => void;
+  refreshUpdates: () => Promise<void>;
+  clearUpdates: () => void;
+}
+
+export function useStoreUpdates(userId: string | null): UseStoreUpdatesResult {
+  const [updates, setUpdates] = useState<UserStoreUpdate[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [isLoading, setIsLoading] = useState(false);
+  const [showModal, setShowModal] = useState(false);
+  const [hasCheckedOnMount, setHasCheckedOnMount] = useState(false);
+
+  const fetchUpdates = useCallback(async () => {
+    if (!userId) {
+      setUpdates([]);
+      setUnreadCount(0);
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const [fetchedUpdates, count] = await Promise.all([
+        getUnreadStoreUpdates(userId),
+        getUnreadUpdateCount(userId),
+      ]);
+
+      setUpdates(fetchedUpdates);
+      setUnreadCount(count);
+
+      // Show modal if there are unread updates and this is the first check
+      if (!hasCheckedOnMount && count > 0) {
+        setShowModal(true);
+        setHasCheckedOnMount(true);
+      }
+    } catch (error) {
+      console.error("Error fetching store updates:", error);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [userId, hasCheckedOnMount]);
+
+  const refreshUpdates = useCallback(async () => {
+    await fetchUpdates();
+  }, [fetchUpdates]);
+
+  const clearUpdates = useCallback(() => {
+    setUpdates([]);
+    setUnreadCount(0);
+    setShowModal(false);
+  }, []);
+
+  // Fetch updates on mount
+  useEffect(() => {
+    if (userId) {
+      fetchUpdates();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]); // Only depend on userId - fetchUpdates changes on hasCheckedOnMount which we don't want to trigger re-fetch
+
+  // Listen for app state changes to refresh when app comes to foreground
+  useEffect(() => {
+    const handleAppStateChange = (nextAppState: AppStateStatus) => {
+      if (nextAppState === "active" && userId) {
+        // App became active - refresh updates
+        fetchUpdates();
+      }
+    };
+
+    const subscription = AppState.addEventListener(
+      "change",
+      handleAppStateChange,
+    );
+
+    return () => {
+      subscription.remove();
+    };
+  }, [userId, fetchUpdates]);
+
+  return {
+    updates,
+    unreadCount,
+    isLoading,
+    showModal,
+    setShowModal,
+    refreshUpdates,
+    clearUpdates,
+  };
+}

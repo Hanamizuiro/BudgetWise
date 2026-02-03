@@ -3,19 +3,19 @@ import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
     DiningSpot,
     getOwnedRestaurants,
     updateDiningSpot,
 } from "@/services/restaurantService";
 import { supabase } from "@/services/supabase";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { compressImage } from "@/utils/imageCompression";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
     Image,
@@ -31,6 +31,7 @@ import {
 
 export default function EditRestaurantScreen() {
   const { theme } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const { user } = useAuth();
   const router = useRouter();
   const { showAlert, AlertComponent } = useCustomAlert();
@@ -107,7 +108,7 @@ export default function EditRestaurantScreen() {
       }
 
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
+        mediaTypes: ["images"],
         allowsEditing: true,
         aspect: [16, 9],
         quality: 0.8,
@@ -141,7 +142,7 @@ export default function EditRestaurantScreen() {
   };
 
   const uploadImageToStorage = async (
-    restaurantId: string
+    restaurantId: string,
   ): Promise<string | null> => {
     if (!localImageUri) return formData.image_url || null;
 
@@ -204,7 +205,8 @@ export default function EditRestaurantScreen() {
     if (!formData.latitude || !formData.longitude) {
       showAlert({
         title: "Validation Error",
-        message: "Location coordinates are required. Use the map picker or enter manually.",
+        message:
+          "Location coordinates are required. Use the map picker or enter manually.",
         buttons: [{ text: "OK" }],
       });
       return;
@@ -212,7 +214,7 @@ export default function EditRestaurantScreen() {
 
     const lat = parseFloat(formData.latitude);
     const lng = parseFloat(formData.longitude);
-    
+
     if (isNaN(lat) || isNaN(lng)) {
       showAlert({
         title: "Invalid Location",
@@ -346,8 +348,17 @@ export default function EditRestaurantScreen() {
         {/* Basic Information Section */}
         <View style={styles.formSection}>
           <View style={styles.sectionHeader}>
-            <View style={[styles.sectionIcon, { backgroundColor: "#E8F5E9" }]}>
-              <Ionicons name="storefront" size={18} color="#4CAF50" />
+            <View
+              style={[
+                styles.sectionIcon,
+                { backgroundColor: theme.colors.successBackground },
+              ]}
+            >
+              <Ionicons
+                name="storefront"
+                size={18}
+                color={theme.colors.success}
+              />
             </View>
             <ThemedText variant="body" weight="bold">
               Basic Information
@@ -415,7 +426,10 @@ export default function EditRestaurantScreen() {
             placeholderTextColor={theme.colors.textSecondary}
           />
           <Text
-            style={[styles.formHelperText, { color: theme.colors.textSecondary }]}
+            style={[
+              styles.formHelperText,
+              { color: theme.colors.textSecondary },
+            ]}
           >
             Separate multiple categories with commas
           </Text>
@@ -424,8 +438,13 @@ export default function EditRestaurantScreen() {
         {/* Location Section */}
         <View style={styles.formSection}>
           <View style={styles.sectionHeader}>
-            <View style={[styles.sectionIcon, { backgroundColor: "#E3F2FD" }]}>
-              <Ionicons name="location" size={18} color="#2196F3" />
+            <View
+              style={[
+                styles.sectionIcon,
+                { backgroundColor: theme.colors.infoBackground },
+              ]}
+            >
+              <Ionicons name="location" size={18} color={theme.colors.info} />
             </View>
             <ThemedText variant="body" weight="bold">
               Location
@@ -509,8 +528,13 @@ export default function EditRestaurantScreen() {
         {/* Contact & Hours Section */}
         <View style={styles.formSection}>
           <View style={styles.sectionHeader}>
-            <View style={[styles.sectionIcon, { backgroundColor: "#FFF3E0" }]}>
-              <Ionicons name="call" size={18} color="#FF9800" />
+            <View
+              style={[
+                styles.sectionIcon,
+                { backgroundColor: theme.colors.warningBackground },
+              ]}
+            >
+              <Ionicons name="call" size={18} color={theme.colors.warning} />
             </View>
             <ThemedText variant="body" weight="bold">
               Contact & Hours
@@ -578,8 +602,13 @@ export default function EditRestaurantScreen() {
         {/* Store Image Section */}
         <View style={styles.formSection}>
           <View style={styles.sectionHeader}>
-            <View style={[styles.sectionIcon, { backgroundColor: "#F3E5F5" }]}>
-              <Ionicons name="image" size={18} color="#9C27B0" />
+            <View
+              style={[
+                styles.sectionIcon,
+                { backgroundColor: theme.colors.purpleBackground },
+              ]}
+            >
+              <Ionicons name="image" size={18} color={theme.colors.purple} />
             </View>
             <ThemedText variant="body" weight="bold">
               Store Image
@@ -598,7 +627,11 @@ export default function EditRestaurantScreen() {
                 style={styles.removeImageButton}
                 onPress={removeImage}
               >
-                <Ionicons name="close-circle" size={28} color="#F44336" />
+                <Ionicons
+                  name="close-circle"
+                  size={28}
+                  color={theme.colors.error}
+                />
               </TouchableOpacity>
             </View>
           )}
@@ -613,12 +646,21 @@ export default function EditRestaurantScreen() {
             disabled={isUploadingImage}
           >
             {isUploadingImage ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
+              <ActivityIndicator
+                size="small"
+                color={theme.colors.textInverse}
+              />
             ) : (
               <>
-                <Ionicons name="cloud-upload" size={20} color="#FFFFFF" />
+                <Ionicons
+                  name="cloud-upload"
+                  size={20}
+                  color={theme.colors.textInverse}
+                />
                 <Text style={styles.uploadButtonText}>
-                  {localImageUri || formData.image_url ? "Change Image" : "Upload Image"}
+                  {localImageUri || formData.image_url
+                    ? "Change Image"
+                    : "Upload Image"}
                 </Text>
               </>
             )}
@@ -662,7 +704,7 @@ export default function EditRestaurantScreen() {
           disabled={isSaving}
         >
           {isSaving ? (
-            <ActivityIndicator size="small" color="#FFF" />
+            <ActivityIndicator size="small" color={theme.colors.textInverse} />
           ) : (
             <Text style={styles.saveButtonText}>Update Restaurant</Text>
           )}
@@ -672,134 +714,135 @@ export default function EditRestaurantScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingTop: 60,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-  },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 32,
-  },
-  emptyText: {
-    marginTop: 16,
-    textAlign: "center",
-  },
-  formScroll: {
-    flex: 1,
-  },
-  formContent: {
-    padding: 20,
-    paddingBottom: 40,
-  },
-  formSection: {
-    marginBottom: 24,
-  },
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    marginBottom: 8,
-  },
-  sectionIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  formLabel: {
-    marginBottom: 8,
-    marginTop: 12,
-  },
-  formHelperText: {
-    fontSize: 12,
-    marginTop: 4,
-    fontStyle: "italic",
-  },
-  input: {
-    borderWidth: 1,
-    borderRadius: 8,
-    padding: 12,
-    fontSize: 16,
-  },
-  textArea: {
-    height: 100,
-    textAlignVertical: "top",
-  },
-  coordRow: {
-    flexDirection: "row",
-    gap: 12,
-    marginTop: 8,
-  },
-  coordInput: {
-    flex: 1,
-  },
-  coordLabel: {
-    marginBottom: 4,
-  },
-  saveButton: {
-    marginTop: 32,
-    padding: 16,
-    borderRadius: 8,
-    alignItems: "center",
-  },
-  saveButtonText: {
-    color: "#FFF",
-    fontSize: 16,
-    fontWeight: "bold",
-  },
-  imagePreviewContainer: {
-    position: "relative",
-    marginBottom: 12,
-    borderRadius: 8,
-    overflow: "hidden",
-  },
-  imagePreview: {
-    width: "100%",
-    height: 200,
-    borderRadius: 8,
-  },
-  removeImageButton: {
-    position: "absolute",
-    top: 8,
-    right: 8,
-    backgroundColor: "rgba(255, 255, 255, 0.9)",
-    borderRadius: 14,
-  },
-  uploadButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 8,
-    gap: 8,
-    marginBottom: 12,
-  },
-  uploadButtonText: {
-    color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "600",
-  },
-  orText: {
-    fontSize: 12,
-    marginBottom: 8,
-    textAlign: "center",
-  },
-});
+const createStyles = (theme: { colors: Record<string, string> }) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+    },
+    loadingContainer: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 20,
+      paddingTop: 60,
+      paddingBottom: 16,
+      borderBottomWidth: 1,
+    },
+    emptyContainer: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+      padding: 32,
+    },
+    emptyText: {
+      marginTop: 16,
+      textAlign: "center",
+    },
+    formScroll: {
+      flex: 1,
+    },
+    formContent: {
+      padding: 20,
+      paddingBottom: 40,
+    },
+    formSection: {
+      marginBottom: 24,
+    },
+    sectionHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      marginBottom: 8,
+    },
+    sectionIcon: {
+      width: 32,
+      height: 32,
+      borderRadius: 8,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    formLabel: {
+      marginBottom: 8,
+      marginTop: 12,
+    },
+    formHelperText: {
+      fontSize: 12,
+      marginTop: 4,
+      fontStyle: "italic",
+    },
+    input: {
+      borderWidth: 1,
+      borderRadius: 8,
+      padding: 12,
+      fontSize: 16,
+    },
+    textArea: {
+      height: 100,
+      textAlignVertical: "top",
+    },
+    coordRow: {
+      flexDirection: "row",
+      gap: 12,
+      marginTop: 8,
+    },
+    coordInput: {
+      flex: 1,
+    },
+    coordLabel: {
+      marginBottom: 4,
+    },
+    saveButton: {
+      marginTop: 32,
+      padding: 16,
+      borderRadius: 8,
+      alignItems: "center",
+    },
+    saveButtonText: {
+      color: theme.colors.textInverse,
+      fontSize: 16,
+      fontWeight: "bold",
+    },
+    imagePreviewContainer: {
+      position: "relative",
+      marginBottom: 12,
+      borderRadius: 8,
+      overflow: "hidden",
+    },
+    imagePreview: {
+      width: "100%",
+      height: 200,
+      borderRadius: 8,
+    },
+    removeImageButton: {
+      position: "absolute",
+      top: 8,
+      right: 8,
+      backgroundColor: theme.colors.surface,
+      borderRadius: 14,
+    },
+    uploadButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      borderRadius: 8,
+      gap: 8,
+      marginBottom: 12,
+    },
+    uploadButtonText: {
+      color: theme.colors.textInverse,
+      fontSize: 14,
+      fontWeight: "600",
+    },
+    orText: {
+      fontSize: 12,
+      marginBottom: 8,
+      textAlign: "center",
+    },
+  });

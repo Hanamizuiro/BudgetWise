@@ -8,10 +8,10 @@ import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import React, { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withTiming,
+    useAnimatedStyle,
+    useSharedValue,
+    withRepeat,
+    withTiming,
 } from "react-native-reanimated";
 
 interface SkeletonProps {
@@ -352,6 +352,99 @@ export function NotificationItemSkeleton() {
 }
 
 /**
+ * For You Screen Skeleton - matches the For You page UI with header and horizontal sections
+ */
+export function ForYouSkeleton() {
+  const { theme } = useTheme();
+
+  // Single horizontal section skeleton
+  const renderSectionSkeleton = (key: number) => (
+    <View key={key} style={styles.forYouSection}>
+      {/* Section Header */}
+      <View style={styles.forYouSectionHeader}>
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <Skeleton
+            width={24}
+            height={24}
+            borderRadius={12}
+            style={{ marginRight: 10 }}
+          />
+          <View>
+            <Skeleton width={100} height={18} style={{ marginBottom: 4 }} />
+            <Skeleton width={140} height={12} />
+          </View>
+        </View>
+      </View>
+
+      {/* Horizontal Cards */}
+      <View style={styles.forYouScrollContent}>
+        {[1, 2, 3].map((cardKey) => (
+          <View
+            key={cardKey}
+            style={[
+              styles.forYouCard,
+              { backgroundColor: theme.colors.surface },
+            ]}
+          >
+            {/* Card Icon Header */}
+            <View
+              style={{
+                flexDirection: "row",
+                padding: 10,
+                alignItems: "center",
+              }}
+            >
+              <Skeleton width={32} height={32} borderRadius={16} />
+            </View>
+            {/* Card Content */}
+            <View style={{ padding: 10, paddingTop: 0 }}>
+              <Skeleton width={100} height={14} style={{ marginBottom: 6 }} />
+              <Skeleton width={70} height={12} style={{ marginBottom: 8 }} />
+              <Skeleton width={50} height={16} />
+            </View>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+
+  return (
+    <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
+      {/* Header Skeleton */}
+      <View
+        style={[
+          styles.forYouHeader,
+          {
+            backgroundColor: theme.colors.background,
+            borderBottomWidth: 1,
+            borderBottomColor: theme.colors.border,
+          },
+        ]}
+      >
+        <View style={{ flex: 1 }}>
+          {/* Title */}
+          <Skeleton width={120} height={32} style={{ marginBottom: 4 }} />
+        </View>
+
+        {/* View Toggle Buttons */}
+        <View style={{ flexDirection: "row", gap: 2 }}>
+          <Skeleton width={34} height={34} borderRadius={8} />
+          <Skeleton width={34} height={34} borderRadius={8} />
+        </View>
+
+        {/* Edit Button */}
+        <Skeleton width={70} height={40} borderRadius={24} />
+      </View>
+
+      {/* Sections Content */}
+      <View style={{ flex: 1, paddingTop: 16 }}>
+        {[1, 2, 3].map((sectionKey) => renderSectionSkeleton(sectionKey))}
+      </View>
+    </View>
+  );
+}
+
+/**
  * Full Screen Loading Skeleton - for main content areas
  */
 export function LoadingScreenSkeleton({
@@ -427,6 +520,37 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 16,
   },
+  forYouHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    paddingHorizontal: 20,
+    paddingTop: 60,
+    paddingBottom: 16,
+    gap: 12,
+  },
+  forYouSection: {
+    marginBottom: 24,
+  },
+  forYouSectionHeader: {
+    paddingHorizontal: 20,
+    marginBottom: 12,
+  },
+  forYouScrollContent: {
+    flexDirection: "row",
+    paddingHorizontal: 20,
+    gap: 12,
+  },
+  forYouCard: {
+    width: 144,
+    borderRadius: 12,
+    overflow: "hidden",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
   dashboardSkeleton: {
     padding: 16,
   },
@@ -477,4 +601,5 @@ export default {
   DashboardStatsSkeleton,
   NotificationItemSkeleton,
   LoadingScreenSkeleton,
+  ForYouSkeleton,
 };

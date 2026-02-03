@@ -1,20 +1,22 @@
 import FilterSheet, {
   FilterSheetRef,
 } from "@/components/features/map/FilterSheet";
+import IsochroneLayer from "@/components/features/map/IsochroneLayer";
 import LongPressLocationPopup, {
   LongPressLocation,
 } from "@/components/features/map/LongPressLocationPopup";
 import MapLayerToggle from "@/components/features/map/MapLayerToggle";
 import NavigationPanel from "@/components/features/map/NavigationPanel";
+import OfflineMapSettings from "@/components/features/map/OfflineMapSettings";
 import SearchBar from "@/components/features/map/SearchBar";
-import TravelModeSelector from "@/components/features/map/TravelModeSelector";
 import RestaurantBottomSheet from "@/components/features/restaurant/RestaurantBottomSheet";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { LOCATION, NAVIGATION, TIMING } from "@/constants/config";
 import { useAuth } from "@/contexts/AuthContext";
 import { useMapFocus } from "@/contexts/MapFocusContext";
+import { useAStarPathfinding } from "@/hooks/useAStarPathfinding";
 import { useDebounce } from "@/hooks/useDebounce";
-import { TravelMode } from "@/hooks/useMapRouting";
+import { pathToGeoJSON } from "@/services/astarPathfinding";
 import { getDirections as getMapboxDirections } from "@/services/mapboxDirections";
 import { isOnline } from "@/services/networkDetector";
 import {
@@ -23,19 +25,26 @@ import {
   unsubscribeChannel,
 } from "@/services/realtimeSync";
 import {
+  CampusService,
   DiningSpot,
+  getCampusServicesForMap,
   getDiningSpotsOffline,
 } from "@/services/restaurantService";
 import { useMapLayerStore } from "@/stores";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
-import { DiningSpotWithHighlight, LineStringGeometry, RouteFeature, RouteStep } from "@/types";
+import {
+  LineStringGeometry,
+  RouteFeature,
+  RouteStep,
+  UnifiedSpot,
+  UnifiedSpotWithHighlight,
+} from "@/types";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import {
   clusterCircleColor,
   clusterCircleRadius,
   convertToGeoJSON,
-  heatmapConfig,
 } from "@/utils/mapClustering";
 import { Ionicons } from "@expo/vector-icons";
 import BottomSheet from "@gorhom/bottom-sheet";
@@ -51,22 +60,32 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 // Initialize Mapbox with error handling, but guard against module load failures so tabs can still register
 const mapboxToken =
   Constants.expoConfig?.extra?.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN ||
   "pk.PLACEHOLDER";
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 let MapView: any = null;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 let Camera: any = null;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 let LocationPuck: any = null;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 let ShapeSource: any = null;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 let LineLayer: any = null;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 let CircleLayer: any = null;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 let SymbolLayer: any = null;
-let HeatmapLayer: any = null;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let FillLayer: any = null;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 let Images: any = null;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 let MarkerView: any = null;
 let mapboxInitializationError: Error | null = null;
 
@@ -103,7 +122,7 @@ try {
   LineLayer = MapboxModule?.LineLayer ?? null;
   CircleLayer = MapboxModule?.CircleLayer ?? null;
   SymbolLayer = MapboxModule?.SymbolLayer ?? null;
-  HeatmapLayer = MapboxModule?.HeatmapLayer ?? null;
+  FillLayer = MapboxModule?.FillLayer ?? null;
   Images = MapboxModule?.Images ?? null;
   MarkerView = MapboxModule?.MarkerView ?? null;
 
@@ -115,7 +134,7 @@ try {
     LineLayer: !!LineLayer,
     CircleLayer: !!CircleLayer,
     SymbolLayer: !!SymbolLayer,
-    HeatmapLayer: !!HeatmapLayer,
+    FillLayer: !!FillLayer,
     Images: !!Images,
   });
 } catch (error) {
@@ -134,8 +153,14 @@ const MapScreen: React.FC = () => {
   const { request: focusRequest, clearRequest } = useMapFocus();
   const { showAlert, AlertComponent } = useCustomAlert();
 
+  // A* Pathfinding for offline navigation
+  const { isReady: isAStarReady, calculatePath: calculateAStarPath } =
+    useAStarPathfinding();
+
   const [diningSpots, setDiningSpots] = useState<DiningSpot[]>([]);
-  const [selectedSpot, setSelectedSpot] = useState<DiningSpot | null>(null);
+  const [campusServices, setCampusServices] = useState<CampusService[]>([]);
+  const [selectedSpot, setSelectedSpot] =
+    useState<UnifiedSpotWithHighlight | null>(null);
   const [budget, setBudget] = useState<string>("");
   const [maxBudget, setMaxBudget] = useState<number | undefined>(undefined);
 
@@ -164,19 +189,25 @@ const MapScreen: React.FC = () => {
   const [totalRouteDistance, setTotalRouteDistance] = useState<number>(0);
   const [isMapReady, setIsMapReady] = useState(false);
   const [, setIsOfflineMode] = useState(!isOnline());
-  const [showHeatmap] = useState(false);
   // Layer visibility from store - persisted via MMKV
   const { showFoodSpots, showCampusServices } = useMapLayerStore();
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null); // GPS accuracy in meters
   const [userHeading, setUserHeading] = useState<number | null>(null); // Compass heading
   const [isRerouting, setIsRerouting] = useState(false); // Show rerouting state
   const [navigationDestination, setNavigationDestination] =
-    useState<DiningSpot | null>(null); // Current navigation target
-  const [distanceFromRoute, setDistanceFromRoute] = useState<number>(0); // Distance from closest point on route
-  const [travelMode, setTravelMode] = useState<TravelMode>("walking"); // Travel mode for directions
+    useState<UnifiedSpot | null>(null); // Current navigation target
+  const [_distanceFromRoute, setDistanceFromRoute] = useState<number>(0); // Distance from closest point on route
   const [longPressLocation, setLongPressLocation] =
     useState<LongPressLocation | null>(null); // Long-press dropped pin
   const [showLongPressPopup, setShowLongPressPopup] = useState(false); // Show dropped pin popup
+
+  // Walk radius (isochrone) visibility toggle
+  const [showWalkRadius, setShowWalkRadius] = useState(false);
+  // Offline map settings modal
+  const [showOfflineMapModal, setShowOfflineMapModal] = useState(false);
+  // Track if filter sheet is open to prevent overlapping with restaurant sheet
+  const [isFilterSheetOpen, setIsFilterSheetOpen] = useState(false);
+  const isFilterSheetOpenRef = useRef(false); // Ref for immediate access in callbacks
 
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
   const isMountedRef = useRef(true);
@@ -206,35 +237,42 @@ const MapScreen: React.FC = () => {
   const HEADING_SMOOTHING_ALPHA = 0.3; // Heading smoothing factor (lower = smoother)
 
   const sheetRef = useRef<BottomSheet>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const cameraRef = useRef<any>(null);
   const snapPoints = useMemo(() => ["25%", "50%", "90%"], []);
 
+  // Combine dining spots and campus services into unified spots with spot_type
+  const allSpots = useMemo((): UnifiedSpot[] => {
+    const diningWithType: UnifiedSpot[] = diningSpots.map((spot) => ({
+      ...spot,
+      spot_type: "dining" as const,
+    }));
+
+    const servicesWithType: UnifiedSpot[] = campusServices.map((spot) => ({
+      ...spot,
+      spot_type: "campus_service" as const,
+    }));
+
+    return [...diningWithType, ...servicesWithType];
+  }, [diningSpots, campusServices]);
+
   // Filter spots based on layer toggle states
   const filteredSpots = useMemo(() => {
-    return diningSpots.filter((spot) => {
-      const isFood = !spot.spot_type || spot.spot_type === "dining";
-      const isService = spot.spot_type === "campus_service";
-
-      // Show based on toggle states
-      if (isFood && showFoodSpots) return true;
-      if (isService && showCampusServices) return true;
+    return allSpots.filter((spot) => {
+      if (spot.spot_type === "dining" && showFoodSpots) return true;
+      if (spot.spot_type === "campus_service" && showCampusServices)
+        return true;
       return false;
     });
-  }, [diningSpots, showFoodSpots, showCampusServices]);
+  }, [allSpots, showFoodSpots, showCampusServices]);
 
   // Calculate spot counts for toggle badges
-  const spotCounts = useMemo(() => {
-    let foodCount = 0;
-    let serviceCount = 0;
-    diningSpots.forEach((spot) => {
-      if (!spot.spot_type || spot.spot_type === "dining") {
-        foodCount++;
-      } else if (spot.spot_type === "campus_service") {
-        serviceCount++;
-      }
-    });
-    return { foodCount, serviceCount };
-  }, [diningSpots]);
+  const _spotCounts = useMemo(() => {
+    return {
+      foodCount: diningSpots.length,
+      serviceCount: campusServices.length,
+    };
+  }, [diningSpots, campusServices]);
 
   const spotsGeoJSON = useMemo(
     () => convertToGeoJSON(filteredSpots),
@@ -242,10 +280,10 @@ const MapScreen: React.FC = () => {
   );
 
   const spotsById = useMemo(() => {
-    const map = new Map<string, DiningSpot>();
-    diningSpots.forEach((spot) => map.set(spot.id, spot));
+    const map = new Map<string, UnifiedSpot>();
+    allSpots.forEach((spot) => map.set(spot.id, spot));
     return map;
-  }, [diningSpots]);
+  }, [allSpots]);
 
   const safeSetCamera = useCallback(
     (config: Record<string, unknown>) => {
@@ -256,6 +294,7 @@ const MapScreen: React.FC = () => {
   );
 
   // Ref for Mapbox cluster expansion helpers
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const diningSpotsSourceRef = useRef<any>(null);
 
   // Calculate distance between two coordinates using geolib (more accurate than custom Haversine)
@@ -661,7 +700,7 @@ const MapScreen: React.FC = () => {
                     geometry: trimmedGeometry,
                     remainingDistance,
                     distanceFromRoute: routeDeviation,
-                    snappedPosition,
+                    snappedPosition: _snappedPosition,
                   } = getTrimmedRoute(
                     fullRouteGeometry,
                     smoothedLocation.latitude,
@@ -862,30 +901,34 @@ const MapScreen: React.FC = () => {
       // Update offline mode indicator
       setIsOfflineMode(!isOnline());
 
-      // Use offline-enabled function with ref location
-      const spots = await getDiningSpotsOffline(
-        maxBudget,
-        "none",
-        userLocationRef.current,
-      );
+      // Fetch both dining spots and campus services in parallel
+      const [diningData, servicesData] = await Promise.all([
+        getDiningSpotsOffline(maxBudget, "none", userLocationRef.current),
+        getCampusServicesForMap(),
+      ]);
+
       logger.log("[Map] Loaded filtered spots:", {
-        count: spots.length,
+        diningCount: diningData.length,
+        servicesCount: servicesData.length,
         maxBudget,
-        firstFewSpots: spots
-          .slice(0, 3)
-          .map((s) => ({ id: s.id, name: s.name, min_price: s.min_price })),
       });
-      setDiningSpots(spots);
+
+      setDiningSpots(diningData);
+      setCampusServices(servicesData);
     } catch (error) {
-      logger.error("[Map] Error fetching food spots:", error);
+      logger.error("[Map] Error fetching spots:", error);
       // On error, try to get cached data without filter
-      const spots = await getDiningSpotsOffline(
-        undefined,
-        "none",
-        userLocationRef.current,
-      );
-      logger.log("[Map] Fallback spots loaded:", spots.length);
-      setDiningSpots(spots);
+      try {
+        const spots = await getDiningSpotsOffline(
+          undefined,
+          "none",
+          userLocationRef.current,
+        );
+        logger.log("[Map] Fallback spots loaded:", spots.length);
+        setDiningSpots(spots);
+      } catch (fallbackError) {
+        logger.error("[Map] Fallback also failed:", fallbackError);
+      }
     }
   }, [maxBudget, budget, user?.id]); // Added budget to see the string value
 
@@ -933,24 +976,38 @@ const MapScreen: React.FC = () => {
   // **OPTIMIZED: Ultra-responsive marker press handler**
   const handleMarkerPress = useCallback(
     (
-      spot: DiningSpot,
+      spot: UnifiedSpot,
       menuItemId?: string,
       pressedCoordinate?: { longitude: number; latitude: number },
     ) => {
       haptics.light();
 
-      // Create a highlighted spot if there's a menu item to highlight
-      const spotToSelect: DiningSpot | DiningSpotWithHighlight = menuItemId
-        ? { ...spot, _highlightedMenuItemId: menuItemId }
-        : spot;
+      // Close the filter sheet if it's open and update state immediately
+      const wasFilterOpen = isFilterSheetOpenRef.current;
+      if (wasFilterOpen) {
+        filterSheetRef.current?.close();
+        isFilterSheetOpenRef.current = false;
+        setIsFilterSheetOpen(false);
+      }
+
+      // Create a highlighted spot if there's a menu item to highlight (only for dining spots)
+      const spotToSelect: UnifiedSpotWithHighlight =
+        menuItemId && spot.spot_type === "dining"
+          ? { ...spot, _highlightedMenuItemId: menuItemId }
+          : spot;
 
       logger.log("[Map] Marker pressed:", spot.name);
 
       setSelectedSpot(spotToSelect);
 
-      setTimeout(() => {
-        sheetRef.current?.snapToIndex(0);
-      }, 0);
+      // Delay to allow filter sheet to close and restaurant sheet to mount
+      // Longer delay if filter was open to ensure proper unmount/remount
+      setTimeout(
+        () => {
+          sheetRef.current?.snapToIndex(1); // Open at 50% (halfway)
+        },
+        wasFilterOpen ? 200 : 50,
+      );
 
       safeSetCamera({
         centerCoordinate: [
@@ -966,6 +1023,7 @@ const MapScreen: React.FC = () => {
 
   // Handle cluster press - zoom in to expand cluster or show individual marker
   const handleClusterPress = useCallback(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     async (feature: any) => {
       const geometry = feature.geometry;
       const properties = feature.properties;
@@ -1062,10 +1120,9 @@ const MapScreen: React.FC = () => {
             longitude: userLocation.longitude,
           },
           { latitude: location.latitude, longitude: location.longitude },
-          travelMode === "driving" ? "driving" : "walking",
         );
 
-        if (result && result.route) {
+        if (result.success && result.route) {
           const route = result.route;
           const routeCoords = route.geometry.coordinates as [number, number][];
 
@@ -1092,6 +1149,13 @@ const MapScreen: React.FC = () => {
             distance: route.distance,
             duration: route.duration,
           });
+        } else {
+          // Show the error message from the directions service
+          showAlert({
+            title: "Route Error",
+            message: result.error || "Could not calculate route to this location.",
+            buttons: [{ text: "OK", style: "default" }],
+          });
         }
       } catch (error) {
         logger.error("[Map] Failed to get directions to dropped pin:", error);
@@ -1105,7 +1169,7 @@ const MapScreen: React.FC = () => {
         setLongPressLocation(null);
       }
     },
-    [userLocation, travelMode, showAlert],
+    [userLocation, showAlert],
   );
 
   // Close long-press popup
@@ -1119,12 +1183,20 @@ const MapScreen: React.FC = () => {
   }, []);
 
   // Handle spot updates from child components (when reviews are added/updated)
-  const handleSpotUpdate = useCallback((updatedSpot: DiningSpot) => {
-    setDiningSpots((prevSpots) =>
-      prevSpots.map((spot) =>
-        spot.id === updatedSpot.id ? updatedSpot : spot,
-      ),
-    );
+  const handleSpotUpdate = useCallback((updatedSpot: UnifiedSpot) => {
+    if (updatedSpot.spot_type === "dining") {
+      setDiningSpots((prevSpots) =>
+        prevSpots.map((spot) =>
+          spot.id === updatedSpot.id ? updatedSpot : spot,
+        ),
+      );
+    } else {
+      setCampusServices((prevSpots) =>
+        prevSpots.map((spot) =>
+          spot.id === updatedSpot.id ? updatedSpot : spot,
+        ),
+      );
+    }
 
     setSelectedSpot((prevSpot) =>
       prevSpot?.id === updatedSpot.id ? updatedSpot : prevSpot,
@@ -1147,7 +1219,7 @@ const MapScreen: React.FC = () => {
 
   // Fetch directions using Mapbox SDK
   const handleGetDirections = useCallback(
-    async (targetSpot: DiningSpot) => {
+    async (targetSpot: UnifiedSpot) => {
       const destinationSpot = targetSpot;
 
       if (!destinationSpot) {
@@ -1160,7 +1232,7 @@ const MapScreen: React.FC = () => {
         showAlert({
           title: "Invalid Location",
           message:
-            "This restaurant does not have valid coordinates. Please select another location.",
+            "This location does not have valid coordinates. Please select another location.",
           buttons: [{ text: "OK" }],
         });
         return;
@@ -1204,105 +1276,291 @@ const MapScreen: React.FC = () => {
         return;
       }
 
-      setIsLoadingRoute(true);
-      setRouteGeoJSON(null);
+      // Pre-check: Validate that user location is within reasonable distance of the campus
+      // Campus is roughly at 14.86°N, 120.81°E (Philippines)
+      // If user location is more than 50km away, it's likely an emulator/mock location
+      const CAMPUS_CENTER = { latitude: 14.858, longitude: 120.814 };
+      const MAX_DISTANCE_FROM_CAMPUS = 50000; // 50km
 
-      // Use the Mapbox SDK service
-      const result = await getMapboxDirections(
-        currentLocation,
-        {
-          latitude: destinationSpot.latitude,
-          longitude: destinationSpot.longitude,
-        },
-        travelMode,
-      );
+      const distanceFromCampus = getDistance(currentLocation, CAMPUS_CENTER);
 
-      if (!result.success || !result.route) {
+      if (distanceFromCampus > MAX_DISTANCE_FROM_CAMPUS) {
+        logger.warn("[Directions] User location too far from campus:", {
+          userLocation: currentLocation,
+          distanceFromCampus: distanceFromCampus,
+          campusCenter: CAMPUS_CENTER,
+        });
+
         showAlert({
-          title: "No Route Found",
-          message: result.error || "Could not find a route to this location.",
+          title: "Location Not Available",
+          message:
+            "Your current location appears to be outside the campus area. Please make sure you're on campus or check your device's location settings.",
           buttons: [{ text: "OK" }],
         });
         setIsLoadingRoute(false);
         return;
       }
 
-      // Transform to our route format
-      const routeFeature: RouteFeature = {
-        type: "Feature" as const,
-        properties: {},
-        geometry: {
-          type: "LineString",
-          coordinates: result.route.geometry.coordinates as [number, number][],
-        },
-      };
+      setIsLoadingRoute(true);
+      setRouteGeoJSON(null);
 
-      // Map SDK steps to our RouteStep format
-      const steps = result.route.steps.map((step) => ({
-        distance: step.distance,
-        duration: step.duration,
-        maneuver: step.maneuver,
-        name: step.name,
-        geometry: step.geometry,
-      }));
+      // Check if online - use Mapbox API, otherwise fall back to A* pathfinding
+      const online = isOnline();
+      let routeFeature: RouteFeature | null = null;
+      let steps: RouteStep[] = [];
+      let totalDistance = 0;
+      let totalDuration = 0;
+      let routeGeometry: LineStringGeometry | null = null;
 
-      setRouteSteps(steps as RouteStep[]);
-      setCurrentStepIndex(0);
-      setTotalRouteDistance(result.route.distance);
-      setTotalRouteDuration(result.route.duration);
-      setDistanceToDestination(result.route.distance);
-      setEstimatedTimeRemaining(result.route.duration);
-      setFullRouteGeometry(result.route.geometry as LineStringGeometry);
-      setRouteGeoJSON(routeFeature);
-      setNavigationDestination(destinationSpot);
-      setIsNavigating(true);
-      setDistanceFromRoute(0);
-
-      sheetRef.current?.close();
-
-      // Animate camera to navigation view
-      if (isMapReady) {
-        safeSetCamera({
-          centerCoordinate: [
-            currentLocation.longitude,
-            currentLocation.latitude,
-          ],
-          zoomLevel: 14,
-          pitch: 0,
-          heading: 0,
-          animationDuration: 300,
+      if (online) {
+        // Use the Mapbox SDK service when online
+        const result = await getMapboxDirections(currentLocation, {
+          latitude: destinationSpot.latitude,
+          longitude: destinationSpot.longitude,
         });
 
-        setTimeout(() => {
+        if (!result.success || !result.route) {
+          // Try A* fallback if Mapbox fails
+          logger.log("[Map] Mapbox failed, trying A* fallback");
+          const astarResult = calculateAStarPath(currentLocation, {
+            latitude: destinationSpot.latitude,
+            longitude: destinationSpot.longitude,
+          });
+
+          if (!astarResult.success || astarResult.path.length === 0) {
+            showAlert({
+              title: "No Route Found",
+              message:
+                result.error || "Could not find a route to this location.",
+              buttons: [{ text: "OK" }],
+            });
+            setIsLoadingRoute(false);
+            return;
+          }
+
+          // Use A* result
+          const astarGeoJSON = pathToGeoJSON(astarResult.path);
+          routeFeature = {
+            type: "Feature" as const,
+            properties: {},
+            geometry: {
+              type: "LineString" as const,
+              coordinates: astarGeoJSON.geometry.coordinates as [
+                number,
+                number,
+              ][],
+            },
+          };
+          totalDistance = astarResult.totalDistance;
+          // Estimate walking time: ~1.4 m/s average walking speed
+          totalDuration = astarResult.totalDistance / 1.4;
+          routeGeometry = {
+            type: "LineString" as const,
+            coordinates: astarGeoJSON.geometry.coordinates as [
+              number,
+              number,
+            ][],
+          };
+          // Create simplified steps for A* route
+          steps = [
+            {
+              distance: astarResult.totalDistance,
+              duration: totalDuration,
+              maneuver: {
+                type: "arrive",
+                instruction: `Walk to ${destinationSpot.name}`,
+                location: [
+                  destinationSpot.longitude,
+                  destinationSpot.latitude,
+                ] as [number, number],
+              },
+            },
+          ];
+        } else {
+          // Use Mapbox result
+          routeFeature = {
+            type: "Feature" as const,
+            properties: {},
+            geometry: {
+              type: "LineString",
+              coordinates: result.route.geometry.coordinates as [
+                number,
+                number,
+              ][],
+            },
+          };
+          steps = result.route.steps.map((step) => ({
+            distance: step.distance,
+            duration: step.duration,
+            maneuver: step.maneuver,
+            name: step.name,
+            geometry: step.geometry,
+          })) as RouteStep[];
+          totalDistance = result.route.distance;
+          totalDuration = result.route.duration;
+          routeGeometry = result.route.geometry as LineStringGeometry;
+        }
+      } else {
+        // Offline mode - use A* pathfinding
+        logger.log("[Map] Offline mode - using A* pathfinding");
+
+        if (!isAStarReady) {
+          showAlert({
+            title: "Offline Navigation Unavailable",
+            message: "Please wait for the navigation graph to load.",
+            buttons: [{ text: "OK" }],
+          });
+          setIsLoadingRoute(false);
+          return;
+        }
+
+        const astarResult = calculateAStarPath(currentLocation, {
+          latitude: destinationSpot.latitude,
+          longitude: destinationSpot.longitude,
+        });
+
+        if (!astarResult.success || astarResult.path.length === 0) {
+          showAlert({
+            title: "No Route Found",
+            message:
+              astarResult.error ||
+              "Could not find a walking path. You may be too far from known walkways.",
+            buttons: [{ text: "OK" }],
+          });
+          setIsLoadingRoute(false);
+          return;
+        }
+
+        const astarGeoJSON = pathToGeoJSON(astarResult.path);
+        routeFeature = {
+          type: "Feature" as const,
+          properties: {},
+          geometry: {
+            type: "LineString" as const,
+            coordinates: astarGeoJSON.geometry.coordinates as [
+              number,
+              number,
+            ][],
+          },
+        };
+        totalDistance = astarResult.totalDistance;
+        // Estimate walking time: ~1.4 m/s average walking speed
+        totalDuration = astarResult.totalDistance / 1.4;
+        routeGeometry = {
+          type: "LineString" as const,
+          coordinates: astarGeoJSON.geometry.coordinates as [number, number][],
+        };
+        // Create simplified steps for A* route
+        steps = [
+          {
+            distance: astarResult.totalDistance,
+            duration: totalDuration,
+            maneuver: {
+              type: "arrive",
+              instruction: `Walk to ${destinationSpot.name}`,
+              location: [
+                destinationSpot.longitude,
+                destinationSpot.latitude,
+              ] as [number, number],
+            },
+          },
+        ];
+      }
+
+      // Validate route is reasonable (campus app - routes over 5km are suspicious)
+      const MAX_REASONABLE_DISTANCE = 5000; // 5km max for campus navigation
+
+      // Apply the route - defined before use in alert callback
+      const applyRoute = () => {
+        setRouteSteps(steps);
+        setCurrentStepIndex(0);
+        setTotalRouteDistance(totalDistance);
+        setTotalRouteDuration(totalDuration);
+        setDistanceToDestination(totalDistance);
+        setEstimatedTimeRemaining(totalDuration);
+        setFullRouteGeometry(routeGeometry);
+        setRouteGeoJSON(routeFeature);
+        setNavigationDestination(destinationSpot);
+        setIsNavigating(true);
+        setDistanceFromRoute(0);
+
+        sheetRef.current?.close();
+
+        // Animate camera to navigation view
+        if (isMapReady) {
           safeSetCamera({
             centerCoordinate: [
               currentLocation.longitude,
               currentLocation.latitude,
             ],
-            zoomLevel: 18.5,
-            pitch: 60,
+            zoomLevel: 14,
+            pitch: 0,
             heading: 0,
-            animationDuration: 1200,
+            animationDuration: 300,
           });
-        }, 350);
+
+          setTimeout(() => {
+            safeSetCamera({
+              centerCoordinate: [
+                currentLocation.longitude,
+                currentLocation.latitude,
+              ],
+              zoomLevel: 18.5,
+              pitch: 60,
+              heading: 0,
+              animationDuration: 1200,
+            });
+          }, 350);
+        }
+
+        setIsLoadingRoute(false);
+      };
+
+      if (totalDistance > MAX_REASONABLE_DISTANCE) {
+        logger.warn("[Directions] Long route detected:", {
+          distance: totalDistance,
+          duration: totalDuration,
+          destination: destinationSpot.name,
+          destCoords: {
+            lat: destinationSpot.latitude,
+            lon: destinationSpot.longitude,
+          },
+          origin: currentLocation,
+        });
+
+        showAlert({
+          title: "Long Route",
+          message: `This route is ${(totalDistance / 1000).toFixed(1)} km. That's quite a walk! Are you sure you want to navigate?`,
+          buttons: [
+            {
+              text: "Cancel",
+              style: "cancel",
+              onPress: () => {
+                setIsLoadingRoute(false);
+              },
+            },
+            {
+              text: "Navigate",
+              onPress: () => {
+                // Continue with navigation
+                applyRoute();
+              },
+            },
+          ],
+        });
+        return;
       }
 
-      setIsLoadingRoute(false);
+      applyRoute();
     },
-    [safeSetCamera, isMapReady, showAlert, userLocation, travelMode],
-  );
-
-  // Handle travel mode change - recalculate route with new mode
-  const handleTravelModeChange = useCallback(
-    (mode: TravelMode) => {
-      setTravelMode(mode);
-      // Recalculate route with new mode if we have an active destination
-      if (navigationDestination) {
-        // Trigger a reroute by setting the flag (the effect will handle it)
-        setIsRerouting(true);
-      }
-    },
-    [navigationDestination],
+    [
+      safeSetCamera,
+      isMapReady,
+      showAlert,
+      userLocation,
+      isAStarReady,
+      calculateAStarPath,
+    ],
   );
 
   // Handle rerouting when user deviates from route
@@ -1327,14 +1585,24 @@ const MapScreen: React.FC = () => {
       return;
     }
 
-    if (diningSpots.length === 0) {
-      logger.log(
-        "[Map] Focus request received, waiting for food spots to load...",
-      );
+    if (diningSpots.length === 0 && campusServices.length === 0) {
+      logger.log("[Map] Focus request received, waiting for spots to load...");
       return;
     }
 
-    const spot = diningSpots.find((item) => item.id === focusRequest.spotId);
+    // Try to find the spot in dining spots first, then campus services
+    const diningSpot = diningSpots.find(
+      (item) => item.id === focusRequest.spotId,
+    );
+    const campusServiceSpot = campusServices.find(
+      (item) => item.id === focusRequest.spotId,
+    );
+
+    const spot: UnifiedSpot | undefined = diningSpot
+      ? { ...diningSpot, spot_type: "dining" as const }
+      : campusServiceSpot
+        ? { ...campusServiceSpot, spot_type: "campus_service" as const }
+        : undefined;
 
     if (!spot) {
       logger.warn("[Map] Focus request spot not found:", focusRequest.spotId);
@@ -1371,6 +1639,7 @@ const MapScreen: React.FC = () => {
   }, [
     focusRequest,
     diningSpots,
+    campusServices,
     handleMarkerPress,
     handleGetDirections,
     clearRequest,
@@ -1404,6 +1673,56 @@ const MapScreen: React.FC = () => {
       setIsNavigating(false);
     }, 100);
   }, [safeSetCamera]);
+
+  // Navigation menu options handler
+  const handleNavigationMenu = useCallback(() => {
+    haptics.light();
+    showAlert({
+      title: "Navigation Options",
+      message: navigationDestination
+        ? `Navigating to ${navigationDestination.name}`
+        : "Navigation in progress",
+      buttons: [
+        {
+          text: "Route Overview",
+          onPress: () => {
+            // Zoom out to show full route
+            if (fullRouteGeometry && cameraRef.current) {
+              safeSetCamera({
+                pitch: 0,
+                zoomLevel: 16,
+                animationDuration: 500,
+              });
+            }
+          },
+        },
+        {
+          text: "Recenter",
+          onPress: () => {
+            safeSetCamera({
+              centerCoordinate: [userLocation.longitude, userLocation.latitude],
+              zoomLevel: 19,
+              pitch: 60,
+              animationDuration: 500,
+            });
+          },
+        },
+        {
+          text: "End Navigation",
+          style: "destructive",
+          onPress: handleEndNavigation,
+        },
+        { text: "Cancel", style: "cancel" },
+      ],
+    });
+  }, [
+    navigationDestination,
+    fullRouteGeometry,
+    safeSetCamera,
+    userLocation,
+    handleEndNavigation,
+    showAlert,
+  ]);
 
   // Check if all required Mapbox components are available
   const isMapboxReady =
@@ -1472,6 +1791,29 @@ const MapScreen: React.FC = () => {
             puckBearingEnabled={true}
             puckBearing="heading"
           />
+
+          {/* Walk Radius Isochrone Layer - Shows reachable areas within walking time */}
+          {isMapReady && ShapeSource && FillLayer && LineLayer && (
+            <IsochroneLayer
+              userLocation={userLocation}
+              visible={showWalkRadius && !isNavigating}
+              minutes={[5, 10, 15]}
+              profile="walking"
+              ShapeSource={ShapeSource}
+              FillLayer={FillLayer}
+              LineLayer={LineLayer}
+              onLoad={(data) => {
+                logger.log(
+                  "[Map] Isochrone loaded:",
+                  data.features.length,
+                  "contours",
+                );
+              }}
+              onError={(error) => {
+                logger.error("[Map] Isochrone error:", error);
+              }}
+            />
+          )}
 
           {/* Render enhanced walking route with 3D effect */}
           {isMapReady && routeGeoJSON && routeGeoJSON.geometry && (
@@ -1597,26 +1939,6 @@ const MapScreen: React.FC = () => {
               </MarkerView>
             )}
 
-          {/* Affordability Heatmap Layer - Shows budget-friendly areas */}
-          {isMapReady &&
-            showHeatmap &&
-            HeatmapLayer &&
-            spotsGeoJSON.features.length > 0 && (
-              <ShapeSource id="heatmapSource" shape={spotsGeoJSON}>
-                <HeatmapLayer
-                  id="affordabilityHeatmap"
-                  sourceID="heatmapSource"
-                  style={{
-                    heatmapWeight: heatmapConfig.heatmapWeight,
-                    heatmapIntensity: heatmapConfig.heatmapIntensity,
-                    heatmapColor: heatmapConfig.heatmapColor,
-                    heatmapRadius: heatmapConfig.heatmapRadius,
-                    heatmapOpacity: heatmapConfig.heatmapOpacity,
-                  }}
-                />
-              </ShapeSource>
-            )}
-
           {/* Clustered dining spot markers using Mapbox built-in clustering */}
           {isMapReady && spotsGeoJSON.features.length > 0 && ShapeSource && (
             <ShapeSource
@@ -1626,7 +1948,11 @@ const MapScreen: React.FC = () => {
               cluster={true}
               clusterRadius={70}
               clusterMaxZoomLevel={16}
-              onPress={(e: { features: any[] | undefined }) => {
+              onPress={(e: {
+                features:
+                  | { geometry: unknown; properties: unknown }[]
+                  | undefined;
+              }) => {
                 if (e.features && e.features.length > 0) {
                   handleClusterPress(e.features[0]);
                 }
@@ -1735,6 +2061,7 @@ const MapScreen: React.FC = () => {
           distanceToDestination={distanceToDestination || 0}
           estimatedTime={estimatedTimeRemaining}
           onEndNavigation={handleEndNavigation}
+          onMenuPress={handleNavigationMenu}
           maneuverType={routeSteps[currentStepIndex]?.maneuver?.type}
           maneuverModifier={routeSteps[currentStepIndex]?.maneuver?.modifier}
           nextInstruction={
@@ -1742,17 +2069,6 @@ const MapScreen: React.FC = () => {
           }
           isRerouting={isRerouting}
           destinationName={navigationDestination?.name}
-        />
-      )}
-
-      {/* Travel Mode Selector - Shows when navigating */}
-      {isNavigating && routeGeoJSON && !isRerouting && (
-        <TravelModeSelector
-          selectedMode={travelMode}
-          onModeChange={handleTravelModeChange}
-          duration={estimatedTimeRemaining ? `${Math.round(estimatedTimeRemaining / 60)} min` : undefined}
-          distance={distanceToDestination ? `${(distanceToDestination / 1000).toFixed(1)} km` : undefined}
-          isLoading={isLoadingRoute}
         />
       )}
 
@@ -1782,8 +2098,8 @@ const MapScreen: React.FC = () => {
         </View>
       )}
 
-      {/* Search Bar - Always visible unless navigating */}
-      {!isNavigating && (
+      {/* Search Bar - Hidden when navigating or viewing restaurant details */}
+      {!isNavigating && !selectedSpot && (
         <SearchBar
           budget={budget}
           onBudgetChange={handleBudgetChange}
@@ -1791,26 +2107,93 @@ const MapScreen: React.FC = () => {
           onRestaurantSelect={handleMarkerPress}
           userLocation={userLocation}
           maxBudget={maxBudget}
-          onFilterPress={() => filterSheetRef.current?.open()}
+          onFilterPress={() => {
+            // Close restaurant bottom sheet when opening filter
+            sheetRef.current?.close();
+            isFilterSheetOpenRef.current = true;
+            setIsFilterSheetOpen(true);
+            filterSheetRef.current?.open();
+          }}
         />
       )}
 
-      {/* Filter Bottom Sheet */}
+      {/* Restaurant Bottom Sheet - Rendered before FilterSheet so filter appears on top */}
+      <BottomSheet
+        ref={sheetRef}
+        index={-1}
+        snapPoints={snapPoints}
+        enablePanDownToClose={true}
+        enableDynamicSizing={false}
+        onClose={handleSheetClose}
+        backgroundStyle={{
+          backgroundColor: theme.colors.surface,
+          borderRadius: 24,
+        }}
+        handleIndicatorStyle={{ backgroundColor: theme.colors.border }}
+        animateOnMount={false}
+        enableContentPanningGesture={true}
+        enableHandlePanningGesture={true}
+      >
+        {selectedSpot && (
+          <RestaurantBottomSheet
+            key={selectedSpot.id}
+            spot={selectedSpot}
+            onGetDirections={handleGetDirections}
+            isLoadingDirections={isLoadingRoute}
+            hasRoute={!!routeGeoJSON}
+            onSpotUpdate={handleSpotUpdate}
+          />
+        )}
+      </BottomSheet>
+
+      {/* Filter Bottom Sheet - Rendered after restaurant sheet so it appears on top */}
       <FilterSheet
         ref={filterSheetRef}
         onFiltersApplied={(filters) => {
           logger.log("[Map] Filters applied:", filters);
         }}
+        onOpenChange={(isOpen) => {
+          isFilterSheetOpenRef.current = isOpen;
+          setIsFilterSheetOpen(isOpen);
+          // Close restaurant sheet when filter opens
+          if (isOpen) {
+            sheetRef.current?.close();
+          }
+        }}
       />
 
       {/* Layer Toggle Controls - Floating switches for Food/Services visibility */}
-      {!isNavigating && (
-        <MapLayerToggle
-          disabled={isLoadingRoute}
-          foodSpotsCount={spotCounts.foodCount}
-          serviceSpotsCount={spotCounts.serviceCount}
-        />
+      {!isNavigating && !selectedSpot && (
+        <MapLayerToggle disabled={isLoadingRoute} />
       )}
+
+      {/* Offline Map Settings Modal */}
+      <Modal
+        visible={showOfflineMapModal}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setShowOfflineMapModal(false)}
+      >
+        <View
+          style={[
+            styles.modalContainer,
+            { backgroundColor: theme.colors.background },
+          ]}
+        >
+          <View style={styles.modalHeader}>
+            <Text style={[styles.modalTitle, { color: theme.colors.text }]}>
+              Offline Maps
+            </Text>
+            <TouchableOpacity
+              onPress={() => setShowOfflineMapModal(false)}
+              style={styles.modalCloseButton}
+            >
+              <Ionicons name="close" size={24} color={theme.colors.text} />
+            </TouchableOpacity>
+          </View>
+          <OfflineMapSettings />
+        </View>
+      </Modal>
 
       {/* Empty State - When no layers are visible */}
       {!isNavigating && !showFoodSpots && !showCampusServices && (
@@ -1851,37 +2234,6 @@ const MapScreen: React.FC = () => {
         onClose={handleCloseLongPressPopup}
         onGetDirections={handleDirectionsToDroppedPin}
       />
-
-      {/* **Optimized BottomSheet with faster animation** */}
-      <BottomSheet
-        ref={sheetRef}
-        index={-1} // Start closed
-        snapPoints={snapPoints}
-        enablePanDownToClose={true}
-        enableDynamicSizing={false}
-        onClose={handleSheetClose}
-        backgroundStyle={{
-          backgroundColor: theme.colors.surface,
-          borderRadius: 24,
-        }}
-        handleIndicatorStyle={{ backgroundColor: theme.colors.border }}
-        animateOnMount={false}
-        enableContentPanningGesture={true}
-        enableHandlePanningGesture={true}
-      >
-        {/* We now conditionally render the *content* inside the sheet. */}
-        {/* The `key` prop is crucial: it forces the component to remount with fresh data when the spot changes. */}
-        {selectedSpot && (
-          <RestaurantBottomSheet
-            key={selectedSpot.id} // Updated from dining_spot_id
-            spot={selectedSpot}
-            onGetDirections={handleGetDirections}
-            isLoadingDirections={isLoadingRoute}
-            hasRoute={!!routeGeoJSON}
-            onSpotUpdate={handleSpotUpdate}
-          />
-        )}
-      </BottomSheet>
     </View>
   );
 };
@@ -1912,50 +2264,6 @@ const styles = StyleSheet.create({
   bottomSheetBackground: {
     backgroundColor: "#f8f8f8",
     borderRadius: 24,
-  },
-  // Toggle buttons container
-  toggleButtonsContainer: {
-    position: "absolute",
-    top: 120,
-    right: 16,
-    gap: 12,
-  },
-  // Generic toggle button style
-  toggleButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 5,
-  },
-  toggleButtonActive: {
-    borderWidth: 2,
-    borderColor: "#4CAF50",
-  },
-  // Legacy heatmap styles (kept for compatibility)
-  heatmapToggle: {
-    position: "absolute",
-    top: 120,
-    right: 16,
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 5,
-  },
-  heatmapToggleActive: {
-    borderWidth: 2,
-    borderColor: "#4CAF50",
   },
   // GPS accuracy indicator
   gpsIndicator: {
@@ -2026,6 +2334,68 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: "center",
     lineHeight: 20,
+  },
+  // Map controls container (walk radius, offline maps)
+  mapControlsContainer: {
+    position: "absolute",
+    left: 16,
+    top: 180,
+    gap: 8,
+  },
+  mapControlButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  // A* pathfinding ready indicator
+  astarIndicator: {
+    position: "absolute",
+    bottom: 100,
+    left: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 16,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  astarIndicatorText: {
+    fontSize: 11,
+    fontWeight: "600",
+  },
+  // Modal styles
+  modalContainer: {
+    flex: 1,
+    paddingTop: 20,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "#E0E0E0",
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: "600",
+  },
+  modalCloseButton: {
+    padding: 8,
   },
 });
 

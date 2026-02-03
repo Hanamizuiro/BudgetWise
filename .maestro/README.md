@@ -5,10 +5,11 @@ End-to-end tests for BudgetWise using [Maestro](https://maestro.mobile.dev/).
 ## Prerequisites
 
 1. Install Maestro CLI:
+
    ```bash
    # macOS
    curl -Ls "https://get.maestro.mobile.dev" | bash
-   
+
    # Windows (using PowerShell)
    iwr -useb https://get.maestro.mobile.dev/windows | iex
    ```
@@ -16,10 +17,11 @@ End-to-end tests for BudgetWise using [Maestro](https://maestro.mobile.dev/).
 2. Start an emulator/simulator or connect a physical device
 
 3. Build and install the app:
+
    ```bash
    # Android
    npx expo run:android
-   
+
    # iOS
    npx expo run:ios
    ```

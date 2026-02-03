@@ -9,6 +9,7 @@ import {
   Poppins_600SemiBold,
   Poppins_700Bold,
 } from "@expo-google-fonts/poppins";
+import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   DarkTheme,
@@ -28,37 +29,33 @@ import ErrorBoundary from "@/components/common/ErrorBoundary";
 import LoadingScreen from "@/components/common/LoadingScreen";
 import OfflineBanner from "@/components/common/OfflineBanner";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
-import { secureCompare, validateDeepLinkUrl } from "@/utils/security";
 import { ToastProvider } from "@/components/ui/Toast";
+import { TIMING } from "@/constants/config";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { FavoritesProvider } from "@/contexts/FavoritesContext";
 import { MapFocusProvider } from "@/contexts/MapFocusContext";
 import { NotificationProvider } from "@/contexts/NotificationContext";
 import { SearchProvider } from "@/contexts/SearchContext";
-import {
-  initializeNetworkStore,
-  useNetworkStore,
-} from "@/stores/networkStore";
-import {
-  initializeThemeStore,
-  useThemeStore,
-} from "@/stores/themeStore";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { queryClient } from "@/lib/queryClient";
-import { supabase } from "@/services/supabase";
-import { secureGet, secureRemove } from "@/services/secureStorage";
 import {
-  initializeErrorTracking,
   captureError,
-  setUserContext,
-  trackNavigation,
+  initializeErrorTracking,
+  wrapWithSentry,
 } from "@/services/errorTrackingService";
+import { secureGet, secureRemove } from "@/services/secureStorage";
+import { supabase } from "@/services/supabase";
+import { initializeNetworkStore } from "@/stores/networkStore";
+import { initializeThemeStore, useThemeStore } from "@/stores/themeStore";
 import {
   checkEnvironmentVariables,
   getEnvErrorMessage,
 } from "@/utils/envCheck";
 import { logger } from "@/utils/logger";
-import { TIMING } from "@/constants/config";
+import { secureCompare } from "@/utils/security";
+
+// Initialize error tracking early (uses consolidated config from errorTrackingService)
+initializeErrorTracking();
 
 // Check environment variables on app startup
 logger.log("=".repeat(80));
@@ -197,7 +194,7 @@ function RootLayoutNav() {
         try {
           const hashParams = event.url.split("#")[1];
           const queryParams = new URLSearchParams(
-            hashParams || (url.queryParams as any),
+            hashParams || (url.queryParams as Record<string, string>),
           );
 
           const accessToken = queryParams.get("access_token");
@@ -209,7 +206,11 @@ function RootLayoutNav() {
           const storedState = await secureGet("oauth_state");
 
           // SECURITY: Use secure comparison to prevent timing attacks
-          if (stateParam && storedState && !secureCompare(stateParam, storedState)) {
+          if (
+            stateParam &&
+            storedState &&
+            !secureCompare(stateParam, storedState)
+          ) {
             logger.error("[Deep Link] CSRF validation failed");
             showAlert({
               title: "Security Check Failed",
@@ -314,9 +315,11 @@ function RootLayoutNav() {
       inTabs,
     });
 
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const performNavigation = async (route: any) => {
       logger.log("[Navigation] Navigating to:", route);
       isNavigatingRef.current = true;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       router.replace(route as any);
       // Reset the lock after navigation completes
       // Using TIMING.SESSION_REFRESH_DELAY for navigation state propagation
@@ -471,7 +474,7 @@ function RootLayoutNav() {
   );
 }
 
-export default function RootLayout() {
+function RootLayout() {
   const [fontsLoaded] = useFonts({
     Inter_400Regular,
     Inter_500Medium,
@@ -482,7 +485,7 @@ export default function RootLayout() {
   });
 
   // Get theme from Zustand store
-  const isDark = useThemeStore((state) => state.isDark);
+  const _isDark = useThemeStore((state) => state.isDark);
 
   // Initialize stores on mount
   useEffect(() => {
@@ -506,17 +509,25 @@ export default function RootLayout() {
       });
     };
 
-    const previousErrorHandler = (
-      global as any
-    ).ErrorUtils?.getGlobalHandler?.();
+    const globalWithErrorUtils = global as typeof globalThis & {
+      ErrorUtils?: {
+        getGlobalHandler?: () => ((error: Error) => void) | undefined;
+        setGlobalHandler?: (handler: (error: Error) => void) => void;
+      };
+    };
 
-    if ((global as any).ErrorUtils) {
-      (global as any).ErrorUtils.setGlobalHandler?.(errorHandler);
+    const previousErrorHandler =
+      globalWithErrorUtils.ErrorUtils?.getGlobalHandler?.();
+
+    if (globalWithErrorUtils.ErrorUtils) {
+      globalWithErrorUtils.ErrorUtils.setGlobalHandler?.(errorHandler);
     }
 
     return () => {
-      if (previousErrorHandler && (global as any).ErrorUtils) {
-        (global as any).ErrorUtils.setGlobalHandler?.(previousErrorHandler);
+      if (previousErrorHandler && globalWithErrorUtils.ErrorUtils) {
+        globalWithErrorUtils.ErrorUtils.setGlobalHandler?.(
+          previousErrorHandler,
+        );
       }
     };
   }, []);
@@ -529,21 +540,26 @@ export default function RootLayout() {
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <GestureHandlerRootView style={{ flex: 1 }}>
-          <AuthProvider>
-            <NotificationProvider>
-              <SearchProvider>
-                <FavoritesProvider>
-                  <MapFocusProvider>
-                    <ToastProvider>
-                      <RootLayoutNav />
-                    </ToastProvider>
-                  </MapFocusProvider>
-                </FavoritesProvider>
-              </SearchProvider>
-            </NotificationProvider>
-          </AuthProvider>
+          <BottomSheetModalProvider>
+            <AuthProvider>
+              <NotificationProvider>
+                <SearchProvider>
+                  <FavoritesProvider>
+                    <MapFocusProvider>
+                      <ToastProvider>
+                        <RootLayoutNav />
+                      </ToastProvider>
+                    </MapFocusProvider>
+                  </FavoritesProvider>
+                </SearchProvider>
+              </NotificationProvider>
+            </AuthProvider>
+          </BottomSheetModalProvider>
         </GestureHandlerRootView>
       </QueryClientProvider>
     </ErrorBoundary>
   );
 }
+
+// Wrap with Sentry for automatic error capturing (gracefully falls back if Sentry unavailable)
+export default wrapWithSentry(RootLayout);

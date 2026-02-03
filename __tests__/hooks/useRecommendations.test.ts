@@ -4,7 +4,7 @@
  * Tests for the personalized recommendations hook
  */
 
-import { renderHook, act, waitFor } from "@testing-library/react-native";
+import { act, renderHook, waitFor } from "@testing-library/react-native";
 
 // Mock dependencies
 jest.mock("@/services/recommendationsService", () => ({
@@ -33,12 +33,12 @@ jest.mock("expo-location", () => ({
   },
 }));
 
+import { useRecommendations } from "@/hooks/useRecommendations";
 import { getAllRecommendationSections } from "@/services/recommendationsService";
+import { DiningSpot } from "@/services/restaurantService";
 import { useSearchStore } from "@/stores";
 import { logger } from "@/utils/logger";
 import * as Location from "expo-location";
-import { useRecommendations } from "@/hooks/useRecommendations";
-import { DiningSpot } from "@/services/restaurantService";
 
 // Mock dining spots - use partial type to avoid specifying all fields
 const mockSpots = [

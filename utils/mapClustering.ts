@@ -3,7 +3,20 @@
  * Provides GeoJSON conversion and affordability calculations for Mapbox clustering
  */
 
-import { CampusServiceCategory, DiningSpot, SpotType } from "@/types";
+import {
+  CampusService,
+  CampusServiceCategory,
+  DiningSpot,
+  SpotType,
+} from "@/types";
+
+/**
+ * Unified spot type for map display
+ * Can be either a dining spot or campus service with optional spot_type field
+ */
+export type MapSpot =
+  | (DiningSpot & { spot_type?: "dining" })
+  | (CampusService & { spot_type: "campus_service" });
 
 const CAMPUS_SERVICE_CATEGORIES: readonly CampusServiceCategory[] = [
   "printing",
@@ -16,7 +29,7 @@ const CAMPUS_SERVICE_CATEGORIES: readonly CampusServiceCategory[] = [
 ];
 
 const parsePrimaryServiceCategory = (
-  raw: string | null
+  raw: string | null | undefined,
 ): CampusServiceCategory | null => {
   if (!raw) return null;
   const first = raw.split(",")[0]?.trim();
@@ -75,7 +88,7 @@ export interface DiningSpotsFeatureCollection {
  * - ₱400+: 0.1
  */
 export const calculateAffordabilityScore = (
-  minPrice: number | null
+  minPrice: number | null,
 ): number => {
   if (minPrice === null || minPrice === 0) return 0.8; // Default to affordable if unknown
   if (minPrice <= 50) return 1.0;
@@ -91,7 +104,7 @@ export const calculateAffordabilityScore = (
  */
 export const getPriceTier = (
   minPrice: number | null,
-  priceRange: number
+  priceRange: number,
 ): number => {
   // Use price_range if min_price not available
   if (minPrice === null) return priceRange || 1;
@@ -104,9 +117,10 @@ export const getPriceTier = (
 
 /**
  * Convert DiningSpot array to GeoJSON FeatureCollection for Mapbox clustering
+ * Supports both DiningSpot (dining) and CampusService types
  */
 export const convertToGeoJSON = (
-  spots: DiningSpot[]
+  spots: MapSpot[],
 ): DiningSpotsFeatureCollection => {
   const validSpots = spots.filter(
     (spot) =>
@@ -114,12 +128,12 @@ export const convertToGeoJSON = (
       spot.latitude &&
       spot.longitude &&
       !isNaN(spot.latitude) &&
-      !isNaN(spot.longitude)
+      !isNaN(spot.longitude),
   );
 
   // De-collide markers that share (or nearly share) the same coordinate.
   // This is a visual-only offset; the spot id remains the same.
-  const groupedByCoord = new Map<string, DiningSpot[]>();
+  const groupedByCoord = new Map<string, MapSpot[]>();
   for (const spot of validSpots) {
     // 5 decimals ~= ~1.1m latitude precision; helps catch near-duplicates.
     const key = `${spot.latitude.toFixed(5)},${spot.longitude.toFixed(5)}`;
@@ -180,12 +194,12 @@ export const convertToGeoJSON = (
         priceRange: spot.price_range,
         averageRating: spot.average_rating,
         totalReviews: spot.total_reviews,
-        foodCategory: spot.food_category,
+        foodCategory: "food_category" in spot ? spot.food_category : null,
         affordabilityScore: calculateAffordabilityScore(spot.min_price),
         priceTier: getPriceTier(spot.min_price, spot.price_range),
         spotType: spot.spot_type || "dining",
         serviceCategory:
-          spot.spot_type === "campus_service"
+          spot.spot_type === "campus_service" && "service_category" in spot
             ? parsePrimaryServiceCategory(spot.service_category)
             : null,
       },
@@ -307,7 +321,7 @@ export const heatmapConfig = {
  * Used for differentiating service types on the map
  */
 export const getServiceCategoryColor = (
-  category: CampusServiceCategory | null
+  category: CampusServiceCategory | null,
 ): string => {
   switch (category) {
     case "printing":

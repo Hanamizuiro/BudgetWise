@@ -10,7 +10,6 @@ import MapboxDirections from "@mapbox/mapbox-sdk/services/directions";
 import Constants from "expo-constants";
 
 // Types for the directions response
-export type TravelMode = "walking" | "driving" | "driving-traffic" | "cycling";
 
 export interface RouteStep {
   distance: number;
@@ -65,35 +64,12 @@ const getDirectionsClient = () => {
 };
 
 /**
- * Map travel mode to Mapbox profile
- */
-const getMapboxProfile = (
-  mode: TravelMode,
-):
-  | "mapbox/walking"
-  | "mapbox/driving"
-  | "mapbox/driving-traffic"
-  | "mapbox/cycling" => {
-  switch (mode) {
-    case "driving-traffic":
-      return "mapbox/driving-traffic";
-    case "driving":
-      return "mapbox/driving";
-    case "cycling":
-      return "mapbox/cycling";
-    case "walking":
-    default:
-      return "mapbox/walking";
-  }
-};
-
-/**
- * Get directions between two points
+ * Get walking directions between two points
+ * Note: Only walking mode is supported since the app is used on campus
  */
 export async function getDirections(
   origin: { latitude: number; longitude: number },
   destination: { latitude: number; longitude: number },
-  mode: TravelMode = "walking",
 ): Promise<DirectionsResult> {
   const client = getDirectionsClient();
 
@@ -106,15 +82,14 @@ export async function getDirections(
   }
 
   try {
-    logger.log("[Directions] Requesting route", {
+    logger.log("[Directions] Requesting walking route", {
       origin: `${origin.latitude}, ${origin.longitude}`,
       destination: `${destination.latitude}, ${destination.longitude}`,
-      mode,
     });
 
     const response = await client
       .getDirections({
-        profile: getMapboxProfile(mode),
+        profile: "walking",
         waypoints: [
           { coordinates: [origin.longitude, origin.latitude] },
           { coordinates: [destination.longitude, destination.latitude] },
@@ -200,13 +175,43 @@ export async function getDirections(
       success: true,
       route: routeInfo,
     };
-  } catch (error) {
-    logger.error("[Directions] Error getting directions:", error);
+  } catch (error: any) {
+    // Extract meaningful error information
+    const errorDetails = {
+      message: error?.message || "Unknown error",
+      code: error?.code,
+      statusCode: error?.statusCode,
+      body: error?.body,
+      name: error?.name,
+    };
+    logger.error("[Directions] Error getting directions:", errorDetails);
+
+    // Provide user-friendly error messages
+    let userMessage = "Failed to get directions";
+    if (error?.statusCode === 401 || error?.code === 401) {
+      userMessage = "Invalid Mapbox access token";
+    } else if (error?.statusCode === 429) {
+      userMessage = "Too many requests. Please try again later.";
+    } else if (error?.statusCode === 422 || error?.body?.code === "InvalidInput") {
+      // Handle distance limitation error
+      if (error?.message?.includes("maximum distance")) {
+        userMessage = "Destination is too far for walking directions (max ~10km). Try a closer location.";
+      } else {
+        userMessage = "Invalid route request. Please try a different location.";
+      }
+    } else if (
+      error?.message?.includes("network") ||
+      error?.message?.includes("Network")
+    ) {
+      userMessage = "Network error. Please check your connection.";
+    } else if (error?.message) {
+      userMessage = error.message;
+    }
+
     return {
       success: false,
       route: null,
-      error:
-        error instanceof Error ? error.message : "Failed to get directions",
+      error: userMessage,
     };
   }
 }
@@ -255,131 +260,12 @@ export function getArrivalTime(durationSeconds: number): string {
 }
 
 /**
- * Get directions with traffic awareness
- * Uses driving-traffic profile for real-time traffic data
+ * Get travel mode display info (walking only for campus use)
  */
-export async function getDirectionsWithTraffic(
-  origin: { latitude: number; longitude: number },
-  destination: { latitude: number; longitude: number },
-): Promise<DirectionsResult> {
-  return getDirections(origin, destination, "driving-traffic");
-}
-
-/**
- * Compare travel times across different modes
- * Useful for showing "5 min walk, 2 min drive" comparisons
- */
-export async function compareRoutes(
-  origin: { latitude: number; longitude: number },
-  destination: { latitude: number; longitude: number },
-  modes: TravelMode[] = ["walking", "driving"],
-): Promise<{
-  success: boolean;
-  routes: Record<TravelMode, RouteInfo | null>;
-  error?: string;
-}> {
-  const results: Record<TravelMode, RouteInfo | null> = {
-    walking: null,
-    driving: null,
-    "driving-traffic": null,
-    cycling: null,
-  };
-
-  try {
-    // Fetch routes in parallel
-    const promises = modes.map(async (mode) => {
-      const result = await getDirections(origin, destination, mode);
-      return { mode, route: result.success ? result.route : null };
-    });
-
-    const responses = await Promise.all(promises);
-
-    for (const { mode, route } of responses) {
-      results[mode] = route;
-    }
-
-    const anySuccess = responses.some((r) => r.route !== null);
-
-    return {
-      success: anySuccess,
-      routes: results,
-      error: anySuccess ? undefined : "No routes found for any travel mode",
-    };
-  } catch (error) {
-    logger.error("[Directions] Error comparing routes:", error);
-    return {
-      success: false,
-      routes: results,
-      error:
-        error instanceof Error ? error.message : "Failed to compare routes",
-    };
-  }
-}
-
-/**
- * Get the fastest travel mode between two points
- */
-export async function getFastestMode(
-  origin: { latitude: number; longitude: number },
-  destination: { latitude: number; longitude: number },
-  modes: TravelMode[] = ["walking", "driving", "cycling"],
-): Promise<{
-  success: boolean;
-  fastestMode: TravelMode | null;
-  duration: number | null;
-  route: RouteInfo | null;
-  error?: string;
-}> {
-  const comparison = await compareRoutes(origin, destination, modes);
-
-  if (!comparison.success) {
-    return {
-      success: false,
-      fastestMode: null,
-      duration: null,
-      route: null,
-      error: comparison.error,
-    };
-  }
-
-  let fastestMode: TravelMode | null = null;
-  let minDuration = Infinity;
-  let fastestRoute: RouteInfo | null = null;
-
-  for (const mode of modes) {
-    const route = comparison.routes[mode];
-    if (route && route.duration < minDuration) {
-      minDuration = route.duration;
-      fastestMode = mode;
-      fastestRoute = route;
-    }
-  }
-
-  return {
-    success: true,
-    fastestMode,
-    duration: minDuration === Infinity ? null : minDuration,
-    route: fastestRoute,
-  };
-}
-
-/**
- * Get travel mode display info
- */
-export function getTravelModeInfo(mode: TravelMode): {
+export function getTravelModeInfo(): {
   label: string;
   icon: string;
   color: string;
 } {
-  switch (mode) {
-    case "driving":
-      return { label: "Drive", icon: "car", color: "#3b82f6" };
-    case "driving-traffic":
-      return { label: "Drive (traffic)", icon: "car", color: "#f97316" };
-    case "cycling":
-      return { label: "Bike", icon: "bicycle", color: "#22c55e" };
-    case "walking":
-    default:
-      return { label: "Walk", icon: "walk", color: "#8b5cf6" };
-  }
+  return { label: "Walk", icon: "walk", color: "#8b5cf6" };
 }

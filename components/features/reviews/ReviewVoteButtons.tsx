@@ -6,8 +6,8 @@
 
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { useAuth } from "@/contexts/AuthContext";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { removeVote, voteOnReview } from "@/services/reviewsService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
@@ -65,60 +65,84 @@ function ReviewVoteButtons({
       }
 
       if (isVoting) return;
-      setIsVoting(true);
 
-      try {
-        // Optimistic update
-        let newHelpful = helpfulCount;
-        let newUnhelpful = unhelpfulCount;
-        let newVote: "helpful" | "unhelpful" | null = null;
+      // Calculate new values for optimistic update
+      let newHelpful = helpfulCount;
+      let newUnhelpful = unhelpfulCount;
+      let newVote: "helpful" | "unhelpful" | null = null;
+      const previousVote = userVote;
+      const previousHelpful = helpfulCount;
+      const previousUnhelpful = unhelpfulCount;
 
-        if (userVote === voteType) {
-          // Remove vote
-          const result = await removeVote(reviewId);
-          if (result.success) {
-            haptics.light();
-            if (voteType === "helpful") {
-              newHelpful = Math.max(0, helpfulCount - 1);
-            } else {
-              newUnhelpful = Math.max(0, unhelpfulCount - 1);
-            }
-            newVote = null;
-          } else {
-            throw new Error(result.error);
-          }
+      if (userVote === voteType) {
+        // Removing vote
+        if (voteType === "helpful") {
+          newHelpful = Math.max(0, helpfulCount - 1);
         } else {
-          // Add or change vote
-          const result = await voteOnReview(reviewId, voteType);
-          if (result.success) {
-            haptics.light();
+          newUnhelpful = Math.max(0, unhelpfulCount - 1);
+        }
+        newVote = null;
+      } else {
+        // Adding or changing vote
+        if (userVote === "helpful") {
+          newHelpful = Math.max(0, helpfulCount - 1);
+        } else if (userVote === "unhelpful") {
+          newUnhelpful = Math.max(0, unhelpfulCount - 1);
+        }
+        if (voteType === "helpful") {
+          newHelpful++;
+        } else {
+          newUnhelpful++;
+        }
+        newVote = voteType;
+      }
 
-            // Adjust counts based on previous vote
-            if (userVote === "helpful") {
-              newHelpful = Math.max(0, helpfulCount - 1);
-            } else if (userVote === "unhelpful") {
-              newUnhelpful = Math.max(0, unhelpfulCount - 1);
-            }
+      // Optimistic update - update UI immediately
+      setHelpfulCount(newHelpful);
+      setUnhelpfulCount(newUnhelpful);
+      setUserVote(newVote);
+      onVoteChanged?.(newHelpful, newUnhelpful, newVote);
+      haptics.light();
 
-            // Add new vote
-            if (voteType === "helpful") {
-              newHelpful++;
-            } else {
-              newUnhelpful++;
-            }
-
-            newVote = voteType;
-          } else {
-            throw new Error(result.error);
-          }
+      // Now perform the actual API call
+      setIsVoting(true);
+      try {
+        let result;
+        if (previousVote === voteType) {
+          result = await removeVote(reviewId);
+        } else {
+          result = await voteOnReview(reviewId, voteType);
         }
 
-        setHelpfulCount(newHelpful);
-        setUnhelpfulCount(newUnhelpful);
-        setUserVote(newVote);
-        onVoteChanged?.(newHelpful, newUnhelpful, newVote);
+        if (!result.success) {
+          // Revert on failure
+          setHelpfulCount(previousHelpful);
+          setUnhelpfulCount(previousUnhelpful);
+          setUserVote(previousVote);
+          onVoteChanged?.(
+            previousHelpful,
+            previousUnhelpful,
+            previousVote ?? null,
+          );
+          haptics.error();
+          showAlert({
+            title: "Vote Failed",
+            message:
+              result.error || "Could not record your vote. Please try again.",
+            buttons: [{ text: "OK" }],
+          });
+        }
       } catch (error) {
+        // Revert on error
         logger.error("[ReviewVoteButtons] Vote error:", error);
+        setHelpfulCount(previousHelpful);
+        setUnhelpfulCount(previousUnhelpful);
+        setUserVote(previousVote);
+        onVoteChanged?.(
+          previousHelpful,
+          previousUnhelpful,
+          previousVote ?? null,
+        );
         haptics.error();
         showAlert({
           title: "Vote Failed",

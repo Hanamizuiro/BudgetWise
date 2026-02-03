@@ -277,7 +277,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   label: {
-    fontWeight: "600",
+    fontWeight: "500",
   },
   modalOverlay: {
     flex: 1,

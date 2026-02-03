@@ -11,11 +11,11 @@
  * - Segment-based route detection
  */
 
-import { Router } from 'expo-router';
+import { TIMING } from '@/constants/config';
+import { logger } from '@/utils/logger';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Session } from '@supabase/supabase-js';
-import { logger } from '@/utils/logger';
-import { TIMING } from '@/constants/config';
+import { Router } from 'expo-router';
 
 // ============================================================================
 // Types

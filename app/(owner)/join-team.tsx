@@ -6,28 +6,29 @@
 
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { useAuth } from "@/contexts/AuthContext";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { acceptInvite } from "@/services/collaboratorService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
-  ActivityIndicator,
-  Keyboard,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableWithoutFeedback,
-  View,
+    ActivityIndicator,
+    Keyboard,
+    KeyboardAvoidingView,
+    Platform,
+    Pressable,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableWithoutFeedback,
+    View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function JoinTeamScreen() {
   const { theme } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const { user } = useAuth();
   const { code: initialCode } = useLocalSearchParams<{ code?: string }>();
   const { showAlert, AlertComponent } = useCustomAlert();
@@ -144,9 +145,9 @@ export default function JoinTeamScreen() {
                     backgroundColor: theme.colors.surface,
                     color: theme.colors.text,
                     borderColor: error
-                      ? "#F44336"
+                      ? theme.colors.error
                       : inviteCode.length === 8
-                        ? "#4CAF50"
+                        ? theme.colors.success
                         : theme.colors.border,
                   },
                 ]}
@@ -164,7 +165,7 @@ export default function JoinTeamScreen() {
                 <Ionicons
                   name="checkmark-circle"
                   size={24}
-                  color="#4CAF50"
+                  color={theme.colors.success}
                   style={styles.inputIcon}
                 />
               )}
@@ -192,10 +193,17 @@ export default function JoinTeamScreen() {
               }}
             >
               {isJoining ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
+                <ActivityIndicator
+                  size="small"
+                  color={theme.colors.textInverse}
+                />
               ) : (
                 <>
-                  <Ionicons name="enter-outline" size={20} color="#FFFFFF" />
+                  <Ionicons
+                    name="enter-outline"
+                    size={20}
+                    color={theme.colors.textInverse}
+                  />
                   <Text style={styles.joinButtonText}>Join Team</Text>
                 </>
               )}
@@ -216,148 +224,149 @@ export default function JoinTeamScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  keyboardView: {
-    flex: 1,
-  },
-  content: {
-    flex: 1,
-    paddingHorizontal: 24,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 16,
-  },
-  backButton: {
-    padding: 8,
-    marginLeft: -8,
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: "600",
-  },
-  placeholder: {
-    width: 40,
-  },
-  iconContainer: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    alignItems: "center",
-    justifyContent: "center",
-    alignSelf: "center",
-    marginTop: 20,
-    marginBottom: 24,
-  },
-  subtitle: {
-    fontSize: 15,
-    textAlign: "center",
-    marginBottom: 32,
-    lineHeight: 22,
-  },
-  inputContainer: {
-    position: "relative",
-    marginBottom: 8,
-  },
-  codeInput: {
-    fontSize: 24,
-    fontWeight: "600",
-    textAlign: "center",
-    letterSpacing: 4,
-    paddingVertical: 16,
-    paddingHorizontal: 20,
-    borderRadius: 12,
-    borderWidth: 2,
-    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
-  },
-  inputLoader: {
-    position: "absolute",
-    right: 16,
-    top: "50%",
-    marginTop: -10,
-  },
-  inputIcon: {
-    position: "absolute",
-    right: 16,
-    top: "50%",
-    marginTop: -12,
-  },
-  errorText: {
-    color: "#F44336",
-    fontSize: 14,
-    textAlign: "center",
-    marginBottom: 16,
-  },
-  previewCard: {
-    borderRadius: 16,
-    padding: 20,
-    marginTop: 16,
-    marginBottom: 24,
-  },
-  previewHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    marginBottom: 16,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(0,0,0,0.05)",
-  },
-  restaurantName: {
-    fontSize: 18,
-    fontWeight: "600",
-    flex: 1,
-  },
-  previewDetails: {},
-  detailRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 12,
-  },
-  detailLabel: {
-    fontSize: 14,
-  },
-  detailValue: {
-    fontSize: 14,
-    fontWeight: "600",
-  },
-  permissionsGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  permissionItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    width: "48%",
-    paddingVertical: 4,
-  },
-  permissionText: {
-    fontSize: 13,
-  },
-  joinButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 16,
-    borderRadius: 12,
-    marginBottom: 16,
-  },
-  joinButtonText: {
-    color: "#FFFFFF",
-    fontSize: 16,
-    fontWeight: "600",
-  },
-  helpText: {
-    fontSize: 13,
-    textAlign: "center",
-    lineHeight: 20,
-  },
-});
+const createStyles = (theme: { colors: Record<string, string> }) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+    },
+    keyboardView: {
+      flex: 1,
+    },
+    content: {
+      flex: 1,
+      paddingHorizontal: 24,
+    },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingVertical: 16,
+    },
+    backButton: {
+      padding: 8,
+      marginLeft: -8,
+    },
+    title: {
+      fontSize: 18,
+      fontWeight: "600",
+    },
+    placeholder: {
+      width: 40,
+    },
+    iconContainer: {
+      width: 120,
+      height: 120,
+      borderRadius: 60,
+      alignItems: "center",
+      justifyContent: "center",
+      alignSelf: "center",
+      marginTop: 20,
+      marginBottom: 24,
+    },
+    subtitle: {
+      fontSize: 15,
+      textAlign: "center",
+      marginBottom: 32,
+      lineHeight: 22,
+    },
+    inputContainer: {
+      position: "relative",
+      marginBottom: 8,
+    },
+    codeInput: {
+      fontSize: 24,
+      fontWeight: "600",
+      textAlign: "center",
+      letterSpacing: 4,
+      paddingVertical: 16,
+      paddingHorizontal: 20,
+      borderRadius: 12,
+      borderWidth: 2,
+      fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+    },
+    inputLoader: {
+      position: "absolute",
+      right: 16,
+      top: "50%",
+      marginTop: -10,
+    },
+    inputIcon: {
+      position: "absolute",
+      right: 16,
+      top: "50%",
+      marginTop: -12,
+    },
+    errorText: {
+      color: theme.colors.error,
+      fontSize: 14,
+      textAlign: "center",
+      marginBottom: 16,
+    },
+    previewCard: {
+      borderRadius: 16,
+      padding: 20,
+      marginTop: 16,
+      marginBottom: 24,
+    },
+    previewHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      marginBottom: 16,
+      paddingBottom: 16,
+      borderBottomWidth: 1,
+      borderBottomColor: theme.colors.borderLight,
+    },
+    restaurantName: {
+      fontSize: 18,
+      fontWeight: "600",
+      flex: 1,
+    },
+    previewDetails: {},
+    detailRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      marginBottom: 12,
+    },
+    detailLabel: {
+      fontSize: 14,
+    },
+    detailValue: {
+      fontSize: 14,
+      fontWeight: "600",
+    },
+    permissionsGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+    },
+    permissionItem: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      width: "48%",
+      paddingVertical: 4,
+    },
+    permissionText: {
+      fontSize: 13,
+    },
+    joinButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      paddingVertical: 16,
+      borderRadius: 12,
+      marginBottom: 16,
+    },
+    joinButtonText: {
+      color: theme.colors.textInverse,
+      fontSize: 16,
+      fontWeight: "600",
+    },
+    helpText: {
+      fontSize: 13,
+      textAlign: "center",
+      lineHeight: 20,
+    },
+  });

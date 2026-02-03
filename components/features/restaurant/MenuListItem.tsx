@@ -9,8 +9,8 @@ import OptimizedImage from "@/components/common/OptimizedImage";
 import { AllergenBadges } from "@/components/features/restaurant/AllergenBadges";
 import { CalorieDisplay } from "@/components/features/restaurant/CalorieDisplay";
 import { SmartFoodDescription } from "@/components/features/restaurant/SmartFoodDescription";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import type { MenuItem, MenuItemVariant } from "@/services/menuService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { menuItemLabel } from "@/utils/accessibility";
 import { Ionicons } from "@expo/vector-icons";
 import React, { memo, useCallback } from "react";
@@ -47,14 +47,14 @@ const MenuListItem = memo<MenuListItemProps>(
 
     // Get active price (from variant or base item)
     const activePrice = selectedVariantId
-      ? variants.find((v) => v.id === selectedVariantId)?.price ?? item.price
+      ? (variants.find((v) => v.id === selectedVariantId)?.price ?? item.price)
       : item.price;
 
     const handleVariantPress = useCallback(
       (variantId: string) => {
         onVariantSelect?.(variantId);
       },
-      [onVariantSelect]
+      [onVariantSelect],
     );
 
     const handleNutritionPress = useCallback(() => {
@@ -65,7 +65,7 @@ const MenuListItem = memo<MenuListItemProps>(
       item.name,
       activePrice,
       item.description || undefined,
-      item.is_available
+      item.is_available,
     );
 
     return (
@@ -262,7 +262,7 @@ const MenuListItem = memo<MenuListItemProps>(
       prevProps.isHighlighted === nextProps.isHighlighted &&
       prevProps.variants?.length === nextProps.variants?.length
     );
-  }
+  },
 );
 
 MenuListItem.displayName = "MenuListItem";

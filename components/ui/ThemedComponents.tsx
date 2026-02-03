@@ -5,20 +5,12 @@ import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import {
-  ActivityIndicator,
-  Text as RNText,
-  TextInput as RNTextInput,
-  TextInputProps as RNTextInputProps,
-  StyleProp,
-  TextStyle,
   TouchableOpacity,
-  TouchableOpacityProps,
   View,
-  ViewStyle,
+  ViewStyle
 } from "react-native";
 import Animated, {
   FadeIn,
-  FadeOut,
   interpolate,
   interpolateColor,
   useAnimatedStyle,
@@ -26,424 +18,32 @@ import Animated, {
   withRepeat,
   withSequence,
   withSpring,
-  withTiming,
+  withTiming
 } from "react-native-reanimated";
+import { ThemedButton } from "./ThemedButton";
+import { ThemedCard } from "./ThemedCard";
+import { ThemedInput } from "./ThemedInput";
+import { ThemedText } from "./ThemedText";
 
 // ============================================================================
 // Typography Components
 // ============================================================================
-
-interface ThemedTextProps {
-  children: React.ReactNode;
-  style?: StyleProp<TextStyle>;
-  variant?:
-    | "h1"
-    | "h2"
-    | "h3"
-    | "h4"
-    | "body"
-    | "caption"
-    | "small"
-    | "title"
-    | "subtitle";
-  color?:
-    | "primary"
-    | "secondary"
-    | "tertiary"
-    | "inverse"
-    | "error"
-    | "success";
-  weight?: "regular" | "medium" | "semiBold" | "bold";
-  align?: "left" | "center" | "right";
-  numberOfLines?: number;
-}
-
-export function ThemedText({
-  children,
-  style,
-  variant = "body",
-  color = "primary",
-  weight = "regular",
-  align = "left",
-  numberOfLines,
-}: ThemedTextProps) {
-  const { theme } = useTheme();
-
-  const variantStyles: Record<string, TextStyle> = {
-    h1: {
-      fontSize: theme.typography.fontSize["4xl"],
-      lineHeight: theme.typography.fontSize["4xl"] * 1.2,
-      fontFamily: theme.typography.fontFamily.headingBold,
-    },
-    h2: {
-      fontSize: theme.typography.fontSize["3xl"],
-      lineHeight: theme.typography.fontSize["3xl"] * 1.2,
-      fontFamily: theme.typography.fontFamily.heading,
-    },
-    h3: {
-      fontSize: theme.typography.fontSize["2xl"],
-      lineHeight: theme.typography.fontSize["2xl"] * 1.3,
-      fontFamily: theme.typography.fontFamily.heading,
-    },
-    h4: {
-      fontSize: theme.typography.fontSize.xl,
-      lineHeight: theme.typography.fontSize.xl * 1.4,
-      fontFamily: theme.typography.fontFamily.semiBold,
-    },
-    title: {
-      fontSize: theme.typography.fontSize["3xl"],
-      lineHeight: theme.typography.fontSize["3xl"] * 1.2,
-      fontFamily: theme.typography.fontFamily.bold,
-    },
-    subtitle: {
-      fontSize: theme.typography.fontSize.lg,
-      lineHeight: theme.typography.fontSize.lg * 1.4,
-      fontFamily: theme.typography.fontFamily.semiBold,
-    },
-    body: {
-      fontSize: theme.typography.fontSize.base,
-      lineHeight: theme.typography.fontSize.base * 1.5,
-    },
-    caption: {
-      fontSize: theme.typography.fontSize.sm,
-      lineHeight: theme.typography.fontSize.sm * 1.5,
-    },
-    small: {
-      fontSize: theme.typography.fontSize.xs,
-      lineHeight: theme.typography.fontSize.xs * 1.5,
-    },
-  };
-
-  const colorMap = {
-    primary: theme.colors.text,
-    secondary: theme.colors.textSecondary,
-    tertiary: theme.colors.textTertiary,
-    inverse: theme.colors.textInverse,
-    error: theme.colors.error,
-    success: theme.colors.success,
-  };
-
-  const fontFamilyMap = {
-    regular: theme.typography.fontFamily.regular,
-    medium: theme.typography.fontFamily.medium,
-    semiBold: theme.typography.fontFamily.semiBold,
-    bold: theme.typography.fontFamily.bold,
-  };
-
-  return (
-    <RNText
-      style={[
-        variantStyles[variant],
-        {
-          color: colorMap[color],
-          fontFamily: fontFamilyMap[weight],
-          textAlign: align,
-        },
-        style,
-      ]}
-      numberOfLines={numberOfLines}
-    >
-      {children}
-    </RNText>
-  );
-}
+export { ThemedText };
 
 // ============================================================================
 // Input Components
 // ============================================================================
-
-interface ThemedInputProps extends RNTextInputProps {
-  icon?: keyof typeof Ionicons.glyphMap;
-  leftIcon?: React.ReactNode;
-  rightIcon?: React.ReactNode;
-  error?: string;
-  label?: string;
-}
-
-export function ThemedInput({
-  icon,
-  leftIcon,
-  rightIcon,
-  error,
-  label,
-  style,
-  ...props
-}: ThemedInputProps) {
-  const { theme } = useTheme();
-
-  return (
-    <View style={{ marginBottom: theme.spacing.base }}>
-      {label && (
-        <ThemedText
-          variant="caption"
-          weight="medium"
-          style={{ marginBottom: theme.spacing.xs }}
-        >
-          {label}
-        </ThemedText>
-      )}
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          backgroundColor: theme.colors.surface,
-          borderRadius: theme.borderRadius.md,
-          borderWidth: 1,
-          borderColor: error ? theme.colors.error : theme.colors.border,
-          paddingHorizontal: theme.spacing.base,
-          ...theme.shadows.sm,
-        }}
-      >
-        {(leftIcon || icon) && (
-          <View style={{ marginRight: theme.spacing.sm }}>
-            {leftIcon ||
-              (icon && (
-                <Ionicons
-                  name={icon}
-                  size={20}
-                  color={theme.colors.textSecondary}
-                />
-              ))}
-          </View>
-        )}
-        <RNTextInput
-          style={[
-            {
-              flex: 1,
-              paddingVertical: theme.spacing.md,
-              fontSize: theme.typography.fontSize.base,
-              fontFamily: theme.typography.fontFamily.regular,
-              color: theme.colors.text,
-            },
-            style,
-          ]}
-          placeholderTextColor={theme.colors.textTertiary}
-          {...props}
-        />
-        {rightIcon && (
-          <View style={{ marginLeft: theme.spacing.sm }}>{rightIcon}</View>
-        )}
-      </View>
-      {error && (
-        <Animated.View entering={FadeIn} exiting={FadeOut}>
-          <ThemedText
-            variant="small"
-            color="error"
-            style={{ marginTop: theme.spacing.xs }}
-          >
-            {error}
-          </ThemedText>
-        </Animated.View>
-      )}
-    </View>
-  );
-}
+  export { ThemedInput };
 
 // ============================================================================
 // Button Components
 // ============================================================================
-
-interface ThemedButtonProps extends TouchableOpacityProps {
-  children: React.ReactNode;
-  variant?: "primary" | "secondary" | "outline" | "ghost";
-  size?: "small" | "medium" | "large";
-  loading?: boolean;
-  icon?: keyof typeof Ionicons.glyphMap;
-  leftIcon?: React.ReactNode;
-  rightIcon?: React.ReactNode;
-  iconPosition?: "left" | "right";
-  fullWidth?: boolean;
-}
-
-export function ThemedButton({
-  children,
-  variant = "primary",
-  size = "medium",
-  loading = false,
-  icon,
-  leftIcon,
-  rightIcon,
-  iconPosition = "left",
-  fullWidth = false,
-  style,
-  disabled,
-  ...props
-}: ThemedButtonProps) {
-  const { theme } = useTheme();
-
-  const sizeStyles: Record<string, ViewStyle> = {
-    small: {
-      paddingVertical: theme.spacing.sm,
-      paddingHorizontal: theme.spacing.base,
-    },
-    medium: {
-      paddingVertical: theme.spacing.md,
-      paddingHorizontal: theme.spacing.lg,
-    },
-    large: {
-      paddingVertical: theme.spacing.base,
-      paddingHorizontal: theme.spacing.xl,
-    },
-  };
-
-  const variantStyles: Record<string, ViewStyle> = {
-    primary: {
-      backgroundColor: theme.colors.primary,
-      ...theme.shadows.md,
-    },
-    secondary: {
-      backgroundColor: theme.colors.backgroundSecondary,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-    },
-    outline: {
-      backgroundColor: theme.colors.transparent,
-      borderWidth: 2,
-      borderColor: theme.colors.primary,
-    },
-    ghost: {
-      backgroundColor: theme.colors.transparent,
-    },
-  };
-
-  const textColor =
-    variant === "primary"
-      ? theme.colors.textInverse
-      : variant === "outline" || variant === "ghost"
-        ? theme.colors.primary
-        : theme.colors.text;
-
-  const renderLeftIcon = () => {
-    if (leftIcon) return leftIcon;
-    if (icon && iconPosition === "left") {
-      return (
-        <Ionicons
-          name={icon}
-          size={20}
-          color={textColor}
-          style={{ marginRight: theme.spacing.sm }}
-        />
-      );
-    }
-    return null;
-  };
-
-  const renderRightIcon = () => {
-    if (rightIcon) return rightIcon;
-    if (icon && iconPosition === "right") {
-      return (
-        <Ionicons
-          name={icon}
-          size={20}
-          color={textColor}
-          style={{ marginLeft: theme.spacing.sm }}
-        />
-      );
-    }
-    return null;
-  };
-
-  return (
-    <TouchableOpacity
-      style={[
-        {
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "center",
-          borderRadius: theme.borderRadius.md,
-          opacity: disabled || loading ? 0.5 : 1,
-        },
-        sizeStyles[size],
-        variantStyles[variant],
-        fullWidth && { width: "100%" },
-        style,
-      ]}
-      disabled={disabled || loading}
-      activeOpacity={0.7}
-      {...props}
-    >
-      {loading ? (
-        <ActivityIndicator color={textColor} />
-      ) : (
-        <>
-          {renderLeftIcon()}
-          <ThemedText
-            variant="body"
-            weight="semiBold"
-            style={{ color: textColor }}
-          >
-            {children}
-          </ThemedText>
-          {renderRightIcon()}
-        </>
-      )}
-    </TouchableOpacity>
-  );
-}
+  export { ThemedButton };
 
 // ============================================================================
 // Card Component
 // ============================================================================
-
-interface ThemedCardProps {
-  children: React.ReactNode;
-  style?: ViewStyle;
-  onPress?: () => void;
-  variant?: "default" | "outlined" | "elevated";
-}
-
-export function ThemedCard({
-  children,
-  style,
-  onPress,
-  variant = "default",
-}: ThemedCardProps) {
-  const { theme } = useTheme();
-
-  const variantStyles: Record<string, ViewStyle> = {
-    default: {
-      backgroundColor: theme.colors.surface,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-    },
-    outlined: {
-      backgroundColor: "transparent",
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-    },
-    elevated: {
-      backgroundColor: theme.colors.surface,
-      borderWidth: 0,
-      ...theme.shadows.lg,
-    },
-  };
-
-  const CardContent = (
-    <View
-      style={[
-        {
-          borderRadius: theme.borderRadius.lg,
-          padding: theme.spacing.base,
-          ...theme.shadows.md,
-        },
-        variantStyles[variant],
-        style,
-      ]}
-    >
-      {children}
-    </View>
-  );
-
-  if (onPress) {
-    return (
-      <TouchableOpacity onPress={onPress} activeOpacity={0.7}>
-        {CardContent}
-      </TouchableOpacity>
-    );
-  }
-
-  return CardContent;
-}
+  export { ThemedCard };
 
 // ============================================================================
 // Divider Component

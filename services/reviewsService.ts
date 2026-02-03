@@ -7,7 +7,7 @@ import {
 } from "@/types";
 import { logger } from "@/utils/logger";
 import { validateNoProfanity } from "@/utils/profanityFilter";
-import { sanitizeInput, sanitizeUrl } from "@/utils/security";
+import { sanitizeInput } from "@/utils/security";
 import { isOnline } from "./networkDetector";
 import { cacheReviews, getCachedReviewsOffline } from "./offlineCache";
 import { supabase } from "./supabase";
@@ -47,14 +47,16 @@ export const getRestaurantReviews = async (
     return cached || [];
   }
 
-  const { data, error } = await supabase
-    .from("reviews_with_profiles")
+  // Fetch reviews first
+  const { data: reviewsData, error: reviewsError } = await supabase
+    .from("reviews")
     .select("*")
-    .eq("restaurant_id", restaurantId)
+    .eq("dining_spot_id", restaurantId)
+    .eq("is_visible", true)
     .order("created_at", { ascending: false });
 
-  if (error) {
-    logger.error("[Reviews] Error fetching reviews:", error);
+  if (reviewsError) {
+    logger.error("[Reviews] Error fetching reviews:", reviewsError);
     // Try to return cached data on error
     const cached = await getCachedReviewsOffline(restaurantId);
     if (cached && cached.length > 0) {
@@ -64,12 +66,38 @@ export const getRestaurantReviews = async (
     return [];
   }
 
-  // Cache the reviews for offline use
-  if (data && data.length > 0) {
-    await cacheReviews(restaurantId, data);
+  if (!reviewsData || reviewsData.length === 0) {
+    return [];
   }
 
-  return data || [];
+  // Fetch profile data separately for all review authors
+  const userIds = [...new Set(reviewsData.map((r) => r.user_id))];
+  const { data: profilesData } = await supabase
+    .from("profiles")
+    .select("id, full_name, avatar_url")
+    .in("id", userIds);
+
+  // Create a map of user profiles for quick lookup
+  const profilesMap = new Map(
+    (profilesData || []).map((p) => [p.id, p])
+  );
+
+  // Transform to ReviewWithProfile format
+  const reviews = reviewsData.map((review) => {
+    const profile = profilesMap.get(review.user_id);
+    return {
+      ...review,
+      user_name: profile?.full_name || "Anonymous",
+      user_avatar: profile?.avatar_url || null,
+    };
+  });
+
+  // Cache the reviews for offline use
+  if (reviews.length > 0) {
+    await cacheReviews(restaurantId, reviews);
+  }
+
+  return reviews;
 };
 
 /**
@@ -88,7 +116,7 @@ export const getUserReviewForRestaurant = async (
     .from("reviews")
     .select("*")
     .eq("user_id", user.id)
-    .eq("restaurant_id", restaurantId)
+    .eq("dining_spot_id", restaurantId)
     .single();
 
   if (error) {
@@ -151,20 +179,23 @@ export const createReview = async (
   }
 
   // Sanitize inputs before database insertion
-  const sanitizedTitle = title ? sanitizeInput(title, { maxLength: 100 }) : null;
-  const sanitizedComment = comment 
-    ? sanitizeInput(comment, { maxLength: LIMITS.MAX_REVIEW_LENGTH, allowNewlines: true }) 
+  const sanitizedTitle = title
+    ? sanitizeInput(title, { maxLength: 100 })
+    : null;
+  const sanitizedComment = comment
+    ? sanitizeInput(comment, {
+        maxLength: LIMITS.MAX_REVIEW_LENGTH,
+        allowNewlines: true,
+      })
     : null;
 
   const { data, error } = await supabase
     .from("reviews")
     .insert({
       user_id: user.id,
-      restaurant_id: restaurantId,
+      dining_spot_id: restaurantId,
       rating,
-      title: sanitizedTitle,
       comment: sanitizedComment,
-      visit_date: visitDate || null,
     })
     .select("id")
     .single();
@@ -500,7 +531,7 @@ export const getAllReviewsForAdmin = async (options?: {
   );
 
   if (restaurantId) {
-    query = query.eq("restaurant_id", restaurantId);
+    query = query.eq("dining_spot_id", restaurantId);
   }
 
   if (!includeHidden) {
@@ -588,18 +619,8 @@ export const voteOnReview = async (
     return { success: false, error: "User not authenticated" };
   }
 
-  // Check if user is trying to vote on their own review
-  const { data: review } = await supabase
-    .from("reviews")
-    .select("user_id")
-    .eq("id", reviewId)
-    .single();
-
-  if (review?.user_id === user.id) {
-    return { success: false, error: "Cannot vote on your own review" };
-  }
-
   // Upsert the vote (insert or update if exists)
+  // Note: Own-review check is done in UI for speed; DB trigger updates counts
   const { error } = await supabase.from("review_votes").upsert(
     {
       review_id: reviewId,
@@ -616,9 +637,7 @@ export const voteOnReview = async (
     return { success: false, error: error.message };
   }
 
-  // Update the review's vote counts
-  await updateReviewVoteCounts(reviewId);
-
+  // Vote counts are automatically updated by database trigger
   return { success: true };
 };
 
@@ -650,9 +669,7 @@ export const removeVote = async (
     return { success: false, error: error.message };
   }
 
-  // Update the review's vote counts
-  await updateReviewVoteCounts(reviewId);
-
+  // Vote counts are automatically updated by database trigger
   return { success: true };
 };
 
@@ -735,9 +752,10 @@ export const getRestaurantReviewsSorted = async (
   }
 
   let query = supabase
-    .from("reviews_with_profiles")
+    .from("reviews")
     .select("*")
-    .eq("restaurant_id", restaurantId);
+    .eq("dining_spot_id", restaurantId)
+    .eq("is_visible", true);
 
   // Apply sorting
   switch (sortBy) {
@@ -761,7 +779,7 @@ export const getRestaurantReviewsSorted = async (
       break;
   }
 
-  const { data, error } = await query;
+  const { data: reviewsData, error } = await query;
 
   if (error) {
     logger.error("[Reviews] Error fetching sorted reviews:", error);
@@ -769,13 +787,39 @@ export const getRestaurantReviewsSorted = async (
     return sortReviewsLocally(cached || [], sortBy);
   }
 
+  if (!reviewsData || reviewsData.length === 0) {
+    return [];
+  }
+
+  // Fetch profile data separately for all review authors
+  const userIds = [...new Set(reviewsData.map((r) => r.user_id))];
+  const { data: profilesData } = await supabase
+    .from("profiles")
+    .select("id, full_name, avatar_url")
+    .in("id", userIds);
+
+  // Create a map of user profiles for quick lookup
+  const profilesMap = new Map(
+    (profilesData || []).map((p) => [p.id, p])
+  );
+
+  // Transform to ReviewWithProfile format
+  const reviews = reviewsData.map((review) => {
+    const profile = profilesMap.get(review.user_id);
+    return {
+      ...review,
+      user_name: profile?.full_name || "Anonymous",
+      user_avatar: profile?.avatar_url || null,
+    };
+  });
+
   // Cache the reviews for offline use
-  if (data && data.length > 0) {
-    await cacheReviews(restaurantId, data);
+  if (reviews.length > 0) {
+    await cacheReviews(restaurantId, reviews);
   }
 
   // Get current user's votes for these reviews
-  const reviewsWithVotes = await addUserVotesToReviews(data || []);
+  const reviewsWithVotes = await addUserVotesToReviews(reviews);
 
   return reviewsWithVotes;
 };

@@ -3,7 +3,7 @@ import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
-import React, { memo, useCallback, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
     ScrollView,
     StyleSheet,
@@ -72,6 +72,7 @@ const CATEGORIES = [
 
 export default function DiscussionScreen() {
   const { theme } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [posts] = useState<DiscussionPost[]>(MOCK_POSTS);
@@ -93,8 +94,8 @@ export default function DiscussionScreen() {
       <View style={styles.postHeader}>
         <View style={styles.authorInfo}>
           {item.author.avatar ? (
-            <OptimizedImage 
-              source={item.author.avatar} 
+            <OptimizedImage
+              source={item.author.avatar}
               style={styles.avatar}
               contentFit="cover"
               fallbackIcon="person"
@@ -127,7 +128,11 @@ export default function DiscussionScreen() {
         <View
           style={[
             styles.categoryBadge,
-            { backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.primary },
+            {
+              backgroundColor: theme.colors.surface,
+              borderWidth: 1,
+              borderColor: theme.colors.primary,
+            },
           ]}
         >
           <Text style={[styles.categoryText, { color: theme.colors.primary }]}>
@@ -252,7 +257,7 @@ export default function DiscussionScreen() {
                 style={[
                   styles.categoryChipText,
                   { color: theme.colors.text },
-                  isSelected && { color: "#FFFFFF" },
+                  isSelected && { color: theme.colors.textInverse },
                 ]}
               >
                 {category}
@@ -309,229 +314,230 @@ export default function DiscussionScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#F5F5F5",
-  },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingTop: 60,
-    paddingBottom: 16,
-    backgroundColor: "white",
-    borderBottomWidth: 1,
-    borderBottomColor: "#E0E0E0",
-  },
-  headerTitle: {
-    fontSize: 28,
-    fontWeight: "bold",
-    color: "#212121",
-  },
-  newPostButton: {
-    width: 44,
-    height: 44,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  searchContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "white",
-    marginHorizontal: 20,
-    marginTop: 16,
-    marginBottom: 12,
-    paddingHorizontal: 16,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: "#E0E0E0",
-  },
-  searchIcon: {
-    marginRight: 8,
-  },
-  searchInput: {
-    flex: 1,
-    paddingVertical: 12,
-    fontSize: 16,
-    color: "#212121",
-  },
-  categoriesContainer: {
-    marginBottom: 16,
-  },
-  categoriesContent: {
-    paddingHorizontal: 20,
-    gap: 8,
-  },
-  categoryChip: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: "white",
-    borderWidth: 1,
-    borderColor: "#E0E0E0",
-    marginRight: 8,
-  },
-  categoryChipActive: {
-    backgroundColor: "#4CAF50",
-    borderColor: "#4CAF50",
-  },
-  categoryChipText: {
-    fontSize: 14,
-    fontWeight: "500",
-    color: "#757575",
-  },
-  categoryChipTextActive: {
-    color: "white",
-    fontWeight: "600",
-  },
-  listContainer: {
-    paddingHorizontal: 20,
-    paddingBottom: 20,
-  },
-  postCard: {
-    backgroundColor: "white",
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: "#E0E0E0",
-  },
-  postHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    marginBottom: 12,
-  },
-  authorInfo: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    flex: 1,
-  },
-  avatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-  },
-  avatarPlaceholder: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "#F5F5F5",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  authorDetails: {
-    flex: 1,
-  },
-  authorName: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#212121",
-  },
-  timestamp: {
-    fontSize: 12,
-    color: "#757575",
-  },
-  categoryBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-    backgroundColor: "#E8F5E9",
-  },
-  categoryText: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: "#2E7D32",
-  },
-  postTitle: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: "#212121",
-    marginBottom: 8,
-  },
-  postContent: {
-    fontSize: 14,
-    color: "#757575",
-    lineHeight: 20,
-    marginBottom: 12,
-  },
-  postFooter: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 20,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: "#F5F5F5",
-  },
-  stat: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  statText: {
-    fontSize: 14,
-    color: "#757575",
-  },
-  emptyContainer: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 80,
-  },
-  emptyTitle: {
-    fontSize: 20,
-    fontWeight: "600",
-    color: "#424242",
-    marginTop: 16,
-    marginBottom: 8,
-  },
-  emptyText: {
-    fontSize: 16,
-    color: "#757575",
-  },
-  comingSoonOverlay: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: "rgba(255, 255, 255, 0.95)",
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 40,
-  },
-  comingSoonCard: {
-    backgroundColor: "white",
-    borderRadius: 20,
-    padding: 32,
-    alignItems: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    elevation: 8,
-    maxWidth: 400,
-  },
-  comingSoonTitle: {
-    fontSize: 24,
-    fontWeight: "bold",
-    color: "#212121",
-    marginTop: 16,
-    marginBottom: 12,
-  },
-  comingSoonText: {
-    fontSize: 16,
-    color: "#424242",
-    textAlign: "center",
-    lineHeight: 24,
-    marginBottom: 8,
-  },
-  comingSoonSubtext: {
-    fontSize: 14,
-    color: "#757575",
-    textAlign: "center",
-    lineHeight: 20,
-  },
-});
+const createStyles = (theme: { colors: Record<string, string> }) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: theme.colors.background,
+    },
+    header: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      paddingHorizontal: 20,
+      paddingTop: 60,
+      paddingBottom: 16,
+      backgroundColor: theme.colors.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: theme.colors.border,
+    },
+    headerTitle: {
+      fontSize: 28,
+      fontWeight: "bold",
+      color: theme.colors.text,
+    },
+    newPostButton: {
+      width: 44,
+      height: 44,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    searchContainer: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: theme.colors.surface,
+      marginHorizontal: 20,
+      marginTop: 16,
+      marginBottom: 12,
+      paddingHorizontal: 16,
+      borderRadius: 24,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    searchIcon: {
+      marginRight: 8,
+    },
+    searchInput: {
+      flex: 1,
+      paddingVertical: 12,
+      fontSize: 16,
+      color: theme.colors.text,
+    },
+    categoriesContainer: {
+      marginBottom: 16,
+    },
+    categoriesContent: {
+      paddingHorizontal: 20,
+      gap: 8,
+    },
+    categoryChip: {
+      paddingHorizontal: 16,
+      paddingVertical: 8,
+      borderRadius: 20,
+      backgroundColor: theme.colors.surface,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      marginRight: 8,
+    },
+    categoryChipActive: {
+      backgroundColor: theme.colors.primary,
+      borderColor: theme.colors.primary,
+    },
+    categoryChipText: {
+      fontSize: 14,
+      fontWeight: "500",
+      color: theme.colors.textSecondary,
+    },
+    categoryChipTextActive: {
+      color: theme.colors.textInverse,
+      fontWeight: "600",
+    },
+    listContainer: {
+      paddingHorizontal: 20,
+      paddingBottom: 20,
+    },
+    postCard: {
+      backgroundColor: theme.colors.surface,
+      borderRadius: 12,
+      padding: 16,
+      marginBottom: 12,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    postHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "flex-start",
+      marginBottom: 12,
+    },
+    authorInfo: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+      flex: 1,
+    },
+    avatar: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+    },
+    avatarPlaceholder: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: theme.colors.backgroundSecondary,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    authorDetails: {
+      flex: 1,
+    },
+    authorName: {
+      fontSize: 14,
+      fontWeight: "600",
+      color: theme.colors.text,
+    },
+    timestamp: {
+      fontSize: 12,
+      color: theme.colors.textSecondary,
+    },
+    categoryBadge: {
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 12,
+      backgroundColor: theme.colors.successBackground,
+    },
+    categoryText: {
+      fontSize: 11,
+      fontWeight: "600",
+      color: theme.colors.success,
+    },
+    postTitle: {
+      fontSize: 16,
+      fontWeight: "600",
+      color: theme.colors.text,
+      marginBottom: 8,
+    },
+    postContent: {
+      fontSize: 14,
+      color: theme.colors.textSecondary,
+      lineHeight: 20,
+      marginBottom: 12,
+    },
+    postFooter: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 20,
+      paddingTop: 12,
+      borderTopWidth: 1,
+      borderTopColor: theme.colors.backgroundSecondary,
+    },
+    stat: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+    statText: {
+      fontSize: 14,
+      color: theme.colors.textSecondary,
+    },
+    emptyContainer: {
+      alignItems: "center",
+      justifyContent: "center",
+      paddingVertical: 80,
+    },
+    emptyTitle: {
+      fontSize: 20,
+      fontWeight: "600",
+      color: theme.colors.text,
+      marginTop: 16,
+      marginBottom: 8,
+    },
+    emptyText: {
+      fontSize: 16,
+      color: theme.colors.textSecondary,
+    },
+    comingSoonOverlay: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      backgroundColor: theme.colors.background,
+      justifyContent: "center",
+      alignItems: "center",
+      padding: 40,
+    },
+    comingSoonCard: {
+      backgroundColor: theme.colors.surface,
+      borderRadius: 20,
+      padding: 32,
+      alignItems: "center",
+      shadowColor: theme.colors.shadow,
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.15,
+      shadowRadius: 12,
+      elevation: 8,
+      maxWidth: 400,
+    },
+    comingSoonTitle: {
+      fontSize: 24,
+      fontWeight: "bold",
+      color: theme.colors.text,
+      marginTop: 16,
+      marginBottom: 12,
+    },
+    comingSoonText: {
+      fontSize: 16,
+      color: theme.colors.textSecondary,
+      textAlign: "center",
+      lineHeight: 24,
+      marginBottom: 8,
+    },
+    comingSoonSubtext: {
+      fontSize: 14,
+      color: theme.colors.textSecondary,
+      textAlign: "center",
+      lineHeight: 20,
+    },
+  });

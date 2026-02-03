@@ -2,14 +2,14 @@ import OptimizedImage from "@/components/common/OptimizedImage";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
-  approveRestaurantSubmission,
-  getPendingSubmissions,
-  rejectRestaurantSubmission,
-  RestaurantSubmission,
+    approveRestaurantSubmission,
+    getPendingSubmissions,
+    rejectRestaurantSubmission,
+    RestaurantSubmission,
 } from "@/services/adminService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
@@ -18,17 +18,17 @@ import { FlashList } from "@shopify/flash-list";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    KeyboardAvoidingView,
+    Modal,
+    Platform,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -47,7 +47,9 @@ export default function PendingSubmissionsScreen() {
 
   const loadSubmissions = useCallback(async () => {
     try {
+      logger.log("[PendingSubmissions] Loading submissions...");
       const data = await getPendingSubmissions();
+      logger.log("[PendingSubmissions] Loaded submissions:", data.length);
       setSubmissions(data);
     } catch (error) {
       logger.error("[PendingSubmissions] Error loading submissions:", error);
@@ -186,7 +188,10 @@ export default function PendingSubmissionsScreen() {
       {item.image_url && (
         <OptimizedImage
           source={item.image_url}
-          style={styles.submissionImage}
+          style={[
+            styles.submissionImage,
+            { backgroundColor: theme.colors.backgroundSecondary },
+          ]}
           contentFit="cover"
           recyclingKey={`submission-${item.id}`}
           fallbackIcon="restaurant-outline"
@@ -276,21 +281,49 @@ export default function PendingSubmissionsScreen() {
         {/* Action Buttons */}
         <View style={styles.actionButtons}>
           <TouchableOpacity
-            style={[styles.actionButton, styles.approveButton]}
+            style={[
+              styles.actionButton,
+              { backgroundColor: theme.colors.success },
+            ]}
             onPress={() => handleApprove(item)}
             disabled={isProcessing}
           >
-            <Ionicons name="checkmark-circle" size={20} color="#fff" />
-            <Text style={styles.actionButtonText}>Approve</Text>
+            <Ionicons
+              name="checkmark-circle"
+              size={20}
+              color={theme.colors.textInverse}
+            />
+            <Text
+              style={[
+                styles.actionButtonText,
+                { color: theme.colors.textInverse },
+              ]}
+            >
+              Approve
+            </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.actionButton, styles.rejectButton]}
+            style={[
+              styles.actionButton,
+              { backgroundColor: theme.colors.error },
+            ]}
             onPress={() => handleRejectClick(item)}
             disabled={isProcessing}
           >
-            <Ionicons name="close-circle" size={20} color="#fff" />
-            <Text style={styles.actionButtonText}>Reject</Text>
+            <Ionicons
+              name="close-circle"
+              size={20}
+              color={theme.colors.textInverse}
+            />
+            <Text
+              style={[
+                styles.actionButtonText,
+                { color: theme.colors.textInverse },
+              ]}
+            >
+              Reject
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -315,7 +348,11 @@ export default function PendingSubmissionsScreen() {
           >
             <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
           </TouchableOpacity>
-          <ThemedText variant="title" weight="bold">
+          <ThemedText
+            variant="subtitle"
+            weight="semiBold"
+            style={styles.headerTitle}
+          >
             Pending Submissions
           </ThemedText>
           <View style={styles.backButton} />
@@ -346,7 +383,11 @@ export default function PendingSubmissionsScreen() {
         >
           <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
         </TouchableOpacity>
-        <ThemedText variant="title" weight="bold">
+        <ThemedText
+          variant="subtitle"
+          weight="semiBold"
+          style={styles.headerTitle}
+        >
           Pending Submissions
         </ThemedText>
         <View style={styles.backButton} />
@@ -407,7 +448,10 @@ export default function PendingSubmissionsScreen() {
         onRequestClose={() => setShowRejectModal(false)}
       >
         <KeyboardAvoidingView
-          style={styles.modalOverlay}
+          style={[
+            styles.modalOverlay,
+            { backgroundColor: theme.colors.overlay },
+          ]}
           behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
           <View
@@ -469,14 +513,25 @@ export default function PendingSubmissionsScreen() {
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[styles.modalButton, styles.modalButtonPrimary]}
+                style={[
+                  styles.modalButton,
+                  styles.modalButtonPrimary,
+                  { backgroundColor: theme.colors.error },
+                ]}
                 onPress={handleRejectConfirm}
                 disabled={isProcessing || !rejectionReason.trim()}
               >
                 {isProcessing ? (
-                  <ActivityIndicator color="#fff" />
+                  <ActivityIndicator color={theme.colors.textInverse} />
                 ) : (
-                  <Text style={styles.modalButtonTextPrimary}>Reject</Text>
+                  <Text
+                    style={[
+                      styles.modalButtonTextPrimary,
+                      { color: theme.colors.textInverse },
+                    ]}
+                  >
+                    Reject
+                  </Text>
                 )}
               </TouchableOpacity>
             </View>
@@ -506,6 +561,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  headerTitle: {
+    flex: 1,
+    textAlign: "center",
+  },
   loadingContainer: {
     flex: 1,
     alignItems: "center",
@@ -522,7 +581,6 @@ const styles = StyleSheet.create({
   submissionImage: {
     width: "100%",
     height: 200,
-    backgroundColor: "#f0f0f0",
   },
   submissionContent: {
     padding: 16,
@@ -575,14 +633,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     gap: 6,
   },
-  approveButton: {
-    backgroundColor: "#4CAF50",
-  },
-  rejectButton: {
-    backgroundColor: "#F44336",
-  },
   actionButtonText: {
-    color: "#fff",
     fontSize: 16,
     fontWeight: "600",
   },
@@ -644,15 +695,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  modalButtonPrimary: {
-    backgroundColor: "#F44336",
-  },
   modalButtonText: {
     fontSize: 16,
     fontWeight: "600",
   },
   modalButtonTextPrimary: {
-    color: "#fff",
     fontSize: 16,
     fontWeight: "600",
   },

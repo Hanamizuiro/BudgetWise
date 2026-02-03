@@ -6,7 +6,6 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { checkIsAdmin } from "@/services/adminService";
 import {
   DiningSpot,
@@ -26,11 +25,14 @@ import {
   getUserSubmissions,
   SpotSubmission,
 } from "@/services/spotSubmissionService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { parseDate } from "@/utils/date";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { FLATLIST_CONFIG } from "@/utils/performance";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
+import { format } from "date-fns";
 import * as Print from "expo-print";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Sharing from "expo-sharing";
@@ -47,8 +49,6 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { format } from "date-fns";
-import { parseDate } from "@/utils/date";
 
 // Date helpers using centralized date utilities
 const formatDate = (date: string): string => {
@@ -66,6 +66,7 @@ export default function SalesHistoryScreen() {
   const { user } = useAuth();
   const { theme } = useTheme();
   const colors = theme.colors;
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const router = useRouter();
   const params = useLocalSearchParams<{
     adminMode?: string;
@@ -81,12 +82,14 @@ export default function SalesHistoryScreen() {
   const [salesHistory, setSalesHistory] = useState<DailySummary[]>([]);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [selectedReport, setSelectedReport] = useState<SalesReport | null>(
-    null
+    null,
   );
   const [isLoadingReport, setIsLoadingReport] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [dateRange, setDateRange] = useState<7 | 14 | 30>(7);
-  const [isDeletingTransaction, setIsDeletingTransaction] = useState<string | null>(null);
+  const [isDeletingTransaction, setIsDeletingTransaction] = useState<
+    string | null
+  >(null);
 
   // Calculate totals for the period
   const periodTotals = useMemo(() => {
@@ -96,7 +99,7 @@ export default function SalesHistoryScreen() {
         transactions: acc.transactions + day.totalTransactions,
         items: acc.items + day.totalItemsSold,
       }),
-      { revenue: 0, transactions: 0, items: 0 }
+      { revenue: 0, transactions: 0, items: 0 },
     );
     return total;
   }, [salesHistory]);
@@ -172,7 +175,7 @@ export default function SalesHistoryScreen() {
         // Get approved submissions
         const submissions = await getUserSubmissions(ownerStatus.id);
         const approved = submissions.filter(
-          (s) => s.submission_status === "approved"
+          (s) => s.submission_status === "approved",
         );
 
         if (approved.length === 0) {
@@ -221,7 +224,7 @@ export default function SalesHistoryScreen() {
       const report = await getSalesReport(
         restaurantId,
         restaurant?.name || "Store",
-        date
+        date,
       );
       setSelectedReport(report);
     } catch (error) {
@@ -260,7 +263,7 @@ export default function SalesHistoryScreen() {
               const { success, error } = await deleteTransaction(
                 restaurantId,
                 transactionId,
-                isLocal
+                isLocal,
               );
 
               if (success) {
@@ -314,7 +317,7 @@ export default function SalesHistoryScreen() {
             <td class="text-center">${item.quantity}</td>
             <td class="text-right">₱${itemTotal.toFixed(2)}</td>
           </tr>`;
-        })
+        }),
       )
       .join("");
 
@@ -329,8 +332,8 @@ export default function SalesHistoryScreen() {
           body { 
             font-family: Arial, sans-serif; 
             padding: 30px; 
-            color: #333; 
-            background: #fff;
+            color: ${colors.text}; 
+            background: ${colors.background};
             font-size: 12px;
           }
           
@@ -338,13 +341,13 @@ export default function SalesHistoryScreen() {
             font-size: 18px;
             font-weight: bold;
             margin-bottom: 6px;
-            color: #1a1a1a;
+            color: ${colors.text};
             text-transform: uppercase;
           }
           
           .subtitle {
             font-size: 10px;
-            color: #666;
+            color: ${colors.textSecondary};
             font-style: italic;
             margin-bottom: 20px;
           }
@@ -366,7 +369,7 @@ export default function SalesHistoryScreen() {
           
           .info-item label {
             font-size: 9px;
-            color: #666;
+            color: ${colors.textSecondary};
             text-transform: uppercase;
             display: block;
             margin-bottom: 2px;
@@ -374,11 +377,11 @@ export default function SalesHistoryScreen() {
           
           .info-item .value {
             font-size: 12px;
-            border: 1px solid #ccc;
+            border: 1px solid ${colors.border};
             padding: 5px 10px;
             display: inline-block;
             min-width: 100px;
-            background: #fff;
+            background: ${colors.background};
           }
           
           .totals-section {
@@ -394,7 +397,7 @@ export default function SalesHistoryScreen() {
           
           .total-label {
             font-size: 10px;
-            color: #666;
+            color: ${colors.textSecondary};
             text-transform: uppercase;
           }
           
@@ -413,23 +416,23 @@ export default function SalesHistoryScreen() {
           }
           
           th { 
-            background: #c9daf8;
-            color: #333; 
+            background: ${colors.infoBackground};
+            color: ${colors.text}; 
             padding: 8px 6px; 
             text-align: left; 
             font-weight: 600;
-            border: 1px solid #a4c2f4;
+            border: 1px solid ${colors.info};
             font-size: 9px;
             text-transform: uppercase;
           }
           
           td { 
             padding: 6px; 
-            border: 1px solid #ddd; 
+            border: 1px solid ${colors.border}; 
             vertical-align: middle;
           }
           
-          tr:nth-child(even) { background: #f8f9fa; }
+          tr:nth-child(even) { background: ${colors.backgroundSecondary}; }
           
           .text-right { text-align: right; }
           .text-center { text-align: center; }
@@ -437,9 +440,9 @@ export default function SalesHistoryScreen() {
           .footer {
             margin-top: 25px;
             padding-top: 10px;
-            border-top: 1px solid #ddd;
+            border-top: 1px solid ${colors.border};
             font-size: 9px;
-            color: #999;
+            color: ${colors.textTertiary};
             text-align: center;
           }
         </style>
@@ -487,7 +490,7 @@ export default function SalesHistoryScreen() {
             </tr>
           </thead>
           <tbody>
-            ${transactionRows || '<tr><td colspan="5" style="text-align: center; padding: 20px; color: #999;">No transactions for this date</td></tr>'}
+            ${transactionRows || `<tr><td colspan="5" style="text-align: center; padding: 20px; color: ${colors.textTertiary};">No transactions for this date</td></tr>`}
           </tbody>
         </table>
         
@@ -825,10 +828,14 @@ export default function SalesHistoryScreen() {
                 disabled={isExporting || !selectedReport}
               >
                 {isExporting ? (
-                  <ActivityIndicator size="small" color="white" />
+                  <ActivityIndicator size="small" color={colors.textInverse} />
                 ) : (
                   <>
-                    <Ionicons name="download" size={18} color="white" />
+                    <Ionicons
+                      name="download"
+                      size={18}
+                      color={colors.textInverse}
+                    />
                     <Text style={styles.exportButtonText}>PDF</Text>
                   </>
                 )}
@@ -865,7 +872,7 @@ export default function SalesHistoryScreen() {
               {selectedReport.topSellers.length > 0 && (
                 <View style={styles.detailSection}>
                   <View style={styles.sectionHeader}>
-                    <Ionicons name="trophy" size={18} color="#FFB300" />
+                    <Ionicons name="trophy" size={18} color={colors.accent} />
                     <ThemedText
                       variant="body"
                       weight="semiBold"
@@ -915,13 +922,13 @@ export default function SalesHistoryScreen() {
                   {selectedReport.transactions.map((transaction, index) => {
                     const transactionId = transaction.id || transaction.localId;
                     const isDeleting = isDeletingTransaction === transactionId;
-                    
+
                     return (
                       <View
                         key={transactionId || index}
                         style={[
                           styles.transactionItem,
-                          { 
+                          {
                             backgroundColor: colors.background,
                             opacity: isDeleting ? 0.5 : 1,
                           },
@@ -932,26 +939,45 @@ export default function SalesHistoryScreen() {
                             <ThemedText variant="small" weight="semiBold">
                               Sale #{index + 1}
                             </ThemedText>
-                            <ThemedText variant="body" weight="bold" style={{ color: colors.primary }}>
+                            <ThemedText
+                              variant="body"
+                              weight="bold"
+                              style={{ color: colors.primary }}
+                            >
                               ₱{transaction.totalAmount.toFixed(2)}
                             </ThemedText>
                           </View>
-                          <ThemedText variant="small" color="secondary" style={{ marginBottom: 4 }}>
-                            {transaction.itemsCount} item{transaction.itemsCount !== 1 ? 's' : ''} • {new Date(transaction.soldAt).toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit' })}
+                          <ThemedText
+                            variant="small"
+                            color="secondary"
+                            style={{ marginBottom: 4 }}
+                          >
+                            {transaction.itemsCount} item
+                            {transaction.itemsCount !== 1 ? "s" : ""} •{" "}
+                            {new Date(transaction.soldAt).toLocaleTimeString(
+                              "en-PH",
+                              { hour: "2-digit", minute: "2-digit" },
+                            )}
                           </ThemedText>
                           <View style={styles.transactionItems}>
-                            {transaction.items.slice(0, 3).map((item, itemIndex) => (
-                              <ThemedText 
-                                key={itemIndex} 
-                                variant="small" 
+                            {transaction.items
+                              .slice(0, 3)
+                              .map((item, itemIndex) => (
+                                <ThemedText
+                                  key={itemIndex}
+                                  variant="small"
+                                  color="secondary"
+                                  style={styles.transactionItemText}
+                                >
+                                  • {item.menuItemName} x{item.quantity}
+                                </ThemedText>
+                              ))}
+                            {transaction.items.length > 3 && (
+                              <ThemedText
+                                variant="small"
                                 color="secondary"
                                 style={styles.transactionItemText}
                               >
-                                • {item.menuItemName} x{item.quantity}
-                              </ThemedText>
-                            ))}
-                            {transaction.items.length > 3 && (
-                              <ThemedText variant="small" color="secondary" style={styles.transactionItemText}>
                                 +{transaction.items.length - 3} more items
                               </ThemedText>
                             )}
@@ -963,9 +989,16 @@ export default function SalesHistoryScreen() {
                           disabled={isDeleting}
                         >
                           {isDeleting ? (
-                            <ActivityIndicator size="small" color={colors.error} />
+                            <ActivityIndicator
+                              size="small"
+                              color={colors.error}
+                            />
                           ) : (
-                            <Ionicons name="trash-outline" size={20} color={colors.error} />
+                            <Ionicons
+                              name="trash-outline"
+                              size={20}
+                              color={colors.error}
+                            />
                           )}
                         </TouchableOpacity>
                       </View>
@@ -981,162 +1014,179 @@ export default function SalesHistoryScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-  },
-  backButton: { padding: 4 },
-  headerContent: { flex: 1, alignItems: "center" },
-  logButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  dateRangeRow: {
-    flexDirection: "row",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    gap: 8,
-  },
-  dateRangeOption: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    alignItems: "center",
-  },
-  dateRangeText: { fontSize: 13, fontWeight: "600" },
-  periodSummary: {
-    flexDirection: "row",
-    marginHorizontal: 16,
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 12,
-  },
-  periodStat: { flex: 1, alignItems: "center" },
-  periodDivider: { width: 1, backgroundColor: "#E0E0E0" },
-  daysList: { padding: 16, paddingBottom: 300 },
-  dayCard: {
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 12,
-    borderWidth: 1,
-  },
-  dayHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 12,
-  },
-  todayBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  todayBadgeText: { fontSize: 10, fontWeight: "bold" },
-  dayStats: { flexDirection: "row", alignItems: "center" },
-  dayStat: { flex: 1, alignItems: "center" },
-  dayStatDivider: { width: 1, height: 30, backgroundColor: "rgba(0,0,0,0.1)" },
-  emptyState: { alignItems: "center", paddingVertical: 60 },
-  startButton: {
-    marginTop: 20,
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 8,
-  },
-  startButtonText: { color: "white", fontWeight: "600" },
-  detailPanel: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    maxHeight: "50%",
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 16,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 10,
-    elevation: 10,
-  },
-  detailHeader: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    marginBottom: 16,
-  },
-  detailActions: { flexDirection: "row", alignItems: "center", gap: 8 },
-  exportButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-  },
-  exportButtonText: { color: "white", fontWeight: "600", fontSize: 13 },
-  closeButton: { padding: 4 },
-  loadingReport: { alignItems: "center", paddingVertical: 40 },
-  detailContent: { flex: 1 },
-  detailSection: { marginBottom: 16 },
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  topSellerItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: 10,
-    borderRadius: 8,
-    marginBottom: 6,
-  },
-  topSellerRank: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: "#FFB300",
-    justifyContent: "center",
-    alignItems: "center",
-    marginRight: 10,
-  },
-  rankText: { color: "white", fontSize: 12, fontWeight: "bold" },
-  topSellerInfo: { flex: 1 },
-  transactionItem: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    padding: 12,
-    borderRadius: 8,
-    marginBottom: 8,
-  },
-  transactionInfo: { 
-    flex: 1,
-    marginRight: 8,
-  },
-  transactionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 4,
-  },
-  transactionItems: {
-    marginLeft: 8,
-  },
-  transactionItemText: {
-    lineHeight: 18,
-  },
-  deleteTransactionButton: {
-    padding: 8,
-    marginTop: 4,
-    alignSelf: "flex-start",
-  },
-});
+const createStyles = (theme: { colors: Record<string, string> }) =>
+  StyleSheet.create({
+    container: { flex: 1 },
+    loadingContainer: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      borderBottomWidth: 1,
+    },
+    backButton: { padding: 4 },
+    headerContent: { flex: 1, alignItems: "center" },
+    logButton: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    dateRangeRow: {
+      flexDirection: "row",
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      gap: 8,
+    },
+    dateRangeOption: {
+      flex: 1,
+      paddingVertical: 8,
+      borderRadius: 8,
+      borderWidth: 1,
+      alignItems: "center",
+    },
+    dateRangeText: { fontSize: 13, fontWeight: "600" },
+    periodSummary: {
+      flexDirection: "row",
+      marginHorizontal: 16,
+      padding: 16,
+      borderRadius: 12,
+      marginBottom: 12,
+    },
+    periodStat: { flex: 1, alignItems: "center" },
+    periodDivider: { width: 1, backgroundColor: theme.colors.border },
+    daysList: { padding: 16, paddingBottom: 300 },
+    dayCard: {
+      padding: 16,
+      borderRadius: 12,
+      marginBottom: 12,
+      borderWidth: 1,
+    },
+    dayHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: 12,
+    },
+    todayBadge: {
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      borderRadius: 4,
+    },
+    todayBadgeText: { fontSize: 10, fontWeight: "bold" },
+    dayStats: { flexDirection: "row", alignItems: "center" },
+    dayStat: { flex: 1, alignItems: "center" },
+    dayStatDivider: {
+      width: 1,
+      height: 30,
+      backgroundColor: theme.colors.borderLight,
+    },
+    emptyState: { alignItems: "center", paddingVertical: 60 },
+    startButton: {
+      marginTop: 20,
+      paddingHorizontal: 24,
+      paddingVertical: 12,
+      borderRadius: 8,
+    },
+    startButtonText: { color: theme.colors.textInverse, fontWeight: "600" },
+    detailPanel: {
+      position: "absolute",
+      bottom: 0,
+      left: 0,
+      right: 0,
+      maxHeight: "50%",
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      padding: 16,
+      shadowColor: theme.colors.shadow,
+      shadowOffset: { width: 0, height: -2 },
+      shadowOpacity: 0.1,
+      shadowRadius: 10,
+      elevation: 10,
+    },
+    detailHeader: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      justifyContent: "space-between",
+      marginBottom: 16,
+    },
+    detailActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+    exportButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 8,
+    },
+    exportButtonText: {
+      color: theme.colors.textInverse,
+      fontWeight: "600",
+      fontSize: 13,
+    },
+    closeButton: { padding: 4 },
+    loadingReport: { alignItems: "center", paddingVertical: 40 },
+    detailContent: { flex: 1 },
+    detailSection: { marginBottom: 16 },
+    sectionHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginBottom: 8,
+    },
+    topSellerItem: {
+      flexDirection: "row",
+      alignItems: "center",
+      padding: 10,
+      borderRadius: 8,
+      marginBottom: 6,
+    },
+    topSellerRank: {
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      backgroundColor: theme.colors.accent,
+      justifyContent: "center",
+      alignItems: "center",
+      marginRight: 10,
+    },
+    rankText: {
+      color: theme.colors.textInverse,
+      fontSize: 12,
+      fontWeight: "bold",
+    },
+    topSellerInfo: { flex: 1 },
+    transactionItem: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      padding: 12,
+      borderRadius: 8,
+      marginBottom: 8,
+    },
+    transactionInfo: {
+      flex: 1,
+      marginRight: 8,
+    },
+    transactionHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 4,
+    },
+    transactionItems: {
+      marginLeft: 8,
+    },
+    transactionItemText: {
+      lineHeight: 18,
+    },
+    deleteTransactionButton: {
+      padding: 8,
+      marginTop: 4,
+      alignSelf: "flex-start",
+    },
+  });

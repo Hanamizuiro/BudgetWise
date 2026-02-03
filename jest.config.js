@@ -33,9 +33,25 @@ module.exports = {
     "services/**/*.{ts,tsx}",
     "utils/**/*.{ts,tsx}",
     "hooks/**/*.{ts,tsx}",
+    "contexts/**/*.{ts,tsx}",
+    "stores/**/*.{ts,tsx}",
+    "lib/**/*.{ts,tsx}",
+    "components/**/*.{ts,tsx}",
     "!**/*.d.ts",
     "!**/node_modules/**",
+    "!**/index.ts",
+    "!**/index.tsx",
   ],
+
+  // Coverage thresholds (80% minimum)
+  coverageThreshold: {
+    global: {
+      branches: 80,
+      functions: 80,
+      lines: 80,
+      statements: 80,
+    },
+  },
 
   // Transform ignore patterns
   transformIgnorePatterns: [

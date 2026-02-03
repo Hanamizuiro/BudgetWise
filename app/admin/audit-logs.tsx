@@ -1,20 +1,20 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { getAuditLogs } from "@/services/adminService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { FLATLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  FlatList,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    FlatList,
+    RefreshControl,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -86,7 +86,7 @@ export default function AuditLogsScreen() {
       const logDay = new Date(
         logDate.getFullYear(),
         logDate.getMonth(),
-        logDate.getDate()
+        logDate.getDate(),
       );
 
       if (logDay.getTime() === today.getTime()) {
@@ -124,13 +124,13 @@ export default function AuditLogsScreen() {
   };
 
   const getActionColor = (actionType: string) => {
-    if (actionType.includes("approve")) return "#4CAF50";
-    if (actionType.includes("reject")) return "#F44336";
-    if (actionType.includes("delete")) return "#E91E63";
+    if (actionType.includes("approve")) return theme.colors.success;
+    if (actionType.includes("reject")) return theme.colors.error;
+    if (actionType.includes("delete")) return theme.colors.purple;
     if (actionType.includes("update") || actionType.includes("edit"))
-      return "#2196F3";
+      return theme.colors.info;
     if (actionType.includes("create") || actionType.includes("add"))
-      return "#00BCD4";
+      return theme.colors.teal;
     return theme.colors.textSecondary;
   };
 
@@ -232,7 +232,7 @@ export default function AuditLogsScreen() {
                   Old:{" "}
                   {String(JSON.stringify(item.old_values) || "").substring(
                     0,
-                    50
+                    50,
                   )}
                   ...
                 </Text>
@@ -247,7 +247,7 @@ export default function AuditLogsScreen() {
                   New:{" "}
                   {String(JSON.stringify(item.new_values) || "").substring(
                     0,
-                    50
+                    50,
                   )}
                   ...
                 </Text>

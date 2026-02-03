@@ -4,7 +4,6 @@ import ReviewSortSelector from "@/components/features/reviews/ReviewSortSelector
 import ReviewVoteButtons from "@/components/features/reviews/ReviewVoteButtons";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { useAuth } from "@/contexts/AuthContext";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
   subscribeToReviewsChanges,
@@ -16,6 +15,7 @@ import {
   ReviewSortOption,
   ReviewWithProfile,
 } from "@/services/reviewsService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
@@ -112,7 +112,7 @@ export default function ReviewsTab({
       );
       // Only refresh if the change is for this restaurant
       const reviewData = (payload.new || payload.old) as any;
-      if (reviewData && reviewData.restaurant_id === restaurantId) {
+      if (reviewData && reviewData.dining_spot_id === restaurantId) {
         fetchReviews();
       }
     });

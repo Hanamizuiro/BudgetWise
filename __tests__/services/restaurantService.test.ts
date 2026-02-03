@@ -45,22 +45,21 @@ jest.mock("@/utils/logger", () => ({
 
 import { isOnline } from "@/services/networkDetector";
 import {
-    cacheDiningSpots,
-    getCachedDiningSpots
+  cacheDiningSpots,
+  getCachedDiningSpots,
 } from "@/services/offlineCache";
 import {
-    calculateDistance,
-    formatPriceRange,
-    getDiningSpotById,
-    getDiningSpots,
-    getDiningSpotsOffline,
-    getNearbyDiningSpots,
-    getPersonalizedRecommendations,
-    getTopRatedRestaurants,
-    getTopReviewedRestaurants,
-    type DiningSpot,
+  calculateDistance,
+  formatPriceRange,
+  getDiningSpotById,
+  getDiningSpots,
+  getDiningSpotsOffline,
+  getNearbyDiningSpots,
+  getPersonalizedRecommendations,
+  getTopRatedRestaurants,
+  getTopReviewedRestaurants,
+  type DiningSpot,
 } from "@/services/restaurantService";
-import { supabase } from "@/services/supabase";
 
 describe("Restaurant Service", () => {
   // Test fixtures
@@ -84,12 +83,10 @@ describe("Restaurant Service", () => {
     updated_at: new Date().toISOString(),
     image_url: "https://example.com/image.jpg",
     is_visible: true,
-    spot_type: "dining",
-    service_category: null,
     logo_image: null,
     website: null,
     foodpanda_url: null,
-    has_items_list: false,
+    has_menu: false,
   };
 
   const mockSpots: DiningSpot[] = [
@@ -108,9 +105,12 @@ describe("Restaurant Service", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    
+
     // Create a chainable mock object that also acts as a Promise
-    const createChain = (data: unknown[] | unknown | null, error: unknown = null) => {
+    const createChain = (
+      data: unknown[] | unknown | null,
+      error: unknown = null,
+    ) => {
       const chain: Record<string, jest.Mock> & { then: jest.Mock } = {
         select: mockSelect,
         single: mockSingle,
@@ -126,12 +126,14 @@ describe("Restaurant Service", () => {
       };
       return chain;
     };
-    
+
     // Default chain returns mockSpots
     const defaultChain = createChain(mockSpots);
     const singleChain = createChain(null);
-    singleChain.then = jest.fn((resolve) => resolve({ data: mockDiningSpot, error: null }));
-    
+    singleChain.then = jest.fn((resolve) =>
+      resolve({ data: mockDiningSpot, error: null }),
+    );
+
     // Setup the mock chain
     mockFrom.mockReturnValue(defaultChain);
     mockSelect.mockReturnValue(defaultChain);
@@ -149,7 +151,7 @@ describe("Restaurant Service", () => {
     it("should calculate distance between two points correctly", () => {
       // BSU to Manila (approximately 44 km)
       const distance = calculateDistance(14.8578, 120.8136, 14.5995, 120.9842);
-      
+
       // Should be approximately 35-45 km
       expect(distance).toBeGreaterThan(30);
       expect(distance).toBeLessThan(50);
@@ -162,7 +164,12 @@ describe("Restaurant Service", () => {
 
     it("should handle negative coordinates", () => {
       // Sydney to Melbourne (approximately 714 km)
-      const distance = calculateDistance(-33.8688, 151.2093, -37.8136, 144.9631);
+      const distance = calculateDistance(
+        -33.8688,
+        151.2093,
+        -37.8136,
+        144.9631,
+      );
       expect(distance).toBeGreaterThan(600);
       expect(distance).toBeLessThan(800);
     });
@@ -237,7 +244,7 @@ describe("Restaurant Service", () => {
       const spots = (await getDiningSpots(
         undefined,
         "closest",
-        userLocation
+        userLocation,
       )) as Array<DiningSpot & { distance?: number }>;
 
       // First spot should be the closest
@@ -250,7 +257,7 @@ describe("Restaurant Service", () => {
 
       // Higher rated should come first
       expect(spots[0].average_rating).toBeGreaterThanOrEqual(
-        spots[1].average_rating || 0
+        spots[1].average_rating || 0,
       );
     });
 
@@ -261,7 +268,9 @@ describe("Restaurant Service", () => {
         eq: mockEq,
         lte: mockLte,
         not: mockNot,
-        then: jest.fn((resolve) => resolve({ data: null, error: { message: "Database error" } })),
+        then: jest.fn((resolve) =>
+          resolve({ data: null, error: { message: "Database error" } }),
+        ),
       };
       mockFrom.mockReturnValue(errorChain);
       mockSelect.mockReturnValue(errorChain);
@@ -399,24 +408,30 @@ describe("Restaurant Service", () => {
         data: null,
         error: { message: "Error" },
       });
-      
+
       // Create the preferences chain: from().select().eq().maybeSingle()
-      const preferencesEq = jest.fn().mockReturnValue({ maybeSingle: mockMaybeSingle });
-      const preferencesSelect = jest.fn().mockReturnValue({ eq: preferencesEq });
-      
+      const preferencesEq = jest
+        .fn()
+        .mockReturnValue({ maybeSingle: mockMaybeSingle });
+      const preferencesSelect = jest
+        .fn()
+        .mockReturnValue({ eq: preferencesEq });
+
       // Create the fallback chain for getTopReviewedRestaurants: from().select().gt().order().order().limit()
       const limitChain = {
         then: jest.fn((resolve) => resolve({ data: mockSpots, error: null })),
       };
-      const orderChain2 = jest.fn().mockReturnValue({ limit: jest.fn().mockReturnValue(limitChain) });
+      const orderChain2 = jest
+        .fn()
+        .mockReturnValue({ limit: jest.fn().mockReturnValue(limitChain) });
       const orderChain1 = jest.fn().mockReturnValue({ order: orderChain2 });
       const gtChain = jest.fn().mockReturnValue({ order: orderChain1 });
       const fallbackSelect = jest.fn().mockReturnValue({ gt: gtChain });
-      
+
       // First call is for preferences, second is for fallback
       mockFrom
-        .mockReturnValueOnce({ select: preferencesSelect })  // Preferences query
-        .mockReturnValueOnce({ select: fallbackSelect });    // Fallback query
+        .mockReturnValueOnce({ select: preferencesSelect }) // Preferences query
+        .mockReturnValueOnce({ select: fallbackSelect }); // Fallback query
 
       const spots = await getPersonalizedRecommendations("user-123");
 
@@ -458,19 +473,21 @@ describe("Restaurant Service", () => {
 
     it("should fall back to cache when server fails", async () => {
       (isOnline as jest.Mock).mockReturnValue(true);
-      
+
       // Create an error-returning thenable chain
       const errorChain = {
         select: mockSelect,
         eq: mockEq,
         lte: mockLte,
         not: mockNot,
-        then: jest.fn((resolve) => resolve({ data: null, error: { message: "Error" } })),
+        then: jest.fn((resolve) =>
+          resolve({ data: null, error: { message: "Error" } }),
+        ),
       };
       mockFrom.mockReturnValue(errorChain);
       mockSelect.mockReturnValue(errorChain);
       mockEq.mockReturnValue(errorChain);
-      
+
       (getCachedDiningSpots as jest.Mock).mockResolvedValueOnce(mockSpots);
 
       const spots = await getDiningSpotsOffline();

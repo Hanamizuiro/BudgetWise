@@ -1,4 +1,5 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
+import OfflineMapSettings from "@/components/features/map/OfflineMapSettings";
 import {
   ThemedCard,
   ThemedInput,
@@ -9,7 +10,6 @@ import { useToast } from "@/components/ui/Toast";
 import { APP_INFO } from "@/constants/config";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNotifications } from "@/contexts/NotificationContext";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
   DeleteAccountFormData,
   deleteAccountSchema,
@@ -35,6 +35,7 @@ import {
 } from "@/services/notificationService";
 import { getOwnerStatus } from "@/services/spotSubmissionService";
 import { submitSupportMessage } from "@/services/supportService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
@@ -58,7 +59,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 export default function SettingsScreen() {
   const { theme, toggleTheme, isDark } = useTheme();
   const { user } = useAuth();
-  const { notificationsEnabled, pushSupported } = useNotifications();
+  const { notificationsEnabled: _notificationsEnabled, pushSupported } =
+    useNotifications();
   const router = useRouter();
   const colors = theme.colors;
   const { showAlert, AlertComponent } = useCustomAlert();
@@ -117,6 +119,9 @@ export default function SettingsScreen() {
   });
 
   const supportType = watchSupport("type");
+
+  // Offline maps modal state
+  const [showOfflineMapsModal, setShowOfflineMapsModal] = useState(false);
 
   // Notification preferences state
   const [notifPrefs, setNotifPrefs] = useState<NotificationPreferences>({
@@ -182,8 +187,8 @@ export default function SettingsScreen() {
       // Also check collaborations
       const collabs = await getMyCollaborations();
       setCollaborations(collabs);
-    } catch (error) {
-      logger.error("[Settings] Error checking owner status:", error);
+    } catch (_error) {
+      logger.error("[Settings] Error checking owner status:", _error);
     }
   }, [user]);
 
@@ -479,6 +484,56 @@ export default function SettingsScreen() {
           </ThemedCard>
         </Animated.View>
 
+        {/* Map Settings Section */}
+        <Animated.View
+          entering={FadeInDown.delay(125).springify()}
+          style={styles.section}
+        >
+          <ThemedText
+            variant="small"
+            weight="semiBold"
+            color="secondary"
+            style={styles.sectionTitle}
+          >
+            MAP SETTINGS
+          </ThemedText>
+          <ThemedCard variant="default" style={styles.card}>
+            {/* Offline Maps */}
+            <TouchableOpacity
+              style={styles.settingRow}
+              onPress={() => setShowOfflineMapsModal(true)}
+            >
+              <View style={styles.settingLeft}>
+                <View
+                  style={[
+                    styles.iconCircle,
+                    { backgroundColor: colors.primary + "15" },
+                  ]}
+                >
+                  <Ionicons
+                    name="cloud-download-outline"
+                    size={20}
+                    color={colors.primary}
+                  />
+                </View>
+                <View style={styles.settingContent}>
+                  <ThemedText variant="body" weight="medium">
+                    Offline Maps
+                  </ThemedText>
+                  <ThemedText variant="small" color="secondary">
+                    Download maps for offline use
+                  </ThemedText>
+                </View>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={20}
+                color={colors.textSecondary}
+              />
+            </TouchableOpacity>
+          </ThemedCard>
+        </Animated.View>
+
         {/* Notifications Section */}
         <Animated.View
           entering={FadeInDown.delay(150).springify()}
@@ -554,56 +609,6 @@ export default function SettingsScreen() {
                 disabled={!pushSupported || loadingPrefs}
               />
             </View>
-
-            <View
-              style={[styles.divider, { backgroundColor: colors.border }]}
-            />
-
-            {/* Promotion Alerts */}
-            <View style={styles.settingRow}>
-              <View style={styles.settingLeft}>
-                <View
-                  style={[
-                    styles.iconCircle,
-                    { backgroundColor: colors.warningBackground },
-                  ]}
-                >
-                  <Ionicons name="megaphone" size={20} color={colors.warning} />
-                </View>
-                <View style={styles.settingContent}>
-                  <ThemedText variant="body" weight="medium">
-                    Promotions & Deals
-                  </ThemedText>
-                  <ThemedText variant="small" color="secondary">
-                    Special offers and discounts
-                  </ThemedText>
-                </View>
-              </View>
-              <ThemedSwitch
-                value={notifPrefs.promotionAlerts}
-                onValueChange={(v) =>
-                  handleNotifPrefChange("promotionAlerts", v)
-                }
-                disabled={!pushSupported || loadingPrefs}
-              />
-            </View>
-
-            {!pushSupported && (
-              <View style={styles.notificationWarning}>
-                <Ionicons
-                  name="alert-circle-outline"
-                  size={16}
-                  color={colors.warning}
-                />
-                <ThemedText
-                  variant="small"
-                  color="secondary"
-                  style={{ marginLeft: 8, flex: 1 }}
-                >
-                  Push notifications require a physical device
-                </ThemedText>
-              </View>
-            )}
           </ThemedCard>
         </Animated.View>
 
@@ -711,7 +716,7 @@ export default function SettingsScreen() {
                   />
                   <View style={styles.collaborationsHeader}>
                     <ThemedText variant="small" color="secondary">
-                      Stores you're helping:
+                      Stores you&apos;re helping:
                     </ThemedText>
                   </View>
                   {collaborations.map((collab, index) => (
@@ -1013,6 +1018,38 @@ export default function SettingsScreen() {
           </ThemedText>
         </View>
       </ScrollView>
+
+      {/* Offline Maps Modal */}
+      <Modal
+        visible={showOfflineMapsModal}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setShowOfflineMapsModal(false)}
+      >
+        <SafeAreaView
+          style={[
+            styles.modalContainer,
+            { backgroundColor: colors.background },
+          ]}
+        >
+          <View
+            style={[styles.modalHeader, { borderBottomColor: colors.border }]}
+          >
+            <ThemedText variant="h3" weight="bold">
+              Offline Maps
+            </ThemedText>
+            <TouchableOpacity
+              onPress={() => setShowOfflineMapsModal(false)}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <Ionicons name="close" size={24} color={colors.text} />
+            </TouchableOpacity>
+          </View>
+          <View style={{ flex: 1, padding: 16 }}>
+            <OfflineMapSettings />
+          </View>
+        </SafeAreaView>
+      </Modal>
 
       {/* Join Store Modal */}
       <Modal

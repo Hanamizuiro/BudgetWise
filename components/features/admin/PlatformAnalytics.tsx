@@ -1,27 +1,27 @@
 import OptimizedImage from "@/components/common/OptimizedImage";
 import { ThemedText } from "@/components/ui/ThemedComponents";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
-  getPlatformGrowthData,
-  getPlatformSalesOverview,
-  getTopPerformingSpots,
-  PlatformGrowthData,
-  PlatformSalesOverview,
-  TopPerformingSpot,
+    getPlatformGrowthData,
+    getPlatformSalesOverview,
+    getTopPerformingSpots,
+    PlatformGrowthData,
+    PlatformSalesOverview,
+    TopPerformingSpot,
 } from "@/services/adminService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import { Circle } from "@shopify/react-native-skia";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
-  Dimensions,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Dimensions,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import { CartesianChart, Line } from "victory-native";
 
@@ -316,18 +316,18 @@ export default function PlatformAnalytics() {
       </View>
 
       {/* Revenue Chart */}
-      {chartData.length > 0 && (
-        <View style={styles.section}>
-          <ThemedText variant="h3" style={styles.sectionTitle}>
-            Revenue Trend
-          </ThemedText>
+      <View style={styles.section}>
+        <ThemedText variant="h3" style={styles.sectionTitle}>
+          Revenue Trend
+        </ThemedText>
 
-          <View
-            style={[
-              styles.chartContainer,
-              { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
-            ]}
-          >
+        <View
+          style={[
+            styles.chartContainer,
+            { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
+          ]}
+        >
+          {chartData.length > 0 ? (
             <CartesianChart
               data={chartData}
               xKey="x"
@@ -340,7 +340,10 @@ export default function PlatformAnalytics() {
                   const dataPoint = chartData[Math.round(value)];
                   return dataPoint?.label || "";
                 },
-                formatYLabel: (value) => `₱${(value / 1000).toFixed(0)}k`,
+                formatYLabel: (value) =>
+                  value >= 1000
+                    ? `₱${(value / 1000).toFixed(0)}k`
+                    : `₱${value}`,
                 labelColor: theme.colors.textSecondary,
                 lineColor: theme.colors.border,
               }}
@@ -364,14 +367,30 @@ export default function PlatformAnalytics() {
                           r={5}
                           color="#4CAF50"
                         />
-                      )
+                      ),
                   )}
                 </>
               )}
             </CartesianChart>
-          </View>
+          ) : (
+            <View style={styles.chartEmptyState}>
+              <Ionicons
+                name="bar-chart-outline"
+                size={40}
+                color={theme.colors.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.chartEmptyText,
+                  { color: theme.colors.textSecondary },
+                ]}
+              >
+                No revenue data for this period
+              </Text>
+            </View>
+          )}
         </View>
-      )}
+      </View>
 
       {/* Top Performing Stores */}
       <View style={styles.section}>
@@ -569,10 +588,21 @@ const styles = StyleSheet.create({
   chartContainer: {
     padding: 16,
     borderRadius: 12,
-    alignItems: "center",
+    height: 250,
+    width: "100%",
   },
   chart: {
     borderRadius: 12,
+  },
+  chartEmptyState: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 12,
+  },
+  chartEmptyText: {
+    fontSize: 14,
+    textAlign: "center",
   },
   emptyState: {
     padding: 32,

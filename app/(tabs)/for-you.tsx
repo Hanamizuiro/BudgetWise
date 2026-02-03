@@ -1,11 +1,13 @@
-import RestaurantCard from "@/components/common/RestaurantCard";
-import { LoadingScreenSkeleton } from "@/components/common/SkeletonLoader";
-import RecommendationSectionComponent from "@/components/features/recommendations/RecommendationSection";
+import { ForYouSkeleton } from "@/components/common/SkeletonLoader";
+import StoreUpdatesModal from "@/components/features/notifications/StoreUpdatesModal";
+import MenuRecommendationSectionComponent from "@/components/features/recommendations/MenuRecommendationSection";
+import SpotRecommendationSectionComponent from "@/components/features/recommendations/SpotRecommendationSection";
 import RestaurantDetailScreen from "@/components/features/restaurant/RestaurantDetailScreen";
 import { useAuth } from "@/contexts/AuthContext";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { useMenuRecommendations } from "@/hooks/useMenuRecommendations";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
-import { useRecommendations } from "@/hooks/useRecommendations";
+import { useStoreUpdates } from "@/hooks/useStoreUpdates";
+import { MenuItem } from "@/services/menuService";
 import {
   hasCompletedPreferences,
   hasSelectedPreferences,
@@ -15,17 +17,11 @@ import {
   subscribeToReviewsChanges,
   unsubscribeChannel,
 } from "@/services/realtimeSync";
-import {
-  DiningSpot,
-  getDiningSpots,
-  getPersonalizedRecommendationsOffline,
-  getTopReviewedRestaurants,
-} from "@/services/restaurantService";
+import { DiningSpot, getDiningSpotById } from "@/services/restaurantService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
-import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
-import { FlashList } from "@shopify/flash-list";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -40,41 +36,37 @@ import {
 } from "react-native";
 
 /**
- * For You Screen - Personalized Restaurant Recommendations
+ * For You Screen - Personalized Recommendations
  *
- * ROUTER-BASED PREFERENCES:
- * 1. Check AsyncStorage ONCE when component mounts
- * 2. If not complete, navigate to EditPreferences screen
- * 3. User completes preferences and navigates back
- * 4. Use a simple flag to prevent re-checking
+ * Shows BOTH menu items AND stores based on user's food preferences
+ * Includes sections for: For You (menus), Recommended Spots, Popular, Budget-Friendly, Discover Stores, and Random Menus
  */
 const RecommendedScreen: React.FC = () => {
   const { theme } = useTheme();
   const { user } = useAuth();
   const router = useRouter();
-  const [recommendations, setRecommendations] = useState<DiningSpot[]>([]);
-  const [allSpots, setAllSpots] = useState<DiningSpot[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [selectedRestaurant, setSelectedRestaurant] =
     useState<DiningSpot | null>(null);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
-  const [hasPreferences, setHasPreferences] = useState<boolean>(false); // Track if user has preferences
-  const [viewMode, setViewMode] = useState<"sections" | "list">("sections"); // Toggle between views
-  const isLoadingRef = useRef(false);
-  const isMountedRef = useRef(true); // Track if component is mounted
+  const [hasPreferences, setHasPreferences] = useState<boolean>(false);
+  const isMountedRef = useRef(true);
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
-  const hasCheckedPreferences = useRef(false); // One-time check per mount
+  const hasCheckedPreferences = useRef(false);
 
-  // Use recommendations hook for section-based view
+  // Use combined menu + spot recommendations hook
   const {
-    sections: recommendationSections,
+    sections: forYouSections,
     isLoading: isSectionsLoading,
     refresh: refreshSections,
-  } = useRecommendations(
-    allSpots,
-    viewMode === "sections" && allSpots.length > 0,
-  );
+  } = useMenuRecommendations(user?.id);
+
+  // Store updates hook - shows modal when user opens app with new updates
+  const {
+    updates: storeUpdates,
+    showModal: showUpdatesModal,
+    setShowModal: setShowUpdatesModal,
+  } = useStoreUpdates(user?.id ?? null);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -82,21 +74,6 @@ const RecommendedScreen: React.FC = () => {
     return () => {
       isMountedRef.current = false;
     };
-  }, []);
-
-  // Load all spots for recommendation engine
-  useEffect(() => {
-    const loadAllSpots = async () => {
-      try {
-        const spots = await getDiningSpots();
-        if (isMountedRef.current) {
-          setAllSpots(spots);
-        }
-      } catch (error) {
-        logger.error("[ForYou] Error loading all spots:", error);
-      }
-    };
-    loadAllSpots();
   }, []);
 
   // Check preferences ONCE on mount - Industry standard pattern
@@ -136,57 +113,12 @@ const RecommendedScreen: React.FC = () => {
     checkPreferences();
   }, [user?.id, router]);
 
-  const loadRecommendations = useCallback(
-    async (showLoader = true) => {
-      if (isLoadingRef.current) return;
-      try {
-        isLoadingRef.current = true;
-        if (showLoader && isMountedRef.current) setIsLoading(true);
-        let spots: DiningSpot[] = [];
-        if (user) {
-          spots = await getPersonalizedRecommendationsOffline(user.id, 10);
-          // Sort by average rating (highest first), then by review count (most reviewed first)
-          spots.sort((a, b) => {
-            const ratingA = a.average_rating || 0;
-            const ratingB = b.average_rating || 0;
-
-            // Primary sort: by rating (descending)
-            if (ratingB !== ratingA) {
-              return ratingB - ratingA;
-            }
-
-            // Secondary sort: by review count (descending)
-            const reviewsA = a.total_reviews || 0;
-            const reviewsB = b.total_reviews || 0;
-            return reviewsB - reviewsA;
-          });
-        } else {
-          spots = await getTopReviewedRestaurants(10);
-        }
-        if (isMountedRef.current) {
-          setRecommendations(spots);
-        }
-      } catch (error) {
-        logger.error("[ForYou] Error loading recommendations:", error);
-        if (isMountedRef.current) {
-          setRecommendations([]);
-        }
-      } finally {
-        if (isMountedRef.current) {
-          setIsLoading(false);
-        }
-        isLoadingRef.current = false;
-      }
-    },
-    [user],
-  );
-
   const handleRefresh = useCallback(async () => {
     if (isRefreshing) return;
     setIsRefreshing(true);
-    await Promise.all([loadRecommendations(false), refreshSections()]);
+    await refreshSections();
     setIsRefreshing(false);
-  }, [loadRecommendations, refreshSections, isRefreshing]);
+  }, [refreshSections, isRefreshing]);
 
   // Haptic-enabled pull-to-refresh
   const { isRefreshing: isHapticRefreshing, handleRefresh: onRefresh } =
@@ -194,34 +126,26 @@ const RecommendedScreen: React.FC = () => {
 
   useFocusEffect(
     useCallback(() => {
-      logger.log("[ForYou] Screen focused, reloading recommendations");
-
-      // Don't reset the preferences check flag - it should only run once on mount
-      // The useEffect above handles the initial check
+      logger.log("[ForYou] Screen focused, refreshing menu recommendations");
 
       // Recheck if user has SELECTED preferences (for UI display only)
       if (user?.id) {
         hasSelectedPreferences(user.id).then(setHasPreferences);
       }
 
-      // Load recommendations immediately when screen comes into focus
-      // This ensures fresh data after preferences changes
-      loadRecommendations(true);
+      // Refresh recommendations when screen comes into focus
+      refreshSections();
 
       return () => {
         // Cleanup if needed
       };
-    }, [loadRecommendations, user?.id]),
+    }, [refreshSections, user?.id]),
   );
 
   useEffect(() => {
     if (!user) return;
-    const spotsChannel = subscribeToDiningSpotsChanges(() =>
-      loadRecommendations(false),
-    );
-    const reviewsChannel = subscribeToReviewsChanges(() =>
-      loadRecommendations(false),
-    );
+    const spotsChannel = subscribeToDiningSpotsChanges(() => refreshSections());
+    const reviewsChannel = subscribeToReviewsChanges(() => refreshSections());
     realtimeChannelsRef.current = [spotsChannel, reviewsChannel];
     return () => {
       realtimeChannelsRef.current.forEach((channel) => {
@@ -229,23 +153,49 @@ const RecommendedScreen: React.FC = () => {
       });
       realtimeChannelsRef.current = [];
     };
-  }, [user, loadRecommendations]);
+  }, [user, refreshSections]);
 
-  const handleRestaurantPress = useCallback((restaurant: DiningSpot) => {
+  // Handle menu item press - navigate to restaurant detail
+  const handleMenuItemPress = useCallback(
+    async (item: MenuItem, spotId: string, _spotName: string) => {
+      haptics.light();
+      try {
+        // Fetch the full restaurant details
+        const restaurant = await getDiningSpotById(spotId);
+        if (restaurant) {
+          setSelectedRestaurant(restaurant);
+          setDetailModalVisible(true);
+        }
+      } catch (error) {
+        logger.error("[ForYou] Error loading restaurant:", error);
+      }
+    },
+    [],
+  );
+
+  // Handle spot press - open restaurant detail
+  const handleSpotPress = useCallback((spot: DiningSpot) => {
     haptics.light();
-    setSelectedRestaurant(restaurant);
+    setSelectedRestaurant(spot);
     setDetailModalVisible(true);
   }, []);
 
-  const renderRestaurantCard = useCallback(
-    ({ item }: { item: DiningSpot }) => (
-      <RestaurantCard
-        restaurant={item}
-        onPress={handleRestaurantPress}
-        variant="default"
-      />
-    ),
-    [handleRestaurantPress],
+  // Handle store update press - navigate to the restaurant
+  const handleStoreUpdatePress = useCallback(
+    async (update: { diningSpotId: string }) => {
+      haptics.light();
+      try {
+        const restaurant = await getDiningSpotById(update.diningSpotId);
+        if (restaurant) {
+          setShowUpdatesModal(false);
+          setSelectedRestaurant(restaurant);
+          setDetailModalVisible(true);
+        }
+      } catch (error) {
+        logger.error("[ForYou] Error loading restaurant from update:", error);
+      }
+    },
+    [setShowUpdatesModal],
   );
 
   const renderEmptyState = () => (
@@ -304,22 +254,12 @@ const RecommendedScreen: React.FC = () => {
     </View>
   );
 
-  if (
-    isLoading &&
-    recommendations.length === 0 &&
-    recommendationSections.length === 0
-  ) {
-    return (
-      <View
-        style={[styles.container, { backgroundColor: theme.colors.background }]}
-      >
-        <LoadingScreenSkeleton itemCount={3} />
-      </View>
-    );
+  if (isSectionsLoading && forYouSections.length === 0) {
+    return <ForYouSkeleton />;
   }
 
-  // Render sections view
-  const renderSectionsView = () => (
+  // Render menu sections view
+  const renderForYouSectionsView = () => (
     <ScrollView
       style={styles.sectionsContainer}
       contentContainerStyle={styles.sectionsContent}
@@ -333,14 +273,34 @@ const RecommendedScreen: React.FC = () => {
         />
       }
     >
-      {recommendationSections.length > 0
-        ? recommendationSections.map((section, index) => (
-            <RecommendationSectionComponent
-              key={`${section.title}-${index}`}
-              section={section}
-              onSpotPress={handleRestaurantPress}
-            />
-          ))
+      {forYouSections.length > 0
+        ? forYouSections
+            .filter((section) => {
+              if (section.type === "menu") {
+                return section.data.recommendations?.length > 0;
+              } else {
+                return section.data.recommendations?.length > 0;
+              }
+            })
+            .map((section, index) => {
+              if (section.type === "menu") {
+                return (
+                  <MenuRecommendationSectionComponent
+                    key={`menu-${section.data.title}-${index}`}
+                    section={section.data}
+                    onItemPress={handleMenuItemPress}
+                  />
+                );
+              } else {
+                return (
+                  <SpotRecommendationSectionComponent
+                    key={`spot-${section.data.title}-${index}`}
+                    section={section.data}
+                    onSpotPress={handleSpotPress}
+                  />
+                );
+              }
+            })
         : renderEmptyState()}
     </ScrollView>
   );
@@ -364,58 +324,16 @@ const RecommendedScreen: React.FC = () => {
             <Text style={[styles.headerTitle, { color: theme.colors.text }]}>
               {hasPreferences ? "For You" : "Discover"}
             </Text>
-            {!hasPreferences && (
-              <Text
-                style={[
-                  styles.headerSubtitle,
-                  { color: theme.colors.textSecondary },
-                ]}
-              >
-                Personalized recommendations
-              </Text>
-            )}
-          </View>
-
-          {/* View Toggle */}
-          <View style={styles.viewToggle}>
-            <TouchableOpacity
-              onPress={() => setViewMode("sections")}
+            <Text
               style={[
-                styles.toggleButton,
-                viewMode === "sections" && {
-                  backgroundColor: theme.colors.primary + "20",
-                },
+                styles.headerSubtitle,
+                { color: theme.colors.textSecondary },
               ]}
             >
-              <Ionicons
-                name="grid-outline"
-                size={18}
-                color={
-                  viewMode === "sections"
-                    ? theme.colors.primary
-                    : theme.colors.textSecondary
-                }
-              />
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => setViewMode("list")}
-              style={[
-                styles.toggleButton,
-                viewMode === "list" && {
-                  backgroundColor: theme.colors.primary + "20",
-                },
-              ]}
-            >
-              <Ionicons
-                name="list-outline"
-                size={18}
-                color={
-                  viewMode === "list"
-                    ? theme.colors.primary
-                    : theme.colors.textSecondary
-                }
-              />
-            </TouchableOpacity>
+              {hasPreferences
+                ? "Based on your preferences"
+                : "Menu items you might like"}
+            </Text>
           </View>
 
           <TouchableOpacity
@@ -441,28 +359,8 @@ const RecommendedScreen: React.FC = () => {
         </View>
       ) : null}
 
-      {/* Content based on view mode */}
-      {viewMode === "sections" ? (
-        renderSectionsView()
-      ) : (
-        <FlashList
-          data={recommendations}
-          renderItem={renderRestaurantCard}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.listContent}
-          refreshControl={
-            <RefreshControl
-              refreshing={isRefreshing || isHapticRefreshing}
-              onRefresh={onRefresh}
-              tintColor={theme.colors.primary}
-              colors={[theme.colors.primary]}
-            />
-          }
-          ListEmptyComponent={renderEmptyState}
-          showsVerticalScrollIndicator={false}
-          {...FLASHLIST_CONFIG}
-        />
-      )}
+      {/* For You Sections (Menus + Spots) */}
+      {renderForYouSectionsView()}
 
       <Modal
         visible={detailModalVisible}
@@ -480,6 +378,17 @@ const RecommendedScreen: React.FC = () => {
           />
         ) : null}
       </Modal>
+
+      {/* Store Updates Modal - shows when owner updates prices/adds items */}
+      {user && (
+        <StoreUpdatesModal
+          visible={showUpdatesModal}
+          updates={storeUpdates}
+          userId={user.id}
+          onClose={() => setShowUpdatesModal(false)}
+          onUpdatePress={handleStoreUpdatePress}
+        />
+      )}
     </View>
   );
 };
@@ -523,95 +432,12 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "700",
   },
-  viewToggle: {
-    flexDirection: "row",
-    borderRadius: 10,
-    overflow: "hidden",
-    gap: 2,
-  },
-  toggleButton: {
-    padding: 8,
-    borderRadius: 8,
-  },
   sectionsContainer: {
     flex: 1,
   },
   sectionsContent: {
     paddingTop: 16,
     paddingBottom: 40,
-  },
-  listContent: {
-    padding: 20,
-    paddingBottom: 40,
-    paddingTop: 16,
-  },
-  restaurantCard: {
-    borderRadius: 20,
-    marginBottom: 20,
-    overflow: "hidden",
-    elevation: 4,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-  },
-  imageContainer: {
-    position: "relative",
-  },
-  restaurantImage: {
-    width: "100%",
-    height: 220,
-    // backgroundColor set dynamically via style prop
-  },
-  categoryBadge: {
-    position: "absolute",
-    top: 12,
-    left: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-    backdropFilter: "blur(10px)",
-  },
-  categoryText: {
-    // color set dynamically via style prop for dark mode support
-    fontSize: 13,
-    fontWeight: "700",
-    textTransform: "capitalize",
-  },
-  restaurantInfo: {
-    padding: 20,
-    paddingTop: 16,
-  },
-  restaurantName: {
-    fontSize: 22,
-    fontWeight: "800",
-    marginBottom: 8,
-    letterSpacing: -0.3,
-  },
-  addressText: {
-    fontSize: 13,
-    flex: 1,
-    opacity: 0.8,
-  },
-  restaurantDetails: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 20,
-    marginTop: 4,
-  },
-  detailRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  detailText: {
-    fontSize: 15,
-    fontWeight: "600",
-  },
-  reviewCount: {
-    fontSize: 14,
-    marginLeft: 2,
-    opacity: 0.7,
   },
   emptyContainer: {
     flex: 1,
@@ -660,7 +486,6 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   preferencesButtonText: {
-    // color set dynamically via style prop for dark mode support
     fontSize: 17,
     fontWeight: "700",
     letterSpacing: 0.5,

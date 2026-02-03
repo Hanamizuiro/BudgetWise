@@ -4,15 +4,16 @@
  */
 
 import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { ScreenLayout } from "@/components/ui/ScreenLayout";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { checkIsAdmin } from "@/services/adminService";
 import {
     getAllSupportMessages,
     SupportMessage,
     updateSupportMessageStatus,
 } from "@/services/supportService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -34,12 +35,20 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 type FilterType = "all" | "pending" | "in_progress" | "resolved" | "closed";
 
-const STATUS_COLORS: Record<SupportMessage["status"], string> = {
-  pending: "#FF9800",
-  in_progress: "#2196F3",
-  resolved: "#4CAF50",
-  closed: "#9E9E9E",
-};
+const getStatusColors = (
+  theme: any,
+): Record<SupportMessage["status"], string> => ({
+  pending: theme.colors.warning,
+  in_progress: theme.colors.info,
+  resolved: theme.colors.success,
+  closed: theme.colors.textTertiary,
+});
+
+const getTypeColors = (theme: any): Record<string, string> => ({
+  bug: theme.colors.error,
+  feedback: theme.colors.accent,
+  question: theme.colors.info,
+});
 
 const STATUS_LABELS: Record<SupportMessage["status"], string> = {
   pending: "Pending",
@@ -54,17 +63,13 @@ const TYPE_ICONS: Record<string, string> = {
   question: "help-circle",
 };
 
-const TYPE_COLORS: Record<string, string> = {
-  bug: "#F44336",
-  feedback: "#9C27B0",
-  question: "#2196F3",
-};
-
 export default function SupportMessagesScreen() {
   const { theme } = useTheme();
   const { user } = useAuth();
   const router = useRouter();
   const { showAlert, AlertComponent } = useCustomAlert();
+  const statusColors = getStatusColors(theme);
+  const typeColors = getTypeColors(theme);
 
   const [isAdmin, setIsAdmin] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -72,7 +77,9 @@ export default function SupportMessagesScreen() {
   const [messages, setMessages] = useState<SupportMessage[]>([]);
   const [totalMessages, setTotalMessages] = useState(0);
   const [filter, setFilter] = useState<FilterType>("all");
-  const [selectedMessage, setSelectedMessage] = useState<SupportMessage | null>(null);
+  const [selectedMessage, setSelectedMessage] = useState<SupportMessage | null>(
+    null,
+  );
   const [isProcessing, setIsProcessing] = useState(false);
   const [adminNotes, setAdminNotes] = useState("");
 
@@ -140,7 +147,7 @@ export default function SupportMessagesScreen() {
       const result = await updateSupportMessageStatus(
         selectedMessage.id,
         newStatus,
-        adminNotes.trim() || undefined
+        adminNotes.trim() || undefined,
       );
 
       if (result.success) {
@@ -183,14 +190,12 @@ export default function SupportMessagesScreen() {
 
   if (isLoading) {
     return (
-      <View
-        style={[styles.loadingContainer, { backgroundColor: theme.colors.background }]}
-      >
+      <ScreenLayout centered>
         <ActivityIndicator size="large" color={theme.colors.primary} />
         <ThemedText variant="body" color="secondary" style={{ marginTop: 16 }}>
           Loading messages...
         </ThemedText>
-      </View>
+      </ScreenLayout>
     );
   }
 
@@ -199,15 +204,15 @@ export default function SupportMessagesScreen() {
   }
 
   return (
-    <SafeAreaView
-      style={[styles.container, { backgroundColor: theme.colors.background }]}
-      edges={["top"]}
-    >
+    <ScreenLayout style={styles.container} edges={["top"]} noPadding>
       {AlertComponent}
 
       {/* Header */}
       <View style={[styles.header, { borderBottomColor: theme.colors.border }]}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+        <TouchableOpacity
+          onPress={() => router.back()}
+          style={styles.backButton}
+        >
           <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
         </TouchableOpacity>
         <View style={styles.headerContent}>
@@ -228,35 +233,46 @@ export default function SupportMessagesScreen() {
         style={styles.filterContainer}
         contentContainerStyle={styles.filterContent}
       >
-        {(["all", "pending", "in_progress", "resolved", "closed"] as FilterType[]).map(
-          (filterOption) => (
-            <TouchableOpacity
-              key={filterOption}
+        {(
+          [
+            "all",
+            "pending",
+            "in_progress",
+            "resolved",
+            "closed",
+          ] as FilterType[]
+        ).map((filterOption) => (
+          <TouchableOpacity
+            key={filterOption}
+            style={[
+              styles.filterTab,
+              {
+                backgroundColor:
+                  filter === filterOption
+                    ? theme.colors.primary
+                    : theme.colors.surface,
+                borderColor: theme.colors.border,
+              },
+            ]}
+            onPress={() => setFilter(filterOption)}
+          >
+            <Text
               style={[
-                styles.filterTab,
+                styles.filterText,
                 {
-                  backgroundColor:
-                    filter === filterOption ? theme.colors.primary : theme.colors.surface,
-                  borderColor: theme.colors.border,
+                  color: filter === filterOption ? "white" : theme.colors.text,
                 },
               ]}
-              onPress={() => setFilter(filterOption)}
             >
-              <Text
-                style={[
-                  styles.filterText,
-                  { color: filter === filterOption ? "white" : theme.colors.text },
-                ]}
-              >
-                {filterOption === "all"
-                  ? "All"
-                  : filterOption === "in_progress"
+              {filterOption === "all"
+                ? "All"
+                : filterOption === "in_progress"
                   ? "In Progress"
-                  : filterOption.charAt(0).toUpperCase() + filterOption.slice(1)}
-              </Text>
-            </TouchableOpacity>
-          )
-        )}
+                  : filterOption.charAt(0).toUpperCase() +
+                    filterOption.slice(1)}
+            </Text>
+          </TouchableOpacity>
+        ))}
       </ScrollView>
 
       {/* Messages List */}
@@ -273,8 +289,16 @@ export default function SupportMessagesScreen() {
       >
         {messages.length === 0 ? (
           <View style={styles.emptyState}>
-            <Ionicons name="mail-open-outline" size={64} color={theme.colors.textSecondary} />
-            <ThemedText variant="body" color="secondary" style={{ marginTop: 16 }}>
+            <Ionicons
+              name="mail-open-outline"
+              size={64}
+              color={theme.colors.textSecondary}
+            />
+            <ThemedText
+              variant="body"
+              color="secondary"
+              style={{ marginTop: 16 }}
+            >
               No messages found
             </ThemedText>
           </View>
@@ -282,7 +306,10 @@ export default function SupportMessagesScreen() {
           messages.map((message) => (
             <TouchableOpacity
               key={message.id}
-              style={[styles.messageCard, { backgroundColor: theme.colors.surface }]}
+              style={[
+                styles.messageCard,
+                { backgroundColor: theme.colors.surface },
+              ]}
               onPress={() => {
                 setSelectedMessage(message);
                 setAdminNotes(message.admin_notes || "");
@@ -293,33 +320,50 @@ export default function SupportMessagesScreen() {
                   <View
                     style={[
                       styles.typeIcon,
-                      { backgroundColor: `${TYPE_COLORS[message.message_type]}20` },
+                      {
+                        backgroundColor: `${typeColors[message.message_type]}20`,
+                      },
                     ]}
                   >
                     <Ionicons
                       name={TYPE_ICONS[message.message_type] as any}
                       size={16}
-                      color={TYPE_COLORS[message.message_type]}
+                      color={typeColors[message.message_type]}
                     />
                   </View>
-                  <Text style={[styles.typeLabel, { color: TYPE_COLORS[message.message_type] }]}>
-                    {message.message_type.charAt(0).toUpperCase() + message.message_type.slice(1)}
+                  <Text
+                    style={[
+                      styles.typeLabel,
+                      { color: typeColors[message.message_type] },
+                    ]}
+                  >
+                    {message.message_type.charAt(0).toUpperCase() +
+                      message.message_type.slice(1)}
                   </Text>
                 </View>
                 <View
                   style={[
                     styles.statusBadge,
-                    { backgroundColor: `${STATUS_COLORS[message.status]}20` },
+                    { backgroundColor: `${statusColors[message.status]}20` },
                   ]}
                 >
-                  <Text style={[styles.statusText, { color: STATUS_COLORS[message.status] }]}>
+                  <Text
+                    style={[
+                      styles.statusText,
+                      { color: statusColors[message.status] },
+                    ]}
+                  >
                     {STATUS_LABELS[message.status]}
                   </Text>
                 </View>
               </View>
 
               {message.subject && (
-                <ThemedText variant="body" weight="semiBold" style={{ marginBottom: 4 }}>
+                <ThemedText
+                  variant="body"
+                  weight="semiBold"
+                  style={{ marginBottom: 4 }}
+                >
                   {message.subject}
                 </ThemedText>
               )}
@@ -353,176 +397,265 @@ export default function SupportMessagesScreen() {
           behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
           <SafeAreaView
-            style={[styles.modalContainer, { backgroundColor: theme.colors.background }]}
+            style={[
+              styles.modalContainer,
+              { backgroundColor: theme.colors.background },
+            ]}
           >
-          {/* Modal Header */}
-          <View style={[styles.modalHeader, { borderBottomColor: theme.colors.border }]}>
-            <TouchableOpacity onPress={() => setSelectedMessage(null)}>
-              <Ionicons name="close" size={24} color={theme.colors.text} />
-            </TouchableOpacity>
-            <ThemedText variant="h4" weight="bold">
-              Message Details
-            </ThemedText>
-            <View style={{ width: 24 }} />
-          </View>
+            {/* Modal Header */}
+            <View
+              style={[
+                styles.modalHeader,
+                { borderBottomColor: theme.colors.border },
+              ]}
+            >
+              <TouchableOpacity onPress={() => setSelectedMessage(null)}>
+                <Ionicons name="close" size={24} color={theme.colors.text} />
+              </TouchableOpacity>
+              <ThemedText variant="h4" weight="bold">
+                Message Details
+              </ThemedText>
+              <View style={{ width: 24 }} />
+            </View>
 
-          {selectedMessage && (
-            <ScrollView style={styles.modalContent}>
-              {/* Type & Status */}
-              <View style={styles.detailRow}>
-                <View style={styles.messageType}>
+            {selectedMessage && (
+              <ScrollView style={styles.modalContent}>
+                {/* Type & Status */}
+                <View style={styles.detailRow}>
+                  <View style={styles.messageType}>
+                    <View
+                      style={[
+                        styles.typeIcon,
+                        {
+                          backgroundColor: `${typeColors[selectedMessage.message_type]}20`,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name={TYPE_ICONS[selectedMessage.message_type] as any}
+                        size={20}
+                        color={typeColors[selectedMessage.message_type]}
+                      />
+                    </View>
+                    <Text
+                      style={[
+                        styles.typeLabel,
+                        {
+                          color: typeColors[selectedMessage.message_type],
+                          fontSize: 16,
+                        },
+                      ]}
+                    >
+                      {selectedMessage.message_type.charAt(0).toUpperCase() +
+                        selectedMessage.message_type.slice(1)}
+                    </Text>
+                  </View>
                   <View
                     style={[
-                      styles.typeIcon,
-                      { backgroundColor: `${TYPE_COLORS[selectedMessage.message_type]}20` },
+                      styles.statusBadge,
+                      {
+                        backgroundColor: `${statusColors[selectedMessage.status]}20`,
+                      },
                     ]}
                   >
-                    <Ionicons
-                      name={TYPE_ICONS[selectedMessage.message_type] as any}
-                      size={20}
-                      color={TYPE_COLORS[selectedMessage.message_type]}
-                    />
+                    <Text
+                      style={[
+                        styles.statusText,
+                        { color: statusColors[selectedMessage.status] },
+                      ]}
+                    >
+                      {STATUS_LABELS[selectedMessage.status]}
+                    </Text>
                   </View>
-                  <Text
-                    style={[
-                      styles.typeLabel,
-                      { color: TYPE_COLORS[selectedMessage.message_type], fontSize: 16 },
-                    ]}
-                  >
-                    {selectedMessage.message_type.charAt(0).toUpperCase() +
-                      selectedMessage.message_type.slice(1)}
-                  </Text>
                 </View>
+
+                {/* User Info */}
                 <View
                   style={[
-                    styles.statusBadge,
-                    { backgroundColor: `${STATUS_COLORS[selectedMessage.status]}20` },
+                    styles.detailCard,
+                    { backgroundColor: theme.colors.surface },
                   ]}
                 >
                   <Text
-                    style={[styles.statusText, { color: STATUS_COLORS[selectedMessage.status] }]}
+                    style={[
+                      styles.detailLabel,
+                      { color: theme.colors.textSecondary },
+                    ]}
                   >
-                    {STATUS_LABELS[selectedMessage.status]}
+                    From
                   </Text>
+                  <ThemedText variant="body" weight="medium">
+                    {selectedMessage.user_email}
+                  </ThemedText>
+                  <Text
+                    style={[
+                      styles.detailLabel,
+                      { color: theme.colors.textSecondary, marginTop: 12 },
+                    ]}
+                  >
+                    Submitted
+                  </Text>
+                  <ThemedText variant="body">
+                    {formatDate(selectedMessage.created_at)}
+                  </ThemedText>
+                  {selectedMessage.app_version && (
+                    <>
+                      <Text
+                        style={[
+                          styles.detailLabel,
+                          { color: theme.colors.textSecondary, marginTop: 12 },
+                        ]}
+                      >
+                        App Version
+                      </Text>
+                      <ThemedText variant="body">
+                        {selectedMessage.app_version}
+                      </ThemedText>
+                    </>
+                  )}
                 </View>
-              </View>
 
-              {/* User Info */}
-              <View style={[styles.detailCard, { backgroundColor: theme.colors.surface }]}>
-                <Text style={[styles.detailLabel, { color: theme.colors.textSecondary }]}>
-                  From
-                </Text>
-                <ThemedText variant="body" weight="medium">
-                  {selectedMessage.user_email}
-                </ThemedText>
-                <Text style={[styles.detailLabel, { color: theme.colors.textSecondary, marginTop: 12 }]}>
-                  Submitted
-                </Text>
-                <ThemedText variant="body">
-                  {formatDate(selectedMessage.created_at)}
-                </ThemedText>
-                {selectedMessage.app_version && (
-                  <>
-                    <Text style={[styles.detailLabel, { color: theme.colors.textSecondary, marginTop: 12 }]}>
-                      App Version
+                {/* Subject */}
+                {selectedMessage.subject && (
+                  <View
+                    style={[
+                      styles.detailCard,
+                      { backgroundColor: theme.colors.surface },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.detailLabel,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Subject
                     </Text>
-                    <ThemedText variant="body">{selectedMessage.app_version}</ThemedText>
-                  </>
+                    <ThemedText variant="body" weight="semiBold">
+                      {selectedMessage.subject}
+                    </ThemedText>
+                  </View>
                 )}
-              </View>
 
-              {/* Subject */}
-              {selectedMessage.subject && (
-                <View style={[styles.detailCard, { backgroundColor: theme.colors.surface }]}>
-                  <Text style={[styles.detailLabel, { color: theme.colors.textSecondary }]}>
-                    Subject
+                {/* Message */}
+                <View
+                  style={[
+                    styles.detailCard,
+                    { backgroundColor: theme.colors.surface },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.detailLabel,
+                      { color: theme.colors.textSecondary },
+                    ]}
+                  >
+                    Message
                   </Text>
-                  <ThemedText variant="body" weight="semiBold">
-                    {selectedMessage.subject}
+                  <ThemedText variant="body">
+                    {selectedMessage.message}
                   </ThemedText>
                 </View>
-              )}
 
-              {/* Message */}
-              <View style={[styles.detailCard, { backgroundColor: theme.colors.surface }]}>
-                <Text style={[styles.detailLabel, { color: theme.colors.textSecondary }]}>
-                  Message
-                </Text>
-                <ThemedText variant="body">{selectedMessage.message}</ThemedText>
-              </View>
-
-              {/* Admin Notes */}
-              <View style={[styles.detailCard, { backgroundColor: theme.colors.surface }]}>
-                <Text style={[styles.detailLabel, { color: theme.colors.textSecondary }]}>
-                  Admin Notes
-                </Text>
-                <TextInput
+                {/* Admin Notes */}
+                <View
                   style={[
-                    styles.notesInput,
-                    {
-                      backgroundColor: theme.colors.background,
-                      color: theme.colors.text,
-                      borderColor: theme.colors.border,
-                    },
+                    styles.detailCard,
+                    { backgroundColor: theme.colors.surface },
                   ]}
-                  placeholder="Add notes about this message..."
-                  placeholderTextColor={theme.colors.textSecondary}
-                  value={adminNotes}
-                  onChangeText={setAdminNotes}
-                  multiline
-                  numberOfLines={3}
-                />
-              </View>
-
-              {/* Status Actions */}
-              <View style={[styles.detailCard, { backgroundColor: theme.colors.surface }]}>
-                <Text style={[styles.detailLabel, { color: theme.colors.textSecondary }]}>
-                  Update Status
-                </Text>
-                <View style={styles.statusActions}>
-                  {(["pending", "in_progress", "resolved", "closed"] as const).map((status) => (
-                    <TouchableOpacity
-                      key={status}
-                      style={[
-                        styles.statusButton,
-                        {
-                          backgroundColor:
-                            selectedMessage.status === status
-                              ? STATUS_COLORS[status]
-                              : `${STATUS_COLORS[status]}20`,
-                          borderColor: STATUS_COLORS[status],
-                        },
-                      ]}
-                      onPress={() => handleUpdateStatus(status)}
-                      disabled={isProcessing || selectedMessage.status === status}
-                    >
-                      {isProcessing ? (
-                        <ActivityIndicator size="small" color={STATUS_COLORS[status]} />
-                      ) : (
-                        <Text
-                          style={[
-                            styles.statusButtonText,
-                            {
-                              color:
-                                selectedMessage.status === status
-                                  ? "white"
-                                  : STATUS_COLORS[status],
-                            },
-                          ]}
-                        >
-                          {STATUS_LABELS[status]}
-                        </Text>
-                      )}
-                    </TouchableOpacity>
-                  ))}
+                >
+                  <Text
+                    style={[
+                      styles.detailLabel,
+                      { color: theme.colors.textSecondary },
+                    ]}
+                  >
+                    Admin Notes
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.notesInput,
+                      {
+                        backgroundColor: theme.colors.background,
+                        color: theme.colors.text,
+                        borderColor: theme.colors.border,
+                      },
+                    ]}
+                    placeholder="Add notes about this message..."
+                    placeholderTextColor={theme.colors.textSecondary}
+                    value={adminNotes}
+                    onChangeText={setAdminNotes}
+                    multiline
+                    numberOfLines={3}
+                  />
                 </View>
-              </View>
-            </ScrollView>
-          )}
-        </SafeAreaView>
+
+                {/* Status Actions */}
+                <View
+                  style={[
+                    styles.detailCard,
+                    { backgroundColor: theme.colors.surface },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.detailLabel,
+                      { color: theme.colors.textSecondary },
+                    ]}
+                  >
+                    Update Status
+                  </Text>
+                  <View style={styles.statusActions}>
+                    {(
+                      ["pending", "in_progress", "resolved", "closed"] as const
+                    ).map((status) => (
+                      <TouchableOpacity
+                        key={status}
+                        style={[
+                          styles.statusButton,
+                          {
+                            backgroundColor:
+                              selectedMessage.status === status
+                                ? statusColors[status]
+                                : `${statusColors[status]}20`,
+                            borderColor: statusColors[status],
+                          },
+                        ]}
+                        onPress={() => handleUpdateStatus(status)}
+                        disabled={
+                          isProcessing || selectedMessage.status === status
+                        }
+                      >
+                        {isProcessing ? (
+                          <ActivityIndicator
+                            size="small"
+                            color={statusColors[status]}
+                          />
+                        ) : (
+                          <Text
+                            style={[
+                              styles.statusButtonText,
+                              {
+                                color:
+                                  selectedMessage.status === status
+                                    ? "white"
+                                    : statusColors[status],
+                              },
+                            ]}
+                          >
+                            {STATUS_LABELS[status]}
+                          </Text>
+                        )}
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+              </ScrollView>
+            )}
+          </SafeAreaView>
         </KeyboardAvoidingView>
       </Modal>
-    </SafeAreaView>
+    </ScreenLayout>
   );
 }
 

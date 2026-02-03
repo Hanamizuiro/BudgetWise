@@ -3,20 +3,30 @@
 
 // Core themed components
 export {
-  ThemedAvatar,
-  ThemedBadge,
-  ThemedButton,
-  ThemedCard,
-  ThemedCheckbox,
-  ThemedDivider,
-  ThemedInput,
-  ThemedProgress,
-  ThemedRadio,
-  ThemedRadioGroup,
-  ThemedSkeleton,
-  ThemedSwitch,
-  ThemedText,
+    ThemedAvatar,
+    ThemedBadge,
+    ThemedCheckbox,
+    ThemedDivider,
+    ThemedProgress,
+    ThemedRadio,
+    ThemedRadioGroup,
+    ThemedSkeleton,
+    ThemedSwitch
 } from "./ThemedComponents";
+
+// Extracted core components
+export { ThemedButton } from "./ThemedButton";
+export { ThemedCard } from "./ThemedCard";
+export { ThemedInput } from "./ThemedInput";
+export { ThemedText } from "./ThemedText";
+
+// Layout Components
+export { ScreenLayout } from "./ScreenLayout";
+export { ThemedSafeArea } from "./ThemedSafeArea";
+export { ThemedView } from "./ThemedView";
+
+// Icon Component
+export { ThemedIcon } from "./ThemedIcon";
 
 // Custom Alert
 export { default as CustomAlert, useCustomAlert } from "./CustomAlert";
@@ -45,3 +55,4 @@ export type { TabItem } from "./ThemedTabs";
 // Bottom Sheet
 export { SheetAction, SheetSection, ThemedSheet } from "./ThemedSheet";
 export type { ThemedSheetRef } from "./ThemedSheet";
+

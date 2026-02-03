@@ -1,29 +1,30 @@
+import { ScreenLayout } from "@/components/ui/ScreenLayout";
 import { ThemedText } from "@/components/ui/ThemedComponents";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
-    createServiceItem,
-    deleteServiceItem,
-    getServiceItems,
-    ServiceItem,
-    updateServiceItem,
+  createServiceItem,
+  deleteServiceItem,
+  getServiceItems,
+  ServiceItem,
+  updateServiceItem,
 } from "@/services/adminService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Switch,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -63,18 +64,19 @@ export default function ServiceItemsScreen() {
 
   const [items, setItems] = useState<ServiceItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  
+
   // Section modal state
   const [sectionModalVisible, setSectionModalVisible] = useState(false);
   const [editingSection, setEditingSection] = useState<string | null>(null);
-  const [sectionForm, setSectionForm] = useState<SectionFormData>(INITIAL_SECTION_FORM);
-  
+  const [sectionForm, setSectionForm] =
+    useState<SectionFormData>(INITIAL_SECTION_FORM);
+
   // Item modal state
   const [itemModalVisible, setItemModalVisible] = useState(false);
   const [editingItem, setEditingItem] = useState<ServiceItem | null>(null);
   const [selectedSection, setSelectedSection] = useState<string | null>(null);
   const [itemForm, setItemForm] = useState<ItemFormData>(INITIAL_ITEM_FORM);
-  
+
   const [isSaving, setIsSaving] = useState(false);
 
   const fetchItems = useCallback(async () => {
@@ -97,14 +99,17 @@ export default function ServiceItemsScreen() {
 
   // Group items by section (category)
   const sections: Section[] = React.useMemo(() => {
-    const grouped = items.reduce((acc, item) => {
-      const sectionName = item.category || "Uncategorized";
-      if (!acc[sectionName]) {
-        acc[sectionName] = [];
-      }
-      acc[sectionName].push(item);
-      return acc;
-    }, {} as Record<string, ServiceItem[]>);
+    const grouped = items.reduce(
+      (acc, item) => {
+        const sectionName = item.category || "Uncategorized";
+        if (!acc[sectionName]) {
+          acc[sectionName] = [];
+        }
+        acc[sectionName].push(item);
+        return acc;
+      },
+      {} as Record<string, ServiceItem[]>,
+    );
 
     return Object.entries(grouped)
       .sort(([a], [b]) => {
@@ -144,9 +149,13 @@ export default function ServiceItemsScreen() {
       // Rename section - update all items in this section
       setIsSaving(true);
       try {
-        const itemsInSection = items.filter(i => i.category === editingSection);
+        const itemsInSection = items.filter(
+          (i) => i.category === editingSection,
+        );
         for (const item of itemsInSection) {
-          await updateServiceItem(item.id, { category: sectionForm.name.trim() });
+          await updateServiceItem(item.id, {
+            category: sectionForm.name.trim(),
+          });
         }
         closeSectionModal();
         fetchItems();
@@ -168,7 +177,7 @@ export default function ServiceItemsScreen() {
   };
 
   const handleDeleteSection = (sectionName: string) => {
-    const itemsInSection = items.filter(i => i.category === sectionName);
+    const itemsInSection = items.filter((i) => i.category === sectionName);
     Alert.alert(
       "Delete Section",
       `Are you sure you want to delete "${sectionName}" and all ${itemsInSection.length} item(s) in it?`,
@@ -189,7 +198,7 @@ export default function ServiceItemsScreen() {
             }
           },
         },
-      ]
+      ],
     );
   };
 
@@ -229,7 +238,7 @@ export default function ServiceItemsScreen() {
     setIsSaving(true);
     try {
       const itemData = {
-        dining_spot_id: spotId!,
+        campus_service_id: spotId!,
         name: itemForm.name.trim(),
         description: itemForm.description.trim() || null,
         price: itemForm.price ? parseFloat(itemForm.price) : null,
@@ -273,7 +282,7 @@ export default function ServiceItemsScreen() {
             }
           },
         },
-      ]
+      ],
     );
   };
 
@@ -282,8 +291,8 @@ export default function ServiceItemsScreen() {
       await updateServiceItem(item.id, { is_available: !item.is_available });
       setItems((prev) =>
         prev.map((i) =>
-          i.id === item.id ? { ...i, is_available: !i.is_available } : i
-        )
+          i.id === item.id ? { ...i, is_available: !i.is_available } : i,
+        ),
       );
     } catch (error) {
       logger.error("[ServiceItems] Error toggling availability:", error);
@@ -292,7 +301,7 @@ export default function ServiceItemsScreen() {
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+    <ScreenLayout style={styles.container} edges={["top"]} noPadding>
       <Stack.Screen
         options={{
           title: "Manage Items",
@@ -316,16 +325,30 @@ export default function ServiceItemsScreen() {
             <ThemedText variant="h3" numberOfLines={1}>
               {spotName}
             </ThemedText>
-            <ThemedText variant="caption" style={{ color: theme.colors.textSecondary }}>
-              {sections.length} section{sections.length !== 1 ? "s" : ""} • {items.length} item{items.length !== 1 ? "s" : ""}
+            <ThemedText
+              variant="caption"
+              style={{ color: theme.colors.textSecondary }}
+            >
+              {sections.length} section{sections.length !== 1 ? "s" : ""} •{" "}
+              {items.length} item{items.length !== 1 ? "s" : ""}
             </ThemedText>
           </View>
           <TouchableOpacity
-            style={[styles.addSectionButton, { backgroundColor: theme.colors.primary }]}
+            style={[
+              styles.addSectionButton,
+              { backgroundColor: theme.colors.primary },
+            ]}
             onPress={openAddSectionModal}
           >
-            <Ionicons name="add" size={18} color="#FFFFFF" />
-            <Text style={styles.addSectionText}>Section</Text>
+            <Ionicons name="add" size={18} color={theme.colors.textInverse} />
+            <Text
+              style={[
+                styles.addSectionText,
+                { color: theme.colors.textInverse },
+              ]}
+            >
+              Section
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -348,13 +371,21 @@ export default function ServiceItemsScreen() {
               />
               <ThemedText
                 variant="body"
-                style={{ color: theme.colors.textSecondary, marginTop: 16, textAlign: "center" }}
+                style={{
+                  color: theme.colors.textSecondary,
+                  marginTop: 16,
+                  textAlign: "center",
+                }}
               >
                 No sections yet
               </ThemedText>
               <ThemedText
                 variant="caption"
-                style={{ color: theme.colors.textSecondary, marginTop: 8, textAlign: "center" }}
+                style={{
+                  color: theme.colors.textSecondary,
+                  marginTop: 8,
+                  textAlign: "center",
+                }}
               >
                 Tap "+ Section" to create your first section
               </ThemedText>
@@ -374,11 +405,18 @@ export default function ServiceItemsScreen() {
                 {/* Section Header */}
                 <View style={styles.sectionHeader}>
                   <View style={{ flex: 1 }}>
-                    <ThemedText variant="subtitle" style={{ fontWeight: "600" }}>
+                    <ThemedText
+                      variant="subtitle"
+                      style={{ fontWeight: "600" }}
+                    >
                       {section.name}
                     </ThemedText>
-                    <ThemedText variant="caption" style={{ color: theme.colors.textSecondary }}>
-                      {section.items.length} item{section.items.length !== 1 ? "s" : ""}
+                    <ThemedText
+                      variant="caption"
+                      style={{ color: theme.colors.textSecondary }}
+                    >
+                      {section.items.length} item
+                      {section.items.length !== 1 ? "s" : ""}
                     </ThemedText>
                   </View>
                   <View style={styles.sectionActions}>
@@ -386,31 +424,56 @@ export default function ServiceItemsScreen() {
                       style={styles.iconButton}
                       onPress={() => openAddItemModal(section.name)}
                     >
-                      <Ionicons name="add-circle-outline" size={22} color={theme.colors.primary} />
+                      <Ionicons
+                        name="add-circle-outline"
+                        size={22}
+                        color={theme.colors.primary}
+                      />
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={styles.iconButton}
                       onPress={() => openEditSectionModal(section.name)}
                     >
-                      <Ionicons name="create-outline" size={20} color={theme.colors.primary} />
+                      <Ionicons
+                        name="create-outline"
+                        size={20}
+                        color={theme.colors.primary}
+                      />
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={styles.iconButton}
                       onPress={() => handleDeleteSection(section.name)}
                     >
-                      <Ionicons name="trash-outline" size={20} color="#F44336" />
+                      <Ionicons
+                        name="trash-outline"
+                        size={20}
+                        color={theme.colors.error}
+                      />
                     </TouchableOpacity>
                   </View>
                 </View>
 
                 {/* Items */}
                 {section.items.length === 0 ? (
-                  <View style={[styles.emptyItems, { borderTopColor: theme.colors.border }]}>
-                    <ThemedText variant="caption" style={{ color: theme.colors.textSecondary }}>
+                  <View
+                    style={[
+                      styles.emptyItems,
+                      { borderTopColor: theme.colors.border },
+                    ]}
+                  >
+                    <ThemedText
+                      variant="caption"
+                      style={{ color: theme.colors.textSecondary }}
+                    >
                       No items in this section
                     </ThemedText>
-                    <TouchableOpacity onPress={() => openAddItemModal(section.name)}>
-                      <ThemedText variant="caption" style={{ color: theme.colors.primary, marginTop: 4 }}>
+                    <TouchableOpacity
+                      onPress={() => openAddItemModal(section.name)}
+                    >
+                      <ThemedText
+                        variant="caption"
+                        style={{ color: theme.colors.primary, marginTop: 4 }}
+                      >
                         + Add item
                       </ThemedText>
                     </TouchableOpacity>
@@ -446,7 +509,11 @@ export default function ServiceItemsScreen() {
                         {item.price != null && (
                           <ThemedText
                             variant="body"
-                            style={{ color: theme.colors.primary, fontWeight: "600", marginRight: 12 }}
+                            style={{
+                              color: theme.colors.primary,
+                              fontWeight: "600",
+                              marginRight: 12,
+                            }}
                           >
                             ₱{item.price.toFixed(2)}
                           </ThemedText>
@@ -484,7 +551,10 @@ export default function ServiceItemsScreen() {
         onRequestClose={closeSectionModal}
       >
         <KeyboardAvoidingView
-          style={[styles.modalContainer, { backgroundColor: theme.colors.background }]}
+          style={[
+            styles.modalContainer,
+            { backgroundColor: theme.colors.background },
+          ]}
           behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
           <View
@@ -498,7 +568,9 @@ export default function ServiceItemsScreen() {
             ]}
           >
             <TouchableOpacity onPress={closeSectionModal}>
-              <ThemedText style={{ color: theme.colors.primary }}>Cancel</ThemedText>
+              <ThemedText style={{ color: theme.colors.primary }}>
+                Cancel
+              </ThemedText>
             </TouchableOpacity>
             <ThemedText variant="h3">
               {editingSection ? "Edit Section" : "Add Section"}
@@ -507,7 +579,9 @@ export default function ServiceItemsScreen() {
               {isSaving ? (
                 <ActivityIndicator size="small" color={theme.colors.primary} />
               ) : (
-                <ThemedText style={{ color: theme.colors.primary, fontWeight: "600" }}>
+                <ThemedText
+                  style={{ color: theme.colors.primary, fontWeight: "600" }}
+                >
                   {editingSection ? "Save" : "Next"}
                 </ThemedText>
               )}
@@ -545,7 +619,10 @@ export default function ServiceItemsScreen() {
         onRequestClose={closeItemModal}
       >
         <KeyboardAvoidingView
-          style={[styles.modalContainer, { backgroundColor: theme.colors.background }]}
+          style={[
+            styles.modalContainer,
+            { backgroundColor: theme.colors.background },
+          ]}
           behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
           <View
@@ -559,7 +636,9 @@ export default function ServiceItemsScreen() {
             ]}
           >
             <TouchableOpacity onPress={closeItemModal}>
-              <ThemedText style={{ color: theme.colors.primary }}>Cancel</ThemedText>
+              <ThemedText style={{ color: theme.colors.primary }}>
+                Cancel
+              </ThemedText>
             </TouchableOpacity>
             <ThemedText variant="h3">
               {editingItem ? "Edit Item" : "Add Item"}
@@ -568,7 +647,9 @@ export default function ServiceItemsScreen() {
               {isSaving ? (
                 <ActivityIndicator size="small" color={theme.colors.primary} />
               ) : (
-                <ThemedText style={{ color: theme.colors.primary, fontWeight: "600" }}>
+                <ThemedText
+                  style={{ color: theme.colors.primary, fontWeight: "600" }}
+                >
                   Save
                 </ThemedText>
               )}
@@ -577,9 +658,21 @@ export default function ServiceItemsScreen() {
 
           <ScrollView style={styles.modalContent}>
             {/* Section indicator */}
-            <View style={[styles.sectionIndicator, { backgroundColor: theme.colors.primary }]}>
-              <Ionicons name="folder-outline" size={16} color="#FFFFFF" />
-              <ThemedText variant="caption" style={{ color: "#FFFFFF", marginLeft: 8 }}>
+            <View
+              style={[
+                styles.sectionIndicator,
+                { backgroundColor: theme.colors.primary },
+              ]}
+            >
+              <Ionicons
+                name="folder-outline"
+                size={16}
+                color={theme.colors.textInverse}
+              />
+              <ThemedText
+                variant="caption"
+                style={{ color: theme.colors.textInverse, marginLeft: 8 }}
+              >
                 Adding to: {selectedSection}
               </ThemedText>
             </View>
@@ -597,7 +690,9 @@ export default function ServiceItemsScreen() {
                   },
                 ]}
                 value={itemForm.name}
-                onChangeText={(text) => setItemForm({ ...itemForm, name: text })}
+                onChangeText={(text) =>
+                  setItemForm({ ...itemForm, name: text })
+                }
                 placeholder="Item name"
                 placeholderTextColor={theme.colors.textSecondary}
               />
@@ -617,7 +712,9 @@ export default function ServiceItemsScreen() {
                   },
                 ]}
                 value={itemForm.description}
-                onChangeText={(text) => setItemForm({ ...itemForm, description: text })}
+                onChangeText={(text) =>
+                  setItemForm({ ...itemForm, description: text })
+                }
                 placeholder="Optional description"
                 placeholderTextColor={theme.colors.textSecondary}
                 multiline
@@ -638,7 +735,9 @@ export default function ServiceItemsScreen() {
                   },
                 ]}
                 value={itemForm.price}
-                onChangeText={(text) => setItemForm({ ...itemForm, price: text })}
+                onChangeText={(text) =>
+                  setItemForm({ ...itemForm, price: text })
+                }
                 placeholder="0.00"
                 placeholderTextColor={theme.colors.textSecondary}
                 keyboardType="decimal-pad"
@@ -684,8 +783,16 @@ export default function ServiceItemsScreen() {
                   handleDeleteItem(editingItem);
                 }}
               >
-                <Ionicons name="trash-outline" size={18} color="#F44336" />
-                <Text style={styles.deleteItemText}>Delete Item</Text>
+                <Ionicons
+                  name="trash-outline"
+                  size={18}
+                  color={theme.colors.error}
+                />
+                <Text
+                  style={[styles.deleteItemText, { color: theme.colors.error }]}
+                >
+                  Delete Item
+                </Text>
               </TouchableOpacity>
             )}
 
@@ -693,7 +800,7 @@ export default function ServiceItemsScreen() {
           </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
-    </View>
+    </ScreenLayout>
   );
 }
 
@@ -720,7 +827,6 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   addSectionText: {
-    color: "#FFFFFF",
     fontSize: 14,
     fontWeight: "600",
   },
@@ -829,7 +935,6 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   deleteItemText: {
-    color: "#F44336",
     fontSize: 16,
     fontWeight: "500",
   },

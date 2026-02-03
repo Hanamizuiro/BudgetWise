@@ -3,25 +3,26 @@
  * Shows owner dashboard if user owns restaurants, otherwise shows prompt to submit
  */
 
+import OwnerDashboardScreen from "@/app/(owner)/dashboard";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { getOwnedRestaurants } from "@/services/restaurantService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
-  StyleSheet,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    StyleSheet,
+    TouchableOpacity,
+    View,
 } from "react-native";
-import OwnerDashboardScreen from "@/app/(owner)/dashboard";
 
 export default function DashboardTabScreen() {
   const { user } = useAuth();
   const { theme } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(true);
   const [hasOwnedSpots, setHasOwnedSpots] = useState(false);
@@ -35,7 +36,7 @@ export default function DashboardTabScreen() {
       const ownedRestaurants = await getOwnedRestaurants(true);
       setHasOwnedSpots(ownedRestaurants && ownedRestaurants.length > 0);
     } catch (error) {
-      logger.error('[Dashboard] Failed to check restaurant ownership:', error);
+      logger.error("[Dashboard] Failed to check restaurant ownership:", error);
       setHasOwnedSpots(false);
     }
     setIsLoading(false);
@@ -89,7 +90,11 @@ export default function DashboardTabScreen() {
           style={[styles.button, { backgroundColor: theme.colors.primary }]}
           onPress={() => router.push("/submit-spot")}
         >
-          <Ionicons name="add-circle-outline" size={20} color="#fff" />
+          <Ionicons
+            name="add-circle-outline"
+            size={20}
+            color={theme.colors.textInverse}
+          />
           <ThemedText
             variant="body"
             weight="semiBold"
@@ -103,51 +108,60 @@ export default function DashboardTabScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 20,
-  },
-  card: {
-    padding: 32,
-    borderRadius: 16,
-    alignItems: "center",
-    maxWidth: 320,
-    width: "100%",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  iconCircle: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 24,
-  },
-  title: {
-    textAlign: "center",
-    marginBottom: 12,
-  },
-  description: {
-    textAlign: "center",
-    marginBottom: 24,
-    lineHeight: 22,
-  },
-  button: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 14,
-    paddingHorizontal: 24,
-    borderRadius: 12,
-    gap: 8,
-  },
-  buttonText: {
-    color: "#fff",
-  },
-});
+const createStyles = (theme: { colors: Record<string, string> }) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+      paddingHorizontal: 24,
+      paddingVertical: 40,
+    },
+    card: {
+      padding: 40,
+      borderRadius: 24,
+      alignItems: "center",
+      maxWidth: 340,
+      width: "100%",
+      shadowColor: theme.colors.shadow,
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.08,
+      shadowRadius: 16,
+      elevation: 6,
+    },
+    iconCircle: {
+      width: 100,
+      height: 100,
+      borderRadius: 50,
+      justifyContent: "center",
+      alignItems: "center",
+      marginBottom: 28,
+    },
+    title: {
+      textAlign: "center",
+      marginBottom: 12,
+      fontSize: 20,
+    },
+    description: {
+      textAlign: "center",
+      marginBottom: 32,
+      lineHeight: 24,
+      paddingHorizontal: 8,
+    },
+    button: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingVertical: 16,
+      paddingHorizontal: 28,
+      borderRadius: 14,
+      gap: 10,
+      shadowColor: theme.colors.shadow,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.15,
+      shadowRadius: 4,
+      elevation: 3,
+    },
+    buttonText: {
+      color: theme.colors.textInverse,
+    },
+  });

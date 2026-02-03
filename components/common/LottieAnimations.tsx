@@ -26,8 +26,8 @@
  * ```
  */
 
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { TIMING } from "@/constants/config";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import LottieView from "lottie-react-native";
 import React, { useEffect, useRef } from "react";
 import { Dimensions, StyleSheet, Text, View } from "react-native";

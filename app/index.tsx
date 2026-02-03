@@ -1,11 +1,15 @@
-import { useEffect } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ThemedView } from "@/components/ui";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { useEffect } from "react";
+import { ActivityIndicator, StyleSheet } from "react-native";
 
 /**
  * Root index route - serves as the entry point for the app
  * Immediately redirects to appropriate route based on navigation logic in _layout.tsx
  */
 export default function Index() {
+  const { theme } = useTheme();
+
   useEffect(() => {
     // The _layout.tsx navigation guards will handle the actual routing
     // This component just provides a valid initial route
@@ -17,17 +21,16 @@ export default function Index() {
   }, []);
 
   return (
-    <View style={styles.container}>
-      <ActivityIndicator size="large" color="#4CAF50" />
-    </View>
+    <ThemedView style={styles.container}>
+      <ActivityIndicator size="large" color={theme.colors.primary} />
+    </ThemedView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    justifyContent: "center",
+    alignItems: "center",
   },
 });

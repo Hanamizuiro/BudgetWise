@@ -7,18 +7,18 @@ import OfflineIndicator, {
 } from "@/components/features/offline/OfflineIndicator";
 import RestaurantDetailScreen from "@/components/features/restaurant/RestaurantDetailScreen";
 import { useFavorites } from "@/contexts/FavoritesContext";
-import { useNetworkCompat as useNetwork } from "@/stores/networkStore";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import type { Favorite } from "@/services/favoritesService";
 import { DiningSpot, formatPriceRange } from "@/services/restaurantService";
+import { useNetworkCompat as useNetwork } from "@/stores/networkStore";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { navigateToTab } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
 import { useRouter } from "expo-router";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -42,6 +42,7 @@ const FavoritesScreen: React.FC = () => {
     loadMoreFavorites,
   } = useFavorites();
   const { theme } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const { isOnline } = useNetwork();
   const _router = useRouter(); // Kept for potential future use
   const [selectedRestaurant, setSelectedRestaurant] =
@@ -88,7 +89,8 @@ const FavoritesScreen: React.FC = () => {
       return null;
     }
 
-    const isCampusService = restaurant.spot_type === "campus_service";
+    // Check if this is a campus service by looking for service_category property
+    const isCampusService = "service_category" in restaurant;
     const showPriceBadge = !isCampusService;
     const showRating = restaurant.average_rating > 0;
 
@@ -96,7 +98,7 @@ const FavoritesScreen: React.FC = () => {
     const rightActions: SwipeAction[] = [
       {
         icon: "trash-outline",
-        backgroundColor: "#FF4444",
+        backgroundColor: theme.colors.error,
         onPress: () => handleRemoveFavorite(restaurant.id),
       },
     ];
@@ -144,7 +146,7 @@ const FavoritesScreen: React.FC = () => {
               accessibilityRole="button"
               accessibilityLabel={`Remove ${restaurant.name} from favorites`}
             >
-              <Ionicons name="heart" size={20} color="#FF4444" />
+              <Ionicons name="heart" size={20} color={theme.colors.error} />
             </TouchableOpacity>
           </View>
 
@@ -168,7 +170,11 @@ const FavoritesScreen: React.FC = () => {
                       { backgroundColor: theme.colors.primary },
                     ]}
                   >
-                    <Ionicons name="cash-outline" size={14} color="#FFFFFF" />
+                    <Ionicons
+                      name="cash-outline"
+                      size={14}
+                      color={theme.colors.textInverse}
+                    />
                     <Text style={styles.priceBadgeText}>
                       {formatPriceRange(restaurant)}
                     </Text>
@@ -178,7 +184,11 @@ const FavoritesScreen: React.FC = () => {
                 {/* Rating */}
                 {showRating && (
                   <View style={styles.ratingBadge}>
-                    <Ionicons name="star" size={14} color="#FFC107" />
+                    <Ionicons
+                      name="star"
+                      size={14}
+                      color={theme.colors.accent}
+                    />
                     <Text
                       style={[
                         styles.ratingBadgeText,
@@ -389,191 +399,192 @@ const FavoritesScreen: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingTop: 60,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-  },
-  headerTitle: {
-    fontSize: 28,
-    fontWeight: "bold",
-  },
-  headerTitleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  headerSubtitle: {
-    fontSize: 14,
-    marginTop: 4,
-  },
-  countBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-  },
-  countText: {
-    fontSize: 14,
-    fontWeight: "bold",
-    color: "#FFFFFF",
-    marginLeft: 6,
-  },
-  listContent: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 20,
-  },
-  emptyListContent: {
-    flexGrow: 1,
-  },
+const createStyles = (theme: { colors: Record<string, string> }) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+    },
+    header: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      paddingHorizontal: 20,
+      paddingTop: 60,
+      paddingBottom: 16,
+      borderBottomWidth: 1,
+    },
+    headerTitle: {
+      fontSize: 28,
+      fontWeight: "bold",
+    },
+    headerTitleRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    headerSubtitle: {
+      fontSize: 14,
+      marginTop: 4,
+    },
+    countBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 20,
+    },
+    countText: {
+      fontSize: 14,
+      fontWeight: "bold",
+      color: theme.colors.textInverse,
+      marginLeft: 6,
+    },
+    listContent: {
+      paddingHorizontal: 16,
+      paddingTop: 16,
+      paddingBottom: 20,
+    },
+    emptyListContent: {
+      flexGrow: 1,
+    },
 
-  // Card styles - redesigned
-  card: {
-    borderRadius: 20,
-    marginBottom: 20,
-    overflow: "hidden",
-    borderWidth: 1,
-  },
-  imageContainer: {
-    position: "relative",
-    width: "100%",
-    height: 200,
-  },
-  cardImage: {
-    width: "100%",
-    height: 200,
-    resizeMode: "cover",
-  },
-  favoriteOverlay: {
-    position: "absolute",
-    top: 12,
-    right: 12,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  cardContent: {
-    padding: 16,
-  },
-  cardTitle: {
-    fontSize: 18,
-    fontWeight: "bold",
-    marginBottom: 12,
-    lineHeight: 24,
-  },
+    // Card styles - redesigned
+    card: {
+      borderRadius: 20,
+      marginBottom: 20,
+      overflow: "hidden",
+      borderWidth: 1,
+    },
+    imageContainer: {
+      position: "relative",
+      width: "100%",
+      height: 200,
+    },
+    cardImage: {
+      width: "100%",
+      height: 200,
+      resizeMode: "cover",
+    },
+    favoriteOverlay: {
+      position: "absolute",
+      top: 12,
+      right: 12,
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    cardContent: {
+      padding: 16,
+    },
+    cardTitle: {
+      fontSize: 18,
+      fontWeight: "bold",
+      marginBottom: 12,
+      lineHeight: 24,
+    },
 
-  // Info row with badges
-  infoRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 12,
-    gap: 8,
-  },
-  priceBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 12,
-    gap: 4,
-  },
-  priceBadgeText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: "#FFFFFF",
-  },
-  ratingBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  ratingBadgeText: {
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  reviewCount: {
-    fontSize: 12,
-  },
+    // Info row with badges
+    infoRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginBottom: 12,
+      gap: 8,
+    },
+    priceBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 12,
+      gap: 4,
+    },
+    priceBadgeText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: theme.colors.textInverse,
+    },
+    ratingBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+    },
+    ratingBadgeText: {
+      fontSize: 13,
+      fontWeight: "600",
+    },
+    reviewCount: {
+      fontSize: 12,
+    },
 
-  // Description
-  descriptionText: {
-    fontSize: 14,
-    lineHeight: 20,
-    marginBottom: 8,
-  },
+    // Description
+    descriptionText: {
+      fontSize: 14,
+      lineHeight: 20,
+      marginBottom: 8,
+    },
 
-  // Cuisine row
-  cuisineRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  cuisineText: {
-    fontSize: 13,
-    fontStyle: "italic",
-  },
+    // Cuisine row
+    cuisineRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+    cuisineText: {
+      fontSize: 13,
+      fontStyle: "italic",
+    },
 
-  // Empty state
-  emptyContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 40,
-  },
-  emptyIconContainer: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: "#F5F5F5",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 24,
-  },
-  emptyTitle: {
-    fontSize: 24,
-    fontWeight: "bold",
-    marginBottom: 12,
-    textAlign: "center",
-  },
-  emptySubtitle: {
-    fontSize: 16,
-    lineHeight: 24,
-    textAlign: "center",
-  },
+    // Empty state
+    emptyContainer: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+      paddingHorizontal: 40,
+    },
+    emptyIconContainer: {
+      width: 120,
+      height: 120,
+      borderRadius: 60,
+      backgroundColor: theme.colors.backgroundSecondary,
+      alignItems: "center",
+      justifyContent: "center",
+      marginBottom: 24,
+    },
+    emptyTitle: {
+      fontSize: 24,
+      fontWeight: "bold",
+      marginBottom: 12,
+      textAlign: "center",
+    },
+    emptySubtitle: {
+      fontSize: 16,
+      lineHeight: 24,
+      textAlign: "center",
+    },
 
-  // Loading state - now used for footer only
-  loadingText: {
-    fontSize: 16,
-    marginTop: 16,
-  },
+    // Loading state - now used for footer only
+    loadingText: {
+      fontSize: 16,
+      marginTop: 16,
+    },
 
-  // Skeleton loading container
-  skeletonContainer: {
-    flex: 1,
-    padding: 16,
-    gap: 16,
-  },
+    // Skeleton loading container
+    skeletonContainer: {
+      flex: 1,
+      padding: 16,
+      gap: 16,
+    },
 
-  // Pagination footer
-  loadingFooter: {
-    paddingVertical: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    flexDirection: "row",
-    gap: 10,
-  },
-});
+    // Pagination footer
+    loadingFooter: {
+      paddingVertical: 20,
+      alignItems: "center",
+      justifyContent: "center",
+      flexDirection: "row",
+      gap: 10,
+    },
+  });
 
 export default FavoritesScreen;

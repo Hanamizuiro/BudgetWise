@@ -75,7 +75,7 @@ export interface MenuCategoryWithItems extends MenuCategory {
  * Uses cache-first pattern for offline support
  */
 export async function getRestaurantMenu(
-  restaurantId: string
+  restaurantId: string,
 ): Promise<MenuCategoryWithItems[]> {
   try {
     // If offline, return cached menu
@@ -86,51 +86,65 @@ export async function getRestaurantMenu(
         // Reconstruct MenuCategoryWithItems from cached data
         return cached.categories.map((category: MenuCategory) => ({
           ...category,
-          items: cached.items.filter((item: MenuItem) => item.section_id === category.id),
+          items: cached.items.filter(
+            (item: MenuItem) => item.section_id === category.id,
+          ),
         }));
       }
       return [];
     }
 
-    // Fetch categories
-    const { data: categories, error: categoriesError } = await supabase
+    // Fetch categories with items in a single joined query (avoids N+1)
+    const { data: categoriesWithItems, error: fetchError } = await supabase
       .from("menu_sections")
-      .select("*")
+      .select(
+        `
+        *,
+        menu_items!menu_items_section_id_fkey (
+          *
+        )
+      `,
+      )
       .eq("dining_spot_id", restaurantId)
       .eq("is_active", true)
       .order("display_order", { ascending: true });
 
-    if (categoriesError) throw categoriesError;
+    if (fetchError) throw fetchError;
 
-    if (!categories || categories.length === 0) {
+    if (!categoriesWithItems || categoriesWithItems.length === 0) {
       return [];
     }
 
-    // Fetch all items for this restaurant
-    const { data: items, error: itemsError } = await supabase
-      .from("menu_items")
-      .select("*")
-      .eq("dining_spot_id", restaurantId)
-      .eq("is_available", true)
-      .order("display_order", { ascending: true });
-
-    if (itemsError) throw itemsError;
-
-    // Group items by category
-    const categoriesWithItems: MenuCategoryWithItems[] = categories.map(
+    // Transform to MenuCategoryWithItems and filter available items
+    const result: MenuCategoryWithItems[] = categoriesWithItems.map(
       (category) => ({
-        ...category,
-        items: items?.filter((item) => item.section_id === category.id) || [],
-      })
+        id: category.id,
+        dining_spot_id: category.dining_spot_id,
+        name: category.name,
+        description: category.description,
+        display_order: category.display_order,
+        is_active: category.is_active,
+        created_at: category.created_at,
+        updated_at: category.updated_at,
+        items: (category.menu_items || [])
+          .filter((item: MenuItem) => item.is_available)
+          .sort(
+            (a: MenuItem, b: MenuItem) => a.display_order - b.display_order,
+          ),
+      }),
     );
+
+    // Extract flat items list for caching
+    const allItems = result.flatMap((cat) => cat.items);
+    const categories = result.map(({ items, ...cat }) => cat);
 
     // Cache for offline use
     await cacheMenu(restaurantId, {
       categories: categories,
-      items: items || [],
+      items: allItems,
     });
 
-    return categoriesWithItems;
+    return result;
   } catch (error) {
     logger.error("[Menu] Error fetching restaurant menu:", error);
     // Try to return cached data on error
@@ -139,7 +153,9 @@ export async function getRestaurantMenu(
       logger.log("[Menu] Returning cached menu after error");
       return cached.categories.map((category: MenuCategory) => ({
         ...category,
-        items: cached.items.filter((item: MenuItem) => item.section_id === category.id),
+        items: cached.items.filter(
+          (item: MenuItem) => item.section_id === category.id,
+        ),
       }));
     }
     throw error;
@@ -150,7 +166,7 @@ export async function getRestaurantMenu(
  * Fetch a specific menu category with its items
  */
 export async function getMenuCategory(
-  categoryId: string
+  categoryId: string,
 ): Promise<MenuCategoryWithItems | null> {
   try {
     const { data: category, error: categoryError } = await supabase
@@ -207,7 +223,7 @@ export async function createMenuCategory(
   restaurantId: string,
   name: string,
   description?: string,
-  displayOrder?: number
+  displayOrder?: number,
 ): Promise<MenuCategory> {
   try {
     const { data, error } = await supabase
@@ -268,7 +284,7 @@ export async function createMenuItem(
   },
   options?: {
     fetchNutrition?: boolean; // Whether to auto-fetch nutrition from API
-  }
+  },
 ): Promise<MenuItem> {
   try {
     let nutritionData: Partial<MenuItem> = {};
@@ -369,7 +385,7 @@ export async function updateMenuCategory(
     description?: string;
     display_order?: number;
     is_active?: boolean;
-  }
+  },
 ): Promise<MenuCategory> {
   try {
     const { data, error } = await supabase
@@ -398,7 +414,7 @@ export async function updateMenuCategory(
  */
 export async function updateMenuItem(
   itemId: string,
-  updates: Partial<Omit<MenuItem, "id" | "created_at" | "updated_at">>
+  updates: Partial<Omit<MenuItem, "id" | "created_at" | "updated_at">>,
 ): Promise<MenuItem> {
   try {
     // If price is being updated, get the current price first for history
@@ -454,7 +470,7 @@ export async function updateMenuItem(
  * @returns Updated MenuItem with nutrition data
  */
 export async function fetchNutritionForMenuItem(
-  itemId: string
+  itemId: string,
 ): Promise<MenuItem> {
   try {
     // Get current item data
@@ -479,7 +495,7 @@ export async function fetchNutritionForMenuItem(
       {
         portionGrams: portionGrams || undefined,
         portionSize: item.serving_size || undefined,
-      }
+      },
     );
 
     // Update the item with nutrition data
@@ -528,7 +544,7 @@ export async function fetchNutritionForMenuItem(
  */
 export async function batchFetchNutritionForRestaurant(
   restaurantId: string,
-  onProgress?: (current: number, total: number) => void
+  onProgress?: (current: number, total: number) => void,
 ): Promise<{ updated: number; failed: number }> {
   try {
     // Get all menu items without nutrition data
@@ -557,7 +573,7 @@ export async function batchFetchNutritionForRestaurant(
         logger.error(
           "[Menu] Failed to fetch nutrition for:",
           items[i].name,
-          err
+          err,
         );
         failed++;
       }
@@ -665,7 +681,7 @@ export async function deleteMenuItem(itemId: string): Promise<void> {
  * @returns Promise<MenuCategoryWithItems[]>
  */
 export async function getRestaurantMenuOffline(
-  restaurantId: string
+  restaurantId: string,
 ): Promise<MenuCategoryWithItems[]> {
   try {
     // STEP 1: Try cache first
@@ -747,7 +763,7 @@ async function refreshMenuInBackground(restaurantId: string): Promise<void> {
     // Silently fail - don't affect user experience
     logger.error(
       "[Offline] Menu background sync failed (non-critical):",
-      error
+      error,
     );
   }
 }
@@ -762,7 +778,7 @@ async function refreshMenuInBackground(restaurantId: string): Promise<void> {
  * @returns Promise<MenuItem[]> - Menu items with their variants populated
  */
 export async function getMenuItemsWithVariants(
-  restaurantId: string
+  restaurantId: string,
 ): Promise<MenuItem[]> {
   try {
     // Fetch all menu items for the restaurant
@@ -801,7 +817,7 @@ export async function getMenuItemsWithVariants(
   } catch (error) {
     logger.error(
       "[MenuService] Error fetching menu items with variants:",
-      error
+      error,
     );
     throw error;
   }
@@ -813,7 +829,7 @@ export async function getMenuItemsWithVariants(
  * @returns Promise<MenuItemVariant[]> - Array of variants
  */
 export async function getMenuItemVariants(
-  menuItemId: string
+  menuItemId: string,
 ): Promise<MenuItemVariant[]> {
   try {
     const { data, error } = await supabase
@@ -845,7 +861,7 @@ export async function addMenuItemVariant(
     size_value?: string;
     is_default?: boolean;
     sort_order?: number;
-  }
+  },
 ): Promise<MenuItemVariant> {
   try {
     // Input validation
@@ -936,7 +952,7 @@ export async function updateMenuItemVariant(
     size_value?: string;
     is_default?: boolean;
     sort_order?: number;
-  }
+  },
 ): Promise<MenuItemVariant> {
   try {
     // Input validation
@@ -1019,7 +1035,9 @@ export async function deleteMenuItemVariant(variantId: string): Promise<void> {
       }
 
       // Clear menu cache for this restaurant
-      const menuItemData = variant.menu_item as unknown as { dining_spot_id: string } | null;
+      const menuItemData = variant.menu_item as unknown as {
+        dining_spot_id: string;
+      } | null;
       if (menuItemData?.dining_spot_id) {
         clearMenuCache(menuItemData.dining_spot_id);
       }
@@ -1038,7 +1056,7 @@ export async function deleteMenuItemVariant(variantId: string): Promise<void> {
  * @returns Promise<void>
  */
 export async function reorderMenuItemVariants(
-  variantIds: string[]
+  variantIds: string[],
 ): Promise<void> {
   try {
     // Update sort_order for each variant based on its position in the array
@@ -1046,7 +1064,7 @@ export async function reorderMenuItemVariants(
       supabase
         .from("menu_item_variants")
         .update({ sort_order: index })
-        .eq("id", id)
+        .eq("id", id),
     );
 
     await Promise.all(updates);
@@ -1063,7 +1081,7 @@ export async function reorderMenuItemVariants(
  * @returns Promise<MenuItemVariant> - Updated variant
  */
 export async function setDefaultVariant(
-  variantId: string
+  variantId: string,
 ): Promise<MenuItemVariant> {
   try {
     // The trigger will automatically unset other defaults
@@ -1107,7 +1125,7 @@ export interface NutritionStats {
  * @returns Promise<NutritionStats> - Nutrition coverage statistics
  */
 export async function getMenuNutritionStats(
-  restaurantId: string
+  restaurantId: string,
 ): Promise<NutritionStats> {
   try {
     // Fetch all menu items for this restaurant
@@ -1163,7 +1181,7 @@ export async function getMenuNutritionStats(
  * @returns Promise<MenuItem[]> - Items without calories
  */
 export async function getItemsMissingNutrition(
-  restaurantId: string
+  restaurantId: string,
 ): Promise<MenuItem[]> {
   try {
     const { data, error } = await supabase

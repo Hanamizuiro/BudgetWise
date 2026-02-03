@@ -5,68 +5,83 @@ import { cacheFavorites, getCachedFavorites, syncQueue } from "./offlineCache";
 import { DiningSpot } from "./restaurantService";
 import { supabase } from "./supabase";
 
-// Type for favorite record in database
+// Type for favorite record in database (dining spots)
 export type Favorite = {
   id: string;
   user_id: string;
-  restaurant_id: string; // Updated from dining_spot_id
+  dining_spot_id: string | null;
+  campus_service_id: string | null;
   created_at: string;
-  dining_spots?: DiningSpot | null;
+  dining_spots?: DiningSpot;
 };
 
 // Type for creating a favorite
 export type CreateFavorite = {
   user_id: string;
-  restaurant_id: string; // Updated from dining_spot_id
+  dining_spot_id?: string;
+  campus_service_id?: string;
 };
 
 /**
- * Add a restaurant to user's favorites
+ * Add a spot (dining or campus service) to user's favorites
  * Supports offline mode - queues for sync when offline
+ * @param spotType - "dining" for dining spots, "campus_service" for campus services
  */
 export const addFavorite = async (
   userId: string,
-  restaurantId: string
+  spotId: string,
+  spotType: "dining" | "campus_service" = "dining",
 ): Promise<{ data: Favorite | null; error: Error | null }> => {
   // If offline, queue the operation and update local cache optimistically
   if (!isOnline()) {
     logger.log("[Favorites] Offline - queueing add favorite");
     try {
-      await syncQueue.enqueue("ADD_FAVORITE", { userId, restaurantId }, { priority: 2 });
-      
+      await syncQueue.enqueue(
+        "ADD_FAVORITE",
+        { userId, spotId, spotType },
+        { priority: 2 },
+      );
+
       // Optimistically update cache
-      const cached = await getCachedFavorites(userId) || [];
+      const cached = (await getCachedFavorites(userId)) || [];
       const optimisticFavorite: Favorite = {
         id: `temp_${Date.now()}`,
         user_id: userId,
-        restaurant_id: restaurantId,
+        dining_spot_id: spotType === "dining" ? spotId : null,
+        campus_service_id: spotType === "campus_service" ? spotId : null,
         created_at: new Date().toISOString(),
-        dining_spots: null,
+        dining_spots: undefined,
       };
       cached.unshift(optimisticFavorite);
       await cacheFavorites(userId, cached);
-      
+
       return { data: optimisticFavorite, error: null };
     } catch (error) {
       logger.error("[Favorites] Error queueing favorite:", error);
-      return { data: null, error: new Error("Failed to save favorite offline") };
+      return {
+        data: null,
+        error: new Error("Failed to save favorite offline"),
+      };
     }
   }
 
   try {
+    // Build insert data based on spot type
+    const insertData = spotType === "dining"
+      ? { user_id: userId, dining_spot_id: spotId }
+      : { user_id: userId, campus_service_id: spotId };
+
     const { data, error } = await supabase
-      .from("user_favorites")
-      .insert({
-        user_id: userId,
-        restaurant_id: restaurantId,
-      })
+      .from("favorites")
+      .insert(insertData)
       .select(
         `
         id,
         user_id,
-        restaurant_id,
+        dining_spot_id,
+        campus_service_id,
         created_at,
-        dining_spots!user_favorites_restaurant_id_fkey (
+        dining_spots (
           id,
           name,
           description,
@@ -87,7 +102,7 @@ export const addFavorite = async (
           website,
           hours
         )
-      `
+      `,
       )
       .single();
 
@@ -112,12 +127,12 @@ export const addFavorite = async (
     const favoriteWithDetails: Favorite = {
       ...responseData,
       dining_spots: Array.isArray(responseData?.dining_spots)
-        ? responseData?.dining_spots?.[0] || null
-        : (responseData?.dining_spots ?? null),
+        ? responseData?.dining_spots?.[0] || undefined
+        : (responseData?.dining_spots ?? undefined),
     };
 
     // Update cache with new favorite
-    const cached = await getCachedFavorites(userId) || [];
+    const cached = (await getCachedFavorites(userId)) || [];
     cached.unshift(favoriteWithDetails);
     await cacheFavorites(userId, cached);
 
@@ -133,28 +148,40 @@ export const addFavorite = async (
 };
 
 /**
- * Remove a restaurant from user's favorites
+ * Remove a spot from user's favorites
  * Supports offline mode - queues for sync when offline
+ * @param spotType - "dining" for dining spots, "campus_service" for campus services
  */
 export const removeFavorite = async (
   userId: string,
-  restaurantId: string
+  spotId: string,
+  spotType: "dining" | "campus_service" = "dining",
 ): Promise<{ error: Error | null }> => {
   // If offline, queue the operation and update local cache optimistically
   if (!isOnline()) {
     logger.log("[Favorites] Offline - queueing remove favorite");
     try {
-      await syncQueue.enqueue("REMOVE_FAVORITE", { userId, restaurantId }, { priority: 2 });
-      
+      await syncQueue.enqueue(
+        "REMOVE_FAVORITE",
+        { userId, spotId, spotType },
+        { priority: 2 },
+      );
+
       // Optimistically update cache
       interface CachedFavorite {
-        restaurant_id: string;
+        dining_spot_id: string | null;
+        campus_service_id: string | null;
         [key: string]: unknown;
       }
-      const cached = (await getCachedFavorites(userId) || []) as CachedFavorite[];
-      const filtered = cached.filter((f) => f.restaurant_id !== restaurantId);
+      const cached = ((await getCachedFavorites(userId)) ||
+        []) as CachedFavorite[];
+      const filtered = cached.filter((f) => 
+        spotType === "dining" 
+          ? f.dining_spot_id !== spotId 
+          : f.campus_service_id !== spotId
+      );
       await cacheFavorites(userId, filtered);
-      
+
       return { error: null };
     } catch (error) {
       logger.error("[Favorites] Error queueing remove favorite:", error);
@@ -163,11 +190,19 @@ export const removeFavorite = async (
   }
 
   try {
-    const { error } = await supabase
-      .from("user_favorites")
+    // Build delete query based on spot type
+    let query = supabase
+      .from("favorites")
       .delete()
-      .eq("user_id", userId)
-      .eq("restaurant_id", restaurantId);
+      .eq("user_id", userId);
+    
+    if (spotType === "dining") {
+      query = query.eq("dining_spot_id", spotId);
+    } else {
+      query = query.eq("campus_service_id", spotId);
+    }
+
+    const { error } = await query;
 
     if (error) {
       logger.error("[Favorites] Error removing favorite:", error);
@@ -176,11 +211,17 @@ export const removeFavorite = async (
 
     // Update cache
     interface CachedFavorite {
-      restaurant_id: string;
+      dining_spot_id: string | null;
+      campus_service_id: string | null;
       [key: string]: unknown;
     }
-    const cached = (await getCachedFavorites(userId) || []) as CachedFavorite[];
-    const filtered = cached.filter((f) => f.restaurant_id !== restaurantId);
+    const cached = ((await getCachedFavorites(userId)) ||
+      []) as CachedFavorite[];
+    const filtered = cached.filter((f) => 
+      spotType === "dining" 
+        ? f.dining_spot_id !== spotId 
+        : f.campus_service_id !== spotId
+    );
     await cacheFavorites(userId, filtered);
 
     return { error: null };
@@ -199,7 +240,7 @@ export const removeFavorite = async (
  */
 export const getFavorites = async (
   userId: string,
-  options?: { page?: number; pageSize?: number }
+  options?: { page?: number; pageSize?: number },
 ): Promise<{
   data: Favorite[];
   error: Error | null;
@@ -228,19 +269,20 @@ export const getFavorites = async (
 
     // Get total count
     const { count } = await supabase
-      .from("user_favorites")
+      .from("favorites")
       .select("*", { count: "exact", head: true })
       .eq("user_id", userId);
 
     const { data, error } = await supabase
-      .from("user_favorites")
+      .from("favorites")
       .select(
         `
         id,
         user_id,
-        restaurant_id,
+        dining_spot_id,
+        campus_service_id,
         created_at,
-        dining_spots!user_favorites_restaurant_id_fkey (
+        dining_spots (
           id,
           name,
           description,
@@ -263,9 +305,10 @@ export const getFavorites = async (
           created_at,
           updated_at
         )
-      `
+      `,
       )
       .eq("user_id", userId)
+      .not("dining_spot_id", "is", null)
       .order("created_at", { ascending: false })
       .range(from, to);
 
@@ -287,16 +330,23 @@ export const getFavorites = async (
       await cacheFavorites(userId, data || []);
     } else {
       // Append to existing cache for pagination
-      const cached = await getCachedFavorites(userId) || [];
+      const cached = (await getCachedFavorites(userId)) || [];
       const combined = [...cached, ...(data || [])];
       // Remove duplicates by id
-      const unique = combined.filter((item, index, self) =>
-        index === self.findIndex((t) => t.id === item.id)
+      const unique = combined.filter(
+        (item, index, self) =>
+          index === self.findIndex((t) => t.id === item.id),
       );
       await cacheFavorites(userId, unique);
     }
 
-    return { data: data || [], error: null, hasMore, totalCount, fromCache: false };
+    return {
+      data: data || [],
+      error: null,
+      hasMore,
+      totalCount,
+      fromCache: false,
+    };
   } catch (error) {
     logger.error("[Favorites] Unexpected error fetching favorites:", error);
     // Try to return cached data on error
@@ -327,25 +377,32 @@ export const getFavorites = async (
  */
 export const isFavorite = async (
   userId: string,
-  restaurantId: string
-): Promise<{ isFavorite: boolean; error: Error | null; fromCache?: boolean }> => {
+  restaurantId: string,
+): Promise<{
+  isFavorite: boolean;
+  error: Error | null;
+  fromCache?: boolean;
+}> => {
   // If offline, check from cache
   if (!isOnline()) {
     interface CachedFavorite {
-      restaurant_id: string;
+      dining_spot_id: string | null;
       [key: string]: unknown;
     }
-    const cached = (await getCachedFavorites(userId)) as CachedFavorite[] | null;
-    const isFav = cached?.some((f) => f.restaurant_id === restaurantId) || false;
+    const cached = (await getCachedFavorites(userId)) as
+      | CachedFavorite[]
+      | null;
+    const isFav =
+      cached?.some((f) => f.dining_spot_id === restaurantId) || false;
     return { isFavorite: isFav, error: null, fromCache: true };
   }
 
   try {
     const { data, error } = await supabase
-      .from("user_favorites")
+      .from("favorites")
       .select("id")
       .eq("user_id", userId)
-      .eq("restaurant_id", restaurantId)
+      .eq("dining_spot_id", restaurantId)
       .maybeSingle();
 
     if (error) {
@@ -368,11 +425,11 @@ export const isFavorite = async (
  * Get count of user's favorites
  */
 export const getFavoritesCount = async (
-  userId: string
+  userId: string,
 ): Promise<{ count: number; error: Error | null }> => {
   try {
     const { count, error } = await supabase
-      .from("user_favorites")
+      .from("favorites")
       .select("*", { count: "exact", head: true })
       .eq("user_id", userId);
 
@@ -396,13 +453,13 @@ export const getFavoritesCount = async (
  * Get count of favorites for a specific restaurant
  */
 export const getRestaurantFavoritesCount = async (
-  restaurantId: string
+  restaurantId: string,
 ): Promise<{ count: number; error: Error | null }> => {
   try {
     const { count, error } = await supabase
-      .from("user_favorites")
+      .from("favorites")
       .select("*", { count: "exact", head: true })
-      .eq("restaurant_id", restaurantId);
+      .eq("dining_spot_id", restaurantId);
 
     if (error) {
       logger.error("[Favorites] Error counting restaurant favorites:", error);
@@ -413,7 +470,7 @@ export const getRestaurantFavoritesCount = async (
   } catch (error) {
     logger.error(
       "[Favorites] Unexpected error counting restaurant favorites:",
-      error
+      error,
     );
     return {
       count: 0,
@@ -430,13 +487,13 @@ export const getRestaurantFavoritesCount = async (
  */
 export const toggleFavorite = async (
   userId: string,
-  restaurantId: string
+  restaurantId: string,
 ): Promise<{ isFavorite: boolean; error: Error | null }> => {
   try {
     // Check current status
     const { isFavorite: currentStatus, error: checkError } = await isFavorite(
       userId,
-      restaurantId
+      restaurantId,
     );
 
     if (checkError) {
@@ -475,7 +532,9 @@ import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
  */
 export const subscribeFavorites = (
   userId: string,
-  callback: (payload: RealtimePostgresChangesPayload<{ [key: string]: unknown }>) => void
+  callback: (
+    payload: RealtimePostgresChangesPayload<{ [key: string]: unknown }>,
+  ) => void,
 ): RealtimeChannel => {
   const channel = supabase
     .channel(`favorites:${userId}`)
@@ -484,10 +543,10 @@ export const subscribeFavorites = (
       {
         event: "*", // Listen to all events (INSERT, UPDATE, DELETE)
         schema: "public",
-        table: "user_favorites",
+        table: "favorites",
         filter: `user_id=eq.${userId}`,
       },
-      callback
+      callback,
     )
     .subscribe();
 
@@ -498,7 +557,7 @@ export const subscribeFavorites = (
  * Unsubscribe from real-time changes
  */
 export const unsubscribeFavorites = async (
-  channel: RealtimeChannel
+  channel: RealtimeChannel,
 ): Promise<void> => {
   await supabase.removeChannel(channel);
 };
@@ -508,26 +567,30 @@ export const unsubscribeFavorites = async (
  */
 export const checkMultipleFavorites = async (
   userId: string,
-  restaurantIds: string[]
+  restaurantIds: string[],
 ): Promise<{ favorites: Set<string>; error: Error | null }> => {
   try {
     const { data, error } = await supabase
-      .from("user_favorites")
-      .select("restaurant_id")
+      .from("favorites")
+      .select("dining_spot_id")
       .eq("user_id", userId)
-      .in("restaurant_id", restaurantIds);
+      .in("dining_spot_id", restaurantIds);
 
     if (error) {
       logger.error("[Favorites] Error checking multiple favorites:", error);
       return { favorites: new Set(), error: new Error(error.message) };
     }
 
-    const favoriteIds = new Set(data?.map((f) => f.restaurant_id) || []);
+    const favoriteIds = new Set(
+      data
+        ?.map((f) => f.dining_spot_id)
+        .filter((id): id is string => id !== null) || [],
+    );
     return { favorites: favoriteIds, error: null };
   } catch (error) {
     logger.error(
       "[Favorites] Unexpected error checking multiple favorites:",
-      error
+      error,
     );
     return {
       favorites: new Set(),

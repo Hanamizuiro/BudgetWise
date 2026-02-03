@@ -1,8 +1,8 @@
 import { logger } from "@/utils/logger";
 import { isOnline } from "./networkDetector";
 import {
-    clearDiningSpotsCache,
-    clearRecommendationsCache,
+  clearDiningSpotsCache,
+  clearRecommendationsCache,
 } from "./offlineCache";
 import { supabase } from "./supabase";
 
@@ -10,7 +10,7 @@ import { supabase } from "./supabase";
 const requireOnline = (operation: string) => {
   if (!isOnline()) {
     throw new Error(
-      `Cannot ${operation} while offline. Please check your connection.`
+      `Cannot ${operation} while offline. Please check your connection.`,
     );
   }
 };
@@ -112,14 +112,14 @@ export const checkIsAdmin = async (userId: string): Promise<boolean> => {
   } catch (error) {
     logger.error(
       "[AdminService] Unexpected error checking admin status:",
-      error
+      error,
     );
     return false;
   }
 };
 
 export const getAdminUser = async (
-  userId: string
+  userId: string,
 ): Promise<AdminUser | null> => {
   const { data, error } = await supabase
     .from("admin_users")
@@ -242,7 +242,7 @@ export const getDiningSpotsWithOwners = async (): Promise<
       owner_id,
       is_visible,
       created_at
-    `
+    `,
     )
     .order("name", { ascending: true });
 
@@ -275,7 +275,7 @@ export const getDiningSpotsWithOwners = async (): Promise<
     if (ownersError) {
       logger.warn(
         "[Admin] Error fetching owners (continuing without owner info):",
-        ownersError
+        ownersError,
       );
     } else {
       // Create a map keyed by user_id for quick lookup
@@ -284,7 +284,7 @@ export const getDiningSpotsWithOwners = async (): Promise<
           acc[owner.user_id] = owner;
           return acc;
         },
-        {} as typeof ownersMap
+        {} as typeof ownersMap,
       );
     }
   }
@@ -401,7 +401,7 @@ export const getAllUsersForOwnerAssignment = async (): Promise<
 // Note: dining_spots.owner_id references auth.users(id), so we use userId directly
 export const assignUserAsOwner = async (
   diningSpotId: string,
-  userId: string
+  userId: string,
 ): Promise<{ success: boolean; error?: string }> => {
   try {
     requireOnline("assign user as owner");
@@ -450,7 +450,7 @@ export const assignUserAsOwner = async (
       if (createError) {
         logger.warn(
           "[Admin] Error creating restaurant_owner (non-fatal):",
-          createError
+          createError,
         );
         // Continue - we can still assign the user as owner
       }
@@ -473,7 +473,7 @@ export const assignUserAsOwner = async (
       "[Admin] Updating dining_spot",
       diningSpotId,
       "with owner_id:",
-      userId
+      userId,
     );
     const { error: updateError, data: updateData } = await supabase
       .from("dining_spots")
@@ -507,7 +507,7 @@ export const assignUserAsOwner = async (
 
 export const approveRestaurantOwner = async (
   ownerId: string,
-  adminUserId: string
+  adminUserId: string,
 ): Promise<boolean> => {
   try {
     requireOnline("approve restaurant owner");
@@ -531,7 +531,7 @@ export const approveRestaurantOwner = async (
 
 export const rejectRestaurantOwner = async (
   ownerId: string,
-  reason: string
+  reason: string,
 ): Promise<boolean> => {
   requireOnline("reject restaurant owner");
 
@@ -559,18 +559,32 @@ export const rejectRestaurantOwner = async (
 export const getPendingSubmissions = async (): Promise<
   RestaurantSubmission[]
 > => {
-  const { data, error } = await supabase
-    .from("restaurant_submissions")
-    .select("*")
-    .eq("submission_status", "pending")
-    .order("created_at", { ascending: false });
+  try {
+    logger.log("[Admin] Fetching pending submissions...");
 
-  if (error) {
-    logger.error("[Admin] Error fetching pending submissions:", error);
+    const { data, error, count } = await supabase
+      .from("restaurant_submissions")
+      .select("*", { count: "exact" })
+      .eq("submission_status", "pending")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      logger.error("[Admin] Error fetching pending submissions:", error);
+      logger.error("[Admin] Error details:", JSON.stringify(error));
+      return [];
+    }
+
+    logger.log(
+      "[Admin] Found",
+      count,
+      "pending submissions, data:",
+      data?.length || 0,
+    );
+    return data || [];
+  } catch (err) {
+    logger.error("[Admin] Exception fetching pending submissions:", err);
     return [];
   }
-
-  return data || [];
 };
 
 export const getAllSubmissions = async (): Promise<RestaurantSubmission[]> => {
@@ -589,7 +603,7 @@ export const getAllSubmissions = async (): Promise<RestaurantSubmission[]> => {
 
 export const approveRestaurantSubmission = async (
   submissionId: string,
-  adminUserId: string
+  adminUserId: string,
 ): Promise<string | null> => {
   try {
     requireOnline("approve restaurant submission");
@@ -600,17 +614,22 @@ export const approveRestaurantSubmission = async (
       .select(
         `
                 *,
-                restaurant_owners!inner (
+                restaurant_owners (
                     id,
                     user_id
                 )
-            `
+            `,
       )
       .eq("id", submissionId)
-      .single();
+      .maybeSingle();
 
-    if (fetchError || !submission) {
+    if (fetchError) {
       logger.error("[Admin] Error fetching submission:", fetchError);
+      return null;
+    }
+
+    if (!submission) {
+      logger.error("[Admin] Submission not found:", submissionId);
       return null;
     }
 
@@ -693,7 +712,7 @@ export const approveRestaurantSubmission = async (
 
 export const rejectRestaurantSubmission = async (
   submissionId: string,
-  reason: string
+  reason: string,
 ): Promise<boolean> => {
   requireOnline("reject restaurant submission");
 
@@ -771,7 +790,7 @@ export const updateDiningSpot = async (
     foodpanda_url: string | null;
     hours: string | null;
     owner_id: string | null;
-  }>
+  }>,
 ): Promise<boolean> => {
   requireOnline("update dining spot");
 
@@ -806,7 +825,10 @@ export const deleteDiningSpot = async (spotId: string): Promise<boolean> => {
     .single();
 
   if (fetchError) {
-    logger.error("[Admin] Error fetching dining spot for deletion:", fetchError);
+    logger.error(
+      "[Admin] Error fetching dining spot for deletion:",
+      fetchError,
+    );
     // Continue with deletion anyway
   }
 
@@ -832,7 +854,10 @@ export const deleteDiningSpot = async (spotId: string): Promise<boolean> => {
       .eq("owner_id", ownerId);
 
     if (submissionError) {
-      logger.error("[Admin] Error deleting restaurant submissions:", submissionError);
+      logger.error(
+        "[Admin] Error deleting restaurant submissions:",
+        submissionError,
+      );
       // Don't fail the whole operation
     }
 
@@ -847,7 +872,10 @@ export const deleteDiningSpot = async (spotId: string): Promise<boolean> => {
       // Don't fail the whole operation
     }
 
-    logger.log("[Admin] Cleaned up owner and submission records for owner:", ownerId);
+    logger.log(
+      "[Admin] Cleaned up owner and submission records for owner:",
+      ownerId,
+    );
   }
 
   // Clear caches to force fresh data on next load
@@ -929,7 +957,7 @@ export const getAllUsersWithAdminStatus = async (): Promise<
     logger.log(
       "[Admin] Fetched admin users:",
       admins?.length || 0,
-      "admins found"
+      "admins found",
     );
 
     // Create a map of user_id to admin info
@@ -963,7 +991,7 @@ export const getAllUsersWithAdminStatus = async (): Promise<
 // Promote a user to admin using RPC function (bypasses RLS)
 export const promoteUserToAdmin = async (
   userId: string,
-  role: AdminRole = "super_admin"
+  role: AdminRole = "super_admin",
 ): Promise<{ success: boolean; error?: string }> => {
   try {
     requireOnline("promote user to admin");
@@ -1015,7 +1043,7 @@ export const promoteUserToAdmin = async (
 
 // Remove admin privileges from a user using RPC function (bypasses RLS)
 export const removeAdminPrivileges = async (
-  userId: string
+  userId: string,
 ): Promise<{ success: boolean; error?: string }> => {
   try {
     requireOnline("remove admin privileges");
@@ -1058,7 +1086,7 @@ export const removeAdminPrivileges = async (
 // Note: With simplified role system, this just ensures super_admin permissions
 export const updateAdminRole = async (
   userId: string,
-  newRole: AdminRole = "super_admin"
+  newRole: AdminRole = "super_admin",
 ): Promise<{ success: boolean; error?: string }> => {
   try {
     requireOnline("update admin role");
@@ -1142,7 +1170,7 @@ export type PlatformGrowthData = {
  */
 export const getPlatformSalesOverview = async (
   startDate: string,
-  endDate: string
+  endDate: string,
 ): Promise<PlatformSalesOverview | null> => {
   try {
     requireOnline("fetch platform sales overview");
@@ -1173,12 +1201,12 @@ export const getPlatformSalesOverview = async (
 
     const totalRevenue = data.reduce(
       (sum, t) => sum + (parseFloat(t.total_amount) || 0),
-      0
+      0,
     );
     const totalTransactions = data.length;
     const totalItemsSold = data.reduce(
       (sum, t) => sum + (t.items_count || 0),
-      0
+      0,
     );
     const averageOrderValue =
       totalTransactions > 0 ? totalRevenue / totalTransactions : 0;
@@ -1215,7 +1243,7 @@ export const getPlatformSalesOverview = async (
 export const getTopPerformingSpots = async (
   startDate: string,
   endDate: string,
-  limit: number = 10
+  limit: number = 10,
 ): Promise<TopPerformingSpot[]> => {
   try {
     requireOnline("fetch top performing spots");
@@ -1293,7 +1321,7 @@ export const getTopPerformingSpots = async (
  */
 export const getPlatformGrowthData = async (
   startDate: string,
-  endDate: string
+  endDate: string,
 ): Promise<PlatformGrowthData[]> => {
   try {
     requireOnline("fetch platform growth data");
@@ -1344,7 +1372,7 @@ export const getPlatformGrowthData = async (
 // Campus Services Management
 // ============================================================================
 
-import { CampusServiceCategory, SpotType } from "@/types";
+import { CampusServiceCategory } from "@/types";
 
 export type CampusServiceSpot = {
   id: string;
@@ -1358,7 +1386,7 @@ export type CampusServiceSpot = {
   phone: string | null;
   hours: string | null;
   is_visible: boolean;
-  has_items_list: boolean; // Enable items/services list feature for future use
+  has_items: boolean; // Enable items/services list feature
   average_rating: number;
   total_reviews: number;
   created_at: string;
@@ -1380,15 +1408,14 @@ export const SERVICE_CATEGORY_LABELS: Record<CampusServiceCategory, string> = {
 export const getCampusServices = async (): Promise<CampusServiceSpot[]> => {
   try {
     const { data, error } = await supabase
-      .from("dining_spots")
+      .from("campus_services")
       .select(
         `
         id, name, description, address, latitude, longitude,
         service_category, image_url, phone, hours, is_visible,
-        has_items_list, average_rating, total_reviews, created_at
-      `
+        has_items, average_rating, total_reviews, created_at
+      `,
       )
-      .eq("spot_type", "campus_service")
       .order("name", { ascending: true });
 
     if (error) {
@@ -1396,7 +1423,9 @@ export const getCampusServices = async (): Promise<CampusServiceSpot[]> => {
       return [];
     }
 
-    return (data || []) as CampusServiceSpot[];
+    return (data || []).map((item) => ({
+      ...item,
+    })) as CampusServiceSpot[];
   } catch (error) {
     logger.error("[Admin] Error in getCampusServices:", error);
     return [];
@@ -1410,25 +1439,25 @@ export const createCampusService = async (
   service: Omit<
     CampusServiceSpot,
     "id" | "average_rating" | "total_reviews" | "created_at"
-  >
+  >,
 ): Promise<{ success: boolean; id?: string; error?: string }> => {
   try {
     requireOnline("create campus service");
 
     const { data, error } = await supabase
-      .from("dining_spots")
+      .from("campus_services")
       .insert({
         name: service.name,
         description: service.description,
         address: service.address,
         latitude: service.latitude,
         longitude: service.longitude,
-        spot_type: "campus_service" as SpotType,
         service_category: service.service_category,
         image_url: service.image_url,
         phone: service.phone,
         hours: service.hours,
         is_visible: service.is_visible,
+        has_items: service.has_items,
         // Default values for required fields
         price_range: 1,
         average_rating: 0,
@@ -1468,19 +1497,21 @@ export const updateCampusService = async (
       CampusServiceSpot,
       "id" | "average_rating" | "total_reviews" | "created_at"
     >
-  >
+  >,
 ): Promise<{ success: boolean; error?: string }> => {
   try {
     requireOnline("update campus service");
 
+    // Prepare database updates
+    const dbUpdates: Record<string, unknown> = { ...updates };
+
     const { error } = await supabase
-      .from("dining_spots")
+      .from("campus_services")
       .update({
-        ...updates,
+        ...dbUpdates,
         updated_at: new Date().toISOString(),
       })
-      .eq("id", id)
-      .eq("spot_type", "campus_service");
+      .eq("id", id);
 
     if (error) {
       logger.error("[Admin] Error updating campus service:", error);
@@ -1503,23 +1534,22 @@ export const updateCampusService = async (
  * Delete a campus service spot
  */
 export const deleteCampusService = async (
-  id: string
+  id: string,
 ): Promise<{ success: boolean; error?: string }> => {
   try {
     requireOnline("delete campus service");
 
     // Get the service name for logging
     const { data: service } = await supabase
-      .from("dining_spots")
+      .from("campus_services")
       .select("name")
       .eq("id", id)
       .single();
 
     const { error } = await supabase
-      .from("dining_spots")
+      .from("campus_services")
       .delete()
-      .eq("id", id)
-      .eq("spot_type", "campus_service");
+      .eq("id", id);
 
     if (error) {
       logger.error("[Admin] Error deleting campus service:", error);
@@ -1547,7 +1577,7 @@ export const deleteCampusService = async (
 
 export type ServiceItem = {
   id: string;
-  dining_spot_id: string;
+  campus_service_id: string;
   name: string;
   description: string | null;
   price: number | null;
@@ -1562,13 +1592,13 @@ export type ServiceItem = {
  * Get all service items for a campus service spot
  */
 export const getServiceItems = async (
-  diningSpotId: string
+  campusServiceId: string,
 ): Promise<ServiceItem[]> => {
   try {
     const { data, error } = await supabase
       .from("service_items")
       .select("*")
-      .eq("dining_spot_id", diningSpotId)
+      .eq("campus_service_id", campusServiceId)
       .order("category", { ascending: true, nullsFirst: false })
       .order("sort_order", { ascending: true })
       .order("name", { ascending: true });
@@ -1589,7 +1619,7 @@ export const getServiceItems = async (
  * Create a new service item
  */
 export const createServiceItem = async (
-  item: Omit<ServiceItem, "id" | "created_at" | "updated_at">
+  item: Omit<ServiceItem, "id" | "created_at" | "updated_at">,
 ): Promise<{ success: boolean; id?: string; error?: string }> => {
   try {
     requireOnline("create service item");
@@ -1605,7 +1635,10 @@ export const createServiceItem = async (
       return { success: false, error: error.message };
     }
 
-    logger.info("[Admin] Service item created:", { id: data.id, name: item.name });
+    logger.info("[Admin] Service item created:", {
+      id: data.id,
+      name: item.name,
+    });
     return { success: true, id: data.id };
   } catch (error) {
     logger.error("[Admin] Error in createServiceItem:", error);
@@ -1621,7 +1654,9 @@ export const createServiceItem = async (
  */
 export const updateServiceItem = async (
   id: string,
-  updates: Partial<Omit<ServiceItem, "id" | "dining_spot_id" | "created_at" | "updated_at">>
+  updates: Partial<
+    Omit<ServiceItem, "id" | "campus_service_id" | "created_at" | "updated_at">
+  >,
 ): Promise<{ success: boolean; error?: string }> => {
   try {
     requireOnline("update service item");
@@ -1651,7 +1686,7 @@ export const updateServiceItem = async (
  * Delete a service item
  */
 export const deleteServiceItem = async (
-  id: string
+  id: string,
 ): Promise<{ success: boolean; error?: string }> => {
   try {
     requireOnline("delete service item");
@@ -1681,7 +1716,7 @@ export const deleteServiceItem = async (
  * Bulk update service items order
  */
 export const updateServiceItemsOrder = async (
-  items: { id: string; sort_order: number }[]
+  items: { id: string; sort_order: number }[],
 ): Promise<{ success: boolean; error?: string }> => {
   try {
     requireOnline("update service items order");
@@ -1699,7 +1734,9 @@ export const updateServiceItemsOrder = async (
       }
     }
 
-    logger.info("[Admin] Service items order updated:", { count: items.length });
+    logger.info("[Admin] Service items order updated:", {
+      count: items.length,
+    });
     return { success: true };
   } catch (error) {
     logger.error("[Admin] Error in updateServiceItemsOrder:", error);

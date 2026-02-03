@@ -1,8 +1,8 @@
 import OptimizedImage from "@/components/common/OptimizedImage";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { ScreenLayout } from "@/components/ui/ScreenLayout";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { checkIsAdmin } from "@/services/adminService";
 import {
     adminDeleteReview,
@@ -12,6 +12,7 @@ import {
     ReviewWithProfile,
     unhideReview,
 } from "@/services/reviewsService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -239,7 +240,7 @@ export default function ReviewModerationScreen() {
             }
           },
         },
-      ]
+      ],
     );
   };
 
@@ -260,7 +261,7 @@ export default function ReviewModerationScreen() {
       const result = await adminEditReview(
         selectedReview.id,
         { comment: editedComment },
-        moderationReason
+        moderationReason,
       );
 
       if (result.success) {
@@ -323,7 +324,7 @@ export default function ReviewModerationScreen() {
             key={star}
             name={star <= rating ? "star" : "star-outline"}
             size={16}
-            color="#FFC107"
+            color={theme.colors.accent}
           />
         ))}
       </View>
@@ -332,9 +333,7 @@ export default function ReviewModerationScreen() {
 
   if (!isAdmin || isLoading) {
     return (
-      <View
-        style={[styles.container, { backgroundColor: theme.colors.background }]}
-      >
+      <ScreenLayout centered>
         {AlertComponent}
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={theme.colors.primary} />
@@ -344,18 +343,24 @@ export default function ReviewModerationScreen() {
             {isLoading ? "Loading reviews..." : "Checking access..."}
           </Text>
         </View>
-      </View>
+      </ScreenLayout>
     );
   }
 
   return (
-    <View
-      style={[styles.container, { backgroundColor: theme.colors.background }]}
-    >
+    <ScreenLayout style={styles.container} edges={["top"]} noPadding>
       {AlertComponent}
 
       {/* Header */}
-      <View style={[styles.header, { borderBottomColor: theme.colors.border, paddingTop: insets.top + 16 }]}>
+      <View
+        style={[
+          styles.header,
+          {
+            borderBottomColor: theme.colors.border,
+            paddingTop: insets.top + 16,
+          },
+        ]}
+      >
         <TouchableOpacity
           onPress={() => router.back()}
           style={styles.backButton}
@@ -414,7 +419,9 @@ export default function ReviewModerationScreen() {
                     styles.filterTabText,
                     {
                       color:
-                        filter === filterOption ? "#FFFFFF" : theme.colors.text,
+                        filter === filterOption
+                          ? theme.colors.textInverse
+                          : theme.colors.text,
                     },
                   ]}
                 >
@@ -425,7 +432,7 @@ export default function ReviewModerationScreen() {
                       : "Hidden"}
                 </Text>
               </TouchableOpacity>
-            )
+            ),
           )}
         </View>
 
@@ -470,9 +477,25 @@ export default function ReviewModerationScreen() {
               onPress={() => setSelectedReview(review)}
             >
               {review.is_hidden && (
-                <View style={styles.hiddenBanner}>
-                  <Ionicons name="eye-off" size={12} color="#FFFFFF" />
-                  <Text style={styles.hiddenBannerText}>Hidden</Text>
+                <View
+                  style={[
+                    styles.hiddenBanner,
+                    { backgroundColor: theme.colors.warning },
+                  ]}
+                >
+                  <Ionicons
+                    name="eye-off"
+                    size={12}
+                    color={theme.colors.textInverse}
+                  />
+                  <Text
+                    style={[
+                      styles.hiddenBannerText,
+                      { color: theme.colors.textInverse },
+                    ]}
+                  >
+                    Hidden
+                  </Text>
                 </View>
               )}
 
@@ -551,9 +574,16 @@ export default function ReviewModerationScreen() {
                     <Ionicons
                       name="checkmark-circle"
                       size={14}
-                      color="#4CAF50"
+                      color={theme.colors.success}
                     />
-                    <Text style={styles.verifiedText}>Verified</Text>
+                    <Text
+                      style={[
+                        styles.verifiedText,
+                        { color: theme.colors.success },
+                      ]}
+                    >
+                      Verified
+                    </Text>
                   </View>
                 )}
               </View>
@@ -562,11 +592,20 @@ export default function ReviewModerationScreen() {
                 <View
                   style={[
                     styles.moderationNote,
-                    { backgroundColor: "#FFF3E0" },
+                    { backgroundColor: theme.colors.warningBackground },
                   ]}
                 >
-                  <Ionicons name="warning" size={14} color="#FF9800" />
-                  <Text style={styles.moderationNoteText}>
+                  <Ionicons
+                    name="warning"
+                    size={14}
+                    color={theme.colors.warning}
+                  />
+                  <Text
+                    style={[
+                      styles.moderationNoteText,
+                      { color: theme.colors.warning },
+                    ]}
+                  >
                     {review.moderation_reason}
                   </Text>
                 </View>
@@ -784,17 +823,29 @@ export default function ReviewModerationScreen() {
               {/* Existing Moderation Info */}
               {selectedReview.moderation_reason && !editMode && (
                 <View
-                  style={[styles.detailCard, { backgroundColor: "#FFF3E0" }]}
+                  style={[
+                    styles.detailCard,
+                    { backgroundColor: theme.colors.warningBackground },
+                  ]}
                 >
-                  <Text style={[styles.detailLabel, { color: "#E65100" }]}>
+                  <Text
+                    style={[
+                      styles.detailLabel,
+                      { color: theme.colors.warning },
+                    ]}
+                  >
                     Previous Moderation Action
                   </Text>
-                  <Text style={{ color: "#E65100", marginTop: 4 }}>
+                  <Text style={{ color: theme.colors.warning, marginTop: 4 }}>
                     {selectedReview.moderation_reason}
                   </Text>
                   {selectedReview.moderated_at && (
                     <Text
-                      style={{ color: "#E65100", fontSize: 12, marginTop: 4 }}
+                      style={{
+                        color: theme.colors.warning,
+                        fontSize: 12,
+                        marginTop: 4,
+                      }}
                     >
                       {formatDate(selectedReview.moderated_at)}
                     </Text>
@@ -815,7 +866,7 @@ export default function ReviewModerationScreen() {
                   <TouchableOpacity
                     style={[
                       styles.footerButton,
-                      { backgroundColor: "#ECEFF1" },
+                      { backgroundColor: theme.colors.backgroundSecondary },
                     ]}
                     onPress={() => {
                       setEditMode(false);
@@ -824,7 +875,10 @@ export default function ReviewModerationScreen() {
                     disabled={isProcessing}
                   >
                     <Text
-                      style={[styles.footerButtonText, { color: "#607D8B" }]}
+                      style={[
+                        styles.footerButtonText,
+                        { color: theme.colors.textSecondary },
+                      ]}
                     >
                       Cancel
                     </Text>
@@ -832,20 +886,27 @@ export default function ReviewModerationScreen() {
                   <TouchableOpacity
                     style={[
                       styles.footerButton,
-                      { backgroundColor: "#E3F2FD" },
+                      { backgroundColor: theme.colors.infoBackground },
                     ]}
                     onPress={handleSaveEdit}
                     disabled={isProcessing}
                   >
                     {isProcessing ? (
-                      <ActivityIndicator size="small" color="#2196F3" />
+                      <ActivityIndicator
+                        size="small"
+                        color={theme.colors.info}
+                      />
                     ) : (
                       <>
-                        <Ionicons name="checkmark" size={20} color="#2196F3" />
+                        <Ionicons
+                          name="checkmark"
+                          size={20}
+                          color={theme.colors.info}
+                        />
                         <Text
                           style={[
                             styles.footerButtonText,
-                            { color: "#2196F3" },
+                            { color: theme.colors.info },
                           ]}
                         >
                           Save Changes
@@ -859,32 +920,46 @@ export default function ReviewModerationScreen() {
                   <TouchableOpacity
                     style={[
                       styles.actionIconButton,
-                      { backgroundColor: "#E3F2FD" },
+                      { backgroundColor: theme.colors.infoBackground },
                     ]}
                     onPress={openEditMode}
                     disabled={isProcessing}
                   >
-                    <Ionicons name="pencil" size={20} color="#2196F3" />
+                    <Ionicons
+                      name="pencil"
+                      size={20}
+                      color={theme.colors.info}
+                    />
                   </TouchableOpacity>
 
                   {selectedReview.is_hidden ? (
                     <TouchableOpacity
                       style={[
                         styles.footerButton,
-                        { backgroundColor: "#E8F5E9", flex: 1 },
+                        {
+                          backgroundColor: theme.colors.successBackground,
+                          flex: 1,
+                        },
                       ]}
                       onPress={handleUnhideReview}
                       disabled={isProcessing}
                     >
                       {isProcessing ? (
-                        <ActivityIndicator size="small" color="#4CAF50" />
+                        <ActivityIndicator
+                          size="small"
+                          color={theme.colors.success}
+                        />
                       ) : (
                         <>
-                          <Ionicons name="eye" size={20} color="#4CAF50" />
+                          <Ionicons
+                            name="eye"
+                            size={20}
+                            color={theme.colors.success}
+                          />
                           <Text
                             style={[
                               styles.footerButtonText,
-                              { color: "#4CAF50" },
+                              { color: theme.colors.success },
                             ]}
                           >
                             Restore Review
@@ -896,20 +971,30 @@ export default function ReviewModerationScreen() {
                     <TouchableOpacity
                       style={[
                         styles.footerButton,
-                        { backgroundColor: "#FFF3E0", flex: 1 },
+                        {
+                          backgroundColor: theme.colors.warningBackground,
+                          flex: 1,
+                        },
                       ]}
                       onPress={handleHideReview}
                       disabled={isProcessing}
                     >
                       {isProcessing ? (
-                        <ActivityIndicator size="small" color="#FF9800" />
+                        <ActivityIndicator
+                          size="small"
+                          color={theme.colors.warning}
+                        />
                       ) : (
                         <>
-                          <Ionicons name="eye-off" size={20} color="#FF9800" />
+                          <Ionicons
+                            name="eye-off"
+                            size={20}
+                            color={theme.colors.warning}
+                          />
                           <Text
                             style={[
                               styles.footerButtonText,
-                              { color: "#FF9800" },
+                              { color: theme.colors.warning },
                             ]}
                           >
                             Hide Review
@@ -922,12 +1007,16 @@ export default function ReviewModerationScreen() {
                   <TouchableOpacity
                     style={[
                       styles.actionIconButton,
-                      { backgroundColor: "#FFEBEE" },
+                      { backgroundColor: theme.colors.errorBackground },
                     ]}
                     onPress={handleDeleteReview}
                     disabled={isProcessing}
                   >
-                    <Ionicons name="trash" size={20} color="#F44336" />
+                    <Ionicons
+                      name="trash"
+                      size={20}
+                      color={theme.colors.error}
+                    />
                   </TouchableOpacity>
                 </>
               )}
@@ -935,7 +1024,7 @@ export default function ReviewModerationScreen() {
           </View>
         )}
       </Modal>
-    </View>
+    </ScreenLayout>
   );
 }
 
@@ -1017,7 +1106,6 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 0,
     right: 0,
-    backgroundColor: "#FF9800",
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderBottomLeftRadius: 8,
@@ -1026,7 +1114,6 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   hiddenBannerText: {
-    color: "#FFFFFF",
     fontSize: 11,
     fontWeight: "600",
   },
@@ -1094,7 +1181,6 @@ const styles = StyleSheet.create({
   },
   verifiedText: {
     fontSize: 12,
-    color: "#4CAF50",
     fontWeight: "500",
   },
   moderationNote: {
@@ -1107,7 +1193,6 @@ const styles = StyleSheet.create({
   },
   moderationNoteText: {
     fontSize: 12,
-    color: "#E65100",
     flex: 1,
   },
   modalContainer: {

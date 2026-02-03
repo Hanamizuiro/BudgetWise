@@ -1,8 +1,8 @@
 import PlatformAnalytics from "@/components/features/admin/PlatformAnalytics";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { checkIsAdmin } from "@/services/adminService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
@@ -73,9 +73,8 @@ export default function PlatformAnalyticsScreen() {
         style={[
           styles.header,
           {
-            backgroundColor: theme.colors.surface,
-            borderBottomColor: theme.colors.border,
-            paddingTop: insets.top + 16,
+            backgroundColor: theme.colors.background,
+            paddingTop: insets.top + 8,
           },
         ]}
       >
@@ -96,7 +95,6 @@ export default function PlatformAnalyticsScreen() {
             All Stores Sales Overview
           </ThemedText>
         </View>
-        <View style={{ width: 40 }} />
       </View>
 
       {/* Analytics Content */}
@@ -120,22 +118,23 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     paddingHorizontal: 16,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
+    paddingBottom: 12,
+    gap: 8,
   },
   backButton: {
     width: 40,
     height: 40,
     justifyContent: "center",
     alignItems: "center",
+    marginTop: 4,
   },
   headerContent: {
     flex: 1,
-    alignItems: "center",
   },
   headerTitle: {
     fontWeight: "700",
+    fontSize: 26,
   },
 });

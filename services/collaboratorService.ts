@@ -259,19 +259,10 @@ export const getMyCollaborations = async (): Promise<
     const { data: user } = await supabase.auth.getUser();
     if (!user.user) return [];
 
-    // First get collaborations with dining spot info
+    // First get collaborations
     const { data: collaborations, error } = await supabase
       .from("restaurant_collaborators")
-      .select(
-        `
-        dining_spot_id,
-        dining_spots:dining_spot_id (
-          id,
-          name,
-          owner_id
-        )
-      `
-      )
+      .select("dining_spot_id")
       .eq("user_id", user.user.id)
       .eq("status", "accepted");
 
@@ -284,18 +275,20 @@ export const getMyCollaborations = async (): Promise<
       return [];
     }
 
-    // Get owner profiles
-    interface CollaborationRow {
-      dining_spot_id: string;
-      dining_spots: {
-        id: string;
-        name: string;
-        owner_id: string;
-      } | null;
+    // Get dining spot details separately
+    const spotIds = collaborations.map((c) => c.dining_spot_id);
+    const { data: spots, error: spotsError } = await supabase
+      .from("dining_spots")
+      .select("id, name, owner_id")
+      .in("id", spotIds);
+
+    if (spotsError || !spots || spots.length === 0) {
+      return [];
     }
-    const typedCollaborations = collaborations as unknown as CollaborationRow[];
-    const ownerIds = typedCollaborations
-      .map((c) => c.dining_spots?.owner_id)
+
+    // Get owner profiles
+    const ownerIds = spots
+      .map((s) => s.owner_id)
       .filter((id): id is string => Boolean(id));
 
     const { data: ownerProfiles } = await supabase
@@ -307,10 +300,10 @@ export const getMyCollaborations = async (): Promise<
       ownerProfiles?.map((p) => [p.id, p.full_name]) || []
     );
 
-    return typedCollaborations.map((c) => ({
-      id: c.dining_spots!.id,
-      name: c.dining_spots!.name,
-      owner_name: ownerMap.get(c.dining_spots!.owner_id) || "Unknown",
+    return spots.map((s) => ({
+      id: s.id,
+      name: s.name,
+      owner_name: ownerMap.get(s.owner_id) || "Unknown",
     }));
   } catch (error) {
     logger.error("[Collaborator] Error fetching collaborations:", error);

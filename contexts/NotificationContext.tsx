@@ -9,24 +9,24 @@
  */
 
 import {
-  addNotificationReceivedListener,
-  addNotificationResponseListener,
-  clearBadgeCount,
-  getLastNotificationResponse,
-  getUnreadNotificationCount,
-  registerForPushNotifications,
-  savePushToken,
-  setBadgeCount,
+    addNotificationReceivedListener,
+    addNotificationResponseListener,
+    clearBadgeCount,
+    getLastNotificationResponse,
+    getUnreadNotificationCount,
+    registerForPushNotifications,
+    savePushToken,
+    setBadgeCount,
 } from "@/services/notificationService";
 import { logger } from "@/utils/logger";
 import { useRouter } from "expo-router";
 import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
+    createContext,
+    useCallback,
+    useContext,
+    useEffect,
+    useRef,
+    useState,
 } from "react";
 import { useAuth } from "./AuthContext";
 
@@ -136,22 +136,42 @@ export function NotificationProvider({
           // Save token to database
           const saved = await savePushToken(user.id, pushToken);
           if (saved) {
-            logger.log("[NotificationContext] Push token saved for user");
+            logger.log("[NotificationContext] Push notifications enabled");
           }
         } else {
+          // Push not available, but in-app notifications still work!
           setPushSupported(false);
-          logger.log("[NotificationContext] Push notifications not available");
+          setNotificationsEnabled(true); // In-app notifications are always enabled
+          logger.log(
+            "[NotificationContext] Using in-app notifications only (push not configured)",
+          );
         }
-      } catch (error) {
-        logger.error(
-          "[NotificationContext] Failed to setup notifications:",
-          error,
-        );
+        
+        // Always refresh unread count - in-app notifications work regardless of push
+        await refreshUnreadCount();
+      } catch (error: any) {
+        // Don't log as error for expected scenarios
+        const errorCode = error?.code || error?.message;
+        if (
+          errorCode === "E_REGISTRATION_FAILED" ||
+          errorCode === "ERR_NOTIFICATIONS_NOT_AVAILABLE"
+        ) {
+          // Still enable in-app notifications
+          setNotificationsEnabled(true);
+          logger.log(
+            "[NotificationContext] Push not configured - using in-app notifications",
+          );
+        } else {
+          logger.error(
+            "[NotificationContext] Failed to setup notifications:",
+            error,
+          );
+        }
       }
     };
 
     setupNotifications();
-  }, [user, session]);
+  }, [user, session, refreshUnreadCount]);
 
   // Setup notification listeners
   useEffect(() => {

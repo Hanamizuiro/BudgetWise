@@ -9,16 +9,17 @@
  */
 
 import {
+  AsYouType,
+  CountryCode,
   isValidPhoneNumber,
   parsePhoneNumber,
-  CountryCode,
-  AsYouType,
-} from 'libphonenumber-js';
+} from "libphonenumber-js";
 
 /**
  * RFC 5322 compliant email validation regex
  */
-const EMAIL_REGEX = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
+const EMAIL_REGEX =
+  /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
 
 /**
  * Validates email format using RFC 5322 compliant regex
@@ -34,7 +35,7 @@ export const validateEmail = (email: string): boolean => {
   }
 
   // Check local part length (before @)
-  const atIndex = trimmed.indexOf('@');
+  const atIndex = trimmed.indexOf("@");
   if (atIndex === -1 || atIndex > 64) {
     return false;
   }
@@ -51,19 +52,19 @@ export const validatePassword = (password: string): string | null => {
   const trimmed = password.trim();
 
   if (trimmed.length < 8) {
-    return 'Password must be at least 8 characters long';
+    return "Password must be at least 8 characters long";
   }
 
   if (!/[A-Z]/.test(trimmed)) {
-    return 'Password must contain at least one uppercase letter';
+    return "Password must contain at least one uppercase letter";
   }
 
   if (!/[a-z]/.test(trimmed)) {
-    return 'Password must contain at least one lowercase letter';
+    return "Password must contain at least one lowercase letter";
   }
 
   if (!/[0-9]/.test(trimmed)) {
-    return 'Password must contain at least one number';
+    return "Password must contain at least one number";
   }
 
   return null;
@@ -75,7 +76,7 @@ export const validatePassword = (password: string): string | null => {
  * @returns Sanitized text
  */
 export const sanitizeInput = (input: string): string => {
-  return input.trim().replace(/\s+/g, ' ');
+  return input.trim().replace(/\s+/g, " ");
 };
 
 // ============================================================================
@@ -92,13 +93,13 @@ export const sanitizeInput = (input: string): string => {
  */
 export const validatePhoneNumber = (
   phone: string,
-  defaultCountry: CountryCode = 'PH'
+  defaultCountry: CountryCode = "PH",
 ): boolean => {
-  if (!phone || typeof phone !== 'string') {
+  if (!phone || typeof phone !== "string") {
     return false;
   }
 
-  const cleaned = phone.replace(/\s/g, '');
+  const cleaned = phone.replace(/\s/g, "");
   if (cleaned.length < 7) {
     return false;
   }
@@ -118,7 +119,7 @@ export const validatePhoneNumber = (
  * @returns true if valid Philippine number, false otherwise
  */
 export const validatePhilippinePhone = (phone: string): boolean => {
-  return validatePhoneNumber(phone, 'PH');
+  return validatePhoneNumber(phone, "PH");
 };
 
 /**
@@ -130,7 +131,7 @@ export const validatePhilippinePhone = (phone: string): boolean => {
  */
 export const parsePhone = (
   phone: string,
-  defaultCountry: CountryCode = 'PH'
+  defaultCountry: CountryCode = "PH",
 ): {
   isValid: boolean;
   country?: CountryCode;
@@ -151,7 +152,7 @@ export const parsePhone = (
       nationalNumber: parsed.nationalNumber,
       internationalFormat: parsed.formatInternational(),
       nationalFormat: parsed.formatNational(),
-      e164: parsed.format('E.164'),
+      e164: parsed.format("E.164"),
     };
   } catch {
     return null;
@@ -167,7 +168,7 @@ export const parsePhone = (
  */
 export const formatPhoneAsYouType = (
   phone: string,
-  defaultCountry: CountryCode = 'PH'
+  defaultCountry: CountryCode = "PH",
 ): string => {
   try {
     const formatter = new AsYouType(defaultCountry);
@@ -201,22 +202,22 @@ export const validateUrl = (url: string): boolean => {
 export const validateNumber = (
   value: string,
   min?: number,
-  max?: number
+  max?: number,
 ): string | null => {
   const num = parseFloat(value);
-  
+
   if (isNaN(num)) {
-    return 'Please enter a valid number';
+    return "Please enter a valid number";
   }
-  
+
   if (min !== undefined && num < min) {
     return `Value must be at least ${min}`;
   }
-  
+
   if (max !== undefined && num > max) {
     return `Value must not exceed ${max}`;
   }
-  
+
   return null;
 };
 
@@ -226,7 +227,10 @@ export const validateNumber = (
  * @param fieldName - Name of the field for error message
  * @returns Error message if empty, null if valid
  */
-export const validateRequired = (value: string, fieldName: string): string | null => {
+export const validateRequired = (
+  value: string,
+  fieldName: string,
+): string | null => {
   if (!value || !value.trim()) {
     return `${fieldName} is required`;
   }
@@ -243,7 +247,7 @@ export const validateRequired = (value: string, fieldName: string): string | nul
 export const validateMinLength = (
   value: string,
   minLength: number,
-  fieldName: string
+  fieldName: string,
 ): string | null => {
   if (value.trim().length < minLength) {
     return `${fieldName} must be at least ${minLength} characters`;
@@ -261,7 +265,7 @@ export const validateMinLength = (
 export const validateMaxLength = (
   value: string,
   maxLength: number,
-  fieldName: string
+  fieldName: string,
 ): string | null => {
   if (value.trim().length > maxLength) {
     return `${fieldName} must not exceed ${maxLength} characters`;
@@ -282,4 +286,28 @@ export const combineValidators = (
     if (error) return error;
   }
   return null;
+};
+
+/**
+ * Validates if a string is a valid image URL
+ * Handles edge cases like "NULL", "EMPTY", or empty strings stored in DB
+ * @param url - URL string to validate
+ * @returns true if valid HTTP/HTTPS URL, false otherwise
+ */
+export const isValidImageUrl = (url: string | null | undefined): boolean => {
+  if (!url) return false;
+  const trimmed = url.trim().toLowerCase();
+  if (trimmed === "" || trimmed === "null" || trimmed === "empty") return false;
+  return trimmed.startsWith("http://") || trimmed.startsWith("https://");
+};
+
+/**
+ * Gets a valid image URL or returns null
+ * @param url - URL string to validate
+ * @returns The original URL if valid, null otherwise
+ */
+export const getValidImageUrl = (
+  url: string | null | undefined,
+): string | null => {
+  return isValidImageUrl(url) ? url! : null;
 };

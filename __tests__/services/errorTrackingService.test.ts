@@ -4,7 +4,6 @@
  * Tests for the hybrid error tracking solution using Sentry + Supabase
  */
 
-import { Platform } from "react-native";
 
 // Mock dependencies
 jest.mock("@sentry/react-native", () => ({
@@ -16,6 +15,11 @@ jest.mock("@sentry/react-native", () => ({
   startInactiveSpan: jest.fn(() => ({
     end: jest.fn(),
   })),
+  reactNativeTracingIntegration: jest.fn(() => ({})),
+  mobileReplayIntegration: jest.fn(() => ({})),
+  feedbackIntegration: jest.fn(() => ({})),
+  wrap: jest.fn((component) => component),
+  showFeedbackWidget: jest.fn(),
 }));
 
 jest.mock("expo-constants", () => ({
@@ -52,31 +56,31 @@ jest.mock("@/services/mmkvStorage", () => ({
 }));
 
 // Import after mocks
-import * as Sentry from "@sentry/react-native";
 import {
-  initializeErrorTracking,
-  setUserContext,
-  clearUserContext,
-  captureError,
-  captureFatalError,
-  captureWarning,
-  captureMessage,
-  addBreadcrumb,
-  trackNavigation,
-  trackUserAction,
-  trackApiRequest,
-  startTransaction,
-  handleBoundaryError,
-  processErrorQueue,
+    __resetForTesting,
+    addBreadcrumb,
+    captureError,
+    captureFatalError,
+    captureWarning,
+    clearUserContext,
+    handleBoundaryError,
+    initializeErrorTracking,
+    processErrorQueue,
+    setUserContext,
+    startTransaction,
+    trackApiRequest,
+    trackNavigation,
+    trackUserAction
 } from "@/services/errorTrackingService";
-import { supabase } from "@/services/supabase";
 import storage from "@/services/mmkvStorage";
+import { supabase } from "@/services/supabase";
+import * as Sentry from "@sentry/react-native";
 
 describe("errorTrackingService", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    // Reset the initialization state by clearing the module cache
-    jest.resetModules();
+    // Reset the internal state of the error tracking service
+    __resetForTesting();
   });
 
   describe("initializeErrorTracking", () => {

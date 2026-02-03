@@ -105,8 +105,10 @@ module.exports = () => {
           }
         ],
         // Sentry for error tracking (free tier: 5,000 errors/month)
-        // To enable: set SENTRY_DSN in your environment variables
-        [
+        // NOTE: This plugin requires a development build (not Expo Go)
+        // To enable: set SENTRY_DSN and SENTRY_AUTH_TOKEN in your environment variables
+        // The plugin is only included when SENTRY_DSN is set to avoid Expo Go issues
+        ...(process.env.SENTRY_DSN ? [[
           "@sentry/react-native/expo",
           {
             organization: process.env.SENTRY_ORG || "your-org",
@@ -115,7 +117,7 @@ module.exports = () => {
             // Set to true and add SENTRY_AUTH_TOKEN for production builds
             uploadSourceMaps: process.env.SENTRY_AUTH_TOKEN ? true : false,
           },
-        ],
+        ]] : []),
       ],
       experiments: {
         typedRoutes: true,

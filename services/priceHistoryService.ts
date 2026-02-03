@@ -124,21 +124,23 @@ export async function getMenuItemPriceHistory(
   menuItemId: string
 ): Promise<PriceHistoryRecord[]> {
   try {
+    // First fetch the menu item name
+    const { data: menuItem, error: menuItemError } = await supabase
+      .from("menu_items")
+      .select("name")
+      .eq("id", menuItemId)
+      .single();
+
+    if (menuItemError) {
+      logger.error("[PriceHistory] Error fetching menu item:", menuItemError);
+    }
+
+    const menuItemName = menuItem?.name || "Unknown Item";
+
+    // Fetch price history without foreign key join
     const { data, error } = await supabase
       .from("menu_item_price_history")
-      .select(
-        `
-                id,
-                menu_item_id,
-                old_price,
-                new_price,
-                changed_at,
-                changed_by,
-                menu_items!inner (
-                    name
-                )
-            `
-      )
+      .select("id, menu_item_id, old_price, new_price, changed_at, changed_by")
       .eq("menu_item_id", menuItemId)
       .order("changed_at", { ascending: false });
 
@@ -154,13 +156,12 @@ export async function getMenuItemPriceHistory(
       new_price: number;
       changed_at: string;
       changed_by: string | null;
-      menu_items: { name: string } | null;
     }
 
-    return ((data || []) as unknown as PriceHistoryRow[]).map((record) => ({
+    return ((data || []) as PriceHistoryRow[]).map((record) => ({
       id: record.id,
       menu_item_id: record.menu_item_id,
-      menu_item_name: record.menu_items?.name || "Unknown Item",
+      menu_item_name: menuItemName,
       old_price: record.old_price,
       new_price: record.new_price,
       price_change: record.new_price - record.old_price,

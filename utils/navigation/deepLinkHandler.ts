@@ -10,13 +10,13 @@
  * - Secure token handling
  */
 
+import { secureGet, secureRemove } from '@/services/secureStorage';
+import { supabase } from '@/services/supabase';
+import { logger } from '@/utils/logger';
+import { secureCompare, validateDeepLinkUrl } from '@/utils/security';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Linking from 'expo-linking';
 import { Router } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { supabase } from '@/services/supabase';
-import { secureGet, secureRemove } from '@/services/secureStorage';
-import { secureCompare, validateDeepLinkUrl } from '@/utils/security';
-import { logger } from '@/utils/logger';
 
 // ============================================================================
 // Types

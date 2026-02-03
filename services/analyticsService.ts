@@ -5,11 +5,45 @@
  * - View counts
  * - Engagement metrics (favorites, reviews)
  * - Trend analysis
+ *
+ * NOTE: This service requires the spot_analytics table to be created.
+ * If the table doesn't exist, operations will fail silently.
  */
 
 import { logger } from "@/utils/logger";
 import { isOnline } from "./networkDetector";
 import { supabase } from "./supabase";
+
+// Flag to track if analytics table exists (avoid repeated error logs)
+let analyticsTableExists: boolean | null = null;
+
+/**
+ * Check if analytics table exists (cached check)
+ */
+const checkAnalyticsTable = async (): Promise<boolean> => {
+  if (analyticsTableExists !== null) return analyticsTableExists;
+
+  try {
+    const { error } = await supabase
+      .from("spot_analytics")
+      .select("spot_id")
+      .limit(1);
+
+    // PGRST205 = table not found
+    analyticsTableExists = !error || error.code !== "PGRST205";
+
+    if (!analyticsTableExists) {
+      logger.warn(
+        "[Analytics] spot_analytics table not found. Analytics features disabled.",
+      );
+    }
+
+    return analyticsTableExists;
+  } catch {
+    analyticsTableExists = false;
+    return false;
+  }
+};
 
 // ============================================================================
 // Types
@@ -68,6 +102,7 @@ export const trackSpotView = async (
     | "direct" = "direct",
 ): Promise<void> => {
   if (!isOnline()) return;
+  if (!(await checkAnalyticsTable())) return;
 
   try {
     const {
@@ -135,6 +170,7 @@ export const trackSpotView = async (
  */
 export const trackFavoriteAdded = async (spotId: string): Promise<void> => {
   if (!isOnline()) return;
+  if (!(await checkAnalyticsTable())) return;
 
   try {
     const today = new Date().toISOString().split("T")[0];
@@ -154,6 +190,7 @@ export const trackFavoriteAdded = async (spotId: string): Promise<void> => {
  */
 export const trackFavoriteRemoved = async (spotId: string): Promise<void> => {
   if (!isOnline()) return;
+  if (!(await checkAnalyticsTable())) return;
 
   try {
     const today = new Date().toISOString().split("T")[0];
@@ -173,6 +210,7 @@ export const trackFavoriteRemoved = async (spotId: string): Promise<void> => {
  */
 export const trackReviewAdded = async (spotId: string): Promise<void> => {
   if (!isOnline()) return;
+  if (!(await checkAnalyticsTable())) return;
 
   try {
     const today = new Date().toISOString().split("T")[0];
@@ -198,6 +236,19 @@ export const getAnalyticsSummary = async (
   spotId: string,
   days: number = 30,
 ): Promise<AnalyticsSummary> => {
+  // Return empty summary if table doesn't exist
+  if (!(await checkAnalyticsTable())) {
+    return {
+      totalViews: 0,
+      uniqueViewers: 0,
+      totalFavorites: 0,
+      totalReviews: 0,
+      viewTrend: 0,
+      favoriteTrend: 0,
+      reviewTrend: 0,
+    };
+  }
+
   try {
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);
@@ -261,6 +312,11 @@ export const getDailyAnalytics = async (
   spotId: string,
   days: number = 30,
 ): Promise<DailyAnalytics[]> => {
+  // Return empty array if table doesn't exist
+  if (!(await checkAnalyticsTable())) {
+    return [];
+  }
+
   try {
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);
@@ -316,6 +372,11 @@ export const getTrafficSources = async (
   spotId: string,
   days: number = 30,
 ): Promise<TrafficSource[]> => {
+  // Return empty array if table doesn't exist
+  if (!(await checkAnalyticsTable())) {
+    return [];
+  }
+
   try {
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);

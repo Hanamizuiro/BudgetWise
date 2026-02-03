@@ -10,12 +10,13 @@
  */
 
 import { ThemedText } from "@/components/ui/ThemedComponents";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { SearchFilters, useSearchStore } from "@/stores";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { Ionicons } from "@expo/vector-icons";
-import BottomSheet, {
+import {
   BottomSheetBackdrop,
+  BottomSheetModal,
   BottomSheetScrollView,
 } from "@gorhom/bottom-sheet";
 import React, {
@@ -39,6 +40,7 @@ export interface FilterSheetRef {
 
 interface FilterSheetProps {
   onFiltersApplied?: (filters: SearchFilters) => void;
+  onOpenChange?: (isOpen: boolean) => void;
 }
 
 type DietaryOption = "vegetarian" | "vegan" | "gluten-free" | "halal";
@@ -68,12 +70,7 @@ const RATING_OPTIONS = [
   { value: 4.5, label: "4.5+" },
 ];
 
-const PRICE_RANGES = [
-  { min: 0, max: 50, label: "₱0-50" },
-  { min: 0, max: 100, label: "₱0-100" },
-  { min: 0, max: 200, label: "₱0-200" },
-  { min: 0, max: 500, label: "Any" },
-];
+// Price range filter removed per user request - budget is handled via search input
 
 const CATEGORY_OPTIONS: FilterOption[] = [
   { id: "Filipino", label: "Filipino", icon: "restaurant" },
@@ -89,9 +86,9 @@ const CATEGORY_OPTIONS: FilterOption[] = [
 // ============================================================================
 
 export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
-  ({ onFiltersApplied }, ref) => {
+  ({ onFiltersApplied, onOpenChange }, ref) => {
     const { theme } = useTheme();
-    const bottomSheetRef = useRef<BottomSheet>(null);
+    const bottomSheetRef = useRef<BottomSheetModal>(null);
     const snapPoints = useMemo(() => ["70%", "90%"], []);
 
     // Get current filters from store
@@ -101,14 +98,22 @@ export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
     const [localFilters, setLocalFilters] =
       useState<SearchFilters>(activeFilters);
 
+    // Handle sheet index changes to notify parent
+    const handleSheetChange = useCallback(
+      (index: number) => {
+        onOpenChange?.(index >= 0);
+      },
+      [onOpenChange],
+    );
+
     // Expose methods to parent
     useImperativeHandle(ref, () => ({
       open: () => {
         setLocalFilters(activeFilters); // Reset to current filters
-        bottomSheetRef.current?.expand();
+        bottomSheetRef.current?.present(); // Use present() for BottomSheetModal
       },
       close: () => {
-        bottomSheetRef.current?.close();
+        bottomSheetRef.current?.dismiss(); // Use dismiss() for BottomSheetModal
       },
     }));
 
@@ -117,7 +122,6 @@ export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
       let count = 0;
       if (localFilters.dietary && localFilters.dietary.length > 0) count++;
       if (localFilters.minRating && localFilters.minRating > 0) count++;
-      if (localFilters.priceRange && localFilters.priceRange.max < 500) count++;
       if (localFilters.openNow) count++;
       return count;
     }, [localFilters]);
@@ -145,14 +149,6 @@ export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
       }));
     };
 
-    const handlePriceRangeSelect = (range: { min: number; max: number }) => {
-      haptics.light();
-      setLocalFilters((prev) => ({
-        ...prev,
-        priceRange: range.max >= 500 ? undefined : range,
-      }));
-    };
-
     const handleOpenNowToggle = () => {
       haptics.light();
       setLocalFilters((prev) => ({
@@ -165,7 +161,7 @@ export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
       haptics.success();
       setActiveFilters(localFilters);
       onFiltersApplied?.(localFilters);
-      bottomSheetRef.current?.close();
+      bottomSheetRef.current?.dismiss(); // Use dismiss() for BottomSheetModal
     };
 
     const handleClearFilters = () => {
@@ -192,11 +188,12 @@ export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
     );
 
     return (
-      <BottomSheet
+      <BottomSheetModal
         ref={bottomSheetRef}
-        index={-1}
+        index={0}
         snapPoints={snapPoints}
         enablePanDownToClose
+        onChange={handleSheetChange}
         backdropComponent={renderBackdrop}
         handleIndicatorStyle={{ backgroundColor: theme.colors.border }}
         backgroundStyle={{
@@ -279,51 +276,6 @@ export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
                       ]}
                     >
                       {option.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </View>
-
-          {/* Price Range Filter */}
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Ionicons name="wallet" size={20} color={theme.colors.success} />
-              <ThemedText variant="subtitle" weight="semiBold">
-                Price Range
-              </ThemedText>
-            </View>
-            <View style={styles.optionRow}>
-              {PRICE_RANGES.map((range) => {
-                const isSelected =
-                  localFilters.priceRange?.max === range.max ||
-                  (!localFilters.priceRange && range.max >= 500);
-                return (
-                  <TouchableOpacity
-                    key={range.label}
-                    style={[
-                      styles.chip,
-                      {
-                        backgroundColor: isSelected
-                          ? theme.colors.primary
-                          : theme.colors.surface,
-                        borderColor: isSelected
-                          ? theme.colors.primary
-                          : theme.colors.border,
-                      },
-                    ]}
-                    onPress={() => handlePriceRangeSelect(range)}
-                  >
-                    <Text
-                      style={[
-                        styles.chipText,
-                        {
-                          color: isSelected ? "#fff" : theme.colors.text,
-                        },
-                      ]}
-                    >
-                      {range.label}
                     </Text>
                   </TouchableOpacity>
                 );
@@ -514,7 +466,7 @@ export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
             </TouchableOpacity>
           </View>
         </BottomSheetScrollView>
-      </BottomSheet>
+      </BottomSheetModal>
     );
   },
 );
@@ -575,29 +527,32 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 10,
+    justifyContent: "space-between",
   },
   chip: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 20,
-    borderWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 24,
+    borderWidth: 1.5,
     gap: 6,
+    minHeight: 44,
   },
   chipText: {
     fontSize: 14,
-    fontWeight: "500",
+    fontWeight: "600",
   },
   dietaryChip: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 14,
     paddingVertical: 12,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1.5,
     gap: 8,
-    width: "48%",
+    width: "47%",
+    minHeight: 48,
   },
   dietaryText: {
     flex: 1,
@@ -607,14 +562,15 @@ const styles = StyleSheet.create({
   categoryChip: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    gap: 8,
+    minHeight: 44,
   },
   categoryText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "500",
   },
   toggleRow: {

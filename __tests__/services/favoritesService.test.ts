@@ -44,17 +44,17 @@ jest.mock("@/utils/logger", () => ({
 }));
 
 import {
-    addFavorite,
-    getFavorites,
-    isFavorite,
-    removeFavorite,
-    type Favorite,
+  addFavorite,
+  getFavorites,
+  isFavorite,
+  removeFavorite,
+  type Favorite,
 } from "@/services/favoritesService";
 import { isOnline } from "@/services/networkDetector";
 import {
-    cacheFavorites,
-    getCachedFavorites,
-    syncQueue,
+  cacheFavorites,
+  getCachedFavorites,
+  syncQueue,
 } from "@/services/offlineCache";
 
 describe("Favorites Service", () => {
@@ -82,12 +82,17 @@ describe("Favorites Service", () => {
   const mockFavorite: Favorite = {
     id: "fav-789",
     user_id: mockUserId,
-    restaurant_id: mockRestaurantId,
+    dining_spot_id: mockRestaurantId,
+    campus_service_id: null,
     created_at: new Date().toISOString(),
     dining_spots: mockDiningSpot as any,
   };
 
-  const setupMockChain = (returnValue: { data?: any; error?: any; count?: number }) => {
+  const setupMockChain = (returnValue: {
+    data?: any;
+    error?: any;
+    count?: number;
+  }) => {
     const chain: Record<string, jest.Mock> = {
       insert: mockInsert,
       delete: mockDelete,
@@ -123,10 +128,10 @@ describe("Favorites Service", () => {
 
       const result = await addFavorite(mockUserId, mockRestaurantId);
 
-      expect(mockFrom).toHaveBeenCalledWith("user_favorites");
+      expect(mockFrom).toHaveBeenCalledWith("favorites");
       expect(mockInsert).toHaveBeenCalledWith({
         user_id: mockUserId,
-        restaurant_id: mockRestaurantId,
+        dining_spot_id: mockRestaurantId,
       });
       expect(result.data).toBeDefined();
       expect(result.error).toBeNull();
@@ -140,7 +145,7 @@ describe("Favorites Service", () => {
 
       expect(cacheFavorites).toHaveBeenCalledWith(
         mockUserId,
-        expect.any(Array)
+        expect.any(Array),
       );
     });
 
@@ -163,8 +168,8 @@ describe("Favorites Service", () => {
 
       expect(syncQueue.enqueue).toHaveBeenCalledWith(
         "ADD_FAVORITE",
-        { userId: mockUserId, restaurantId: mockRestaurantId },
-        { priority: 2 }
+        { userId: mockUserId, spotId: mockRestaurantId, spotType: "dining" },
+        { priority: 2 },
       );
       expect(result.data).toBeDefined();
       expect(result.data?.id).toContain("temp_");
@@ -181,9 +186,9 @@ describe("Favorites Service", () => {
         expect.arrayContaining([
           expect.objectContaining({
             user_id: mockUserId,
-            restaurant_id: mockRestaurantId,
+            dining_spot_id: mockRestaurantId,
           }),
-        ])
+        ]),
       );
     });
 
@@ -207,7 +212,7 @@ describe("Favorites Service", () => {
 
       const result = await removeFavorite(mockUserId, mockRestaurantId);
 
-      expect(mockFrom).toHaveBeenCalledWith("user_favorites");
+      expect(mockFrom).toHaveBeenCalledWith("favorites");
       expect(mockDelete).toHaveBeenCalled();
       expect(result.error).toBeNull();
     });
@@ -230,8 +235,8 @@ describe("Favorites Service", () => {
 
       expect(syncQueue.enqueue).toHaveBeenCalledWith(
         "REMOVE_FAVORITE",
-        { userId: mockUserId, restaurantId: mockRestaurantId },
-        { priority: 2 }
+        { userId: mockUserId, spotId: mockRestaurantId, spotType: "dining" },
+        { priority: 2 },
       );
       expect(result.error).toBeNull();
     });
@@ -247,7 +252,10 @@ describe("Favorites Service", () => {
 
     it("should handle database errors", async () => {
       const chain = setupMockChain({ error: { message: "Database error" } });
-      chain.eq.mockReturnValue({ eq: mockEq, error: { message: "Database error" } });
+      chain.eq.mockReturnValue({
+        eq: mockEq,
+        error: { message: "Database error" },
+      });
 
       const result = await removeFavorite(mockUserId, mockRestaurantId);
 
@@ -257,16 +265,33 @@ describe("Favorites Service", () => {
 
   describe("getFavorites", () => {
     it("should fetch favorites successfully when online", async () => {
-      const chain = setupMockChain({
-        data: [mockFavorite],
-        error: null,
-        count: 1,
+      // The service makes TWO supabase calls:
+      // 1. Count query
+      // 2. Data query with complex chain
+      let callCount = 0;
+
+      const countChain = {
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnValue({ count: 1 }),
+      };
+
+      const dataChain = {
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnThis(),
+        not: jest.fn().mockReturnThis(),
+        order: jest.fn().mockReturnThis(),
+        range: jest.fn().mockReturnValue({ data: [mockFavorite], error: null }),
+      };
+
+      mockFrom.mockImplementation(() => {
+        callCount++;
+        if (callCount === 1) return countChain;
+        return dataChain;
       });
-      chain.eq.mockReturnValue(chain);
 
       const result = await getFavorites(mockUserId);
 
-      expect(mockFrom).toHaveBeenCalledWith("user_favorites");
+      expect(mockFrom).toHaveBeenCalledWith("favorites");
       expect(result.data).toHaveLength(1);
       expect(result.error).toBeNull();
     });
@@ -274,24 +299,25 @@ describe("Favorites Service", () => {
     it("should support pagination", async () => {
       // The service makes TWO supabase calls:
       // 1. Count query: .select("*", { count: "exact", head: true }).eq().  Returns { count: 25 }
-      // 2. Data query: .select(...).eq().order().range().  Returns { data: [...], error: null }
-      
+      // 2. Data query: .select(...).eq().not().order().range().  Returns { data: [...], error: null }
+
       let callCount = 0;
-      
+
       // First call for count
       const countChain = {
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnValue({ count: 25 }),
       };
-      
-      // Second call for data  
+
+      // Second call for data
       const dataChain = {
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
+        not: jest.fn().mockReturnThis(),
         order: jest.fn().mockReturnThis(),
         range: jest.fn().mockReturnValue({ data: [mockFavorite], error: null }),
       };
-      
+
       mockFrom.mockImplementation(() => {
         callCount++;
         if (callCount === 1) {
@@ -318,12 +344,26 @@ describe("Favorites Service", () => {
     });
 
     it("should cache results for offline use", async () => {
-      const chain = setupMockChain({
-        data: [mockFavorite],
-        error: null,
-        count: 1,
+      let callCount = 0;
+
+      const countChain = {
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnValue({ count: 1 }),
+      };
+
+      const dataChain = {
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnThis(),
+        not: jest.fn().mockReturnThis(),
+        order: jest.fn().mockReturnThis(),
+        range: jest.fn().mockReturnValue({ data: [mockFavorite], error: null }),
+      };
+
+      mockFrom.mockImplementation(() => {
+        callCount++;
+        if (callCount === 1) return countChain;
+        return dataChain;
       });
-      chain.eq.mockReturnValue(chain);
 
       await getFavorites(mockUserId);
 
@@ -331,12 +371,26 @@ describe("Favorites Service", () => {
     });
 
     it("should handle empty favorites", async () => {
-      const chain = setupMockChain({
-        data: [],
-        error: null,
-        count: 0,
+      let callCount = 0;
+
+      const countChain = {
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnValue({ count: 0 }),
+      };
+
+      const dataChain = {
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnThis(),
+        not: jest.fn().mockReturnThis(),
+        order: jest.fn().mockReturnThis(),
+        range: jest.fn().mockReturnValue({ data: [], error: null }),
+      };
+
+      mockFrom.mockImplementation(() => {
+        callCount++;
+        if (callCount === 1) return countChain;
+        return dataChain;
       });
-      chain.eq.mockReturnValue(chain);
 
       const result = await getFavorites(mockUserId);
 
@@ -360,7 +414,9 @@ describe("Favorites Service", () => {
 
   describe("isFavorite", () => {
     it("should return true when restaurant is favorited", async () => {
-      const mockMaybeSingle = jest.fn().mockResolvedValue({ data: { id: "fav-123" }, error: null });
+      const mockMaybeSingle = jest
+        .fn()
+        .mockResolvedValue({ data: { id: "fav-123" }, error: null });
       const chain = {
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
@@ -375,7 +431,9 @@ describe("Favorites Service", () => {
     });
 
     it("should return false when restaurant is not favorited", async () => {
-      const mockMaybeSingle = jest.fn().mockResolvedValue({ data: null, error: null });
+      const mockMaybeSingle = jest
+        .fn()
+        .mockResolvedValue({ data: null, error: null });
       const chain = {
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
@@ -426,7 +484,7 @@ describe("Favorites Offline Sync", () => {
   it("should sync queued favorites when coming back online", async () => {
     // Test the sync queue processing
     (isOnline as jest.Mock).mockReturnValue(true);
-    
+
     // Verify that queued items get processed
   });
 

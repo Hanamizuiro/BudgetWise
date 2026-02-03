@@ -8,19 +8,21 @@ import ReviewForm from "@/components/features/reviews/ReviewForm";
 import { TIMING } from "@/constants/config";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { useMapFocus } from "@/contexts/MapFocusContext";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
   subscribeToDiningSpotsChanges,
   unsubscribeChannel,
 } from "@/services/realtimeSync";
 import { DiningSpot, getDiningSpotById } from "@/services/restaurantService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { navigateToTab } from "@/utils/router";
+import { isValidImageUrl } from "@/utils/validation";
 import { Ionicons } from "@expo/vector-icons";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
   Linking,
   StyleSheet,
   Text,
@@ -28,6 +30,11 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+// Header animation constants
+const HEADER_MAX_HEIGHT = 280;
+const HEADER_MIN_HEIGHT = 120;
+const HEADER_SCROLL_DISTANCE = HEADER_MAX_HEIGHT - HEADER_MIN_HEIGHT;
 
 interface RestaurantDetailScreenProps {
   spot: DiningSpot;
@@ -54,6 +61,7 @@ export default function RestaurantDetailScreen({
   const { isFavorite, toggleFavorite } = useFavorites();
   const [activeTab, setActiveTab] = useState<TabType>(initialTab);
   const [reviewFormVisible, setReviewFormVisible] = useState(false);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [editingReview, setEditingReview] = useState<any>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [spot, setSpot] = useState<DiningSpot>(initialSpot);
@@ -62,6 +70,35 @@ export default function RestaurantDetailScreen({
   // Refs for async safety
   const isMountedRef = useRef(true);
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
+
+  // Scroll animation
+  const scrollY = useRef(new Animated.Value(0)).current;
+
+  // Animated header height based on scroll
+  const headerHeight = scrollY.interpolate({
+    inputRange: [0, HEADER_SCROLL_DISTANCE],
+    outputRange: [HEADER_MAX_HEIGHT, HEADER_MIN_HEIGHT],
+    extrapolate: "clamp",
+  });
+
+  // Animated image scale for parallax effect
+  const imageScale = scrollY.interpolate({
+    inputRange: [-100, 0, HEADER_SCROLL_DISTANCE],
+    outputRange: [1.3, 1, 0.9],
+    extrapolate: "clamp",
+  });
+
+  // Animated image opacity
+  const imageOpacity = scrollY.interpolate({
+    inputRange: [0, HEADER_SCROLL_DISTANCE / 2, HEADER_SCROLL_DISTANCE],
+    outputRange: [1, 0.8, 0.6],
+    extrapolate: "clamp",
+  });
+
+  const handleScroll = Animated.event(
+    [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+    { useNativeDriver: false },
+  );
 
   // Cleanup on unmount
   useEffect(() => {
@@ -96,7 +133,7 @@ export default function RestaurantDetailScreen({
     // Subscribe to dining spots changes
     const diningSpotsChannel = subscribeToDiningSpotsChanges(
       async (payload) => {
-        const updatedSpotData = payload.new as any;
+        const updatedSpotData = payload.new as DiningSpot;
 
         // Only refresh if this is the spot we're viewing
         if (updatedSpotData && updatedSpotData.id === spot.id) {
@@ -241,6 +278,7 @@ export default function RestaurantDetailScreen({
     setActiveTab("reviews");
   };
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const handleWriteReview = (existingReview?: any) => {
     setEditingReview(existingReview || null);
     setReviewFormVisible(true);
@@ -254,27 +292,27 @@ export default function RestaurantDetailScreen({
   ];
 
   // Filter tabs based on spot type
-  // Campus services: show overview + services tab (if has_items_list is true)
+  // Campus services: show overview + services tab (if has_items is true)
   // Dining spots: show all tabs
-  const tabs =
-    spot.spot_type === "campus_service"
-      ? [
-          {
-            id: "overview" as TabType,
-            label: "Overview",
-            icon: "information-circle-outline",
-          },
-          ...((spot as any).has_items_list
-            ? [
-                {
-                  id: "services" as TabType,
-                  label: "Services",
-                  icon: "list-outline",
-                },
-              ]
-            : []),
-        ]
-      : allTabs;
+  const isCampusService = "service_category" in spot;
+  const tabs = isCampusService
+    ? [
+        {
+          id: "overview" as TabType,
+          label: "Overview",
+          icon: "information-circle-outline",
+        },
+        ...((spot as any).has_items
+          ? [
+              {
+                id: "services" as TabType,
+                label: "Services",
+                icon: "list-outline",
+              },
+            ]
+          : []),
+      ]
+    : allTabs;
 
   const favorite = isFavorite(spot.id);
 
@@ -282,14 +320,28 @@ export default function RestaurantDetailScreen({
     <View
       style={[styles.container, { backgroundColor: theme.colors.background }]}
     >
-      {/* Hero Image Header */}
-      <View style={styles.heroContainer}>
-        <OptimizedImage
-          source={spot.image_url || require("@/assets/images/logo-bg.png")}
-          style={styles.heroImage}
-          contentFit="cover"
-          fallbackIcon="restaurant"
-        />
+      {/* Hero Image Header - Animated */}
+      <Animated.View style={[styles.heroContainer, { height: headerHeight }]}>
+        <Animated.View
+          style={[
+            styles.heroImageWrapper,
+            {
+              transform: [{ scale: imageScale }],
+              opacity: imageOpacity,
+            },
+          ]}
+        >
+          <OptimizedImage
+            source={
+              isValidImageUrl(spot.image_url)
+                ? spot.image_url!
+                : require("@/assets/images/logo-bg.png")
+            }
+            style={styles.heroImage}
+            contentFit="cover"
+            fallbackIcon="restaurant"
+          />
+        </Animated.View>
 
         {/* Back Button */}
         <TouchableOpacity
@@ -306,7 +358,7 @@ export default function RestaurantDetailScreen({
             color={theme.colors.textInverse}
           />
         </TouchableOpacity>
-      </View>
+      </Animated.View>
 
       <View
         style={[
@@ -323,7 +375,7 @@ export default function RestaurantDetailScreen({
               {spot.name}
             </Text>
             {/* School Year Verification Badge - shows price validity */}
-            {spot.spot_type !== "campus_service" && (
+            {!isCampusService && (
               <View style={styles.verificationBadge}>
                 <SchoolYearBadge variant="compact" size="small" showInfo />
               </View>
@@ -385,7 +437,7 @@ export default function RestaurantDetailScreen({
               activeOpacity={0.7}
             >
               <Ionicons
-                name={tab.icon as any}
+                name={tab.icon as keyof typeof Ionicons.glyphMap}
                 size={18}
                 color={
                   isActive ? theme.colors.primary : theme.colors.textSecondary
@@ -405,8 +457,14 @@ export default function RestaurantDetailScreen({
         })}
       </View>
 
-      {/* Tab Content */}
-      <View style={styles.tabContent}>
+      {/* Tab Content - Scrollable with animation */}
+      <Animated.ScrollView
+        style={styles.tabContent}
+        contentContainerStyle={styles.tabContentInner}
+        onScroll={handleScroll}
+        scrollEventThrottle={16}
+        showsVerticalScrollIndicator={false}
+      >
         {activeTab === "overview" && (
           <OverviewTab spot={spot} useBottomSheet={false} />
         )}
@@ -432,7 +490,7 @@ export default function RestaurantDetailScreen({
             isAdmin={false}
           />
         )}
-      </View>
+      </Animated.ScrollView>
 
       {/* Floating Locate Button */}
       <View
@@ -490,7 +548,11 @@ const styles = StyleSheet.create({
   heroContainer: {
     position: "relative",
     width: "100%",
-    height: 280,
+    overflow: "hidden",
+  },
+  heroImageWrapper: {
+    width: "100%",
+    height: "100%",
   },
   heroImage: {
     width: "100%",
@@ -617,8 +679,10 @@ const styles = StyleSheet.create({
   },
   tabContent: {
     flex: 1,
+  },
+  tabContentInner: {
     paddingHorizontal: 20,
-    paddingBottom: 24,
+    paddingBottom: 100,
   },
   floatingButtonContainer: {
     position: "absolute",

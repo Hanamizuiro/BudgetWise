@@ -1,13 +1,13 @@
 import { Colors } from "@/constants/theme.config";
-import { logger } from "@/utils/logger";
 import { handleBoundaryError } from "@/services/errorTrackingService";
+import { logger } from "@/utils/logger";
 import React, { Component, ErrorInfo, ReactNode } from "react";
 import {
-  Appearance,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    Appearance,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 
 interface Props {

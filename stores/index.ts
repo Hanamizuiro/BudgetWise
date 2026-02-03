@@ -183,11 +183,13 @@ interface MapLayerState {
   activeLayerMode: MapLayerMode;
   showFoodSpots: boolean;
   showCampusServices: boolean;
+  show3DBuildings: boolean;
 
   // Actions
   setActiveLayerMode: (mode: MapLayerMode) => void;
   toggleFoodSpots: () => void;
   toggleCampusServices: () => void;
+  toggle3DBuildings: () => void;
 }
 
 export const useMapLayerStore = create<MapLayerState>()(
@@ -197,6 +199,7 @@ export const useMapLayerStore = create<MapLayerState>()(
       activeLayerMode: "both",
       showFoodSpots: true,
       showCampusServices: true,
+      show3DBuildings: false,
 
       // Actions
       setActiveLayerMode: (mode) => {
@@ -243,6 +246,10 @@ export const useMapLayerStore = create<MapLayerState>()(
           return set({ activeLayerMode: "services", showCampusServices: true });
         }
         set({ activeLayerMode: newMode, showCampusServices: newShowServices });
+      },
+
+      toggle3DBuildings: () => {
+        set({ show3DBuildings: !get().show3DBuildings });
       },
     }),
     {

@@ -6,12 +6,13 @@
  */
 
 import OptimizedImage from "@/components/common/OptimizedImage";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
   Recommendation,
   RecommendationSection,
 } from "@/services/recommendationsService";
 import { DiningSpot, formatPriceRange } from "@/services/restaurantService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { isValidImageUrl } from "@/utils/validation";
 import { Ionicons } from "@expo/vector-icons";
 import React, { memo, useCallback } from "react";
 import {
@@ -66,18 +67,30 @@ const RecommendationCard = memo(function RecommendationCard({
     onPress(spot);
   }, [onPress, spot]);
 
+  // Safety check: ensure spot and required fields exist
+  if (!spot || !spot.id) {
+    return null;
+  }
+
+  const spotName = spot.name || "Unknown Spot";
+  const displayReason = reason || "Recommended for you";
+
   return (
     <TouchableOpacity
       style={[styles.card, { backgroundColor: theme.colors.surface }]}
       onPress={handlePress}
       activeOpacity={0.7}
       accessibilityRole="button"
-      accessibilityLabel={`${spot.name}. ${reason}. ${spot.average_rating ? `Rating ${spot.average_rating.toFixed(1)} stars` : ""}`}
+      accessibilityLabel={`${spotName}. ${displayReason}. ${spot.average_rating ? `Rating ${spot.average_rating.toFixed(1)} stars` : ""}`}
     >
       {/* Image */}
       <View style={styles.imageContainer}>
         <OptimizedImage
-          source={spot.image_url || require("@/assets/images/logo-bg.png")}
+          source={
+            isValidImageUrl(spot.image_url)
+              ? spot.image_url!
+              : require("@/assets/images/logo-bg.png")
+          }
           style={[
             styles.image,
             { backgroundColor: theme.colors.surfaceVariant },
@@ -89,7 +102,7 @@ const RecommendationCard = memo(function RecommendationCard({
         />
 
         {/* Rating badge */}
-        {spot.average_rating && spot.average_rating > 0 && (
+        {spot.average_rating && spot.average_rating > 0 ? (
           <View style={styles.ratingBadge}>
             <Ionicons name="star" size={10} color="#FFD700" />
             <Text
@@ -98,7 +111,7 @@ const RecommendationCard = memo(function RecommendationCard({
               {spot.average_rating.toFixed(1)}
             </Text>
           </View>
-        )}
+        ) : null}
       </View>
 
       {/* Content */}
@@ -107,14 +120,14 @@ const RecommendationCard = memo(function RecommendationCard({
           style={[styles.name, { color: theme.colors.text }]}
           numberOfLines={2}
         >
-          {spot.name}
+          {spotName}
         </Text>
 
         <Text
           style={[styles.reason, { color: theme.colors.textSecondary }]}
           numberOfLines={1}
         >
-          {reason}
+          {displayReason}
         </Text>
 
         {/* Price */}

@@ -10,6 +10,7 @@ interface NavigationPanelProps {
   distanceToDestination?: number;
   estimatedTime?: number;
   onEndNavigation: () => void;
+  onMenuPress?: () => void;
   maneuverType?: string;
   maneuverModifier?: string;
   nextInstruction?: string;
@@ -20,7 +21,7 @@ interface NavigationPanelProps {
 // Map maneuver types and modifiers to Ionicons
 const getManeuverIcon = (
   type?: string,
-  modifier?: string
+  modifier?: string,
 ): { name: keyof typeof Ionicons.glyphMap; rotation: number } => {
   // Default is straight/continue
   let iconName: keyof typeof Ionicons.glyphMap = "arrow-up";
@@ -85,15 +86,18 @@ const getManeuverIcon = (
 };
 
 // Get next maneuver icon for the "Then" badge
-const getNextManeuverIcon = (instruction?: string): keyof typeof Ionicons.glyphMap => {
+const getNextManeuverIcon = (
+  instruction?: string,
+): keyof typeof Ionicons.glyphMap => {
   if (!instruction) return "arrow-up";
   const lower = instruction.toLowerCase();
-  
+
   if (lower.includes("left")) return "arrow-back";
   if (lower.includes("right")) return "arrow-forward";
-  if (lower.includes("u-turn") || lower.includes("uturn")) return "return-up-back";
+  if (lower.includes("u-turn") || lower.includes("uturn"))
+    return "return-up-back";
   if (lower.includes("arrive") || lower.includes("destination")) return "flag";
-  
+
   return "arrow-up";
 };
 
@@ -103,6 +107,7 @@ function NavigationPanel({
   distanceToDestination = 0,
   estimatedTime = 0,
   onEndNavigation,
+  onMenuPress,
   maneuverType,
   maneuverModifier,
   nextInstruction,
@@ -147,8 +152,13 @@ function NavigationPanel({
   if (isRerouting) {
     return (
       <View style={styles.wrapper}>
-        <View style={[styles.reroutingBanner, { backgroundColor: "#FF9800" }]}>
-          <Ionicons name="sync" size={24} color="#FFFFFF" style={styles.reroutingIcon} />
+        <View style={styles.reroutingBanner}>
+          <Ionicons
+            name="sync"
+            size={22}
+            color="#FFFFFF"
+            style={styles.reroutingIcon}
+          />
           <Text style={styles.reroutingText}>Rerouting...</Text>
         </View>
       </View>
@@ -157,79 +167,58 @@ function NavigationPanel({
 
   return (
     <View style={styles.wrapper} accessible={true} accessibilityRole="summary">
-      {/* Top Green Banner - Main Instruction */}
-      <View 
-        style={styles.mainBanner}
-        accessible={true}
-        accessibilityLabel={`${currentInstruction || "Head to route"}. ${formatDistance(distanceToNext)} until next turn. ${formatTime(estimatedTime)} to destination.`}
-        accessibilityRole="text"
-        accessibilityLiveRegion="polite"
-      >
-        {/* Left: Maneuver Icon */}
-        <View style={styles.iconContainer}>
-          <Ionicons
-            name={maneuverIcon.name}
-            size={32}
-            color="#FFFFFF"
-            style={{ transform: [{ rotate: `${maneuverIcon.rotation}deg` }] }}
-          />
-        </View>
-
-        {/* Center: Instruction Text */}
-        <View style={styles.instructionContainer}>
-          <Text style={styles.instructionText} numberOfLines={2}>
-            {currentInstruction || "Head to route"}
-          </Text>
-        </View>
-
-        {/* Right: Close Button */}
+      {/* Top Header - ETA bar like Google Maps */}
+      <View style={styles.topBar}>
+        {/* Close Button */}
         <TouchableOpacity
           style={styles.closeButton}
           onPress={onEndNavigation}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          {...buttonA11yProps("End navigation", "Stops the current navigation session")}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          {...buttonA11yProps(
+            "End navigation",
+            "Stops the current navigation session",
+          )}
         >
-          <Ionicons name="close" size={28} color="#FFFFFF" />
+          <Ionicons name="close" size={24} color="#424242" />
         </TouchableOpacity>
-      </View>
 
-      {/* "Then" Badge - Next Maneuver Preview (only if there's a next instruction) */}
-      {nextInstruction && (
-        <View style={styles.thenBadge}>
-          <Text style={styles.thenText}>Then</Text>
-          <Ionicons
-            name={getNextManeuverIcon(nextInstruction)}
-            size={16}
-            color="#FFFFFF"
-          />
-        </View>
-      )}
-
-      {/* Bottom Bar - Time, Distance, Arrival */}
-      <View style={[styles.bottomBar, { backgroundColor: theme.colors.surface }]}>
-        {/* Time */}
-        <View style={styles.bottomSection}>
-          <Text style={[styles.timeText, { color: "#1B5E20" }]}>
-            {formatTime(estimatedTime)}
-          </Text>
-          <Text style={[styles.detailLabel, { color: theme.colors.textSecondary }]}>
+        {/* ETA Info */}
+        <View style={styles.etaContainer}>
+          <View style={styles.etaHeader}>
+            <Ionicons name="compass" size={18} color="#1B7D3D" />
+            <Text style={styles.etaTime}>{formatTime(estimatedTime)}</Text>
+            <Ionicons name="navigate" size={18} color="#1B7D3D" />
+          </View>
+          <Text style={styles.etaDetails}>
             {formatDistance(distanceToDestination)} • {arrivalTime}
           </Text>
         </View>
 
-        {/* Destination Name */}
-        {destinationName && (
-          <View style={styles.destinationSection}>
-            <Ionicons name="location" size={16} color={theme.colors.primary} />
-            <Text 
-              style={[styles.destinationText, { color: theme.colors.text }]}
-              numberOfLines={1}
-            >
-              {destinationName}
-            </Text>
-          </View>
-        )}
+        {/* Menu Button */}
+        <TouchableOpacity
+          style={styles.menuButton}
+          onPress={onMenuPress}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          {...buttonA11yProps(
+            "Navigation options",
+            "Open menu for navigation settings and options",
+          )}
+        >
+          <Ionicons name="ellipsis-horizontal" size={24} color="#424242" />
+        </TouchableOpacity>
       </View>
+
+      {/* Then Badge - Next Maneuver Preview */}
+      {nextInstruction && (
+        <View style={styles.thenBadge}>
+          <Text style={styles.thenLabel}>Then</Text>
+          <Ionicons
+            name={getNextManeuverIcon(nextInstruction)}
+            size={18}
+            color="#FFFFFF"
+          />
+        </View>
+      )}
     </View>
   );
 }
@@ -244,122 +233,100 @@ const styles = StyleSheet.create({
     right: 0,
     zIndex: 100,
   },
-  // Main green banner
-  mainBanner: {
-    backgroundColor: "#1B5E20", // Dark green like Google Maps
+  // Top bar - white background like Google Maps
+  topBar: {
+    backgroundColor: "#FFFFFF",
     flexDirection: "row",
     alignItems: "center",
-    paddingTop: 50, // Safe area for status bar
-    paddingBottom: 16,
+    justifyContent: "space-between",
+    paddingTop: 48,
+    paddingBottom: 12,
     paddingHorizontal: 16,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
+    borderBottomLeftRadius: 16,
+    borderBottomRightRadius: 16,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 4,
   },
-  iconContainer: {
-    width: 56,
-    height: 56,
-    backgroundColor: "rgba(255, 255, 255, 0.15)",
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 12,
-  },
-  instructionContainer: {
-    flex: 1,
-    justifyContent: "center",
-  },
-  instructionText: {
-    color: "#FFFFFF",
-    fontSize: 20,
-    fontWeight: "600",
-    lineHeight: 26,
-  },
+  // Close button - circular
   closeButton: {
     width: 44,
     height: 44,
     alignItems: "center",
     justifyContent: "center",
-    marginLeft: 8,
+    backgroundColor: "#F5F5F5",
+    borderRadius: 22,
   },
-  // "Then" badge
-  thenBadge: {
-    position: "absolute",
-    top: 120, // Below main banner
-    left: 16,
-    flexDirection: "row",
+  // Menu button - circular (right side)
+  menuButton: {
+    width: 44,
+    height: 44,
     alignItems: "center",
-    backgroundColor: "#2E7D32", // Slightly lighter green
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 20,
-    gap: 6,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 4,
+    justifyContent: "center",
+    backgroundColor: "#F5F5F5",
+    borderRadius: 22,
   },
-  thenText: {
-    color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "600",
-  },
-  // Bottom bar
-  bottomBar: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    paddingBottom: 24, // Safe area for bottom
-    borderTopWidth: 1,
-    borderTopColor: "rgba(0,0,0,0.1)",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 8,
-  },
-  bottomSection: {
+  etaContainer: {
     flex: 1,
+    alignItems: "center",
   },
-  timeText: {
+  etaHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  etaTime: {
+    color: "#1B7D3D",
     fontSize: 24,
     fontWeight: "700",
   },
-  detailLabel: {
-    fontSize: 14,
+  etaDetails: {
+    color: "#5F6368",
+    fontSize: 13,
+    fontWeight: "500",
     marginTop: 2,
   },
-  destinationSection: {
+  // Then badge for next maneuver
+  thenBadge: {
+    position: "absolute",
+    top: 120,
+    left: 16,
+    backgroundColor: "#5D7363",
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    maxWidth: "40%",
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+    gap: 8,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 3,
+    elevation: 3,
   },
-  destinationText: {
-    fontSize: 14,
-    fontWeight: "500",
+  thenLabel: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "600",
   },
   // Rerouting state
   reroutingBanner: {
+    backgroundColor: "#F57C00",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     paddingTop: 50,
-    paddingBottom: 20,
+    paddingBottom: 16,
     paddingHorizontal: 16,
   },
   reroutingIcon: {
-    marginRight: 12,
+    marginRight: 10,
   },
   reroutingText: {
     color: "#FFFFFF",
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: "600",
   },
 });

@@ -49,15 +49,15 @@ async function acquireLock(key: string): Promise<() => void> {
   while (cacheLocks.has(key)) {
     await cacheLocks.get(key);
   }
-  
+
   // Create our lock
   let releaseLock: () => void;
   const lockPromise = new Promise<void>((resolve) => {
     releaseLock = resolve;
   });
-  
+
   cacheLocks.set(key, lockPromise);
-  
+
   // Return release function
   return () => {
     cacheLocks.delete(key);
@@ -91,18 +91,32 @@ async function saveToCache<T>(key: string, data: T): Promise<void> {
 
 /**
  * Get data from cache if not expired (thread-safe with locking)
+ * @param key - Cache key
+ * @param maxAge - Maximum age in milliseconds
+ * @param validator - Optional type guard function to validate cached data structure
  */
-async function getFromCache<T>(key: string, maxAge: number): Promise<T | null> {
+async function getFromCache<T>(
+  key: string,
+  maxAge: number,
+  validator?: (data: unknown) => data is T,
+): Promise<T | null> {
   const release = await acquireLock(key);
   try {
     const cached = await AsyncStorage.getItem(key);
     if (!cached) return null;
 
-    const cachedData: CachedData<T> = JSON.parse(cached);
+    const cachedData: CachedData<unknown> = JSON.parse(cached);
 
     // Check version
     if (cachedData.version !== CACHE_VERSION) {
       logger.log(`[Cache] Version mismatch for ${key}, invalidating`);
+      await AsyncStorage.removeItem(key);
+      return null;
+    }
+
+    // Validate data structure if validator provided
+    if (validator && !validator(cachedData.data)) {
+      logger.warn(`[Cache] Invalid data structure for ${key}, clearing`);
       await AsyncStorage.removeItem(key);
       return null;
     }
@@ -117,7 +131,7 @@ async function getFromCache<T>(key: string, maxAge: number): Promise<T | null> {
     }
 
     logger.log(`[Cache] Retrieved from ${key} (age: ${age}ms)`);
-    return cachedData.data;
+    return cachedData.data as T;
   } catch (error) {
     logger.error(`[Cache] Error reading from ${key}:`, error);
     // If JSON parse fails, try to remove corrupted cache
@@ -156,7 +170,7 @@ export async function cacheDiningSpots(spots: DiningSpot[]): Promise<void> {
 export async function getCachedDiningSpots(): Promise<DiningSpot[] | null> {
   return await getFromCache<DiningSpot[]>(
     CACHE_KEYS.DINING_SPOTS,
-    CACHE_EXPIRATION.DINING_SPOTS
+    CACHE_EXPIRATION.DINING_SPOTS,
   );
 }
 
@@ -166,17 +180,17 @@ export async function getCachedDiningSpots(): Promise<DiningSpot[] | null> {
 
 export async function cacheMenu(
   restaurantId: string,
-  menu: { categories: MenuCategory[]; items: MenuItem[] }
+  menu: { categories: MenuCategory[]; items: MenuItem[] },
 ): Promise<void> {
   await saveToCache(CACHE_KEYS.MENU + restaurantId, menu);
 }
 
 export async function getCachedMenu(
-  restaurantId: string
+  restaurantId: string,
 ): Promise<{ categories: MenuCategory[]; items: MenuItem[] } | null> {
   return await getFromCache(
     CACHE_KEYS.MENU + restaurantId,
-    CACHE_EXPIRATION.MENU
+    CACHE_EXPIRATION.MENU,
   );
 }
 
@@ -186,17 +200,17 @@ export async function getCachedMenu(
 
 export async function cacheReviews(
   restaurantId: string,
-  reviews: Review[]
+  reviews: Review[],
 ): Promise<void> {
   await saveToCache(CACHE_KEYS.REVIEWS + restaurantId, reviews);
 }
 
 export async function getCachedReviews(
-  restaurantId: string
+  restaurantId: string,
 ): Promise<Review[] | null> {
   return await getFromCache(
     CACHE_KEYS.REVIEWS + restaurantId,
-    CACHE_EXPIRATION.REVIEWS
+    CACHE_EXPIRATION.REVIEWS,
   );
 }
 
@@ -204,7 +218,7 @@ export async function getCachedReviews(
  * Get cached reviews even if expired (for offline use)
  */
 export async function getCachedReviewsOffline(
-  restaurantId: string
+  restaurantId: string,
 ): Promise<Review[] | null> {
   // Use Infinity to bypass expiration check for offline
   return await getFromCache(CACHE_KEYS.REVIEWS + restaurantId, Infinity);
@@ -215,7 +229,7 @@ export async function getCachedReviewsOffline(
 // ============================================================================
 
 export async function cacheRecommendations(
-  recommendations: DiningSpot[]
+  recommendations: DiningSpot[],
 ): Promise<void> {
   await saveToCache(CACHE_KEYS.RECOMMENDATIONS, recommendations);
 }
@@ -223,7 +237,7 @@ export async function cacheRecommendations(
 export async function getCachedRecommendations(): Promise<DiningSpot[] | null> {
   return await getFromCache<DiningSpot[]>(
     CACHE_KEYS.RECOMMENDATIONS,
-    CACHE_EXPIRATION.RECOMMENDATIONS
+    CACHE_EXPIRATION.RECOMMENDATIONS,
   );
 }
 
@@ -260,7 +274,7 @@ export async function clearMenuCache(restaurantId: string): Promise<void> {
   } catch (error) {
     logger.error(
       `[Cache] Error clearing menu cache for restaurant ${restaurantId}:`,
-      error
+      error,
     );
   }
 }
@@ -291,13 +305,13 @@ export async function clearAllMenuCaches(): Promise<void> {
 
 export async function cacheFavorites(
   userId: string,
-  favorites: Favorite[]
+  favorites: Favorite[],
 ): Promise<void> {
   await saveToCache(`${CACHE_KEYS.FAVORITES}_${userId}`, favorites);
 }
 
 export async function getCachedFavorites(
-  userId: string
+  userId: string,
 ): Promise<Favorite[] | null> {
   // Favorites don't expire - always show from cache
   return await getFromCache(`${CACHE_KEYS.FAVORITES}_${userId}`, Infinity);
@@ -337,7 +351,7 @@ export async function clearAllCaches(): Promise<void> {
   try {
     const keys = await AsyncStorage.getAllKeys();
     const cacheKeys = keys.filter((key) =>
-      key.startsWith("@budgetwise_cache_")
+      key.startsWith("@budgetwise_cache_"),
     );
 
     if (cacheKeys.length === 0) {
@@ -353,7 +367,7 @@ export async function clearAllCaches(): Promise<void> {
     try {
       const keys = await AsyncStorage.getAllKeys();
       const cacheKeys = keys.filter((key) =>
-        key.startsWith("@budgetwise_cache_")
+        key.startsWith("@budgetwise_cache_"),
       );
 
       for (const key of cacheKeys) {
@@ -380,7 +394,7 @@ export async function getCacheStats(): Promise<{
   try {
     const keys = await AsyncStorage.getAllKeys();
     const cacheKeys = keys.filter((key) =>
-      key.startsWith("@budgetwise_cache_")
+      key.startsWith("@budgetwise_cache_"),
     );
     const lastSync = await getLastSyncTime();
 
@@ -501,7 +515,7 @@ export class SyncQueue {
   async enqueue(
     operation: SyncOperationType,
     data: unknown,
-    options: { priority?: number; maxRetries?: number } = {}
+    options: { priority?: number; maxRetries?: number } = {},
   ): Promise<string> {
     const { priority = 1, maxRetries = 3 } = options;
 
@@ -547,7 +561,7 @@ export class SyncQueue {
   async updateStatus(
     itemId: string,
     status: SyncStatus,
-    error?: string
+    error?: string,
   ): Promise<void> {
     const queue = await this.getQueue();
     const itemIndex = queue.findIndex((item) => item.id === itemId);
@@ -571,7 +585,7 @@ export class SyncQueue {
   async getPendingCount(): Promise<number> {
     const queue = await this.getQueue();
     return queue.filter(
-      (item) => item.status === "pending" || item.status === "failed"
+      (item) => item.status === "pending" || item.status === "failed",
     ).length;
   }
 
@@ -580,7 +594,7 @@ export class SyncQueue {
    * @param syncHandler Function to handle each sync operation
    */
   async processQueue(
-    syncHandler: (item: SyncQueueItem) => Promise<boolean>
+    syncHandler: (item: SyncQueueItem) => Promise<boolean>,
   ): Promise<{ processed: number; failed: number }> {
     if (this.isProcessing) {
       logger.log("[SyncQueue] Already processing, skipping");
@@ -598,7 +612,7 @@ export class SyncQueue {
       const pendingItems = queue.filter(
         (item) =>
           item.status === "pending" ||
-          (item.status === "failed" && item.retryCount < item.maxRetries)
+          (item.status === "failed" && item.retryCount < item.maxRetries),
       );
 
       logger.info(`[SyncQueue] Processing ${pendingItems.length} items`);
@@ -617,7 +631,7 @@ export class SyncQueue {
             await this.updateStatus(
               item.id,
               "failed",
-              "Sync handler returned false"
+              "Sync handler returned false",
             );
             failed++;
           }
@@ -635,7 +649,7 @@ export class SyncQueue {
       const cleanedQueue = currentQueue.filter((item) => {
         if (item.status === "failed" && item.retryCount >= item.maxRetries) {
           logger.warn(
-            `[SyncQueue] Removing permanently failed item: ${item.id}`
+            `[SyncQueue] Removing permanently failed item: ${item.id}`,
           );
           return false;
         }
@@ -732,12 +746,12 @@ export const syncQueue = SyncQueue.getInstance();
 /**
  * Conflict resolution strategies
  */
-export type ConflictStrategy = 
-  | 'client-wins'      // Local changes always win
-  | 'server-wins'      // Server state always wins
-  | 'latest-wins'      // Most recent timestamp wins
-  | 'merge'            // Attempt to merge changes
-  | 'manual';          // Require user intervention
+export type ConflictStrategy =
+  | "client-wins" // Local changes always win
+  | "server-wins" // Server state always wins
+  | "latest-wins" // Most recent timestamp wins
+  | "merge" // Attempt to merge changes
+  | "manual"; // Require user intervention
 
 /**
  * Conflict information for resolution
@@ -749,7 +763,7 @@ export interface SyncConflict<T = unknown> {
   serverData: T;
   localTimestamp: string;
   serverTimestamp: string;
-  fieldConflicts?: string[];  // Fields that differ
+  fieldConflicts?: string[]; // Fields that differ
 }
 
 /**
@@ -768,7 +782,7 @@ export interface ConflictResolution<T = unknown> {
 export interface ConflictResolutionConfig {
   defaultStrategy: ConflictStrategy;
   operationStrategies?: Partial<Record<SyncOperationType, ConflictStrategy>>;
-  mergeFields?: string[];  // Fields to attempt merging
+  mergeFields?: string[]; // Fields to attempt merging
   onConflict?: (conflict: SyncConflict) => Promise<ConflictResolution>;
 }
 
@@ -776,28 +790,28 @@ export interface ConflictResolutionConfig {
  * Default conflict resolution configuration
  */
 const DEFAULT_CONFLICT_CONFIG: ConflictResolutionConfig = {
-  defaultStrategy: 'latest-wins',
+  defaultStrategy: "latest-wins",
   operationStrategies: {
     // Reviews: user's local changes typically take priority
-    CREATE_REVIEW: 'client-wins',
-    UPDATE_REVIEW: 'latest-wins',
-    DELETE_REVIEW: 'client-wins',  // If user wants to delete, honor it
-    
+    CREATE_REVIEW: "client-wins",
+    UPDATE_REVIEW: "latest-wins",
+    DELETE_REVIEW: "client-wins", // If user wants to delete, honor it
+
     // Favorites: simple toggle, latest wins
-    ADD_FAVORITE: 'latest-wins',
-    REMOVE_FAVORITE: 'latest-wins',
-    
+    ADD_FAVORITE: "latest-wins",
+    REMOVE_FAVORITE: "latest-wins",
+
     // Sales: business data, prefer server for consistency
-    CREATE_SALE: 'latest-wins',
-    UPDATE_SALE: 'merge',
-    DELETE_SALE: 'server-wins',  // Don't delete sales accidentally
-    
+    CREATE_SALE: "latest-wins",
+    UPDATE_SALE: "merge",
+    DELETE_SALE: "server-wins", // Don't delete sales accidentally
+
     // Menu updates: server is source of truth
-    UPDATE_MENU_ITEM: 'server-wins',
-    UPDATE_RESTAURANT: 'server-wins',
-    
+    UPDATE_MENU_ITEM: "server-wins",
+    UPDATE_RESTAURANT: "server-wins",
+
     // Images: keep both by renaming
-    UPLOAD_IMAGE: 'merge',
+    UPLOAD_IMAGE: "merge",
   },
 };
 
@@ -821,7 +835,7 @@ export class ConflictResolver {
     localData: T,
     serverData: T | null,
     localTimestamp: string,
-    serverTimestamp?: string
+    serverTimestamp?: string,
   ): SyncConflict<T> | null {
     // No conflict if server has no data (new item)
     if (!serverData) {
@@ -829,7 +843,7 @@ export class ConflictResolver {
     }
 
     // For DELETE operations, conflict if server has newer data
-    if (operation.startsWith('DELETE_') && serverTimestamp) {
+    if (operation.startsWith("DELETE_") && serverTimestamp) {
       if (new Date(serverTimestamp) > new Date(localTimestamp)) {
         return {
           id: `conflict_${Date.now()}`,
@@ -874,17 +888,19 @@ export class ConflictResolver {
    * Resolve a conflict using the configured strategy
    */
   async resolveConflict<T extends Record<string, unknown>>(
-    conflict: SyncConflict<T>
+    conflict: SyncConflict<T>,
   ): Promise<ConflictResolution<T>> {
     // Get strategy for this operation type
     const strategy =
       this.config.operationStrategies?.[conflict.operation] ||
       this.config.defaultStrategy;
 
-    logger.info(`[ConflictResolver] Resolving ${conflict.operation} with strategy: ${strategy}`);
+    logger.info(
+      `[ConflictResolver] Resolving ${conflict.operation} with strategy: ${strategy}`,
+    );
 
     switch (strategy) {
-      case 'client-wins':
+      case "client-wins":
         return {
           resolved: true,
           strategy,
@@ -892,7 +908,7 @@ export class ConflictResolver {
           requiresManualReview: false,
         };
 
-      case 'server-wins':
+      case "server-wins":
         return {
           resolved: true,
           strategy,
@@ -900,20 +916,21 @@ export class ConflictResolver {
           requiresManualReview: false,
         };
 
-      case 'latest-wins':
+      case "latest-wins":
         const localTime = new Date(conflict.localTimestamp).getTime();
         const serverTime = new Date(conflict.serverTimestamp).getTime();
         return {
           resolved: true,
           strategy,
-          finalData: localTime > serverTime ? conflict.localData : conflict.serverData,
+          finalData:
+            localTime > serverTime ? conflict.localData : conflict.serverData,
           requiresManualReview: false,
         };
 
-      case 'merge':
+      case "merge":
         return this.mergeData(conflict);
 
-      case 'manual':
+      case "manual":
         this.addPendingConflict(conflict);
         return {
           resolved: false,
@@ -925,7 +942,7 @@ export class ConflictResolver {
       default:
         return {
           resolved: true,
-          strategy: 'server-wins',
+          strategy: "server-wins",
           finalData: conflict.serverData,
           requiresManualReview: false,
         };
@@ -937,7 +954,7 @@ export class ConflictResolver {
    * Takes non-conflicting fields from both, prefers local for conflicts
    */
   private mergeData<T extends Record<string, unknown>>(
-    conflict: SyncConflict<T>
+    conflict: SyncConflict<T>,
   ): ConflictResolution<T> {
     const merged = { ...conflict.serverData };
     const localTime = new Date(conflict.localTimestamp).getTime();
@@ -946,7 +963,7 @@ export class ConflictResolver {
     // For each field, take the latest value
     for (const key of Object.keys(conflict.localData)) {
       const isConflicting = conflict.fieldConflicts?.includes(key);
-      
+
       if (!isConflicting) {
         // Non-conflicting: prefer local (more recent change)
         merged[key] = conflict.localData[key];
@@ -961,7 +978,7 @@ export class ConflictResolver {
 
     return {
       resolved: true,
-      strategy: 'merge',
+      strategy: "merge",
       finalData: merged as T,
       requiresManualReview: false,
     };
@@ -988,8 +1005,8 @@ export class ConflictResolver {
    */
   async resolveManually<T>(
     conflictId: string,
-    resolution: 'use-local' | 'use-server' | 'custom',
-    customData?: T
+    resolution: "use-local" | "use-server" | "custom",
+    customData?: T,
   ): Promise<boolean> {
     const index = this.pendingConflicts.findIndex((c) => c.id === conflictId);
     if (index === -1) {
@@ -1000,7 +1017,9 @@ export class ConflictResolver {
     this.pendingConflicts.splice(index, 1);
     this.notifyListeners();
 
-    logger.info(`[ConflictResolver] Manually resolved conflict: ${conflictId} with ${resolution}`);
+    logger.info(
+      `[ConflictResolver] Manually resolved conflict: ${conflictId} with ${resolution}`,
+    );
     return true;
   }
 
@@ -1024,4 +1043,3 @@ export class ConflictResolver {
 
 // Export singleton instance with default config
 export const conflictResolver = new ConflictResolver();
-

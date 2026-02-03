@@ -1,20 +1,20 @@
 /**
  * useRestaurant Hook
- * 
+ *
  * Centralized hook for restaurant data fetching and management.
  * Handles loading states, error handling, caching, and real-time updates.
- * 
+ *
  * Usage:
  * ```typescript
  * const { restaurant, isLoading, error, refresh } = useRestaurant(restaurantId);
  * ```
  */
 
-import { DiningSpot } from '@/services/restaurantService';
-import { supabase } from '@/services/supabase';
-import { logger } from '@/utils/logger';
-import { measurePerformance } from '@/utils/performance';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { DiningSpot } from "@/services/restaurantService";
+import { supabase } from "@/services/supabase";
+import { logger } from "@/utils/logger";
+import { measurePerformance } from "@/utils/performance";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 interface UseRestaurantResult {
   restaurant: DiningSpot | null;
@@ -23,10 +23,32 @@ interface UseRestaurantResult {
   refresh: () => Promise<void>;
 }
 
-const restaurantCache = new Map<string, { data: DiningSpot; timestamp: number }>();
+const restaurantCache = new Map<
+  string,
+  { data: DiningSpot; timestamp: number }
+>();
 const CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
+const MAX_CACHE_SIZE = 50; // Limit cache size to prevent memory issues
 
-export function useRestaurant(restaurantId: string | null): UseRestaurantResult {
+/**
+ * Set cache entry with LRU eviction
+ * Removes oldest entry when cache exceeds max size
+ */
+function setCacheWithLimit(key: string, data: DiningSpot): void {
+  // Remove oldest entry if at capacity
+  if (restaurantCache.size >= MAX_CACHE_SIZE && !restaurantCache.has(key)) {
+    const oldestKey = restaurantCache.keys().next().value;
+    if (oldestKey) {
+      restaurantCache.delete(oldestKey);
+      logger.log(`[useRestaurant] Cache evicted: ${oldestKey}`);
+    }
+  }
+  restaurantCache.set(key, { data, timestamp: Date.now() });
+}
+
+export function useRestaurant(
+  restaurantId: string | null,
+): UseRestaurantResult {
   const [restaurant, setRestaurant] = useState<DiningSpot | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
@@ -68,30 +90,31 @@ export function useRestaurant(restaurantId: string | null): UseRestaurantResult 
 
       // Fetch from database with performance tracking
       const data = await measurePerformance(
-        'fetchRestaurant',
+        "fetchRestaurant",
         async () => {
           const { data, error: fetchError } = await supabase
-            .from('dining_spots')
-            .select('*')
-            .eq('id', restaurantId)
+            .from("dining_spots")
+            .select("*")
+            .eq("id", restaurantId)
             .single();
 
           if (fetchError) throw fetchError;
           return data as DiningSpot;
         },
-        { restaurantId }
+        { restaurantId },
       );
 
-      // Update cache
-      restaurantCache.set(restaurantId, { data, timestamp: Date.now() });
-      
+      // Update cache with LRU eviction
+      setCacheWithLimit(restaurantId, data);
+
       if (isMountedRef.current) {
         setRestaurant(data);
       }
       logger.log(`[useRestaurant] Fetched restaurant: ${data.name}`);
     } catch (err) {
-      const error = err instanceof Error ? err : new Error('Failed to fetch restaurant');
-      logger.error('[useRestaurant] Error:', error);
+      const error =
+        err instanceof Error ? err : new Error("Failed to fetch restaurant");
+      logger.error("[useRestaurant] Error:", error);
       if (isMountedRef.current) {
         setError(error);
         setRestaurant(null);
@@ -122,5 +145,5 @@ export function useRestaurant(restaurantId: string | null): UseRestaurantResult 
  */
 export function clearRestaurantCache(): void {
   restaurantCache.clear();
-  logger.log('[useRestaurant] Cache cleared');
+  logger.log("[useRestaurant] Cache cleared");
 }

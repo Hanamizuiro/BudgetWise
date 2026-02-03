@@ -9,12 +9,12 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
 import React, { useRef, useState } from "react";
 import {
-  Animated,
-  Dimensions,
-  FlatList,
-  StyleSheet,
-  TouchableOpacity,
-  View,
+    Animated,
+    Dimensions,
+    FlatList,
+    StyleSheet,
+    TouchableOpacity,
+    View,
 } from "react-native";
 
 const { width } = Dimensions.get("window");
@@ -123,7 +123,7 @@ export default function OnboardingScreen() {
         keyExtractor={(item) => item.id}
         onScroll={Animated.event(
           [{ nativeEvent: { contentOffset: { x: scrollX } } }],
-          { useNativeDriver: false }
+          { useNativeDriver: false },
         )}
         scrollEventThrottle={32}
         onViewableItemsChanged={viewableItemsChanged}
@@ -146,11 +146,19 @@ export default function OnboardingScreen() {
             <View style={styles.buttonContent}>
               <ThemedText
                 variant="body"
-                style={{ color: "#FFFFFF", fontWeight: "600", fontSize: 16 }}
+                style={{
+                  color: theme.colors.textInverse,
+                  fontWeight: "600",
+                  fontSize: 16,
+                }}
               >
                 Get Started
               </ThemedText>
-              <Ionicons name="arrow-forward" size={20} color="#FFFFFF" />
+              <Ionicons
+                name="arrow-forward"
+                size={20}
+                color={theme.colors.textInverse}
+              />
             </View>
           </ThemedButton>
         ) : (

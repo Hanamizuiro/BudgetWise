@@ -12,6 +12,7 @@ const mockDelete = jest.fn();
 const mockEq = jest.fn();
 const mockOrder = jest.fn();
 const mockSingle = jest.fn();
+const mockIn = jest.fn();
 const mockGetUser = jest.fn();
 
 jest.mock("@/services/supabase", () => ({
@@ -47,12 +48,12 @@ jest.mock("@/utils/logger", () => ({
 import { isOnline } from "@/services/networkDetector";
 import { cacheReviews, getCachedReviewsOffline } from "@/services/offlineCache";
 import {
-    createReview,
-    deleteReview,
-    getRestaurantReviews,
-    getUserReviewForRestaurant,
-    updateReview,
-    type ReviewWithProfile,
+  createReview,
+  deleteReview,
+  getRestaurantReviews,
+  getUserReviewForRestaurant,
+  updateReview,
+  type ReviewWithProfile,
 } from "@/services/reviewsService";
 import { validateNoProfanity } from "@/utils/profanityFilter";
 
@@ -69,13 +70,15 @@ describe("Reviews Service", () => {
   const mockReview = {
     id: "review-789",
     user_id: mockUserId,
-    restaurant_id: mockRestaurantId,
+    dining_spot_id: mockRestaurantId,
+    campus_service_id: null,
     rating: 4,
     title: "Great food!",
     comment: "Really enjoyed the chicken adobo.",
     visit_date: "2024-01-15",
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
+    is_visible: true,
   };
 
   const mockReviewWithProfile: ReviewWithProfile = {
@@ -84,27 +87,47 @@ describe("Reviews Service", () => {
     user_avatar: null,
     photo_urls: [],
   };
-  const setupMockChain = (returnValue: { data?: unknown; error?: unknown }) => {
-    const chain: Record<string, jest.Mock> = {
-      select: mockSelect,
+  const setupMockChain = (returnValue: { data?: unknown; error?: unknown }, profilesReturnValue?: { data?: unknown; error?: unknown }) => {
+    // Create separate chains for reviews and profiles queries
+    const reviewsChain: Record<string, jest.Mock> = {
+      select: jest.fn(),
       insert: mockInsert,
       update: mockUpdate,
       delete: mockDelete,
-      eq: mockEq,
-      order: mockOrder,
+      eq: jest.fn(),
+      order: jest.fn(),
       single: mockSingle,
+      in: mockIn,
     };
 
-    mockFrom.mockReturnValue(chain);
-    mockSelect.mockReturnValue(chain);
-    mockInsert.mockReturnValue(chain);
-    mockUpdate.mockReturnValue(chain);
-    mockDelete.mockReturnValue(chain);
-    mockEq.mockReturnValue(chain);
-    mockOrder.mockReturnValue(returnValue);
+    const profilesChain: Record<string, jest.Mock> = {
+      select: jest.fn(),
+      in: jest.fn(),
+    };
+
+    // Setup reviews chain
+    reviewsChain.select.mockReturnValue(reviewsChain);
+    reviewsChain.eq.mockReturnValue(reviewsChain);
+    reviewsChain.order.mockReturnValue(returnValue);
+
+    // Setup profiles chain
+    profilesChain.select.mockReturnValue(profilesChain);
+    profilesChain.in.mockReturnValue(profilesReturnValue || { data: [{ id: mockUserId, full_name: "Test User", avatar_url: null }], error: null });
+
+    // Mock from() to return appropriate chain based on table name
+    mockFrom.mockImplementation((table: string) => {
+      if (table === "profiles") {
+        return profilesChain;
+      }
+      return reviewsChain;
+    });
+
+    mockInsert.mockReturnValue(reviewsChain);
+    mockUpdate.mockReturnValue(reviewsChain);
+    mockDelete.mockReturnValue(reviewsChain);
     mockSingle.mockReturnValue(returnValue);
 
-    return chain;
+    return reviewsChain;
   };
 
   beforeEach(() => {
@@ -116,20 +139,20 @@ describe("Reviews Service", () => {
   describe("getRestaurantReviews", () => {
     it("should fetch reviews with user profiles when online", async () => {
       setupMockChain({
-        data: [mockReviewWithProfile],
+        data: [mockReview],
         error: null,
       });
 
       const result = await getRestaurantReviews(mockRestaurantId);
 
-      expect(mockFrom).toHaveBeenCalledWith("reviews_with_profiles");
+      expect(mockFrom).toHaveBeenCalledWith("reviews");
       expect(result).toHaveLength(1);
       expect(result[0].rating).toBe(4);
     });
 
     it("should cache reviews after successful fetch", async () => {
       setupMockChain({
-        data: [mockReviewWithProfile],
+        data: [mockReview],
         error: null,
       });
 
@@ -137,13 +160,20 @@ describe("Reviews Service", () => {
 
       expect(cacheReviews).toHaveBeenCalledWith(
         mockRestaurantId,
-        [mockReviewWithProfile]
+        expect.arrayContaining([
+          expect.objectContaining({
+            user_name: "Test User",
+            rating: 4,
+          }),
+        ]),
       );
     });
 
     it("should return cached reviews when offline", async () => {
       (isOnline as jest.Mock).mockReturnValue(false);
-      (getCachedReviewsOffline as jest.Mock).mockResolvedValueOnce([mockReviewWithProfile]);
+      (getCachedReviewsOffline as jest.Mock).mockResolvedValueOnce([
+        mockReviewWithProfile,
+      ]);
 
       const result = await getRestaurantReviews(mockRestaurantId);
 
@@ -153,7 +183,9 @@ describe("Reviews Service", () => {
 
     it("should fall back to cache on database error", async () => {
       setupMockChain({ data: null, error: { message: "Database error" } });
-      (getCachedReviewsOffline as jest.Mock).mockResolvedValueOnce([mockReviewWithProfile]);
+      (getCachedReviewsOffline as jest.Mock).mockResolvedValueOnce([
+        mockReviewWithProfile,
+      ]);
 
       const result = await getRestaurantReviews(mockRestaurantId);
 
@@ -208,7 +240,7 @@ describe("Reviews Service", () => {
         4,
         "Great food!",
         "Really enjoyed the chicken adobo.",
-        "2024-01-15"
+        "2024-01-15",
       );
 
       expect(result.success).toBe(true);
@@ -252,7 +284,9 @@ describe("Reviews Service", () => {
     });
 
     it("should check for profanity in title", async () => {
-      (validateNoProfanity as jest.Mock).mockReturnValueOnce("Profanity detected");
+      (validateNoProfanity as jest.Mock).mockReturnValueOnce(
+        "Profanity detected",
+      );
 
       const result = await createReview(mockRestaurantId, 4, "Bad word here");
 
@@ -269,7 +303,7 @@ describe("Reviews Service", () => {
         mockRestaurantId,
         4,
         "Good title",
-        "Bad comment with profanity"
+        "Bad comment with profanity",
       );
 
       expect(result.success).toBe(false);
@@ -315,8 +349,10 @@ describe("Reviews Service", () => {
       const eqSecondCall = jest.fn().mockReturnValue(eqChainResult);
       const eqFirstCall = jest.fn().mockReturnValue({ eq: eqSecondCall });
       const deleteChain = { eq: eqFirstCall };
-      
-      mockFrom.mockReturnValue({ delete: jest.fn().mockReturnValue(deleteChain) });
+
+      mockFrom.mockReturnValue({
+        delete: jest.fn().mockReturnValue(deleteChain),
+      });
       mockGetUser.mockResolvedValue({ data: { user: mockUser } });
 
       const result = await deleteReview("review-789");
@@ -365,9 +401,10 @@ describe("Review Statistics", () => {
 
   it("should handle empty reviews array", () => {
     const reviews: { rating: number }[] = [];
-    const average = reviews.length > 0
-      ? reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length
-      : 0;
+    const average =
+      reviews.length > 0
+        ? reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length
+        : 0;
 
     expect(average).toBe(0);
   });

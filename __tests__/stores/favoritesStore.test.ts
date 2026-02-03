@@ -37,15 +37,15 @@ jest.mock("@/utils/logger", () => ({
 }));
 
 // Import after mocks
-import { useFavoritesStore } from "@/stores/favoritesStore";
 import {
-  Favorite,
-  getFavorites,
-  addFavorite as addFavoriteService,
-  removeFavorite as removeFavoriteService,
+    addFavorite as addFavoriteService,
+    Favorite,
+    getFavorites,
+    removeFavorite as removeFavoriteService,
 } from "@/services/favoritesService";
-import { DiningSpot } from "@/services/restaurantService";
 import { isOnline } from "@/services/networkDetector";
+import { DiningSpot } from "@/services/restaurantService";
+import { useFavoritesStore } from "@/stores/favoritesStore";
 import { act } from "@testing-library/react-native";
 
 describe("favoritesStore", () => {
@@ -63,7 +63,8 @@ describe("favoritesStore", () => {
   const mockFavorite: Favorite = {
     id: "fav-1",
     user_id: mockUserId,
-    restaurant_id: "restaurant-1",
+    dining_spot_id: "restaurant-1",
+    campus_service_id: null,
     created_at: new Date().toISOString(),
     dining_spots: mockRestaurant,
   };

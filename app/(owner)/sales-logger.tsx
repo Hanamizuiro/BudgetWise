@@ -7,7 +7,6 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { checkIsAdmin } from "@/services/adminService";
 import {
     getRestaurantMenuOffline,
@@ -36,6 +35,7 @@ import {
     getUserSubmissions,
     SpotSubmission,
 } from "@/services/spotSubmissionService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { FLATLIST_CONFIG } from "@/utils/performance";
@@ -71,6 +71,7 @@ type RestaurantData = SpotSubmission | DiningSpot;
 export default function SalesLoggerScreen() {
   const { user } = useAuth();
   const { theme } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const colors = theme.colors;
   const router = useRouter();
   const params = useLocalSearchParams<{
@@ -85,7 +86,7 @@ export default function SalesLoggerScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [restaurant, setRestaurant] = useState<RestaurantData | null>(null);
   const [menuCategories, setMenuCategories] = useState<MenuCategoryWithItems[]>(
-    []
+    [],
   );
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -211,7 +212,7 @@ export default function SalesLoggerScreen() {
         // Get approved submissions
         const submissions = await getUserSubmissions(ownerStatus.id);
         const approved = submissions.filter(
-          (s) => s.submission_status === "approved"
+          (s) => s.submission_status === "approved",
         );
 
         if (approved.length === 0) {
@@ -307,7 +308,7 @@ export default function SalesLoggerScreen() {
 
     setCart((prevCart) => {
       const existingIndex = prevCart.findIndex(
-        (cartItem) => cartItem.menuItemId === item.id
+        (cartItem) => cartItem.menuItemId === item.id,
       );
 
       if (existingIndex >= 0) {
@@ -344,7 +345,7 @@ export default function SalesLoggerScreen() {
 
     setCart((prevCart) => {
       const existingIndex = prevCart.findIndex(
-        (item) => item.id === cartItemId
+        (item) => item.id === cartItemId,
       );
       if (existingIndex < 0) return prevCart;
 
@@ -616,7 +617,7 @@ export default function SalesLoggerScreen() {
             const restaurantId = getRestaurantId(restaurant);
             if (isAdminMode && restaurantId) {
               safePush(
-                `/(owner)/sales-history?adminMode=true&restaurantId=${restaurantId}` as any
+                `/(owner)/sales-history?adminMode=true&restaurantId=${restaurantId}` as any,
               );
             } else {
               safePush("/(owner)/sales-history" as any);
@@ -822,7 +823,7 @@ export default function SalesLoggerScreen() {
                   onPress={() => {
                     const menuItem =
                       currentCategoryItems.find(
-                        (m) => m.id === item.menuItemId
+                        (m) => m.id === item.menuItemId,
                       ) ||
                       menuCategories
                         .flatMap((c) => c.items)
@@ -856,7 +857,10 @@ export default function SalesLoggerScreen() {
                 variant="body"
                 weight="bold"
                 style={{
-                  color: cart.length > 0 ? "white" : colors.textSecondary,
+                  color:
+                    cart.length > 0
+                      ? theme.colors.textInverse
+                      : colors.textSecondary,
                 }}
               >
                 Complete Sale
@@ -865,7 +869,10 @@ export default function SalesLoggerScreen() {
                 variant="h4"
                 weight="bold"
                 style={{
-                  color: cart.length > 0 ? "white" : colors.textSecondary,
+                  color:
+                    cart.length > 0
+                      ? theme.colors.textInverse
+                      : colors.textSecondary,
                 }}
               >
                 ₱{cartTotal.toFixed(0)}
@@ -878,198 +885,215 @@ export default function SalesLoggerScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-  },
-  backButton: { padding: 4 },
-  headerContent: { flex: 1, alignItems: "center" },
-  headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
-  networkIndicator: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-  },
-  pendingBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 14,
-  },
-  pendingBadgeText: { color: "white", fontSize: 12, fontWeight: "bold" },
-  summaryStrip: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    marginHorizontal: 16,
-    marginTop: 12,
-    borderRadius: 12,
-    elevation: 2,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-  },
-  summaryItem: { flex: 1, alignItems: "center" },
-  summaryDivider: { width: 1, height: 32, backgroundColor: "#E0E0E0" },
-  categoryTabs: {
-    flexGrow: 0,
-    flexShrink: 0,
-    marginTop: 12,
-    marginBottom: 8,
-  },
-  categoryTabsContent: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    gap: 10,
-  },
-  categoryTab: {
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: 22,
-    borderWidth: 1,
-  },
-  menuGrid: {
-    padding: GRID_PADDING,
-    paddingTop: 8,
-    paddingBottom: 220,
-  },
-  menuRow: { gap: GRID_GAP, marginBottom: GRID_GAP },
-  menuItem: {
-    width: GRID_ITEM_SIZE,
-    aspectRatio: 1,
-    borderRadius: 14,
-    padding: 10,
-    paddingBottom: 8,
-    position: "relative",
-    elevation: 2,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
-  },
-  menuItemContent: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    width: "100%",
-  },
-  menuItemName: {
-    textAlign: "center",
-    marginBottom: 4,
-    lineHeight: 16,
-    fontSize: 12,
-  },
-  menuItemControls: {
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 8,
-    marginTop: 4,
-  },
-  controlButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    justifyContent: "center",
-    alignItems: "center",
-    borderWidth: 1.5,
-  },
-  plusButton: {},
-  minusButton: {},
-  quantityBadge: {
-    position: "absolute",
-    top: -8,
-    right: -8,
-    minWidth: 26,
-    height: 26,
-    borderRadius: 13,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 6,
-    elevation: 3,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 3,
-  },
-  quantityBadgeText: { color: "white", fontSize: 13, fontWeight: "bold" },
-  emptyMenu: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 60,
-  },
-  cartSection: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 24,
-    borderTopWidth: 1,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    elevation: 10,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-  },
-  cartHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 10,
-  },
-  cartInfo: { flexDirection: "row", alignItems: "center", gap: 8 },
-  cartItems: { maxHeight: 48, marginBottom: 10 },
-  cartItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 6,
-    paddingVertical: 6,
-    borderRadius: 24,
-    marginRight: 10,
-    borderWidth: 1,
-  },
-  cartControlBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  cartItemInfo: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  cartItemQty: { fontSize: 13, fontWeight: "bold" },
-  cartItemName: { fontSize: 13, maxWidth: 80 },
-  completeSaleButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 24,
-    paddingVertical: 18,
-    borderRadius: 14,
-    marginTop: 4,
-    elevation: 2,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 3,
-  },
-});
+const createStyles = (theme: { colors: Record<string, string> }) =>
+  StyleSheet.create({
+    container: { flex: 1 },
+    loadingContainer: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      borderBottomWidth: 1,
+    },
+    backButton: { padding: 4 },
+    headerContent: { flex: 1, alignItems: "center" },
+    headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
+    networkIndicator: {
+      width: 10,
+      height: 10,
+      borderRadius: 5,
+    },
+    pendingBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 14,
+    },
+    pendingBadgeText: {
+      color: theme.colors.textInverse,
+      fontSize: 12,
+      fontWeight: "bold",
+    },
+    summaryStrip: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      marginHorizontal: 16,
+      marginTop: 12,
+      borderRadius: 12,
+      elevation: 2,
+      shadowColor: theme.colors.shadow,
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: 0.1,
+      shadowRadius: 2,
+    },
+    summaryItem: { flex: 1, alignItems: "center" },
+    summaryDivider: {
+      width: 1,
+      height: 32,
+      backgroundColor: theme.colors.border,
+    },
+    categoryTabs: {
+      flexGrow: 0,
+      flexShrink: 0,
+      marginTop: 12,
+      marginBottom: 8,
+    },
+    categoryTabsContent: {
+      paddingHorizontal: 16,
+      paddingVertical: 8,
+      gap: 10,
+    },
+    categoryTab: {
+      paddingHorizontal: 18,
+      paddingVertical: 10,
+      borderRadius: 22,
+      borderWidth: 1,
+    },
+    menuGrid: {
+      padding: GRID_PADDING,
+      paddingTop: 8,
+      paddingBottom: 220,
+    },
+    menuRow: { gap: GRID_GAP, marginBottom: GRID_GAP },
+    menuItem: {
+      width: GRID_ITEM_SIZE,
+      aspectRatio: 1,
+      borderRadius: 14,
+      padding: 10,
+      paddingBottom: 8,
+      position: "relative",
+      elevation: 2,
+      shadowColor: theme.colors.shadow,
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: 0.08,
+      shadowRadius: 3,
+    },
+    menuItemContent: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+      width: "100%",
+    },
+    menuItemName: {
+      textAlign: "center",
+      marginBottom: 4,
+      lineHeight: 16,
+      fontSize: 12,
+    },
+    menuItemControls: {
+      flexDirection: "row",
+      justifyContent: "center",
+      alignItems: "center",
+      gap: 8,
+      marginTop: 4,
+    },
+    controlButton: {
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      justifyContent: "center",
+      alignItems: "center",
+      borderWidth: 1.5,
+    },
+    plusButton: {},
+    minusButton: {},
+    quantityBadge: {
+      position: "absolute",
+      top: -8,
+      right: -8,
+      minWidth: 26,
+      height: 26,
+      borderRadius: 13,
+      justifyContent: "center",
+      alignItems: "center",
+      paddingHorizontal: 6,
+      elevation: 3,
+      shadowColor: theme.colors.shadow,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.2,
+      shadowRadius: 3,
+    },
+    quantityBadgeText: {
+      color: theme.colors.textInverse,
+      fontSize: 13,
+      fontWeight: "bold",
+    },
+    emptyMenu: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingVertical: 60,
+    },
+    cartSection: {
+      position: "absolute",
+      bottom: 0,
+      left: 0,
+      right: 0,
+      paddingHorizontal: 16,
+      paddingTop: 16,
+      paddingBottom: 24,
+      borderTopWidth: 1,
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      elevation: 10,
+      shadowColor: theme.colors.shadow,
+      shadowOffset: { width: 0, height: -4 },
+      shadowOpacity: 0.15,
+      shadowRadius: 8,
+    },
+    cartHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: 10,
+    },
+    cartInfo: { flexDirection: "row", alignItems: "center", gap: 8 },
+    cartItems: { maxHeight: 48, marginBottom: 10 },
+    cartItem: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      paddingHorizontal: 6,
+      paddingVertical: 6,
+      borderRadius: 24,
+      marginRight: 10,
+      borderWidth: 1,
+    },
+    cartControlBtn: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    cartItemInfo: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+    },
+    cartItemQty: { fontSize: 13, fontWeight: "bold" },
+    cartItemName: { fontSize: 13, maxWidth: 80 },
+    completeSaleButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 24,
+      paddingVertical: 18,
+      borderRadius: 14,
+      marginTop: 4,
+      elevation: 2,
+      shadowColor: theme.colors.shadow,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.15,
+      shadowRadius: 3,
+    },
+  });

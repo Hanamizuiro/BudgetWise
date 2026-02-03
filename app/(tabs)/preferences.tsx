@@ -1,28 +1,25 @@
 import CustomAlert, { AlertButton } from "@/components/ui/CustomAlert";
-import {
-  ThemedButton,
-  ThemedText,
-} from "@/components/ui/ThemedComponents";
+import { ThemedButton, ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { isOnline } from "@/services/networkDetector";
 import {
-  loadPreferences,
-  savePreferences,
+    loadPreferences,
+    savePreferences,
 } from "@/services/preferencesService";
 import { getAvailableFoodCategories } from "@/services/restaurantService";
 import { supabase } from "@/services/supabase";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
-  ScrollView,
-  StyleSheet,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    ScrollView,
+    StyleSheet,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 
@@ -120,7 +117,7 @@ export default function PreferencesScreen() {
   const showAlert = (
     title: string,
     message: string,
-    buttons: AlertButton[] = [{ text: "OK" }]
+    buttons: AlertButton[] = [{ text: "OK" }],
   ) => {
     setAlertTitle(title);
     setAlertMessage(message);
@@ -133,27 +130,33 @@ export default function PreferencesScreen() {
     // Use session from context first, then verify with Supabase
     if (!session && isFirstTime) {
       logger.warn("[Preferences] No session in context, checking Supabase...");
-      
+
       const checkSession = async () => {
-        const { data: { session: supabaseSession } } = await supabase.auth.getSession();
-        
+        const {
+          data: { session: supabaseSession },
+        } = await supabase.auth.getSession();
+
         if (!supabaseSession) {
-          logger.warn("[Preferences] No valid session found, redirecting to login");
+          logger.warn(
+            "[Preferences] No valid session found, redirecting to login",
+          );
           // Show alert and redirect
           showAlert(
             "Sign In Required",
             "You need to sign in to set up your preferences. If you just registered, please check your email to verify your account first.",
-            [{
-              text: "Sign In",
-              onPress: async () => {
-                await supabase.auth.signOut();
-                router.replace("/(auth)/login");
-              }
-            }]
+            [
+              {
+                text: "Sign In",
+                onPress: async () => {
+                  await supabase.auth.signOut();
+                  router.replace("/(auth)/login");
+                },
+              },
+            ],
           );
         }
       };
-      
+
       checkSession();
     }
   }, [session, isFirstTime]);
@@ -262,7 +265,7 @@ export default function PreferencesScreen() {
     setSelected((prev) =>
       prev.includes(label)
         ? prev.filter((item) => item !== label)
-        : [...prev, label]
+        : [...prev, label],
     );
   };
 
@@ -279,7 +282,7 @@ export default function PreferencesScreen() {
       haptics.error();
       showAlert(
         "No Internet Connection",
-        "Please check your connection and try again."
+        "Please check your connection and try again.",
       );
       return;
     }
@@ -287,7 +290,7 @@ export default function PreferencesScreen() {
     // Prevent double-submit
     if (saving) {
       logger.log(
-        "[Preferences] Save already in progress, ignoring duplicate call"
+        "[Preferences] Save already in progress, ignoring duplicate call",
       );
       return;
     }
@@ -318,7 +321,7 @@ export default function PreferencesScreen() {
       // Navigate based on mode
       if (isFirstTime) {
         logger.log(
-          "[Preferences] First-time setup complete, navigating to for-you"
+          "[Preferences] First-time setup complete, navigating to for-you",
         );
 
         // Ensure component is still mounted
@@ -335,7 +338,7 @@ export default function PreferencesScreen() {
         });
       } else {
         logger.log(
-          "[Preferences] Edit mode save complete, showing success alert"
+          "[Preferences] Edit mode save complete, showing success alert",
         );
 
         // Reset saving state BEFORE alert
@@ -371,25 +374,27 @@ export default function PreferencesScreen() {
 
       // Check if this is an auth/RLS error
       const errorMessage = error?.message || "";
-      const isAuthError = errorMessage.includes("row-level security") ||
-                          errorMessage.includes("not authenticated") ||
-                          errorMessage.includes("session") ||
-                          error?.code === "42501";
+      const isAuthError =
+        errorMessage.includes("row-level security") ||
+        errorMessage.includes("not authenticated") ||
+        errorMessage.includes("session") ||
+        error?.code === "42501";
 
       if (isAuthError) {
-        showAlert(
-          "Session Expired",
-          "Please sign in again to continue.",
-          [{
+        showAlert("Session Expired", "Please sign in again to continue.", [
+          {
             text: "Sign In",
             onPress: async () => {
               await supabase.auth.signOut();
               router.replace("/(auth)/login");
-            }
-          }]
-        );
+            },
+          },
+        ]);
       } else {
-        showAlert("Error", errorMessage || "Could not save preferences. Please try again.");
+        showAlert(
+          "Error",
+          errorMessage || "Could not save preferences. Please try again.",
+        );
       }
     }
   };
@@ -402,7 +407,7 @@ export default function PreferencesScreen() {
       haptics.error();
       showAlert(
         "No Internet Connection",
-        "Please check your connection and try again."
+        "Please check your connection and try again.",
       );
       return;
     }
@@ -410,7 +415,7 @@ export default function PreferencesScreen() {
     // Prevent double-submit
     if (saving) {
       logger.log(
-        "[Preferences] Skip already in progress, ignoring duplicate call"
+        "[Preferences] Skip already in progress, ignoring duplicate call",
       );
       return;
     }
@@ -459,23 +464,22 @@ export default function PreferencesScreen() {
 
       // Check if this is an auth/RLS error
       const errorMessage = error?.message || "";
-      const isAuthError = errorMessage.includes("row-level security") ||
-                          errorMessage.includes("not authenticated") ||
-                          errorMessage.includes("session") ||
-                          error?.code === "42501";
+      const isAuthError =
+        errorMessage.includes("row-level security") ||
+        errorMessage.includes("not authenticated") ||
+        errorMessage.includes("session") ||
+        error?.code === "42501";
 
       if (isAuthError) {
-        showAlert(
-          "Session Expired",
-          "Please sign in again to continue.",
-          [{
+        showAlert("Session Expired", "Please sign in again to continue.", [
+          {
             text: "Sign In",
             onPress: async () => {
               await supabase.auth.signOut();
               router.replace("/(auth)/login");
-            }
-          }]
-        );
+            },
+          },
+        ]);
       } else {
         showAlert("Error", errorMessage || "Could not skip. Please try again.");
       }
@@ -572,7 +576,11 @@ export default function PreferencesScreen() {
                     <ThemedText
                       variant="body"
                       weight="medium"
-                      style={{ color: isSelected ? "#FFF" : theme.colors.text }}
+                      style={{
+                        color: isSelected
+                          ? theme.colors.textInverse
+                          : theme.colors.text,
+                      }}
                     >
                       {category.label}
                     </ThemedText>
@@ -581,7 +589,7 @@ export default function PreferencesScreen() {
                         <Ionicons
                           name="checkmark-circle"
                           size={18}
-                          color="#FFF"
+                          color={theme.colors.textInverse}
                         />
                       </Animated.View>
                     )}

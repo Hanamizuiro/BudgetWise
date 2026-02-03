@@ -1,7 +1,6 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedSwitch, ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
     checkIsAdmin,
     DashboardStats,
@@ -9,6 +8,7 @@ import {
 } from "@/services/adminService";
 import { getSetting, setSetting } from "@/services/appSettings";
 import { getReportStats } from "@/services/reportService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { AppRoute, safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
 import { Href, useRouter } from "expo-router";
@@ -56,11 +56,12 @@ export default function AdminDashboardScreen() {
   const [allowReviewImages, setAllowReviewImages] = useState(true);
 
   const loadStats = useCallback(async () => {
-    const [dashboardStats, reportsData, reviewImagesSetting] = await Promise.all([
-      getDashboardStats(),
-      getReportStats(),
-      getSetting("allowReviewImages"),
-    ]);
+    const [dashboardStats, reportsData, reviewImagesSetting] =
+      await Promise.all([
+        getDashboardStats(),
+        getReportStats(),
+        getSetting("allowReviewImages"),
+      ]);
     setStats(dashboardStats);
     setReportStats(reportsData);
     setAllowReviewImages(reviewImagesSetting);
@@ -209,7 +210,11 @@ export default function AdminDashboardScreen() {
                 { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
               ]}
             >
-              <Ionicons name="restaurant" size={32} color="#4CAF50" />
+              <Ionicons
+                name="restaurant"
+                size={32}
+                color={theme.colors.success}
+              />
               <ThemedText variant="h2" weight="bold" style={styles.statValue}>
                 {stats?.total_dining_spots || 0}
               </ThemedText>
@@ -224,7 +229,7 @@ export default function AdminDashboardScreen() {
                 { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
               ]}
             >
-              <Ionicons name="people" size={32} color="#2196F3" />
+              <Ionicons name="people" size={32} color={theme.colors.info} />
               <ThemedText variant="h2" weight="bold" style={styles.statValue}>
                 {stats?.total_users || 0}
               </ThemedText>
@@ -239,7 +244,7 @@ export default function AdminDashboardScreen() {
                 { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
               ]}
             >
-              <Ionicons name="star" size={32} color="#FFC107" />
+              <Ionicons name="star" size={32} color={theme.colors.accent} />
               <ThemedText variant="h2" weight="bold" style={styles.statValue}>
                 {stats?.total_reviews || 0}
               </ThemedText>
@@ -254,12 +259,16 @@ export default function AdminDashboardScreen() {
                 { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
               ]}
             >
-              <Ionicons name="document-text" size={32} color="#9C27B0" />
+              <Ionicons
+                name="document-text"
+                size={32}
+                color={theme.colors.purple}
+              />
               <ThemedText variant="h2" weight="bold" style={styles.statValue}>
-                {stats?.total_submissions || 0}
+                {stats?.pending_submissions || 0}
               </ThemedText>
               <ThemedText variant="caption" color="secondary">
-                Submissions
+                Pending
               </ThemedText>
             </View>
           </View>
@@ -279,8 +288,17 @@ export default function AdminDashboardScreen() {
             onPress={() => navigateTo("/admin/pending-submissions")}
           >
             <View style={styles.actionLeft}>
-              <View style={[styles.actionIcon, { backgroundColor: "#E8F5E9" }]}>
-                <Ionicons name="document-text" size={24} color="#4CAF50" />
+              <View
+                style={[
+                  styles.actionIcon,
+                  { backgroundColor: theme.colors.successBackground },
+                ]}
+              >
+                <Ionicons
+                  name="document-text"
+                  size={24}
+                  color={theme.colors.success}
+                />
               </View>
               <View>
                 <Text
@@ -300,8 +318,18 @@ export default function AdminDashboardScreen() {
             </View>
             <View style={styles.actionRight}>
               {stats && stats.pending_submissions > 0 && (
-                <View style={[styles.badge, { backgroundColor: "#FF5722" }]}>
-                  <Text style={styles.badgeText}>
+                <View
+                  style={[
+                    styles.badge,
+                    { backgroundColor: theme.colors.warning },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.badgeText,
+                      { color: theme.colors.textInverse },
+                    ]}
+                  >
                     {stats.pending_submissions}
                   </Text>
                 </View>
@@ -322,8 +350,13 @@ export default function AdminDashboardScreen() {
             onPress={() => navigateTo("/admin/reports")}
           >
             <View style={styles.actionLeft}>
-              <View style={[styles.actionIcon, { backgroundColor: "#FFEBEE" }]}>
-                <Ionicons name="flag" size={24} color="#F44336" />
+              <View
+                style={[
+                  styles.actionIcon,
+                  { backgroundColor: theme.colors.errorBackground },
+                ]}
+              >
+                <Ionicons name="flag" size={24} color={theme.colors.error} />
               </View>
               <View>
                 <Text
@@ -343,8 +376,20 @@ export default function AdminDashboardScreen() {
             </View>
             <View style={styles.actionRight}>
               {reportStats && reportStats.pending > 0 && (
-                <View style={[styles.badge, { backgroundColor: "#F44336" }]}>
-                  <Text style={styles.badgeText}>{reportStats.pending}</Text>
+                <View
+                  style={[
+                    styles.badge,
+                    { backgroundColor: theme.colors.error },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.badgeText,
+                      { color: theme.colors.textInverse },
+                    ]}
+                  >
+                    {reportStats.pending}
+                  </Text>
                 </View>
               )}
               <Ionicons
@@ -370,8 +415,17 @@ export default function AdminDashboardScreen() {
             onPress={() => navigateTo("/admin/review-moderation")}
           >
             <View style={styles.actionLeft}>
-              <View style={[styles.actionIcon, { backgroundColor: "#FFF3E0" }]}>
-                <Ionicons name="chatbubbles" size={24} color="#FF9800" />
+              <View
+                style={[
+                  styles.actionIcon,
+                  { backgroundColor: theme.colors.warningBackground },
+                ]}
+              >
+                <Ionicons
+                  name="chatbubbles"
+                  size={24}
+                  color={theme.colors.warning}
+                />
               </View>
               <View>
                 <Text
@@ -404,8 +458,13 @@ export default function AdminDashboardScreen() {
             ]}
           >
             <View style={styles.actionLeft}>
-              <View style={[styles.actionIcon, { backgroundColor: "#E8F5E9" }]}>
-                <Ionicons name="image" size={24} color="#4CAF50" />
+              <View
+                style={[
+                  styles.actionIcon,
+                  { backgroundColor: theme.colors.successBackground },
+                ]}
+              >
+                <Ionicons name="image" size={24} color={theme.colors.success} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text
@@ -438,8 +497,13 @@ export default function AdminDashboardScreen() {
             onPress={() => navigateTo("/admin/support-messages")}
           >
             <View style={styles.actionLeft}>
-              <View style={[styles.actionIcon, { backgroundColor: "#E3F2FD" }]}>
-                <Ionicons name="mail" size={24} color="#2196F3" />
+              <View
+                style={[
+                  styles.actionIcon,
+                  { backgroundColor: theme.colors.infoBackground },
+                ]}
+              >
+                <Ionicons name="mail" size={24} color={theme.colors.info} />
               </View>
               <View>
                 <Text
@@ -479,8 +543,17 @@ export default function AdminDashboardScreen() {
             onPress={() => navigateTo("/admin/dining-spots")}
           >
             <View style={styles.actionLeft}>
-              <View style={[styles.actionIcon, { backgroundColor: "#E3F2FD" }]}>
-                <Ionicons name="restaurant" size={24} color="#2196F3" />
+              <View
+                style={[
+                  styles.actionIcon,
+                  { backgroundColor: theme.colors.infoBackground },
+                ]}
+              >
+                <Ionicons
+                  name="restaurant"
+                  size={24}
+                  color={theme.colors.info}
+                />
               </View>
               <View>
                 <Text
@@ -513,8 +586,13 @@ export default function AdminDashboardScreen() {
             onPress={() => navigateTo("/admin/menu-management")}
           >
             <View style={styles.actionLeft}>
-              <View style={[styles.actionIcon, { backgroundColor: "#FFF3E0" }]}>
-                <Ionicons name="list" size={24} color="#FF9800" />
+              <View
+                style={[
+                  styles.actionIcon,
+                  { backgroundColor: theme.colors.warningBackground },
+                ]}
+              >
+                <Ionicons name="list" size={24} color={theme.colors.warning} />
               </View>
               <View>
                 <Text
@@ -547,8 +625,17 @@ export default function AdminDashboardScreen() {
             onPress={() => safePush("/(owner)/dashboard?adminMode=true" as any)}
           >
             <View style={styles.actionLeft}>
-              <View style={[styles.actionIcon, { backgroundColor: "#E8F5E9" }]}>
-                <Ionicons name="storefront" size={24} color="#4CAF50" />
+              <View
+                style={[
+                  styles.actionIcon,
+                  { backgroundColor: theme.colors.successBackground },
+                ]}
+              >
+                <Ionicons
+                  name="storefront"
+                  size={24}
+                  color={theme.colors.success}
+                />
               </View>
               <View>
                 <Text
@@ -581,8 +668,13 @@ export default function AdminDashboardScreen() {
             onPress={() => navigateTo("/admin/audit-logs")}
           >
             <View style={styles.actionLeft}>
-              <View style={[styles.actionIcon, { backgroundColor: "#FFF8E1" }]}>
-                <Ionicons name="list" size={24} color="#FBC02D" />
+              <View
+                style={[
+                  styles.actionIcon,
+                  { backgroundColor: theme.colors.accentBackground },
+                ]}
+              >
+                <Ionicons name="list" size={24} color={theme.colors.accent} />
               </View>
               <View>
                 <Text
@@ -615,8 +707,17 @@ export default function AdminDashboardScreen() {
             onPress={() => navigateTo("/admin/manage-admins")}
           >
             <View style={styles.actionLeft}>
-              <View style={[styles.actionIcon, { backgroundColor: "#FCE4EC" }]}>
-                <Ionicons name="shield-checkmark" size={24} color="#E91E63" />
+              <View
+                style={[
+                  styles.actionIcon,
+                  { backgroundColor: theme.colors.purpleBackground },
+                ]}
+              >
+                <Ionicons
+                  name="shield-checkmark"
+                  size={24}
+                  color={theme.colors.purple}
+                />
               </View>
               <View>
                 <Text
@@ -656,8 +757,17 @@ export default function AdminDashboardScreen() {
             onPress={() => navigateTo("/admin/platform-analytics")}
           >
             <View style={styles.actionLeft}>
-              <View style={[styles.actionIcon, { backgroundColor: "#E8F5E9" }]}>
-                <Ionicons name="analytics" size={24} color="#4CAF50" />
+              <View
+                style={[
+                  styles.actionIcon,
+                  { backgroundColor: theme.colors.successBackground },
+                ]}
+              >
+                <Ionicons
+                  name="analytics"
+                  size={24}
+                  color={theme.colors.success}
+                />
               </View>
               <View>
                 <Text
@@ -690,8 +800,17 @@ export default function AdminDashboardScreen() {
             onPress={() => navigateTo("/admin/campus-services")}
           >
             <View style={styles.actionLeft}>
-              <View style={[styles.actionIcon, { backgroundColor: "#E8EAF6" }]}>
-                <Ionicons name="storefront" size={24} color="#3F51B5" />
+              <View
+                style={[
+                  styles.actionIcon,
+                  { backgroundColor: theme.colors.infoBackground },
+                ]}
+              >
+                <Ionicons
+                  name="storefront"
+                  size={24}
+                  color={theme.colors.info}
+                />
               </View>
               <View>
                 <Text
@@ -753,7 +872,9 @@ export default function AdminDashboardScreen() {
                 >
                   Approved Submissions
                 </Text>
-                <Text style={[styles.detailValue, { color: "#4CAF50" }]}>
+                <Text
+                  style={[styles.detailValue, { color: theme.colors.success }]}
+                >
                   {stats.approved_submissions}
                 </Text>
               </View>
@@ -766,7 +887,9 @@ export default function AdminDashboardScreen() {
                 >
                   Rejected Submissions
                 </Text>
-                <Text style={[styles.detailValue, { color: "#F44336" }]}>
+                <Text
+                  style={[styles.detailValue, { color: theme.colors.error }]}
+                >
                   {stats.rejected_submissions}
                 </Text>
               </View>
@@ -779,7 +902,9 @@ export default function AdminDashboardScreen() {
                 >
                   Pending Review
                 </Text>
-                <Text style={[styles.detailValue, { color: "#FF9800" }]}>
+                <Text
+                  style={[styles.detailValue, { color: theme.colors.warning }]}
+                >
                   {stats.pending_submissions}
                 </Text>
               </View>
@@ -900,7 +1025,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   badgeText: {
-    color: "#FFF",
     fontSize: 12,
     fontWeight: "bold",
   },

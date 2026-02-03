@@ -4,7 +4,10 @@ import {
     getUserProfile,
     UserProfile,
 } from "@/services/authService";
-import { initializeNetworkMonitoring, isOnline } from "@/services/networkDetector";
+import {
+    initializeNetworkMonitoring,
+    isOnline,
+} from "@/services/networkDetector";
 import { supabase } from "@/services/supabase";
 import { withTimeout } from "@/utils/async";
 import { logger } from "@/utils/logger";
@@ -15,6 +18,7 @@ import React, {
     ReactNode,
     useContext,
     useEffect,
+    useRef,
     useState,
 } from "react";
 import { AppState, AppStateStatus } from "react-native";
@@ -42,6 +46,16 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const isSigningOut = React.useRef(false);
 
+  // Use refs to avoid stale closures in app state change handler
+  const sessionRef = useRef<Session | null>(null);
+  const userRef = useRef<User | null>(null);
+
+  // Keep refs in sync with state
+  useEffect(() => {
+    sessionRef.current = session;
+    userRef.current = user;
+  }, [session, user]);
+
   const refreshProfile = async () => {
     if (user) {
       const userProfile = await getUserProfile(user.id);
@@ -66,7 +80,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
       const keys = await AsyncStorage.getAllKeys();
       const preferencesKeys = keys.filter((key: string) =>
-        key.startsWith("preferencesCompleted:")
+        key.startsWith("preferencesCompleted:"),
       );
       if (preferencesKeys.length > 0) {
         await AsyncStorage.multiRemove(preferencesKeys);
@@ -85,7 +99,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       try {
         // Initialize network monitoring first
         initializeNetworkMonitoring();
-        
+
         // Check if we're offline
         const online = isOnline();
         logger.log("[Auth] Initializing auth, online:", online);
@@ -97,19 +111,24 @@ export function AuthProvider({ children }: AuthProviderProps) {
             const { data } = await withTimeout(
               supabase.auth.getSession(),
               3000, // Shorter timeout for offline - just check local storage
-              "Offline session check timed out"
+              "Offline session check timed out",
             );
-            
+
             if (data.session?.user) {
               logger.log("[Auth] Found cached session for offline use");
               setSession(data.session);
               setUser(data.session.user);
               // Don't fetch profile when offline - use cached or null
             } else {
-              logger.log("[Auth] No cached session - user needs to login when online");
+              logger.log(
+                "[Auth] No cached session - user needs to login when online",
+              );
             }
           } catch (offlineError) {
-            logger.log("[Auth] Could not retrieve cached session:", offlineError);
+            logger.log(
+              "[Auth] Could not retrieve cached session:",
+              offlineError,
+            );
           }
           setIsLoading(false);
           return;
@@ -132,7 +151,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
             }
           })(),
           15000,
-          "Auth initialization timed out"
+          "Auth initialization timed out",
         );
       } catch (error) {
         logger.error("[Auth] Error initializing auth:", error);
@@ -163,7 +182,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         }
 
         setIsLoading(false);
-      }
+      },
     );
 
     // Cleanup subscription
@@ -180,8 +199,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
         logger.log("[Auth] App became active, refreshing session...");
         try {
           // Get fresh session from Supabase
-          const { data: { session: freshSession }, error } = await supabase.auth.getSession();
-          
+          const {
+            data: { session: freshSession },
+            error,
+          } = await supabase.auth.getSession();
+
           if (error) {
             logger.error("[Auth] Error refreshing session:", error);
             return;
@@ -190,9 +212,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
           if (freshSession) {
             // Start auto refresh to keep session alive
             await supabase.auth.startAutoRefresh();
-            
+
+            // Use refs to get current values (avoid stale closure)
+            const currentUser = userRef.current;
+
             // Only update state if session changed
-            if (freshSession.user?.id !== user?.id) {
+            if (freshSession.user?.id !== currentUser?.id) {
               setSession(freshSession);
               setUser(freshSession.user);
               if (freshSession.user) {
@@ -200,8 +225,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
                 setProfile(userProfile);
               }
             }
-          } else if (session) {
-            // Session was lost while in background
+          } else if (sessionRef.current) {
+            // Session was lost while in background (use ref for current value)
             logger.warn("[Auth] Session lost while app was in background");
             setSession(null);
             setUser(null);
@@ -216,12 +241,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
     };
 
-    const subscription = AppState.addEventListener("change", handleAppStateChange);
+    const subscription = AppState.addEventListener(
+      "change",
+      handleAppStateChange,
+    );
 
     return () => {
       subscription.remove();
     };
-  }, [session, user]);
+  }, []); // Empty deps - use refs for current values
 
   const value: AuthContextType = {
     session,

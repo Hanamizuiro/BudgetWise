@@ -1,31 +1,31 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
-    AdminRole,
-    checkIsAdmin,
-    getAdminUser,
-    getAllUsersWithAdminStatus,
-    promoteUserToAdmin,
-    removeAdminPrivileges,
-    updateAdminRole,
-    UserWithAdminStatus,
+  AdminRole,
+  checkIsAdmin,
+  getAdminUser,
+  getAllUsersWithAdminStatus,
+  promoteUserToAdmin,
+  removeAdminPrivileges,
+  updateAdminRole,
+  UserWithAdminStatus,
 } from "@/services/adminService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Modal,
-    RefreshControl,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Modal,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -46,7 +46,7 @@ export default function ManageAdminsScreen() {
   // Modal state
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedUser, setSelectedUser] = useState<UserWithAdminStatus | null>(
-    null
+    null,
   );
   const [selectedRole, setSelectedRole] = useState<AdminRole>("super_admin");
   const [actionLoading, setActionLoading] = useState(false);
@@ -96,7 +96,7 @@ export default function ManageAdminsScreen() {
     const adminUser = await getAdminUser(user.id);
     setCanManageAdmins(
       adminUser?.role === "super_admin" ||
-        adminUser?.permissions?.can_manage_admins === true
+        adminUser?.permissions?.can_manage_admins === true,
     );
 
     await loadUsers();
@@ -116,8 +116,8 @@ export default function ManageAdminsScreen() {
         users.filter(
           (u) =>
             u.full_name?.toLowerCase().includes(query) ||
-            u.email?.toLowerCase().includes(query)
-        )
+            u.email?.toLowerCase().includes(query),
+        ),
       );
     }
   }, [searchQuery, users]);
@@ -214,7 +214,9 @@ export default function ManageAdminsScreen() {
 
   const getRoleColor = (role?: AdminRole) => {
     // Only super_admin role exists now
-    return role === "super_admin" ? "#E91E63" : theme.colors.textSecondary;
+    return role === "super_admin"
+      ? theme.colors.purple
+      : theme.colors.textSecondary;
   };
 
   const renderUserItem = ({ item }: { item: UserWithAdminStatus }) => {
@@ -242,7 +244,7 @@ export default function ManageAdminsScreen() {
               <Ionicons
                 name={item.is_admin ? "shield-checkmark" : "person"}
                 size={24}
-                color="#FFF"
+                color={theme.colors.textInverse}
               />
             </View>
           </View>
@@ -284,33 +286,51 @@ export default function ManageAdminsScreen() {
             {item.is_admin ? (
               <>
                 <TouchableOpacity
-                  style={[styles.actionButton, { backgroundColor: "#E3F2FD" }]}
+                  style={[
+                    styles.actionButton,
+                    { backgroundColor: theme.colors.infoBackground },
+                  ]}
                   onPress={() => openPromoteModal(item)}
                 >
-                  <Ionicons name="create-outline" size={18} color="#2196F3" />
+                  <Ionicons
+                    name="create-outline"
+                    size={18}
+                    color={theme.colors.info}
+                  />
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={[styles.actionButton, { backgroundColor: "#FFEBEE" }]}
+                  style={[
+                    styles.actionButton,
+                    { backgroundColor: theme.colors.errorBackground },
+                  ]}
                   onPress={() => handleRemoveAdmin(item)}
                 >
                   <Ionicons
                     name="close-circle-outline"
                     size={18}
-                    color="#F44336"
+                    color={theme.colors.error}
                   />
                 </TouchableOpacity>
               </>
             ) : (
               <TouchableOpacity
-                style={[styles.promoteButton, { backgroundColor: "#E8F5E9" }]}
+                style={[
+                  styles.promoteButton,
+                  { backgroundColor: theme.colors.successBackground },
+                ]}
                 onPress={() => openPromoteModal(item)}
               >
                 <Ionicons
                   name="shield-checkmark-outline"
                   size={18}
-                  color="#4CAF50"
+                  color={theme.colors.success}
                 />
-                <Text style={[styles.promoteButtonText, { color: "#4CAF50" }]}>
+                <Text
+                  style={[
+                    styles.promoteButtonText,
+                    { color: theme.colors.success },
+                  ]}
+                >
                   Make Admin
                 </Text>
               </TouchableOpacity>
@@ -529,9 +549,17 @@ export default function ManageAdminsScreen() {
                 disabled={actionLoading}
               >
                 {actionLoading ? (
-                  <ActivityIndicator size="small" color="#FFF" />
+                  <ActivityIndicator
+                    size="small"
+                    color={theme.colors.textInverse}
+                  />
                 ) : (
-                  <Text style={styles.confirmButtonText}>
+                  <Text
+                    style={[
+                      styles.confirmButtonText,
+                      { color: theme.colors.textInverse },
+                    ]}
+                  >
                     {selectedUser?.is_admin ? "Update Role" : "Make Admin"}
                   </Text>
                 )}
@@ -738,13 +766,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  cancelButton: {
-    backgroundColor: "#E0E0E0",
-  },
+  cancelButton: {},
   cancelButtonText: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#666",
   },
   confirmButton: {
     minHeight: 48,
@@ -752,6 +777,5 @@ const styles = StyleSheet.create({
   confirmButtonText: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#FFF",
   },
 });

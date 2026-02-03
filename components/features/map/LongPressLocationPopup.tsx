@@ -5,8 +5,8 @@
  * Displays a floating card near the bottom with address info and actions.
  */
 
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { reverseGeocode } from "@/services/mapboxGeocoding";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
@@ -18,7 +18,11 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import Animated, { SlideInDown, SlideOutDown } from "react-native-reanimated";
+import Animated, {
+  Easing,
+  SlideInDown,
+  SlideOutDown,
+} from "react-native-reanimated";
 
 export interface LongPressLocation {
   latitude: number;
@@ -121,13 +125,13 @@ const LongPressLocationPopup: React.FC<LongPressLocationPopupProps> = ({
 
   return (
     <Animated.View
-      entering={SlideInDown.springify().damping(15)}
+      entering={SlideInDown.duration(250).easing(Easing.out(Easing.cubic))}
       exiting={SlideOutDown.duration(200)}
       style={[
         styles.container,
         {
           backgroundColor: theme.colors.surface,
-          borderColor: theme.colors.border,
+          ...theme.shadows.lg,
         },
       ]}
     >
@@ -247,13 +251,7 @@ const styles = StyleSheet.create({
     left: 16,
     right: 16,
     borderRadius: 16,
-    borderWidth: 1,
     padding: 16,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    elevation: 8,
   },
   header: {
     flexDirection: "row",
@@ -294,7 +292,7 @@ const styles = StyleSheet.create({
   addressText: {
     fontSize: 15,
     lineHeight: 22,
-    marginBottom: 6,
+    marginBottom: 8,
   },
   coordsContainer: {
     flexDirection: "row",
@@ -315,7 +313,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: 12,
-    borderRadius: 10,
+    borderRadius: 12,
     gap: 6,
   },
   actionButtonText: {

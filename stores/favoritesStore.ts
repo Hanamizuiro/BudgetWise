@@ -18,17 +18,17 @@ import {
   removeFavorite as removeFavoriteService,
   subscribeFavorites,
   unsubscribeFavorites,
-} from '@/services/favoritesService';
-import { isOnline } from '@/services/networkDetector';
-import { cacheFavorites, getCachedFavorites } from '@/services/offlineCache';
+} from "@/services/favoritesService";
+import { isOnline } from "@/services/networkDetector";
+import { cacheFavorites, getCachedFavorites } from "@/services/offlineCache";
 import {
   subscribeToDiningSpotsChanges,
   unsubscribeChannel,
-} from '@/services/realtimeSync';
-import { DiningSpot } from '@/services/restaurantService';
-import { logger } from '@/utils/logger';
-import { RealtimeChannel } from '@supabase/supabase-js';
-import { create } from 'zustand';
+} from "@/services/realtimeSync";
+import { DiningSpot } from "@/services/restaurantService";
+import { UnifiedSpot } from "@/types";
+import { RealtimeChannel } from "@supabase/supabase-js";
+import { create } from "zustand";
 
 // ============================================================================
 // Types
@@ -65,10 +65,10 @@ interface FavoritesState {
   loadFavorites: () => Promise<void>;
   loadMoreFavorites: () => Promise<void>;
   refreshFavorites: () => Promise<void>;
-  addFavorite: (restaurant: DiningSpot) => Promise<boolean>;
-  removeFavorite: (restaurantId: string) => Promise<boolean>;
-  toggleFavorite: (restaurant: DiningSpot) => Promise<boolean>;
-  isFavorite: (restaurantId: string) => boolean;
+  addFavorite: (spot: UnifiedSpot) => Promise<boolean>;
+  removeFavorite: (spotId: string, spotType?: "dining" | "campus_service") => Promise<boolean>;
+  toggleFavorite: (spot: UnifiedSpot) => Promise<boolean>;
+  isFavorite: (spotId: string) => boolean;
   clearError: () => void;
 }
 
@@ -118,50 +118,55 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
       return;
     }
 
-    set({ userId, isLoading: true, error: null });
+    set({ userId, error: null });
 
     // Load favorites
     await get().loadFavorites();
 
     // Setup realtime subscriptions
     const favoritesChannel = subscribeFavorites(userId, (payload) => {
-      if (payload.eventType === 'INSERT') {
+      if (payload.eventType === "INSERT") {
         const newFavorite = payload.new as Favorite;
         set((s) => ({
           favorites: [newFavorite, ...s.favorites],
-          favoriteIds: addToSet(s.favoriteIds, newFavorite.restaurant_id),
+          favoriteIds: addToSet(s.favoriteIds, newFavorite.dining_spot_id || ''),
         }));
-      } else if (payload.eventType === 'DELETE') {
+      } else if (payload.eventType === "DELETE") {
         const deletedFavorite = payload.old as Favorite;
         set((s) => ({
           favorites: s.favorites.filter((f) => f.id !== deletedFavorite.id),
-          favoriteIds: deleteFromSet(s.favoriteIds, deletedFavorite.restaurant_id),
+          favoriteIds: deleteFromSet(
+            s.favoriteIds,
+            deletedFavorite.dining_spot_id || '',
+          ),
         }));
-      } else if (payload.eventType === 'UPDATE') {
+      } else if (payload.eventType === "UPDATE") {
         const updatedFavorite = payload.new as Favorite;
         set((s) => ({
           favorites: s.favorites.map((f) =>
-            f.id === updatedFavorite.id ? updatedFavorite : f
+            f.id === updatedFavorite.id ? updatedFavorite : f,
           ),
         }));
       }
     });
 
     const diningSpotsChannel = subscribeToDiningSpotsChanges((payload) => {
-      if (payload.eventType === 'UPDATE' || payload.eventType === 'INSERT') {
+      if (payload.eventType === "UPDATE" || payload.eventType === "INSERT") {
         const updatedSpot = payload.new as DiningSpot;
         set((s) => ({
           favorites: s.favorites.map((favorite) => {
-            if (favorite.restaurant_id === updatedSpot.id) {
+            if (favorite.dining_spot_id === updatedSpot.id) {
               return { ...favorite, dining_spots: updatedSpot };
             }
             return favorite;
           }),
         }));
-      } else if (payload.eventType === 'DELETE') {
+      } else if (payload.eventType === "DELETE") {
         const deletedSpot = payload.old as DiningSpot;
         set((s) => ({
-          favorites: s.favorites.filter((f) => f.restaurant_id !== deletedSpot.id),
+          favorites: s.favorites.filter(
+            (f) => f.dining_spot_id !== deletedSpot.id,
+          ),
           favoriteIds: deleteFromSet(s.favoriteIds, deletedSpot.id),
         }));
       }
@@ -197,8 +202,8 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
 
   // Load favorites
   loadFavorites: async () => {
-    const { userId, isLoading } = get();
-    if (!userId || isLoading) return;
+    const { userId } = get();
+    if (!userId) return;
 
     set({ isLoading: true, error: null });
 
@@ -208,7 +213,7 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
       if (cached && cached.length > 0) {
         set({
           favorites: cached,
-          favoriteIds: new Set(cached.map((f) => f.restaurant_id)),
+          favoriteIds: new Set(cached.map((f) => f.dining_spot_id || f.campus_service_id || '')),
         });
       }
 
@@ -216,7 +221,7 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
       if (isOnline()) {
         const { data, error, hasMore, totalCount } = await getFavoritesService(
           userId,
-          { page: 1, pageSize: 20 }
+          { page: 1, pageSize: 20 },
         );
 
         if (error) {
@@ -224,7 +229,7 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
         } else {
           set({
             favorites: data,
-            favoriteIds: new Set(data.map((f) => f.restaurant_id)),
+            favoriteIds: new Set(data.map((f) => f.dining_spot_id || f.campus_service_id || '')),
             hasMore: hasMore || false,
             totalCount: totalCount || 0,
             currentPage: 1,
@@ -233,7 +238,9 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
         }
       }
     } catch (err) {
-      set({ error: err instanceof Error ? err.message : 'Failed to load favorites' });
+      set({
+        error: err instanceof Error ? err.message : "Failed to load favorites",
+      });
     } finally {
       set({ isLoading: false });
     }
@@ -248,10 +255,12 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
 
     try {
       const nextPage = currentPage + 1;
-      const { data, error, hasMore: more, totalCount } = await getFavoritesService(
-        userId,
-        { page: nextPage, pageSize: 20 }
-      );
+      const {
+        data,
+        error,
+        hasMore: more,
+        totalCount,
+      } = await getFavoritesService(userId, { page: nextPage, pageSize: 20 });
 
       if (error) {
         set({ error: error.message });
@@ -259,7 +268,7 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
         set((s) => {
           let newIds = s.favoriteIds;
           data.forEach((f) => {
-            newIds = addToSet(newIds, f.restaurant_id);
+            newIds = addToSet(newIds, f.dining_spot_id || f.campus_service_id || '');
           });
           return {
             favorites: [...s.favorites, ...data],
@@ -271,7 +280,10 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
         });
       }
     } catch (err) {
-      set({ error: err instanceof Error ? err.message : 'Failed to load more favorites' });
+      set({
+        error:
+          err instanceof Error ? err.message : "Failed to load more favorites",
+      });
     } finally {
       set({ isLoadingMore: false });
     }
@@ -287,7 +299,7 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
     try {
       const { data, error, hasMore, totalCount } = await getFavoritesService(
         userId,
-        { page: 1, pageSize: 20 }
+        { page: 1, pageSize: 20 },
       );
 
       if (error) {
@@ -295,53 +307,58 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
       } else {
         set({
           favorites: data,
-          favoriteIds: new Set(data.map((f) => f.restaurant_id)),
+          favoriteIds: new Set(data.map((f) => f.dining_spot_id || f.campus_service_id || '')),
           hasMore: hasMore || false,
           totalCount: totalCount || 0,
           currentPage: 1,
         });
       }
     } catch (err) {
-      set({ error: err instanceof Error ? err.message : 'Failed to refresh favorites' });
+      set({
+        error:
+          err instanceof Error ? err.message : "Failed to refresh favorites",
+      });
     } finally {
       set({ isRefreshing: false });
     }
   },
 
   // Add favorite with optimistic update
-  addFavorite: async (restaurant: DiningSpot): Promise<boolean> => {
-    const { userId, favorites } = get();
+  addFavorite: async (spot: UnifiedSpot): Promise<boolean> => {
+    const { userId } = get();
 
     if (!userId) {
-      set({ error: 'You must be logged in to add favorites' });
+      set({ error: "You must be logged in to add favorites" });
       return false;
     }
 
-    const restaurantId = restaurant.id;
+    const spotId = spot.id;
+    const spotType = spot.spot_type === "campus_service" ? "campus_service" : "dining";
     const tempId = `temp-${Date.now()}`;
 
     const tempFavorite: Favorite = {
       id: tempId,
       user_id: userId,
-      restaurant_id: restaurantId,
+      dining_spot_id: spotType === "dining" ? spotId : null,
+      campus_service_id: spotType === "campus_service" ? spotId : null,
       created_at: new Date().toISOString(),
-      dining_spots: restaurant,
+      dining_spots: spotType === "dining" ? (spot as DiningSpot) : undefined,
     };
 
     // Optimistic update
     set((s) => ({
       favorites: [tempFavorite, ...s.favorites],
-      favoriteIds: addToSet(s.favoriteIds, restaurantId),
+      favoriteIds: addToSet(s.favoriteIds, spotId),
     }));
 
     try {
-      const { data, error } = await addFavoriteService(userId, restaurantId);
+      const { data, error } = await addFavoriteService(userId, spotId, spotType);
 
       if (error) {
         // Rollback
         set((s) => ({
           favorites: s.favorites.filter((f) => f.id !== tempId),
-          favoriteIds: deleteFromSet(s.favoriteIds, restaurantId),
+          favoriteIds: deleteFromSet(s.favoriteIds, spotId),
           error: error.message,
         }));
         return false;
@@ -352,8 +369,8 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
         set((s) => ({
           favorites: s.favorites.map((f) =>
             f.id === tempId
-              ? { ...data, dining_spots: data.dining_spots || restaurant }
-              : f
+              ? { ...data, dining_spots: data.dining_spots || (spotType === "dining" ? (spot as DiningSpot) : undefined) }
+              : f,
           ),
         }));
       }
@@ -363,39 +380,44 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
       // Rollback
       set((s) => ({
         favorites: s.favorites.filter((f) => f.id !== tempId),
-        favoriteIds: deleteFromSet(s.favoriteIds, restaurantId),
-        error: err instanceof Error ? err.message : 'Failed to add favorite',
+        favoriteIds: deleteFromSet(s.favoriteIds, spotId),
+        error: err instanceof Error ? err.message : "Failed to add favorite",
       }));
       return false;
     }
   },
 
   // Remove favorite with optimistic update
-  removeFavorite: async (restaurantId: string): Promise<boolean> => {
+  removeFavorite: async (spotId: string, spotType?: "dining" | "campus_service"): Promise<boolean> => {
     const { userId, favorites } = get();
 
     if (!userId) {
-      set({ error: 'You must be logged in to remove favorites' });
+      set({ error: "You must be logged in to remove favorites" });
       return false;
     }
 
-    const removedFavorite = favorites.find((f) => f.restaurant_id === restaurantId);
+    const removedFavorite = favorites.find(
+      (f) => f.dining_spot_id === spotId || f.campus_service_id === spotId,
+    );
     if (!removedFavorite) return false;
+
+    // Determine spot type from the favorite if not provided
+    const resolvedSpotType = spotType || (removedFavorite.campus_service_id === spotId ? "campus_service" : "dining");
 
     // Optimistic update
     set((s) => ({
-      favorites: s.favorites.filter((f) => f.restaurant_id !== restaurantId),
-      favoriteIds: deleteFromSet(s.favoriteIds, restaurantId),
+      favorites: s.favorites.filter((f) => f.dining_spot_id !== spotId && f.campus_service_id !== spotId),
+      favoriteIds: deleteFromSet(s.favoriteIds, spotId),
     }));
 
     try {
-      const { error } = await removeFavoriteService(userId, restaurantId);
+      const { error } = await removeFavoriteService(userId, spotId, resolvedSpotType);
 
       if (error) {
         // Rollback
         set((s) => ({
           favorites: [removedFavorite, ...s.favorites],
-          favoriteIds: addToSet(s.favoriteIds, restaurantId),
+          favoriteIds: addToSet(s.favoriteIds, spotId),
           error: error.message,
         }));
         return false;
@@ -406,28 +428,29 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
       // Rollback
       set((s) => ({
         favorites: [removedFavorite, ...s.favorites],
-        favoriteIds: addToSet(s.favoriteIds, restaurantId),
-        error: err instanceof Error ? err.message : 'Failed to remove favorite',
+        favoriteIds: addToSet(s.favoriteIds, spotId),
+        error: err instanceof Error ? err.message : "Failed to remove favorite",
       }));
       return false;
     }
   },
 
   // Toggle favorite
-  toggleFavorite: async (restaurant: DiningSpot): Promise<boolean> => {
+  toggleFavorite: async (spot: UnifiedSpot): Promise<boolean> => {
     const { favoriteIds, addFavorite, removeFavorite } = get();
-    const isFav = favoriteIds.has(restaurant.id);
+    const isFav = favoriteIds.has(spot.id);
+    const spotType = spot.spot_type === "campus_service" ? "campus_service" : "dining";
 
     if (isFav) {
-      return await removeFavorite(restaurant.id);
+      return await removeFavorite(spot.id, spotType);
     } else {
-      return await addFavorite(restaurant);
+      return await addFavorite(spot);
     }
   },
 
-  // Check if restaurant is favorited
-  isFavorite: (restaurantId: string): boolean => {
-    return get().favoriteIds.has(restaurantId);
+  // Check if spot is favorited
+  isFavorite: (spotId: string): boolean => {
+    return get().favoriteIds.has(spotId);
   },
 
   // Clear error

@@ -1,42 +1,41 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import {
-  ThemedButton,
-  ThemedDivider,
-  ThemedInput,
-  ThemedText,
+    ThemedButton,
+    ThemedDivider,
+    ThemedInput,
+    ThemedText,
 } from "@/components/ui/ThemedComponents";
 import { useTheme } from "@/contexts";
 import { loginSchema, type LoginFormData } from "@/lib/validations";
 import { signIn, signInWithGoogle } from "@/services/authService";
 import {
-  authenticateWithBiometrics,
-  getBiometricCapabilities,
-  getBiometricTypeName,
-  isBiometricEnabled,
+    authenticateWithBiometrics,
+    getBiometricCapabilities,
+    getBiometricTypeName,
+    isBiometricEnabled,
 } from "@/services/biometricAuth";
 import { secureGet, secureSet } from "@/services/secureStorage";
 import { supabase } from "@/services/supabase";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import {
-  checkRateLimit,
-  formatCooldown,
-  resetRateLimit,
+    checkRateLimit,
+    formatCooldown,
+    resetRateLimit,
 } from "@/utils/rateLimit";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  TouchableOpacity,
-  View,
+    Image,
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 

@@ -4,7 +4,7 @@
  * Tests for the network connectivity monitoring hook
  */
 
-import { renderHook, act, waitFor } from "@testing-library/react-native";
+import { act, renderHook, waitFor } from "@testing-library/react-native";
 
 // Mock dependencies
 jest.mock("@/services/networkDetector", () => ({
@@ -12,11 +12,11 @@ jest.mock("@/services/networkDetector", () => ({
   subscribeToNetworkChanges: jest.fn(() => jest.fn()),
 }));
 
-import {
-  getNetworkStatus,
-  subscribeToNetworkChanges,
-} from "@/services/networkDetector";
 import { useNetworkStatus } from "@/hooks/useNetworkStatus";
+import {
+    getNetworkStatus,
+    subscribeToNetworkChanges,
+} from "@/services/networkDetector";
 
 describe("useNetworkStatus", () => {
   beforeEach(() => {

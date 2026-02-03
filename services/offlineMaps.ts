@@ -185,11 +185,14 @@ export async function getOfflinePacks(): Promise<OfflinePack[]> {
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return (packs as any[]).map((pack) => ({
-      name: pack.name || 'unknown',
+      name: pack.name || "unknown",
       bounds: pack.bounds || { ne: [0, 0], sw: [0, 0] },
-      metadata: typeof pack.metadata === 'string' ? JSON.parse(pack.metadata) : (pack.metadata || {}),
+      metadata:
+        typeof pack.metadata === "string"
+          ? JSON.parse(pack.metadata)
+          : pack.metadata || {},
       status: pack.status || {
-        name: pack.name || 'unknown',
+        name: pack.name || "unknown",
         state: "unknown" as const,
         percentage: 0,
         completedResourceCount: 0,
@@ -280,6 +283,24 @@ export async function downloadOfflinePack(
   logger.log("[OfflineMaps] Estimated size:", estimate);
 
   try {
+    // Check if pack already exists and delete it first
+    const existingPacks = await getOfflinePacks();
+    const existingPack = existingPacks.find((p) => p.name === name);
+
+    if (existingPack) {
+      logger.log("[OfflineMaps] Pack already exists, deleting first:", name);
+      try {
+        await MapboxGL.offlineManager.deletePack(name);
+        logger.log("[OfflineMaps] Existing pack deleted:", name);
+      } catch (deleteError) {
+        logger.warn(
+          "[OfflineMaps] Failed to delete existing pack:",
+          deleteError,
+        );
+        // Continue anyway - the pack might be in a bad state
+      }
+    }
+
     // Create metadata for the pack
     const metadata: OfflinePackMetadata = {
       name,
@@ -303,7 +324,12 @@ export async function downloadOfflinePack(
         // Convert to our OfflinePackProgress type
         const progress: OfflinePackProgress = {
           name: status.name || name,
-          state: status.state === 1 ? 'active' : status.state === 2 ? 'complete' : 'unknown',
+          state:
+            status.state === 1
+              ? "active"
+              : status.state === 2
+                ? "complete"
+                : "unknown",
           percentage: status.percentage || 0,
           completedResourceCount: status.completedResourceCount || 0,
           completedResourceSize: status.completedResourceSize || 0,

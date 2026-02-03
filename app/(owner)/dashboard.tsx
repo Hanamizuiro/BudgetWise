@@ -6,7 +6,6 @@ import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { deleteDiningSpot } from "@/services/adminService";
 import {
   Collaborator,
@@ -30,6 +29,7 @@ import {
   SpotSubmission,
   toggleDiningSpotVisibility,
 } from "@/services/spotSubmissionService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { safePush } from "@/utils/router";
@@ -2064,13 +2064,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
+    paddingVertical: 18,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   backButton: { padding: 4, width: 32 },
-  content: { flex: 1, padding: 20 },
-  card: { borderRadius: 16, padding: 20, marginBottom: 16 },
-  sectionLabel: { marginBottom: 12 },
+  content: { padding: 20 },
+  card: { borderRadius: 20, padding: 20, marginBottom: 20 },
+  sectionLabel: { marginBottom: 14, fontSize: 16 },
   restaurantSelector: {
     flexDirection: "row",
     alignItems: "center",
@@ -2079,33 +2079,38 @@ const styles = StyleSheet.create({
   restaurantInfo: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: 14,
     flex: 1,
   },
   restaurantDetails: { flex: 1 },
   actionsGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 12,
-    marginBottom: 16,
+    gap: 14,
+    marginBottom: 20,
   },
   actionCard: {
     flex: 1,
     minWidth: "47%",
-    padding: 16,
-    borderRadius: 12,
+    padding: 18,
+    borderRadius: 16,
     alignItems: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
   },
   actionIconContainer: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 12,
+    marginBottom: 14,
   },
-  actionTitle: { textAlign: "center", marginBottom: 4 },
-  actionSubtitle: { textAlign: "center" },
+  actionTitle: { textAlign: "center", marginBottom: 6 },
+  actionSubtitle: { textAlign: "center", opacity: 0.7 },
   statsRow: {
     flexDirection: "row",
     alignItems: "center",

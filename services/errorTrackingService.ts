@@ -14,15 +14,46 @@
  * Industry Standard: Similar to enterprise error tracking patterns
  */
 
-import * as Sentry from "@sentry/react-native";
 import Constants from "expo-constants";
 import * as Device from "expo-device";
 import React from "react";
 import { Platform } from "react-native";
 
-import { ERROR_TRACKING } from "@/constants/config";
-import { supabase } from "./supabase";
+// Sentry interface type for when module is available
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type SentryModule = any;
+
+// Conditionally import Sentry - it may not be available in Expo Go
+let Sentry: SentryModule = null;
+let isSentryAvailable = false;
+let sentryLoadAttempted = false;
+
+// Use a function to defer the require until it's actually called
+const loadSentry = (): boolean => {
+  // Already loaded successfully
+  if (isSentryAvailable && Sentry !== null) return true;
+  
+  // Already tried and failed
+  if (sentryLoadAttempted) return false;
+  
+  // First attempt to load
+  sentryLoadAttempted = true;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    Sentry = require("@sentry/react-native");
+    isSentryAvailable = true;
+    return true;
+  } catch (error) {
+    console.warn(
+      "[ErrorTracking] Sentry native module not available. Error tracking will use Supabase only.",
+    );
+    isSentryAvailable = false;
+    return false;
+  }
+};
+
 import storage from "./mmkvStorage";
+import { supabase } from "./supabase";
 
 // ============================================================================
 // Types
@@ -128,25 +159,25 @@ export const initializeErrorTracking = (options?: {
   enableSupabase?: boolean;
   userId?: string;
 }) => {
-  const {
-    enableSentry = true,
-    enableSupabase = true,
-  } = options || {};
+  const { enableSentry = true, enableSupabase = true } = options || {};
 
   if (isInitialized) {
     console.warn("[ErrorTracking] Already initialized");
     return;
   }
 
+  // Try to load Sentry (may not be available in Expo Go)
+  const sentryLoaded = enableSentry && SENTRY_DSN ? loadSentry() : false;
+
   // Initialize Sentry (free tier: 5,000 errors/month)
-  if (enableSentry && SENTRY_DSN && !IS_DEV) {
+  if (sentryLoaded && Sentry) {
     try {
       Sentry.init({
         dsn: SENTRY_DSN,
         // Performance monitoring (free tier includes some transactions)
         tracesSampleRate: IS_DEV ? 1.0 : 0.1, // 10% in production
-        // Only send errors in production
-        enabled: !IS_DEV,
+        // Enable in both dev and prod for better debugging
+        enabled: true,
         // Environment
         environment: IS_DEV ? "development" : "production",
         // Release version
@@ -155,6 +186,13 @@ export const initializeErrorTracking = (options?: {
         enableAutoPerformanceTracing: true,
         // Attach stacktrace to messages
         attachStacktrace: true,
+        // Enable structured logging
+        enableLogs: true,
+        // Session Replay - capture 10% of sessions, 100% on errors
+        replaysSessionSampleRate: IS_DEV ? 0 : 0.1,
+        replaysOnErrorSampleRate: 1.0,
+        // Privacy: Don't send PII by default
+        sendDefaultPii: false,
         // Before send hook for data sanitization
         beforeSend: (event) => {
           // Remove sensitive data
@@ -162,11 +200,42 @@ export const initializeErrorTracking = (options?: {
             delete event.user.email;
             delete event.user.ip_address;
           }
+          // Redact any potential sensitive strings in breadcrumbs
+          if (event.breadcrumbs) {
+            event.breadcrumbs = event.breadcrumbs.map((crumb) => {
+              if (crumb.data) {
+                // Remove potential tokens/passwords from breadcrumb data
+                const sensitiveKeys = [
+                  "password",
+                  "token",
+                  "secret",
+                  "key",
+                  "authorization",
+                ];
+                for (const key of sensitiveKeys) {
+                  if (crumb.data[key]) {
+                    crumb.data[key] = "[REDACTED]";
+                  }
+                }
+              }
+              return crumb;
+            });
+          }
           return event;
         },
-        // Integrations
+        // Integrations - performance tracing, session replay, and user feedback
         integrations: [
           Sentry.reactNativeTracingIntegration(),
+          Sentry.mobileReplayIntegration({
+            // Mask all text and images for privacy
+            maskAllText: true,
+            maskAllImages: true,
+            maskAllVectors: true,
+          }),
+          Sentry.feedbackIntegration({
+            // Allow users to submit feedback after errors
+            colorScheme: "system",
+          }),
         ],
       });
 
@@ -174,10 +243,10 @@ export const initializeErrorTracking = (options?: {
     } catch (error) {
       console.error("[ErrorTracking] Sentry initialization failed:", error);
     }
-  } else if (IS_DEV) {
-    console.log("[ErrorTracking] Sentry disabled in development");
   } else if (!SENTRY_DSN) {
-    console.log("[ErrorTracking] No Sentry DSN configured, using Supabase only");
+    console.log(
+      "[ErrorTracking] No Sentry DSN configured, using Supabase only",
+    );
   }
 
   // Process any queued errors from offline mode
@@ -192,6 +261,9 @@ export const initializeErrorTracking = (options?: {
  * Set user context for error tracking
  */
 export const setUserContext = (userId: string | null, email?: string) => {
+  // Ensure Sentry is loaded
+  if (!loadSentry()) return;
+
   if (userId) {
     Sentry.setUser({
       id: userId,
@@ -206,6 +278,7 @@ export const setUserContext = (userId: string | null, email?: string) => {
  * Clear user context on logout
  */
 export const clearUserContext = () => {
+  if (!loadSentry()) return;
   Sentry.setUser(null);
 };
 
@@ -223,7 +296,7 @@ export const clearUserContext = () => {
 export const captureError = async (
   error: Error | string,
   severity: ErrorSeverity = "error",
-  context?: ErrorContext
+  context?: ErrorContext,
 ): Promise<void> => {
   const errorObj = typeof error === "string" ? new Error(error) : error;
 
@@ -245,7 +318,7 @@ export const captureError = async (
  */
 export const captureFatalError = async (
   error: Error,
-  context?: ErrorContext
+  context?: ErrorContext,
 ): Promise<void> => {
   await captureError(error, "fatal", context);
 };
@@ -255,7 +328,7 @@ export const captureFatalError = async (
  */
 export const captureWarning = async (
   message: string,
-  context?: ErrorContext
+  context?: ErrorContext,
 ): Promise<void> => {
   await captureError(new Error(message), "warning", context);
 };
@@ -265,9 +338,9 @@ export const captureWarning = async (
  */
 export const captureMessage = async (
   message: string,
-  context?: ErrorContext
+  context?: ErrorContext,
 ): Promise<void> => {
-  if (!IS_DEV) {
+  if (!IS_DEV && loadSentry()) {
     Sentry.captureMessage(message, {
       level: "info",
       tags: context?.tags,
@@ -280,6 +353,15 @@ export const captureMessage = async (
 // Breadcrumbs (User Journey Tracking)
 // ============================================================================
 
+// Type alias for Sentry severity level (used even when Sentry is not available)
+type SentrySeverityLevel =
+  | "fatal"
+  | "error"
+  | "warning"
+  | "info"
+  | "debug"
+  | "log";
+
 /**
  * Add a breadcrumb for user journey tracking
  * Helps understand what user did before an error occurred
@@ -288,8 +370,10 @@ export const addBreadcrumb = (
   category: string,
   message: string,
   data?: Record<string, unknown>,
-  level: Sentry.SeverityLevel = "info"
+  level: SentrySeverityLevel = "info",
 ) => {
+  if (!loadSentry()) return;
+
   Sentry.addBreadcrumb({
     category,
     message,
@@ -305,7 +389,7 @@ export const addBreadcrumb = (
 export const trackNavigation = (
   from: string,
   to: string,
-  params?: Record<string, unknown>
+  params?: Record<string, unknown>,
 ) => {
   addBreadcrumb("navigation", `${from} → ${to}`, {
     from,
@@ -320,7 +404,7 @@ export const trackNavigation = (
 export const trackUserAction = (
   action: string,
   target?: string,
-  data?: Record<string, unknown>
+  data?: Record<string, unknown>,
 ) => {
   addBreadcrumb("user", `${action}${target ? `: ${target}` : ""}`, data);
 };
@@ -332,7 +416,7 @@ export const trackApiRequest = (
   method: string,
   url: string,
   statusCode?: number,
-  duration?: number
+  duration?: number,
 ) => {
   addBreadcrumb(
     "http",
@@ -343,7 +427,7 @@ export const trackApiRequest = (
       statusCode,
       duration,
     },
-    statusCode && statusCode >= 400 ? "error" : "info"
+    statusCode && statusCode >= 400 ? "error" : "info",
   );
 };
 
@@ -357,7 +441,7 @@ export const trackApiRequest = (
  */
 export const startTransaction = (
   name: string,
-  operation: string
+  operation: string,
 ): (() => void) => {
   if (IS_DEV) {
     const start = performance.now();
@@ -367,12 +451,16 @@ export const startTransaction = (
     };
   }
 
-  // For production, use Sentry's span API
+  // For production, use Sentry's span API (if available)
+  if (!loadSentry()) {
+    return () => {};
+  }
+
   const span = Sentry.startInactiveSpan({
     name,
     op: operation,
   });
-  
+
   return () => {
     span?.end();
   };
@@ -384,7 +472,7 @@ export const startTransaction = (
 export const withPerformanceTracking = async <T>(
   name: string,
   operation: string,
-  fn: () => Promise<T>
+  fn: () => Promise<T>,
 ): Promise<T> => {
   const finish = startTransaction(name, operation);
   try {
@@ -406,7 +494,7 @@ const storeErrorInSupabase = async (
   error: Error,
   severity: ErrorSeverity,
   context?: ErrorContext,
-  syncedToSentry: boolean = false
+  syncedToSentry: boolean = false,
 ): Promise<void> => {
   const entry: ErrorLogEntry = {
     error_message: error.message,
@@ -424,9 +512,7 @@ const storeErrorInSupabase = async (
   };
 
   try {
-    const { error: dbError } = await supabase
-      .from("error_logs")
-      .insert(entry);
+    const { error: dbError } = await supabase.from("error_logs").insert(entry);
 
     if (dbError) {
       // Queue for later if offline
@@ -471,9 +557,7 @@ export const processErrorQueue = async (): Promise<void> => {
 
     console.log(`[ErrorTracking] Processing ${queue.length} queued errors`);
 
-    const { error } = await supabase
-      .from("error_logs")
-      .insert(queue);
+    const { error } = await supabase.from("error_logs").insert(queue);
 
     if (!error) {
       // Clear queue on success
@@ -496,9 +580,9 @@ export const processErrorQueue = async (): Promise<void> => {
 const reportToSentry = (
   error: Error,
   severity: ErrorSeverity,
-  context?: ErrorContext
+  context?: ErrorContext,
 ): string | null => {
-  if (IS_DEV || !SENTRY_DSN) return null;
+  if (IS_DEV || !SENTRY_DSN || !loadSentry()) return null;
 
   try {
     const eventId = Sentry.captureException(error, {
@@ -527,9 +611,9 @@ const reportToSentry = (
  * Map our severity to Sentry's severity level
  */
 const mapSeverityToSentryLevel = (
-  severity: ErrorSeverity
-): Sentry.SeverityLevel => {
-  const mapping: Record<ErrorSeverity, Sentry.SeverityLevel> = {
+  severity: ErrorSeverity,
+): SentrySeverityLevel => {
+  const mapping: Record<ErrorSeverity, SentrySeverityLevel> = {
     fatal: "fatal",
     error: "error",
     warning: "warning",
@@ -571,7 +655,7 @@ const sanitizeUrl = (url: string): string => {
  */
 export const handleBoundaryError = (
   error: Error,
-  errorInfo: React.ErrorInfo
+  errorInfo: React.ErrorInfo,
 ): void => {
   captureError(error, "fatal", {
     component: "ErrorBoundary",
@@ -579,6 +663,33 @@ export const handleBoundaryError = (
       componentStack: errorInfo.componentStack || "unknown",
     },
   });
+};
+
+/**
+ * Wrap your root component with Sentry for automatic error capturing
+ * Usage: export default wrapWithSentry(App);
+ */
+export const wrapWithSentry = <P extends Record<string, unknown>>(
+  component: React.ComponentType<P>,
+): React.ComponentType<P> => {
+  if (loadSentry()) {
+    return Sentry.wrap(component);
+  }
+  return component;
+};
+
+/**
+ * Create a Sentry feedback widget button
+ * Shows a feedback form when clicked
+ */
+export const showFeedbackDialog = () => {
+  if (!loadSentry()) {
+    console.warn(
+      "[ErrorTracking] Sentry not available, cannot show feedback dialog",
+    );
+    return;
+  }
+  Sentry.showFeedbackWidget();
 };
 
 // ============================================================================
@@ -600,7 +711,18 @@ export const errorTracking = {
   startTransaction,
   withPerformanceTracking,
   handleBoundaryError,
+  wrapWithSentry,
+  showFeedbackDialog,
   processQueue: processErrorQueue,
+};
+
+// Test utility to reset internal state (only use in tests)
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const __resetForTesting = () => {
+  isInitialized = false;
+  sentryLoadAttempted = false;
+  isSentryAvailable = false;
+  Sentry = null;
 };
 
 export default errorTracking;

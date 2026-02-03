@@ -18,12 +18,13 @@
 
 import { Favorite } from '@/services/favoritesService';
 import { DiningSpot } from '@/services/restaurantService';
+import { UnifiedSpot } from '@/types';
 import {
-  useFavoritesStore,
-  useFavorites as useFavoritesSelector,
   useFavoriteIds,
-  useFavoritesLoading,
   useFavoritesError,
+  useFavoritesLoading,
+  useFavorites as useFavoritesSelector,
+  useFavoritesStore,
 } from '@/stores/favoritesStore';
 import React, { ReactNode, createContext, useCallback, useContext, useEffect } from 'react';
 import { useAuth } from './AuthContext';
@@ -41,10 +42,10 @@ type FavoritesContextType = {
   hasMore: boolean;
   totalCount: number;
   error: string | null;
-  addFavorite: (restaurant: DiningSpot) => Promise<boolean>;
-  removeFavorite: (restaurantId: string) => Promise<boolean>;
-  toggleFavorite: (restaurant: DiningSpot) => Promise<boolean>;
-  isFavorite: (restaurantId: string) => boolean;
+  addFavorite: (spot: UnifiedSpot) => Promise<boolean>;
+  removeFavorite: (spotId: string, spotType?: "dining" | "campus_service") => Promise<boolean>;
+  toggleFavorite: (spot: UnifiedSpot) => Promise<boolean>;
+  isFavorite: (spotId: string) => boolean;
   refreshFavorites: () => Promise<void>;
   loadMoreFavorites: () => Promise<void>;
 };
