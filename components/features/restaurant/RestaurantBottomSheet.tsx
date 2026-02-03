@@ -5,7 +5,7 @@ import ReviewsTab from '@/components/features/restaurant/tabs/ReviewsTab';
 import ServiceItemsTab from '@/components/features/restaurant/tabs/ServiceItemsTab';
 import ReviewForm from '@/components/features/reviews/ReviewForm';
 import { useFavorites } from '@/contexts/FavoritesContext';
-import { useTheme } from '@/contexts/ThemeContext';
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { subscribeToDiningSpotsChanges, subscribeToReviewsChanges, unsubscribeChannel } from '@/services/realtimeSync';
 import { DiningSpot, getDiningSpotById } from '@/services/restaurantService';
 import { DiningSpotWithHighlight, Review } from '@/types';

@@ -11,7 +11,7 @@
  */
 
 import OptimizedImage from "@/components/common/OptimizedImage";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { DiningSpot, formatPriceRange } from "@/services/restaurantService";
 import { restaurantCardLabel } from "@/utils/accessibility";
 import { Ionicons } from "@expo/vector-icons";

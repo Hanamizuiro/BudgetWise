@@ -83,23 +83,28 @@ export async function signInWithGoogleNative(): Promise<GoogleSignInResult> {
       session: data.session,
       error: null,
     };
-  } catch (error: any) {
+  } catch (error: unknown) {
     logger.error('[GoogleSignIn] Error:', error);
     
+    interface GoogleSignInError extends Error {
+      code?: string;
+    }
+    const signInError = error as GoogleSignInError;
+    
     // Handle specific error codes
-    if (error.code === statusCodes.SIGN_IN_CANCELLED) {
+    if (signInError.code === statusCodes.SIGN_IN_CANCELLED) {
       return {
         user: null,
         session: null,
         error: new Error('Sign in was cancelled'),
       };
-    } else if (error.code === statusCodes.IN_PROGRESS) {
+    } else if (signInError.code === statusCodes.IN_PROGRESS) {
       return {
         user: null,
         session: null,
         error: new Error('Sign in is already in progress'),
       };
-    } else if (error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
+    } else if (signInError.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
       return {
         user: null,
         session: null,
@@ -109,7 +114,7 @@ export async function signInWithGoogleNative(): Promise<GoogleSignInResult> {
       return {
         user: null,
         session: null,
-        error: error as Error,
+        error: signInError,
       };
     }
   }
@@ -154,10 +159,21 @@ export async function getCurrentGoogleUser() {
   }
 }
 
+interface SupabaseOAuthUser {
+  id: string;
+  email?: string;
+  user_metadata?: {
+    full_name?: string;
+    name?: string;
+    avatar_url?: string;
+    picture?: string;
+  };
+}
+
 /**
  * Create or update user profile for OAuth users
  */
-async function createOAuthProfile(user: any): Promise<void> {
+async function createOAuthProfile(user: SupabaseOAuthUser): Promise<void> {
   try {
     logger.log('[GoogleSignIn] Creating/updating user profile...');
     

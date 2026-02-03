@@ -75,6 +75,17 @@ export const SecureStorageAdapter = {
   /**
    * Set an item in secure storage
    * Uses AsyncStorage for large values that exceed SecureStore limits
+   * 
+   * SECURITY NOTE: JWT tokens from Supabase can exceed 2048 chars and will fall back
+   * to AsyncStorage which is less secure (file-based, not in Keychain/Keystore).
+   * This is an accepted trade-off since:
+   * 1. Tokens have short expiration (JWT auto-refresh)
+   * 2. AsyncStorage is sandboxed per-app
+   * 3. Alternative would be chunking tokens which adds complexity
+   * 
+   * For production apps with high security requirements, consider:
+   * - Token chunking to fit SecureStore limits
+   * - Server-side token storage with device binding
    */
   setItem: async (key: string, value: string): Promise<void> => {
     try {

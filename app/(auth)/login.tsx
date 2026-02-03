@@ -15,6 +15,7 @@ import {
   isBiometricEnabled,
 } from "@/services/biometricAuth";
 import { secureGet, secureSet } from "@/services/secureStorage";
+import { supabase } from "@/services/supabase";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import {
@@ -40,7 +41,6 @@ import {
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 
 export default function LoginScreen() {
-  useRouter(); // Keep hook for potential future navigation
   const { showAlert, AlertComponent } = useCustomAlert();
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -58,9 +58,11 @@ export default function LoginScreen() {
 
       // Only show biometric login if: hardware available, enrolled, AND user has enabled it
       if (capabilities.isAvailable && enabled) {
-        // Check if we have stored credentials
+        // SECURITY: Check for biometric flag (not stored password)
         const hasStoredEmail = await secureGet("biometric_user_email");
-        if (hasStoredEmail) {
+        const biometricFlag = await secureGet("biometric_enabled");
+        
+        if (hasStoredEmail && biometricFlag === "true") {
           setBiometricAvailable(true);
           setBiometricName(getBiometricTypeName(capabilities.biometricTypes));
           // Set icon based on type
@@ -91,25 +93,27 @@ export default function LoginScreen() {
       );
 
       if (result.success) {
-        // Get stored credentials
+        // SECURITY: Use Supabase session refresh instead of stored password
+        // This is more secure as we're using the refresh token stored by Supabase
         const storedEmail = await secureGet("biometric_user_email");
-        const storedPassword = await secureGet("biometric_user_password");
+        const biometricFlag = await secureGet("biometric_enabled");
 
-        if (storedEmail && storedPassword) {
-          const { user, error } = await signIn(storedEmail, storedPassword);
+        if (storedEmail && biometricFlag === "true") {
+          // Try to refresh the existing session
+          const { data: sessionData, error: refreshError } = await supabase.auth.refreshSession();
 
-          if (error) {
+          if (refreshError || !sessionData.session) {
             await haptics.error();
             showAlert({
-              title: "Login Failed",
+              title: "Session Expired",
               message:
-                "Your stored credentials may have expired. Please sign in with your email and password.",
+                "Your session has expired. Please sign in with your email and password.",
               buttons: [{ text: "OK" }],
             });
-          } else if (user) {
+          } else {
             await haptics.success();
-            logger.log("[Login] Biometric login successful");
-            // Navigation will be handled automatically by _layout.tsx
+            logger.log("[Login] Biometric login successful (token-based)");
+            // Session is now refreshed, navigation handled by _layout.tsx
           }
         } else {
           await haptics.warning();
@@ -192,12 +196,14 @@ export default function LoginScreen() {
         resetRateLimit(rateLimitKey); // Reset on success
         logger.log("[Login] Login successful");
 
-        // Store credentials for biometric login (only if biometric is available)
+        // SECURITY: Store user email and enable biometric flag (NOT password)
+        // The refresh token from Supabase session is used for re-authentication
+        // This is more secure than storing raw passwords
         const capabilities = await getBiometricCapabilities();
         if (capabilities.isAvailable) {
           await secureSet("biometric_user_email", trimmedEmail);
-          await secureSet("biometric_user_password", trimmedPassword);
-          logger.log("[Login] Credentials stored for biometric login");
+          await secureSet("biometric_enabled", "true");
+          logger.log("[Login] Biometric login enabled (token-based)");
         }
 
         // Navigation will be handled automatically by _layout.tsx

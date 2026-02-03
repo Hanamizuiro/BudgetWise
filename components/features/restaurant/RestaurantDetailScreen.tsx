@@ -1,3 +1,4 @@
+import OptimizedImage from "@/components/common/OptimizedImage";
 import { SchoolYearBadge } from "@/components/common/SchoolYearBadge";
 import MenuTab from "@/components/features/restaurant/tabs/MenuTab";
 import OverviewTab from "@/components/features/restaurant/tabs/OverviewTab";
@@ -7,7 +8,7 @@ import ReviewForm from "@/components/features/reviews/ReviewForm";
 import { TIMING } from "@/constants/config";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { useMapFocus } from "@/contexts/MapFocusContext";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
   subscribeToDiningSpotsChanges,
   unsubscribeChannel,
@@ -20,7 +21,6 @@ import { RealtimeChannel } from "@supabase/supabase-js";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Image,
   Linking,
   StyleSheet,
   Text,
@@ -284,10 +284,11 @@ export default function RestaurantDetailScreen({
     >
       {/* Hero Image Header */}
       <View style={styles.heroContainer}>
-        <Image
-          source={{ uri: spot.image_url || undefined }}
+        <OptimizedImage
+          source={spot.image_url || require("@/assets/images/logo-bg.png")}
           style={styles.heroImage}
-          defaultSource={require("@/assets/images/logo-bg.png")}
+          contentFit="cover"
+          fallbackIcon="restaurant"
         />
 
         {/* Back Button */}

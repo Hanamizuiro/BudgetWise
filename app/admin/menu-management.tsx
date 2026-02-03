@@ -1,7 +1,7 @@
 import VariantManager from "@/components/features/admin/VariantManager";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
     createMenuCategory,
     createMenuItem,

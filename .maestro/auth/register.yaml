@@ -1,0 +1,85 @@
+# Registration Flow - Tests new user signup
+# Run: maestro test .maestro/auth/register.yaml
+
+appId: com.budgetwise.app
+name: Registration Flow
+
+---
+
+# Start fresh
+- launchApp:
+    clearState: true
+
+# Wait for app to load
+- waitForAnimationToEnd:
+    timeout: 5000
+
+# Navigate to registration
+- runFlow:
+    when:
+      visible: "Get Started"
+    commands:
+      - tapOn: "Get Started"
+      - waitForAnimationToEnd
+
+# Tap on sign up link
+- tapOn: "Sign up"
+- waitForAnimationToEnd
+
+# Verify we're on registration screen
+- assertVisible: "Create Account"
+
+# Test 1: Password validation
+- tapOn:
+    id: "fullname-input"
+- inputText: "Test User"
+- tapOn:
+    id: "email-input"
+- inputText: "newuser@test.com"
+- tapOn:
+    id: "password-input"
+- inputText: "weak"
+- tapOn:
+    id: "confirm-password-input"
+- inputText: "weak"
+- hideKeyboard
+- tapOn: "Create Account"
+- assertVisible: "Password must be at least 8 characters"
+
+# Clear password fields
+- tapOn:
+    id: "password-input"
+- eraseText: 10
+- tapOn:
+    id: "confirm-password-input"
+- eraseText: 10
+
+# Test 2: Password mismatch
+- tapOn:
+    id: "password-input"
+- inputText: "StrongPass123"
+- tapOn:
+    id: "confirm-password-input"
+- inputText: "DifferentPass123"
+- hideKeyboard
+- tapOn: "Create Account"
+- assertVisible: "Passwords do not match"
+
+# Clear password fields
+- tapOn:
+    id: "confirm-password-input"
+- eraseText: 20
+
+# Test 3: Valid registration (might fail if email exists)
+- tapOn:
+    id: "confirm-password-input"
+- inputText: "StrongPass123"
+- hideKeyboard
+- tapOn: "Create Account"
+
+# Wait for registration to process
+- waitForAnimationToEnd:
+    timeout: 10000
+
+# Take screenshot of result
+- takeScreenshot: "registration-result"

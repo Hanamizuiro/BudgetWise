@@ -1,5 +1,6 @@
+import OptimizedImage from "@/components/common/OptimizedImage";
 import { ThemedText } from "@/components/ui/ThemedComponents";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
   getPlatformGrowthData,
   getPlatformSalesOverview,
@@ -15,7 +16,6 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Dimensions,
-  Image,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -427,9 +427,12 @@ export default function PlatformAnalytics() {
               </View>
 
               {spot.image_url ? (
-                <Image
-                  source={{ uri: spot.image_url }}
+                <OptimizedImage
+                  source={spot.image_url}
                   style={styles.spotImage}
+                  contentFit="cover"
+                  fallbackIcon="restaurant"
+                  fallbackIconSize={20}
                 />
               ) : (
                 <View

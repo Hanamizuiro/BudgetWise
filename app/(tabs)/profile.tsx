@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/ThemedComponents";
 import { APP_INFO } from "@/constants/config";
 import { useAuth } from "@/contexts/AuthContext";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { checkIsAdmin } from "@/services/adminService";
 import { getPriceChangeNotifications } from "@/services/notificationService";
@@ -25,6 +25,7 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
+  Text,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -229,7 +230,7 @@ export default function ProfileScreen() {
           ]}
           onPress={() => {
             haptics.light();
-            router.push("/notifications");
+            router.push("/notifications" as "/settings");
           }}
           accessibilityLabel={`Notifications${unreadNotifications > 0 ? `, ${unreadNotifications} unread` : ""}`}
           accessibilityRole="button"

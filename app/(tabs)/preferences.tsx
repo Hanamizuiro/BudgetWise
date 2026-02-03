@@ -4,7 +4,7 @@ import {
   ThemedText,
 } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { isOnline } from "@/services/networkDetector";
 import {
   loadPreferences,

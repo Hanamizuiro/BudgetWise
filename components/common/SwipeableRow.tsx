@@ -7,7 +7,7 @@
  * Uses react-native-gesture-handler and Reanimated for smooth 60fps animations.
  */
 
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useRef } from "react";

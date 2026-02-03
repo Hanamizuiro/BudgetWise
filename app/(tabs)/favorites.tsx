@@ -7,8 +7,8 @@ import OfflineIndicator, {
 } from "@/components/features/offline/OfflineIndicator";
 import RestaurantDetailScreen from "@/components/features/restaurant/RestaurantDetailScreen";
 import { useFavorites } from "@/contexts/FavoritesContext";
-import { useNetwork } from "@/contexts/NetworkContext";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useNetworkCompat as useNetwork } from "@/stores/networkStore";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import type { Favorite } from "@/services/favoritesService";
 import { DiningSpot, formatPriceRange } from "@/services/restaurantService";

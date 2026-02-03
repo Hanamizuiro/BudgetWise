@@ -14,32 +14,11 @@ const mockOrder = jest.fn();
 const mockLimit = jest.fn();
 const mockRpc = jest.fn();
 const mockMaybeSingle = jest.fn();
-
-// Chain mock builder
-const createQueryBuilder = () => {
-  const builder: Record<string, jest.Mock> = {
-    select: mockSelect,
-    single: mockSingle,
-    eq: mockEq,
-    gt: mockGt,
-    lte: mockLte,
-    not: mockNot,
-    order: mockOrder,
-    limit: mockLimit,
-    maybeSingle: mockMaybeSingle,
-  };
-
-  // Make each method return the builder for chaining
-  Object.values(builder).forEach((mock) => {
-    mock.mockReturnValue(builder);
-  });
-
-  return builder;
-};
+const mockFrom = jest.fn();
 
 jest.mock("@/services/supabase", () => ({
   supabase: {
-    from: jest.fn(() => createQueryBuilder()),
+    from: (...args: unknown[]) => mockFrom(...args),
     rpc: (...args: unknown[]) => mockRpc(...args),
   },
 }));
@@ -129,15 +108,41 @@ describe("Restaurant Service", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    // Reset query builder for each test
-    mockSelect.mockReturnValue({ eq: mockEq, single: mockSingle, order: mockOrder, gt: mockGt, lte: mockLte, not: mockNot, limit: mockLimit });
-    mockEq.mockReturnValue({ eq: mockEq, single: mockSingle, order: mockOrder });
-    mockGt.mockReturnValue({ order: mockOrder, limit: mockLimit });
-    mockOrder.mockReturnValue({ order: mockOrder, limit: mockLimit, eq: mockEq });
-    mockLte.mockReturnValue({ not: mockNot });
-    mockNot.mockReturnValue({ data: mockSpots, error: null });
-    mockLimit.mockReturnValue({ data: mockSpots, error: null });
-    mockSingle.mockReturnValue({ data: mockDiningSpot, error: null });
+    
+    // Create a chainable mock object that also acts as a Promise
+    const createChain = (data: unknown[] | unknown | null, error: unknown = null) => {
+      const chain: Record<string, jest.Mock> & { then: jest.Mock } = {
+        select: mockSelect,
+        single: mockSingle,
+        eq: mockEq,
+        gt: mockGt,
+        lte: mockLte,
+        not: mockNot,
+        order: mockOrder,
+        limit: mockLimit,
+        maybeSingle: mockMaybeSingle,
+        // Make the chain thenable (awaitable)
+        then: jest.fn((resolve) => resolve({ data, error })),
+      };
+      return chain;
+    };
+    
+    // Default chain returns mockSpots
+    const defaultChain = createChain(mockSpots);
+    const singleChain = createChain(null);
+    singleChain.then = jest.fn((resolve) => resolve({ data: mockDiningSpot, error: null }));
+    
+    // Setup the mock chain
+    mockFrom.mockReturnValue(defaultChain);
+    mockSelect.mockReturnValue(defaultChain);
+    mockEq.mockReturnValue(defaultChain);
+    mockGt.mockReturnValue(defaultChain);
+    mockOrder.mockReturnValue(defaultChain);
+    mockLte.mockReturnValue(defaultChain);
+    mockNot.mockReturnValue(defaultChain);
+    mockLimit.mockReturnValue(defaultChain);
+    mockSingle.mockReturnValue(singleChain);
+    mockMaybeSingle.mockReturnValue({ data: null, error: null });
   });
 
   describe("calculateDistance", () => {
@@ -214,25 +219,20 @@ describe("Restaurant Service", () => {
 
   describe("getDiningSpots", () => {
     it("should fetch all dining spots without filter", async () => {
-      mockNot.mockReturnValue({ data: mockSpots, error: null });
-
+      // The chain already returns mockSpots by default from beforeEach
       const spots = await getDiningSpots();
 
-      expect(supabase.from).toHaveBeenCalledWith("dining_spots");
+      expect(mockFrom).toHaveBeenCalledWith("dining_spots");
       expect(spots).toEqual(mockSpots);
     });
 
     it("should filter by maxBudget", async () => {
-      mockNot.mockReturnValue({ data: [mockDiningSpot], error: null });
-
       await getDiningSpots(100);
 
       expect(mockLte).toHaveBeenCalledWith("min_price", 100);
     });
 
     it("should sort by distance when sortBy is closest", async () => {
-      mockNot.mockReturnValue({ data: mockSpots, error: null });
-
       const userLocation = { latitude: 14.8578, longitude: 120.8136 };
       const spots = (await getDiningSpots(
         undefined,
@@ -246,8 +246,6 @@ describe("Restaurant Service", () => {
     });
 
     it("should sort by rating when sortBy is highest-rated", async () => {
-      mockNot.mockReturnValue({ data: mockSpots, error: null });
-
       const spots = await getDiningSpots(undefined, "highest-rated");
 
       // Higher rated should come first
@@ -257,10 +255,17 @@ describe("Restaurant Service", () => {
     });
 
     it("should handle database errors gracefully", async () => {
-      mockNot.mockReturnValue({
-        data: null,
-        error: { message: "Database error" },
-      });
+      // Create an error-returning chain
+      const errorChain = {
+        select: mockSelect,
+        eq: mockEq,
+        lte: mockLte,
+        not: mockNot,
+        then: jest.fn((resolve) => resolve({ data: null, error: { message: "Database error" } })),
+      };
+      mockFrom.mockReturnValue(errorChain);
+      mockSelect.mockReturnValue(errorChain);
+      mockEq.mockReturnValue(errorChain);
 
       const spots = await getDiningSpots();
 
@@ -274,7 +279,7 @@ describe("Restaurant Service", () => {
 
       const spot = await getDiningSpotById("spot-123");
 
-      expect(supabase.from).toHaveBeenCalledWith("dining_spots");
+      expect(mockFrom).toHaveBeenCalledWith("dining_spots");
       expect(mockEq).toHaveBeenCalledWith("id", "spot-123");
       expect(spot).toEqual(mockDiningSpot);
     });
@@ -323,7 +328,11 @@ describe("Restaurant Service", () => {
 
   describe("getTopRatedRestaurants", () => {
     it("should return restaurants sorted by rating", async () => {
-      mockLimit.mockReturnValue({ data: mockSpots, error: null });
+      // Create a thenable chain for limit
+      const limitChain = {
+        then: jest.fn((resolve) => resolve({ data: mockSpots, error: null })),
+      };
+      mockLimit.mockReturnValue(limitChain);
 
       const spots = await getTopRatedRestaurants(10);
 
@@ -336,7 +345,11 @@ describe("Restaurant Service", () => {
 
   describe("getTopReviewedRestaurants", () => {
     it("should return restaurants sorted by review count", async () => {
-      mockLimit.mockReturnValue({ data: mockSpots, error: null });
+      // Create a thenable chain for limit
+      const limitChain = {
+        then: jest.fn((resolve) => resolve({ data: mockSpots, error: null })),
+      };
+      mockLimit.mockReturnValue(limitChain);
 
       const spots = await getTopReviewedRestaurants(10);
 
@@ -349,7 +362,11 @@ describe("Restaurant Service", () => {
 
   describe("getPersonalizedRecommendations", () => {
     it("should return fallback for missing userId", async () => {
-      mockLimit.mockReturnValue({ data: mockSpots, error: null });
+      // Create a thenable chain for limit (used in fallback)
+      const limitChain = {
+        then: jest.fn((resolve) => resolve({ data: mockSpots, error: null })),
+      };
+      mockLimit.mockReturnValue(limitChain);
 
       const spots = await getPersonalizedRecommendations("", 10);
 
@@ -377,18 +394,35 @@ describe("Restaurant Service", () => {
     });
 
     it("should fall back when preferences query fails", async () => {
+      // Setup preferences query to fail
       mockMaybeSingle.mockReturnValue({
         data: null,
         error: { message: "Error" },
       });
-      mockSelect.mockReturnValue({ eq: mockEq });
-      mockEq.mockReturnValue({ maybeSingle: mockMaybeSingle });
-      mockLimit.mockReturnValue({ data: mockSpots, error: null });
+      
+      // Create the preferences chain: from().select().eq().maybeSingle()
+      const preferencesEq = jest.fn().mockReturnValue({ maybeSingle: mockMaybeSingle });
+      const preferencesSelect = jest.fn().mockReturnValue({ eq: preferencesEq });
+      
+      // Create the fallback chain for getTopReviewedRestaurants: from().select().gt().order().order().limit()
+      const limitChain = {
+        then: jest.fn((resolve) => resolve({ data: mockSpots, error: null })),
+      };
+      const orderChain2 = jest.fn().mockReturnValue({ limit: jest.fn().mockReturnValue(limitChain) });
+      const orderChain1 = jest.fn().mockReturnValue({ order: orderChain2 });
+      const gtChain = jest.fn().mockReturnValue({ order: orderChain1 });
+      const fallbackSelect = jest.fn().mockReturnValue({ gt: gtChain });
+      
+      // First call is for preferences, second is for fallback
+      mockFrom
+        .mockReturnValueOnce({ select: preferencesSelect })  // Preferences query
+        .mockReturnValueOnce({ select: fallbackSelect });    // Fallback query
 
       const spots = await getPersonalizedRecommendations("user-123");
 
       // Should return some data from fallback
       expect(spots).toBeDefined();
+      expect(spots.length).toBeGreaterThan(0);
     });
   });
 
@@ -405,17 +439,17 @@ describe("Restaurant Service", () => {
 
     it("should fetch from server when online", async () => {
       (isOnline as jest.Mock).mockReturnValue(true);
-      mockNot.mockReturnValue({ data: mockSpots, error: null });
+      // The chain is already set up to return mockSpots from beforeEach
 
       const spots = await getDiningSpotsOffline();
 
-      expect(supabase.from).toHaveBeenCalledWith("dining_spots");
+      expect(mockFrom).toHaveBeenCalledWith("dining_spots");
       expect(spots).toEqual(mockSpots);
     });
 
     it("should cache data after successful fetch", async () => {
       (isOnline as jest.Mock).mockReturnValue(true);
-      mockNot.mockReturnValue({ data: mockSpots, error: null });
+      // The chain is already set up to return mockSpots from beforeEach
 
       await getDiningSpotsOffline();
 
@@ -424,7 +458,19 @@ describe("Restaurant Service", () => {
 
     it("should fall back to cache when server fails", async () => {
       (isOnline as jest.Mock).mockReturnValue(true);
-      mockNot.mockReturnValue({ data: null, error: { message: "Error" } });
+      
+      // Create an error-returning thenable chain
+      const errorChain = {
+        select: mockSelect,
+        eq: mockEq,
+        lte: mockLte,
+        not: mockNot,
+        then: jest.fn((resolve) => resolve({ data: null, error: { message: "Error" } })),
+      };
+      mockFrom.mockReturnValue(errorChain);
+      mockSelect.mockReturnValue(errorChain);
+      mockEq.mockReturnValue(errorChain);
+      
       (getCachedDiningSpots as jest.Mock).mockResolvedValueOnce(mockSpots);
 
       const spots = await getDiningSpotsOffline();
@@ -433,21 +479,4 @@ describe("Restaurant Service", () => {
       expect(spots).toEqual(mockSpots);
     });
   });
-});
-
-describe("Search Functions", () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
-
-  // These tests verify the search functionality
-  // which combines restaurant, menu item, and service searches
-});
-
-describe("Menu Item Functions", () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
-
-  // Tests for getMenuItemsForRestaurant, etc.
 });

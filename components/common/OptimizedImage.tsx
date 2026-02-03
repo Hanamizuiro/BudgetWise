@@ -11,7 +11,7 @@
  * Uses expo-image under the hood for best performance
  */
 
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import { Image, ImageContentFit, ImageSource, ImageStyle } from "expo-image";

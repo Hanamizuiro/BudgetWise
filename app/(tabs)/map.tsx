@@ -7,16 +7,14 @@ import LongPressLocationPopup, {
 import MapLayerToggle from "@/components/features/map/MapLayerToggle";
 import NavigationPanel from "@/components/features/map/NavigationPanel";
 import SearchBar from "@/components/features/map/SearchBar";
-import TravelModeSelector, {
-  TravelMode,
-} from "@/components/features/map/TravelModeSelector";
+import TravelModeSelector from "@/components/features/map/TravelModeSelector";
 import RestaurantBottomSheet from "@/components/features/restaurant/RestaurantBottomSheet";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { LOCATION, NAVIGATION, TIMING } from "@/constants/config";
 import { useAuth } from "@/contexts/AuthContext";
 import { useMapFocus } from "@/contexts/MapFocusContext";
-import { useTheme } from "@/contexts/ThemeContext";
 import { useDebounce } from "@/hooks/useDebounce";
+import { TravelMode } from "@/hooks/useMapRouting";
 import { getDirections as getMapboxDirections } from "@/services/mapboxDirections";
 import { isOnline } from "@/services/networkDetector";
 import {
@@ -29,7 +27,8 @@ import {
   getDiningSpotsOffline,
 } from "@/services/restaurantService";
 import { useMapLayerStore } from "@/stores";
-import { LineStringGeometry, RouteFeature, RouteStep } from "@/types";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { DiningSpotWithHighlight, LineStringGeometry, RouteFeature, RouteStep } from "@/types";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import {
@@ -681,7 +680,7 @@ const MapScreen: React.FC = () => {
                       "[Map] Arrived at destination:",
                       navigationDestination.name,
                     );
-                    haptics.notification("success");
+                    haptics.success();
                     showAlert({
                       title: "You've Arrived! 🎉",
                       message: `You have arrived at ${navigationDestination.name}`,
@@ -723,7 +722,7 @@ const MapScreen: React.FC = () => {
                     );
                     lastRerouteTimeRef.current = now;
                     setIsRerouting(true);
-                    haptics.impact("light"); // Subtle feedback for reroute
+                    haptics.light(); // Subtle feedback for reroute
                     // Reroute will be handled by a separate useEffect
                   }
 
@@ -940,13 +939,14 @@ const MapScreen: React.FC = () => {
     ) => {
       haptics.light();
 
-      if (menuItemId) {
-        (spot as any)._highlightedMenuItemId = menuItemId;
-      }
+      // Create a highlighted spot if there's a menu item to highlight
+      const spotToSelect: DiningSpot | DiningSpotWithHighlight = menuItemId
+        ? { ...spot, _highlightedMenuItemId: menuItemId }
+        : spot;
 
       logger.log("[Map] Marker pressed:", spot.name);
 
-      setSelectedSpot(spot);
+      setSelectedSpot(spotToSelect);
 
       setTimeout(() => {
         sheetRef.current?.snapToIndex(0);
@@ -1065,9 +1065,9 @@ const MapScreen: React.FC = () => {
           travelMode === "driving" ? "driving" : "walking",
         );
 
-        if (result && result.routes && result.routes.length > 0) {
-          const route = result.routes[0];
-          const routeCoords = route.geometry.coordinates;
+        if (result && result.route) {
+          const route = result.route;
+          const routeCoords = route.geometry.coordinates as [number, number][];
 
           const routeFeature: RouteFeature = {
             type: "Feature",
@@ -1082,7 +1082,7 @@ const MapScreen: React.FC = () => {
 
           setRouteGeoJSON(routeFeature);
           setFullRouteGeometry(routeFeature.geometry);
-          setRouteSteps(route.legs[0]?.steps || []);
+          setRouteSteps(route.steps || []);
           setTotalRouteDistance(route.distance || 0);
           setTotalRouteDuration(route.duration || 0);
           setEstimatedTimeRemaining(route.duration || 0);
@@ -1231,7 +1231,10 @@ const MapScreen: React.FC = () => {
       const routeFeature: RouteFeature = {
         type: "Feature" as const,
         properties: {},
-        geometry: result.route.geometry,
+        geometry: {
+          type: "LineString",
+          coordinates: result.route.geometry.coordinates as [number, number][],
+        },
       };
 
       // Map SDK steps to our RouteStep format
@@ -1586,7 +1589,7 @@ const MapScreen: React.FC = () => {
                 <View
                   style={styles.droppedPinMarker}
                   accessible={true}
-                  accessibilityLabel={`Dropped pin at ${longPressLocation.address || "selected location"}`}
+                  accessibilityLabel="Dropped pin at selected location"
                   accessibilityRole="image"
                 >
                   <Ionicons name="pin" size={32} color={theme.colors.primary} />
@@ -1747,8 +1750,8 @@ const MapScreen: React.FC = () => {
         <TravelModeSelector
           selectedMode={travelMode}
           onModeChange={handleTravelModeChange}
-          estimatedDuration={estimatedTimeRemaining}
-          distance={distanceToDestination || 0}
+          duration={estimatedTimeRemaining ? `${Math.round(estimatedTimeRemaining / 60)} min` : undefined}
+          distance={distanceToDestination ? `${(distanceToDestination / 1000).toFixed(1)} km` : undefined}
           isLoading={isLoadingRoute}
         />
       )}

@@ -104,6 +104,18 @@ module.exports = () => {
             faceIDPermission: "Allow BudgetWise to use Face ID for secure authentication."
           }
         ],
+        // Sentry for error tracking (free tier: 5,000 errors/month)
+        // To enable: set SENTRY_DSN in your environment variables
+        [
+          "@sentry/react-native/expo",
+          {
+            organization: process.env.SENTRY_ORG || "your-org",
+            project: process.env.SENTRY_PROJECT || "budgetwise",
+            // Disables source map upload during development
+            // Set to true and add SENTRY_AUTH_TOKEN for production builds
+            uploadSourceMaps: process.env.SENTRY_AUTH_TOKEN ? true : false,
+          },
+        ],
       ],
       experiments: {
         typedRoutes: true,
@@ -114,6 +126,8 @@ module.exports = () => {
         eas: {
           projectId: "3db7e316-51ea-40a5-b2ba-dcb15f8dab2b",
         },
+        // Sentry DSN for error tracking (free tier)
+        SENTRY_DSN: process.env.SENTRY_DSN,
         // Map EAS Secrets to app config so they're accessible at runtime
         EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
         EXPO_PUBLIC_SUPABASE_ANON_KEY:

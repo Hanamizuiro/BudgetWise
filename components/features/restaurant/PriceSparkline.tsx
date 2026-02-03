@@ -5,7 +5,7 @@
  * Shows up/down trend and price change percentage.
  */
 
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
   getMenuItemPriceHistory,
   PriceHistoryRecord,

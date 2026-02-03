@@ -1,17 +1,22 @@
 /**
  * Input Validation Utilities
- * Provides reusable validation functions for forms
+ *
+ * Uses libphonenumber-js for phone validation and integrates with
+ * Zod schemas from lib/validations.ts for complex form validation.
+ *
+ * For form validation with react-hook-form, prefer using Zod schemas
+ * from lib/validations.ts with @hookform/resolvers/zod.
  */
+
+import {
+  isValidPhoneNumber,
+  parsePhoneNumber,
+  CountryCode,
+  AsYouType,
+} from 'libphonenumber-js';
 
 /**
  * RFC 5322 compliant email validation regex
- * More comprehensive than basic patterns, handles:
- * - Standard addresses: user@domain.com
- * - Subdomains: user@mail.domain.com
- * - Plus addressing: user+tag@domain.com
- * - Hyphenated domains: user@my-domain.com
- * - Numbers in local part: user123@domain.com
- * - Dots in local part: first.last@domain.com
  */
 const EMAIL_REGEX = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
 
@@ -22,18 +27,18 @@ const EMAIL_REGEX = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-
  */
 export const validateEmail = (email: string): boolean => {
   const trimmed = email.trim();
-  
+
   // Basic length checks
   if (trimmed.length === 0 || trimmed.length > 254) {
     return false;
   }
-  
+
   // Check local part length (before @)
   const atIndex = trimmed.indexOf('@');
   if (atIndex === -1 || atIndex > 64) {
     return false;
   }
-  
+
   return EMAIL_REGEX.test(trimmed);
 };
 
@@ -44,23 +49,23 @@ export const validateEmail = (email: string): boolean => {
  */
 export const validatePassword = (password: string): string | null => {
   const trimmed = password.trim();
-  
+
   if (trimmed.length < 8) {
     return 'Password must be at least 8 characters long';
   }
-  
+
   if (!/[A-Z]/.test(trimmed)) {
     return 'Password must contain at least one uppercase letter';
   }
-  
+
   if (!/[a-z]/.test(trimmed)) {
     return 'Password must contain at least one lowercase letter';
   }
-  
+
   if (!/[0-9]/.test(trimmed)) {
     return 'Password must contain at least one number';
   }
-  
+
   return null;
 };
 
@@ -73,15 +78,103 @@ export const sanitizeInput = (input: string): string => {
   return input.trim().replace(/\s+/g, ' ');
 };
 
+// ============================================================================
+// Phone Number Validation (using libphonenumber-js)
+// ============================================================================
+
 /**
- * Validates phone number format (Philippine format)
+ * Validates phone number using libphonenumber-js
+ * Supports international formats and various input styles
+ *
  * @param phone - Phone number to validate
+ * @param defaultCountry - Default country code (defaults to PH for Philippines)
  * @returns true if valid, false otherwise
  */
-export const validatePhoneNumber = (phone: string): boolean => {
-  // Philippine phone format: +639XXXXXXXXX or 09XXXXXXXXX
-  const phoneRegex = /^(\+639|09)\d{9}$/;
-  return phoneRegex.test(phone.replace(/\s/g, ''));
+export const validatePhoneNumber = (
+  phone: string,
+  defaultCountry: CountryCode = 'PH'
+): boolean => {
+  if (!phone || typeof phone !== 'string') {
+    return false;
+  }
+
+  const cleaned = phone.replace(/\s/g, '');
+  if (cleaned.length < 7) {
+    return false;
+  }
+
+  try {
+    return isValidPhoneNumber(cleaned, defaultCountry);
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Validates Philippine phone number specifically
+ * Handles formats: +639XXXXXXXXX, 09XXXXXXXXX, 9XXXXXXXXX
+ *
+ * @param phone - Phone number to validate
+ * @returns true if valid Philippine number, false otherwise
+ */
+export const validatePhilippinePhone = (phone: string): boolean => {
+  return validatePhoneNumber(phone, 'PH');
+};
+
+/**
+ * Parse and format phone number
+ *
+ * @param phone - Phone number to parse
+ * @param defaultCountry - Default country code
+ * @returns Parsed phone number info or null if invalid
+ */
+export const parsePhone = (
+  phone: string,
+  defaultCountry: CountryCode = 'PH'
+): {
+  isValid: boolean;
+  country?: CountryCode;
+  nationalNumber?: string;
+  internationalFormat?: string;
+  nationalFormat?: string;
+  e164?: string;
+} | null => {
+  if (!phone) return null;
+
+  try {
+    const parsed = parsePhoneNumber(phone, defaultCountry);
+    if (!parsed) return null;
+
+    return {
+      isValid: parsed.isValid(),
+      country: parsed.country,
+      nationalNumber: parsed.nationalNumber,
+      internationalFormat: parsed.formatInternational(),
+      nationalFormat: parsed.formatNational(),
+      e164: parsed.format('E.164'),
+    };
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Format phone number as user types
+ *
+ * @param phone - Partial phone number input
+ * @param defaultCountry - Default country code
+ * @returns Formatted phone string
+ */
+export const formatPhoneAsYouType = (
+  phone: string,
+  defaultCountry: CountryCode = 'PH'
+): string => {
+  try {
+    const formatter = new AsYouType(defaultCountry);
+    return formatter.input(phone);
+  } catch {
+    return phone;
+  }
 };
 
 /**

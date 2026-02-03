@@ -1,10 +1,10 @@
-import { useTheme } from "@/contexts/ThemeContext";
+import OptimizedImage from "@/components/common/OptimizedImage";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
-import React, { useState } from "react";
+import React, { memo, useCallback, useState } from "react";
 import {
-    Image,
     ScrollView,
     StyleSheet,
     Text,
@@ -93,7 +93,12 @@ export default function DiscussionScreen() {
       <View style={styles.postHeader}>
         <View style={styles.authorInfo}>
           {item.author.avatar ? (
-            <Image source={{ uri: item.author.avatar }} style={styles.avatar} />
+            <OptimizedImage 
+              source={item.author.avatar} 
+              style={styles.avatar}
+              contentFit="cover"
+              fallbackIcon="person"
+            />
           ) : (
             <View
               style={[

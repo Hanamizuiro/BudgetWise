@@ -1,9 +1,9 @@
-﻿import RestaurantCard from "@/components/common/RestaurantCard";
+import RestaurantCard from "@/components/common/RestaurantCard";
 import { LoadingScreenSkeleton } from "@/components/common/SkeletonLoader";
 import RecommendationSectionComponent from "@/components/features/recommendations/RecommendationSection";
 import RestaurantDetailScreen from "@/components/features/restaurant/RestaurantDetailScreen";
 import { useAuth } from "@/contexts/AuthContext";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useRecommendations } from "@/hooks/useRecommendations";
 import {
@@ -17,7 +17,7 @@ import {
 } from "@/services/realtimeSync";
 import {
   DiningSpot,
-  getAllDiningSpots,
+  getDiningSpots,
   getPersonalizedRecommendationsOffline,
   getTopReviewedRestaurants,
 } from "@/services/restaurantService";
@@ -88,7 +88,7 @@ const RecommendedScreen: React.FC = () => {
   useEffect(() => {
     const loadAllSpots = async () => {
       try {
-        const spots = await getAllDiningSpots();
+        const spots = await getDiningSpots();
         if (isMountedRef.current) {
           setAllSpots(spots);
         }

@@ -1,7 +1,7 @@
 // Themed UI Components for Budget Wise
 // Reusable components with consistent styling and dark mode support
 
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import {

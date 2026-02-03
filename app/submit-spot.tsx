@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/ThemedComponents";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
   SpotSubmissionFormData,
   spotSubmissionSchema,
@@ -991,10 +991,10 @@ export default function SubmitSpotScreen() {
                   <View
                     style={[
                       styles.sectionIcon,
-                      { backgroundColor: colors.secondaryBackground },
+                      { backgroundColor: colors.backgroundSecondary },
                     ]}
                   >
-                    <Ionicons name="image" size={18} color={colors.secondary} />
+                    <Ionicons name="image" size={18} color={colors.textSecondary} />
                   </View>
                   <ThemedText variant="body" weight="bold">
                     Store Image

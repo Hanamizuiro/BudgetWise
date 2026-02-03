@@ -26,7 +26,8 @@
  * ```
  */
 
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { TIMING } from "@/constants/config";
 import LottieView from "lottie-react-native";
 import React, { useEffect, useRef } from "react";
 import { Dimensions, StyleSheet, Text, View } from "react-native";
@@ -440,7 +441,7 @@ export const LottieSuccess: React.FC<LottieSuccessProps> = ({
         autoPlay
         loop={false}
         onAnimationFinish={() => {
-          setTimeout(() => onComplete?.(), 500);
+          setTimeout(() => onComplete?.(), TIMING.ANIMATION_LONG);
         }}
         colorFilters={[
           { keypath: "Circle", color: theme.colors.success || "#10B981" },

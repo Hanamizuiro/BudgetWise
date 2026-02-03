@@ -5,7 +5,7 @@
  * Shows ETA and distance for the current route
  */
 
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { TravelMode } from "@/hooks/useMapRouting";
 import { haptics } from "@/utils/haptics";
 import { Ionicons } from "@expo/vector-icons";

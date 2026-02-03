@@ -7,8 +7,13 @@ export { FavoritesProvider, useFavorites } from "./FavoritesContext";
 // Export reviews context and hook (with optimistic updates)
 export { ReviewsProvider, useReviews } from "./ReviewsContext";
 
-// Export theme context and hook
-export { ThemeProvider, useTheme } from "./ThemeContext";
+// Export theme from Zustand store (ThemeContext is deprecated)
+export {
+  useThemeCompat as useTheme,
+  useThemeStore,
+  useIsDark,
+  useThemeColors,
+} from "@/stores/themeStore";
 
 // Export map focus context and hook
 export { MapFocusProvider, useMapFocus } from "./MapFocusContext";
@@ -16,13 +21,14 @@ export { MapFocusProvider, useMapFocus } from "./MapFocusContext";
 // Export search context and hook
 export { SearchProvider, useSearch } from "./SearchContext";
 
-// Export network context and hooks
+// Export network from Zustand store (NetworkContext is deprecated)
 export {
-  NetworkProvider,
   useIsOffline,
-  useNetwork,
+  useIsOnline,
+  useNetworkCompat as useNetwork,
+  useNetworkStore,
   useSyncStatus,
-} from "./NetworkContext";
+} from "@/stores/networkStore";
 
 // Export notification context and hook
 export { NotificationProvider, useNotifications } from "./NotificationContext";

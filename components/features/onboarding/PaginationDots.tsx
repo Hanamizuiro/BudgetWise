@@ -1,4 +1,4 @@
-import { useTheme } from '@/contexts/ThemeContext';
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import React from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 

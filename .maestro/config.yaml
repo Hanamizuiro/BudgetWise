@@ -1,0 +1,15 @@
+# Shared configuration for Maestro tests
+# See: https://maestro.mobile.dev/reference/configuration
+
+appId: com.budgetwise.app
+
+# Environment variables available in all flows
+env:
+  TEST_EMAIL: test@budgetwise.com
+  TEST_PASSWORD: TestPassword123!
+  
+# Default timeouts
+initFlow:
+  - launchApp:
+      clearState: true
+      clearKeychain: true

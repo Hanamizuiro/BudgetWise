@@ -1,4 +1,4 @@
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { PriceHistoryRecord } from "@/services/priceHistoryService";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useMemo, useState } from "react";

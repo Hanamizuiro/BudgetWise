@@ -6,7 +6,7 @@
 
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { useAuth } from "@/contexts/AuthContext";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { removeVote, voteOnReview } from "@/services/reviewsService";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";

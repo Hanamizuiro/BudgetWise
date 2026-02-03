@@ -58,13 +58,14 @@ const mockSession = {
   refresh_token: 'test-refresh-token',
   expires_in: 3600,
   expires_at: Date.now() / 1000 + 3600,
-  token_type: 'bearer',
+  token_type: 'bearer' as const,
 };
 
 const mockProfile = {
   id: 'test-user-id',
+  email: 'test@example.com',
   full_name: 'Test User',
-  avatar_url: null,
+  avatar_url: undefined,
   role: 'user' as const,
   created_at: '2024-01-01T00:00:00.000Z',
   updated_at: '2024-01-01T00:00:00.000Z',

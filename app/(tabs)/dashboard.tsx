@@ -5,8 +5,9 @@
 
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { getOwnedRestaurants } from "@/services/restaurantService";
+import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
@@ -16,7 +17,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import OwnerDashboardScreen from "../(owner)/dashboard";
+import OwnerDashboardScreen from "@/app/(owner)/dashboard";
 
 export default function DashboardTabScreen() {
   const { user } = useAuth();
@@ -33,7 +34,8 @@ export default function DashboardTabScreen() {
     try {
       const ownedRestaurants = await getOwnedRestaurants(true);
       setHasOwnedSpots(ownedRestaurants && ownedRestaurants.length > 0);
-    } catch {
+    } catch (error) {
+      logger.error('[Dashboard] Failed to check restaurant ownership:', error);
       setHasOwnedSpots(false);
     }
     setIsLoading(false);

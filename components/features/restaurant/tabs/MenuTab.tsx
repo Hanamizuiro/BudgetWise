@@ -4,7 +4,7 @@ import { CalorieDisplay } from "@/components/features/restaurant/CalorieDisplay"
 import { NutritionalInfoModal } from "@/components/features/restaurant/NutritionalInfoModal";
 import PriceSparkline from "@/components/features/restaurant/PriceSparkline";
 import { SmartFoodDescription } from "@/components/features/restaurant/SmartFoodDescription";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
   getRestaurantMenuOffline,
   MenuCategoryWithItems,
@@ -356,7 +356,7 @@ export default function MenuTab({
             accessibilityLabel={menuItemLabel(
               item.name,
               currentPrice,
-              item.description,
+              item.description ?? undefined,
               item.is_available ?? true,
               item.calories ?? undefined,
             )}

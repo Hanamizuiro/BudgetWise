@@ -1,7 +1,7 @@
 import PlatformAnalytics from "@/components/features/admin/PlatformAnalytics";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { checkIsAdmin } from "@/services/adminService";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";

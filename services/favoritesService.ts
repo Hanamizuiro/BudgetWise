@@ -147,8 +147,12 @@ export const removeFavorite = async (
       await syncQueue.enqueue("REMOVE_FAVORITE", { userId, restaurantId }, { priority: 2 });
       
       // Optimistically update cache
-      const cached = await getCachedFavorites(userId) || [];
-      const filtered = cached.filter((f: any) => f.restaurant_id !== restaurantId);
+      interface CachedFavorite {
+        restaurant_id: string;
+        [key: string]: unknown;
+      }
+      const cached = (await getCachedFavorites(userId) || []) as CachedFavorite[];
+      const filtered = cached.filter((f) => f.restaurant_id !== restaurantId);
       await cacheFavorites(userId, filtered);
       
       return { error: null };
@@ -171,8 +175,12 @@ export const removeFavorite = async (
     }
 
     // Update cache
-    const cached = await getCachedFavorites(userId) || [];
-    const filtered = cached.filter((f: any) => f.restaurant_id !== restaurantId);
+    interface CachedFavorite {
+      restaurant_id: string;
+      [key: string]: unknown;
+    }
+    const cached = (await getCachedFavorites(userId) || []) as CachedFavorite[];
+    const filtered = cached.filter((f) => f.restaurant_id !== restaurantId);
     await cacheFavorites(userId, filtered);
 
     return { error: null };
@@ -193,7 +201,7 @@ export const getFavorites = async (
   userId: string,
   options?: { page?: number; pageSize?: number }
 ): Promise<{
-  data: any[];
+  data: Favorite[];
   error: Error | null;
   hasMore?: boolean;
   totalCount?: number;
@@ -323,8 +331,12 @@ export const isFavorite = async (
 ): Promise<{ isFavorite: boolean; error: Error | null; fromCache?: boolean }> => {
   // If offline, check from cache
   if (!isOnline()) {
-    const cached = await getCachedFavorites(userId);
-    const isFav = cached?.some((f: any) => f.restaurant_id === restaurantId) || false;
+    interface CachedFavorite {
+      restaurant_id: string;
+      [key: string]: unknown;
+    }
+    const cached = (await getCachedFavorites(userId)) as CachedFavorite[] | null;
+    const isFav = cached?.some((f) => f.restaurant_id === restaurantId) || false;
     return { isFavorite: isFav, error: null, fromCache: true };
   }
 
@@ -456,12 +468,14 @@ export const toggleFavorite = async (
   }
 };
 
+import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
+
 /**
  * Subscribe to real-time changes in user's favorites
  */
 export const subscribeFavorites = (
   userId: string,
-  callback: (payload: any) => void
+  callback: (payload: RealtimePostgresChangesPayload<{ [key: string]: unknown }>) => void
 ): RealtimeChannel => {
   const channel = supabase
     .channel(`favorites:${userId}`)

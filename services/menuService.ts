@@ -1019,7 +1019,7 @@ export async function deleteMenuItemVariant(variantId: string): Promise<void> {
       }
 
       // Clear menu cache for this restaurant
-      const menuItemData = variant.menu_item as { dining_spot_id: string } | null;
+      const menuItemData = variant.menu_item as unknown as { dining_spot_id: string } | null;
       if (menuItemData?.dining_spot_id) {
         clearMenuCache(menuItemData.dining_spot_id);
       }

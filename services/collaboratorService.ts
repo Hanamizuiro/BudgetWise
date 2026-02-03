@@ -152,7 +152,8 @@ export const acceptInvite = async (
       return { success: false, error: "Invalid or expired invite code" };
     }
 
-    const spot = invite.dining_spots as { name: string; owner_id: string };
+    // Supabase returns joined table as object (single relation)
+    const spot = invite.dining_spots as unknown as { name: string; owner_id: string };
 
     // Check if user is not the owner (can't collaborate on own store)
     if (spot.owner_id === user.user.id) {
@@ -284,9 +285,18 @@ export const getMyCollaborations = async (): Promise<
     }
 
     // Get owner profiles
-    const ownerIds = collaborations
-      .map((c: any) => c.dining_spots?.owner_id)
-      .filter(Boolean);
+    interface CollaborationRow {
+      dining_spot_id: string;
+      dining_spots: {
+        id: string;
+        name: string;
+        owner_id: string;
+      } | null;
+    }
+    const typedCollaborations = collaborations as unknown as CollaborationRow[];
+    const ownerIds = typedCollaborations
+      .map((c) => c.dining_spots?.owner_id)
+      .filter((id): id is string => Boolean(id));
 
     const { data: ownerProfiles } = await supabase
       .from("users_profiles")
@@ -297,10 +307,10 @@ export const getMyCollaborations = async (): Promise<
       ownerProfiles?.map((p) => [p.id, p.full_name]) || []
     );
 
-    return collaborations.map((c: any) => ({
-      id: c.dining_spots.id,
-      name: c.dining_spots.name,
-      owner_name: ownerMap.get(c.dining_spots.owner_id) || "Unknown",
+    return typedCollaborations.map((c) => ({
+      id: c.dining_spots!.id,
+      name: c.dining_spots!.name,
+      owner_name: ownerMap.get(c.dining_spots!.owner_id) || "Unknown",
     }));
   } catch (error) {
     logger.error("[Collaborator] Error fetching collaborations:", error);

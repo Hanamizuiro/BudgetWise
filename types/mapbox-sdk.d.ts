@@ -43,6 +43,49 @@ declare module "@mapbox/mapbox-sdk/services/directions" {
     instruction: string;
   }
 
+  interface DirectionsIntersection {
+    location: [number, number];
+    bearings: number[];
+    classes?: string[];
+    entry: boolean[];
+    in?: number;
+    out?: number;
+    lanes?: Array<{
+      valid: boolean;
+      indications: string[];
+    }>;
+  }
+
+  interface VoiceInstruction {
+    distanceAlongGeometry: number;
+    announcement: string;
+    ssmlAnnouncement?: string;
+  }
+
+  interface BannerInstruction {
+    distanceAlongGeometry: number;
+    primary: {
+      text: string;
+      components: Array<{
+        text: string;
+        type?: string;
+        abbr?: string;
+        abbr_priority?: number;
+      }>;
+      type?: string;
+      modifier?: string;
+    };
+    secondary?: {
+      text: string;
+      components: Array<{
+        text: string;
+        type?: string;
+      }>;
+      type?: string;
+      modifier?: string;
+    };
+  }
+
   interface DirectionsStep {
     distance: number;
     duration: number;
@@ -50,9 +93,9 @@ declare module "@mapbox/mapbox-sdk/services/directions" {
     name: string;
     maneuver: DirectionsManeuver;
     mode?: string;
-    intersections?: any[];
-    voiceInstructions?: any[];
-    bannerInstructions?: any[];
+    intersections?: DirectionsIntersection[];
+    voiceInstructions?: VoiceInstruction[];
+    bannerInstructions?: BannerInstruction[];
   }
 
   interface DirectionsLeg {

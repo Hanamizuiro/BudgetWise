@@ -10,7 +10,7 @@
  */
 
 import { ThemedText } from "@/components/ui/ThemedComponents";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { SearchFilters, useSearchStore } from "@/stores";
 import { haptics } from "@/utils/haptics";
 import { Ionicons } from "@expo/vector-icons";

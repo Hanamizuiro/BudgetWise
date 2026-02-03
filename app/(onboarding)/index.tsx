@@ -1,7 +1,7 @@
 import OnboardingSlide from "@/components/features/onboarding/OnboardingSlide";
 import PaginationDots from "@/components/features/onboarding/PaginationDots";
 import { ThemedButton, ThemedText } from "@/components/ui/ThemedComponents";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { FLATLIST_CONFIG_SMALL } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";

@@ -1,7 +1,7 @@
 // ThemedToast - Non-blocking notification component
 // Inspired by shadcn/ui toast with smooth animations
 
-import { useTheme } from '@/contexts/ThemeContext';
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from '@expo/vector-icons';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';

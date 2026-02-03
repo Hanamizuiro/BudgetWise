@@ -6,7 +6,7 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { checkIsAdmin } from "@/services/adminService";
 import {
   DiningSpot,
@@ -47,25 +47,16 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { format } from "date-fns";
+import { parseDate } from "@/utils/date";
 
-// Date helpers
+// Date helpers using centralized date utilities
 const formatDate = (date: string): string => {
-  const d = new Date(date);
-  return d.toLocaleDateString("en-PH", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
+  return format(parseDate(date), "EEE, MMM d");
 };
 
 const formatFullDate = (date: string): string => {
-  const d = new Date(date);
-  return d.toLocaleDateString("en-PH", {
-    weekday: "long",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
+  return format(parseDate(date), "EEEE, MMMM d, yyyy");
 };
 
 // Extended type that can hold either SpotSubmission or DiningSpot

@@ -611,7 +611,7 @@ export const searchByBudget = async (
     }
 
     if (serviceItems) {
-      for (const item of serviceItems as ServiceItemQueryResult[]) {
+      for (const item of serviceItems as unknown as ServiceItemQueryResult[]) {
         const spot = item.dining_spots;
         if (!spot) continue;
 
@@ -986,7 +986,7 @@ export const searchWithMenuItems = async (
       .eq("dining_spots.has_items_list", true);
 
     if (!serviceError && serviceItems) {
-      for (const item of serviceItems as ServiceItemQueryResult[]) {
+      for (const item of serviceItems as unknown as ServiceItemQueryResult[]) {
         const spot = item.dining_spots;
         if (!spot) continue;
 

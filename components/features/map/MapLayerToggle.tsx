@@ -11,7 +11,7 @@
  * - Persisted preferences via Zustand/MMKV
  */
 
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { useMapLayerStore } from "@/stores";
 import { haptics } from "@/utils/haptics";
 import { Ionicons } from "@expo/vector-icons";

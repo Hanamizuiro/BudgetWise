@@ -183,13 +183,21 @@ export async function getOfflinePacks(): Promise<OfflinePack[]> {
       return [];
     }
 
-    return packs.map((pack: any) => ({
-      name: pack.name,
-      bounds: pack.bounds,
-      metadata: pack.metadata ? JSON.parse(pack.metadata) : {},
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return (packs as any[]).map((pack) => ({
+      name: pack.name || 'unknown',
+      bounds: pack.bounds || { ne: [0, 0], sw: [0, 0] },
+      metadata: typeof pack.metadata === 'string' ? JSON.parse(pack.metadata) : (pack.metadata || {}),
       status: pack.status || {
-        state: "unknown",
+        name: pack.name || 'unknown',
+        state: "unknown" as const,
         percentage: 0,
+        completedResourceCount: 0,
+        completedResourceSize: 0,
+        completedTileCount: 0,
+        completedTileSize: 0,
+        requiredResourceCount: 0,
+        requiredResourceSize: 0,
       },
     }));
   } catch (error) {
@@ -283,23 +291,33 @@ export async function downloadOfflinePack(
       styleURL,
     };
 
-    // Set up progress listener
-    const progressListener = (
-      offlineRegion: any,
-      status: OfflinePackProgress,
-    ) => {
-      if (offlineRegion.name === name) {
+    // Set up progress listener - compatible with @rnmapbox/maps types
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const progressListener = (pack: any, status: any) => {
+      if (pack?.name === name || status?.name === name) {
         logger.log("[OfflineMaps] Progress:", {
           name,
           percentage: status.percentage,
           state: status.state,
         });
-        onProgress?.(status);
+        // Convert to our OfflinePackProgress type
+        const progress: OfflinePackProgress = {
+          name: status.name || name,
+          state: status.state === 1 ? 'active' : status.state === 2 ? 'complete' : 'unknown',
+          percentage: status.percentage || 0,
+          completedResourceCount: status.completedResourceCount || 0,
+          completedResourceSize: status.completedResourceSize || 0,
+          completedTileCount: status.completedTileCount || 0,
+          completedTileSize: status.completedTileSize || 0,
+          requiredResourceCount: status.requiredResourceCount || 0,
+          requiredResourceSize: status.requiredResourceSize || 0,
+        };
+        onProgress?.(progress);
       }
     };
 
     // Subscribe to progress events
-    MapboxGL.offlineManager.subscribe(name, progressListener);
+    await MapboxGL.offlineManager.subscribe(name, progressListener);
 
     // Create the offline pack
     await MapboxGL.offlineManager.createPack(
@@ -309,7 +327,7 @@ export async function downloadOfflinePack(
         bounds: [bounds.ne, bounds.sw],
         minZoom,
         maxZoom,
-        metadata: JSON.stringify(metadata),
+        metadata: metadata as unknown as Record<string, unknown>,
       },
       progressListener,
     );
@@ -331,9 +349,13 @@ export async function downloadOfflinePack(
  */
 export async function pauseDownload(name: string): Promise<OfflineMapResult> {
   try {
-    await MapboxGL.offlineManager.pausePack(name);
-    logger.log("[OfflineMaps] Paused:", name);
-    return { success: true };
+    const pack = await MapboxGL.offlineManager.getPack(name);
+    if (pack) {
+      await pack.pause();
+      logger.log("[OfflineMaps] Paused:", name);
+      return { success: true };
+    }
+    return { success: false, error: "Pack not found" };
   } catch (error) {
     logger.error("[OfflineMaps] Pause error:", error);
     return {
@@ -348,9 +370,13 @@ export async function pauseDownload(name: string): Promise<OfflineMapResult> {
  */
 export async function resumeDownload(name: string): Promise<OfflineMapResult> {
   try {
-    await MapboxGL.offlineManager.resumePack(name);
-    logger.log("[OfflineMaps] Resumed:", name);
-    return { success: true };
+    const pack = await MapboxGL.offlineManager.getPack(name);
+    if (pack) {
+      await pack.resume();
+      logger.log("[OfflineMaps] Resumed:", name);
+      return { success: true };
+    }
+    return { success: false, error: "Pack not found" };
   } catch (error) {
     logger.error("[OfflineMaps] Resume error:", error);
     return {

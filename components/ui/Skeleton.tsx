@@ -3,7 +3,7 @@
  * Animated placeholder components for loading states
  */
 
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import React, { useEffect, useRef } from "react";
 import {
   Animated,

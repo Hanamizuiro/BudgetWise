@@ -5,7 +5,7 @@ import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { useToast } from "@/components/ui/Toast";
 import { LIMITS } from "@/constants/config";
 import { useAuth } from "@/contexts/AuthContext";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { areReviewImagesAllowed } from "@/services/appSettings";
 import { isOnline } from "@/services/networkDetector";
 import {

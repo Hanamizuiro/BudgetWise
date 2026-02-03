@@ -1,6 +1,6 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { getAuditLogs } from "@/services/adminService";
 import { logger } from "@/utils/logger";
 import { FLATLIST_CONFIG } from "@/utils/performance";

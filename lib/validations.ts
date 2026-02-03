@@ -39,7 +39,19 @@ export const loginSchema = z.object({
 export type LoginFormData = z.infer<typeof loginSchema>;
 
 /**
+ * Common/weak passwords to reject for security
+ */
+const COMMON_PASSWORDS = new Set([
+  'password', 'password1', 'password123', '123456', '12345678',
+  '123456789', '1234567890', 'qwerty', 'abc123', 'letmein',
+  'welcome', 'admin', 'iloveyou', 'monkey', 'dragon',
+  'master', 'sunshine', 'princess', 'football', 'baseball',
+  'budgetwise', 'budget123',
+]);
+
+/**
  * Registration form validation
+ * Enhanced with stronger password requirements for security
  */
 export const registerSchema = z
   .object({
@@ -47,17 +59,30 @@ export const registerSchema = z
       .string()
       .min(1, "Full name is required")
       .min(2, "Name must be at least 2 characters")
-      .max(50, "Name is too long"),
+      .max(50, "Name is too long")
+      .regex(/^[a-zA-Z\s\-'.]+$/, "Name contains invalid characters"),
     email: z
       .string()
       .min(1, "Email is required")
-      .email("Please enter a valid email address"),
+      .email("Please enter a valid email address")
+      .max(254, "Email is too long"),
     password: z
       .string()
       .min(1, "Password is required")
       .min(8, "Password must be at least 8 characters")
-      .regex(/[a-zA-Z]/, "Password must contain at least one letter")
-      .regex(/[0-9]/, "Password must contain at least one number"),
+      .max(128, "Password is too long")
+      .regex(/[a-z]/, "Password must contain at least one lowercase letter")
+      .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
+      .regex(/[0-9]/, "Password must contain at least one number")
+      .regex(/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]/, "Password must contain at least one special character")
+      .refine(
+        (val) => !COMMON_PASSWORDS.has(val.toLowerCase()),
+        "Password is too common. Please choose a more unique password"
+      )
+      .refine(
+        (val) => !/(.)\1{2,}/.test(val),
+        "Password should not contain repeated characters (e.g., 'aaa')"
+      ),
     confirmPassword: z.string().min(1, "Please confirm your password"),
   })
   .refine((data) => data.password === data.confirmPassword, {
@@ -81,6 +106,7 @@ export type ForgotPasswordFormData = z.infer<typeof forgotPasswordSchema>;
 
 /**
  * Reset password form validation
+ * Enhanced with stronger password requirements
  */
 export const resetPasswordSchema = z
   .object({
@@ -88,8 +114,15 @@ export const resetPasswordSchema = z
       .string()
       .min(1, "Password is required")
       .min(8, "Password must be at least 8 characters")
-      .regex(/[a-zA-Z]/, "Password must contain at least one letter")
-      .regex(/[0-9]/, "Password must contain at least one number"),
+      .max(128, "Password is too long")
+      .regex(/[a-z]/, "Password must contain at least one lowercase letter")
+      .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
+      .regex(/[0-9]/, "Password must contain at least one number")
+      .regex(/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]/, "Password must contain at least one special character")
+      .refine(
+        (val) => !COMMON_PASSWORDS.has(val.toLowerCase()),
+        "Password is too common. Please choose a more unique password"
+      ),
     confirmPassword: z.string().min(1, "Please confirm your password"),
   })
   .refine((data) => data.password === data.confirmPassword, {
@@ -101,6 +134,7 @@ export type ResetPasswordFormData = z.infer<typeof resetPasswordSchema>;
 
 /**
  * Change password form validation
+ * Enhanced with stronger password requirements
  */
 export const changePasswordSchema = z
   .object({
@@ -109,8 +143,15 @@ export const changePasswordSchema = z
       .string()
       .min(1, "New password is required")
       .min(8, "Password must be at least 8 characters")
-      .regex(/[a-zA-Z]/, "Password must contain at least one letter")
-      .regex(/[0-9]/, "Password must contain at least one number"),
+      .max(128, "Password is too long")
+      .regex(/[a-z]/, "Password must contain at least one lowercase letter")
+      .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
+      .regex(/[0-9]/, "Password must contain at least one number")
+      .regex(/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]/, "Password must contain at least one special character")
+      .refine(
+        (val) => !COMMON_PASSWORDS.has(val.toLowerCase()),
+        "Password is too common. Please choose a more unique password"
+      ),
     confirmPassword: z.string().min(1, "Please confirm your password"),
   })
   .refine((data) => data.newPassword === data.confirmPassword, {

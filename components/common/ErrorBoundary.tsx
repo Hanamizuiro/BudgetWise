@@ -1,5 +1,6 @@
 import { Colors } from "@/constants/theme.config";
 import { logger } from "@/utils/logger";
+import { handleBoundaryError } from "@/services/errorTrackingService";
 import React, { Component, ErrorInfo, ReactNode } from "react";
 import {
   Appearance,
@@ -53,11 +54,9 @@ class ErrorBoundary extends Component<Props, State> {
     logger.error("[ErrorBoundary] Component stack:", errorInfo.componentStack);
     logger.groupEnd();
 
-    // TODO: Send to crash reporting service (e.g., Sentry, Firebase Crashlytics)
-    // This should be implemented when adding production monitoring
-    // if (!__DEV__) {
-    //   Sentry.captureException(error, { extra: errorInfo });
-    // }
+    // Report to error tracking service (Sentry + Supabase)
+    // This reports to Sentry (free tier) and stores in Supabase (unlimited)
+    handleBoundaryError(error, errorInfo);
   }
 
   handleReset = () => {

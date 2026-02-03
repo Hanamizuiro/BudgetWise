@@ -12,7 +12,7 @@
  */
 
 import { SCHOOL_YEAR } from "@/constants/config";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useState } from "react";
 import {

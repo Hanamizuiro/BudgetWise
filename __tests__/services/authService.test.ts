@@ -12,6 +12,7 @@ const mockSignInWithPassword = jest.fn();
 const mockSignOut = jest.fn();
 const mockSignInWithOAuth = jest.fn();
 const mockGetSession = jest.fn();
+const mockGetUser = jest.fn();
 const mockSetSession = jest.fn();
 const mockResetPasswordForEmail = jest.fn();
 const mockUpdateUser = jest.fn();
@@ -25,6 +26,7 @@ jest.mock("@/services/supabase", () => ({
       signOut: (...args: unknown[]) => mockSignOut(...args),
       signInWithOAuth: (...args: unknown[]) => mockSignInWithOAuth(...args),
       getSession: () => mockGetSession(),
+      getUser: () => mockGetUser(),
       setSession: (...args: unknown[]) => mockSetSession(...args),
       resetPasswordForEmail: (...args: unknown[]) => mockResetPasswordForEmail(...args),
       updateUser: (...args: unknown[]) => mockUpdateUser(...args),
@@ -347,14 +349,14 @@ describe("Auth Service", () => {
     });
   });
 
-  describe("resetPassword", () => {
-    it("should reset password with new value", async () => {
+  describe("updatePassword", () => {
+    it("should update password with new value", async () => {
       mockUpdateUser.mockResolvedValueOnce({
         data: { user: mockUser },
         error: null,
       });
 
-      const result = await resetPassword("newPassword123");
+      const result = await updatePassword("newPassword123");
 
       expect(result.error).toBeNull();
       expect(mockUpdateUser).toHaveBeenCalledWith({
@@ -369,7 +371,7 @@ describe("Auth Service", () => {
         error: weakPasswordError,
       });
 
-      const result = await resetPassword("weak");
+      const result = await updatePassword("weak");
 
       expect(result.error).toEqual(weakPasswordError);
     });
@@ -392,9 +394,9 @@ describe("Auth Service", () => {
   });
 
   describe("getCurrentUser", () => {
-    it("should return current user from session", async () => {
-      mockGetSession.mockResolvedValueOnce({
-        data: { session: mockSession },
+    it("should return current user from getUser call", async () => {
+      mockGetUser.mockResolvedValueOnce({
+        data: { user: mockUser },
         error: null,
       });
 
@@ -403,9 +405,9 @@ describe("Auth Service", () => {
       expect(user).toEqual(mockUser);
     });
 
-    it("should return null when no session", async () => {
-      mockGetSession.mockResolvedValueOnce({
-        data: { session: null },
+    it("should return null when no user", async () => {
+      mockGetUser.mockResolvedValueOnce({
+        data: { user: null },
         error: null,
       });
 
@@ -447,18 +449,11 @@ describe("Auth Error Messages", () => {
   });
 
   it("should provide user-friendly message for email not confirmed", async () => {
-    const mockSignInWithPassword = jest.fn().mockResolvedValueOnce({
+    // Use the already mocked signInWithPassword from the top of this file
+    mockSignInWithPassword.mockResolvedValueOnce({
       data: { user: null, session: null },
       error: { message: "Email not confirmed" },
     });
-
-    jest.mock("@/services/supabase", () => ({
-      supabase: {
-        auth: {
-          signInWithPassword: mockSignInWithPassword,
-        },
-      },
-    }));
 
     // The service should translate this to a user-friendly message
     const result = await signIn("test@example.com", "password");

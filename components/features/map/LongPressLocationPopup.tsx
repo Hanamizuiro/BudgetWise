@@ -5,7 +5,7 @@
  * Displays a floating card near the bottom with address info and actions.
  */
 
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { reverseGeocode } from "@/services/mapboxGeocoding";
 import { haptics } from "@/utils/haptics";
 import { Ionicons } from "@expo/vector-icons";
@@ -65,12 +65,12 @@ const LongPressLocationPopup: React.FC<LongPressLocationPopupProps> = ({
       setError(null);
 
       try {
-        const result = await reverseGeocode(
-          location.longitude,
-          location.latitude,
-        );
-        if (result) {
-          setAddress(result.placeName);
+        const result = await reverseGeocode({
+          latitude: location.latitude,
+          longitude: location.longitude,
+        });
+        if (result && result.address) {
+          setAddress(result.address);
         } else {
           // Fallback to coordinates if no address found
           setAddress(

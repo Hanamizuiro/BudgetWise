@@ -1,3 +1,4 @@
+import { Favorite, Review } from "@/types";
 import { logger } from "@/utils/logger";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { MenuCategory, MenuItem } from "./menuService";
@@ -185,14 +186,14 @@ export async function getCachedMenu(
 
 export async function cacheReviews(
   restaurantId: string,
-  reviews: any[]
+  reviews: Review[]
 ): Promise<void> {
   await saveToCache(CACHE_KEYS.REVIEWS + restaurantId, reviews);
 }
 
 export async function getCachedReviews(
   restaurantId: string
-): Promise<any[] | null> {
+): Promise<Review[] | null> {
   return await getFromCache(
     CACHE_KEYS.REVIEWS + restaurantId,
     CACHE_EXPIRATION.REVIEWS
@@ -204,7 +205,7 @@ export async function getCachedReviews(
  */
 export async function getCachedReviewsOffline(
   restaurantId: string
-): Promise<any[] | null> {
+): Promise<Review[] | null> {
   // Use Infinity to bypass expiration check for offline
   return await getFromCache(CACHE_KEYS.REVIEWS + restaurantId, Infinity);
 }
@@ -290,14 +291,14 @@ export async function clearAllMenuCaches(): Promise<void> {
 
 export async function cacheFavorites(
   userId: string,
-  favorites: any[]
+  favorites: Favorite[]
 ): Promise<void> {
   await saveToCache(`${CACHE_KEYS.FAVORITES}_${userId}`, favorites);
 }
 
 export async function getCachedFavorites(
   userId: string
-): Promise<any[] | null> {
+): Promise<Favorite[] | null> {
   // Favorites don't expire - always show from cache
   return await getFromCache(`${CACHE_KEYS.FAVORITES}_${userId}`, Infinity);
 }

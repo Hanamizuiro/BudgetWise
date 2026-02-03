@@ -272,16 +272,37 @@ describe("Favorites Service", () => {
     });
 
     it("should support pagination", async () => {
-      const chain = setupMockChain({
-        data: [mockFavorite],
-        error: null,
-        count: 25,
+      // The service makes TWO supabase calls:
+      // 1. Count query: .select("*", { count: "exact", head: true }).eq().  Returns { count: 25 }
+      // 2. Data query: .select(...).eq().order().range().  Returns { data: [...], error: null }
+      
+      let callCount = 0;
+      
+      // First call for count
+      const countChain = {
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnValue({ count: 25 }),
+      };
+      
+      // Second call for data  
+      const dataChain = {
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnThis(),
+        order: jest.fn().mockReturnThis(),
+        range: jest.fn().mockReturnValue({ data: [mockFavorite], error: null }),
+      };
+      
+      mockFrom.mockImplementation(() => {
+        callCount++;
+        if (callCount === 1) {
+          return countChain;
+        }
+        return dataChain;
       });
-      chain.eq.mockReturnValue(chain);
 
       const result = await getFavorites(mockUserId, { page: 1, pageSize: 20 });
 
-      expect(mockRange).toHaveBeenCalledWith(0, 19);
+      expect(dataChain.range).toHaveBeenCalledWith(0, 19);
       expect(result.hasMore).toBe(true);
     });
 
@@ -324,43 +345,48 @@ describe("Favorites Service", () => {
     });
 
     it("should fall back to cache on error", async () => {
-      setupMockChain({
-        data: null,
-        error: { message: "Database error" },
+      // Simulate an error that triggers the catch block by throwing
+      mockFrom.mockImplementation(() => {
+        throw new Error("Database connection failed");
       });
       (getCachedFavorites as jest.Mock).mockResolvedValueOnce([mockFavorite]);
 
       const result = await getFavorites(mockUserId);
 
       expect(result.data).toHaveLength(1);
+      expect(result.fromCache).toBe(true);
     });
   });
 
   describe("isFavorite", () => {
     it("should return true when restaurant is favorited", async () => {
-      const chain = setupMockChain({
-        data: { id: "fav-123" },
-        error: null,
-      });
-      chain.eq.mockReturnValue(chain);
-      mockSingle.mockReturnValue({ data: { id: "fav-123" }, error: null });
+      const mockMaybeSingle = jest.fn().mockResolvedValue({ data: { id: "fav-123" }, error: null });
+      const chain = {
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnThis(),
+        maybeSingle: mockMaybeSingle,
+      };
+      mockFrom.mockReturnValue(chain);
 
       const result = await isFavorite(mockUserId, mockRestaurantId);
 
-      expect(result).toBe(true);
+      expect(result.isFavorite).toBe(true);
+      expect(result.error).toBeNull();
     });
 
     it("should return false when restaurant is not favorited", async () => {
-      const chain = setupMockChain({
-        data: null,
-        error: { code: "PGRST116" }, // No rows returned
-      });
-      chain.eq.mockReturnValue(chain);
-      mockSingle.mockReturnValue({ data: null, error: { code: "PGRST116" } });
+      const mockMaybeSingle = jest.fn().mockResolvedValue({ data: null, error: null });
+      const chain = {
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnThis(),
+        maybeSingle: mockMaybeSingle,
+      };
+      mockFrom.mockReturnValue(chain);
 
       const result = await isFavorite(mockUserId, mockRestaurantId);
 
-      expect(result).toBe(false);
+      expect(result.isFavorite).toBe(false);
+      expect(result.error).toBeNull();
     });
 
     it("should check cache when offline", async () => {
@@ -369,7 +395,8 @@ describe("Favorites Service", () => {
 
       const result = await isFavorite(mockUserId, mockRestaurantId);
 
-      expect(result).toBe(true);
+      expect(result.isFavorite).toBe(true);
+      expect(result.fromCache).toBe(true);
       expect(getCachedFavorites).toHaveBeenCalledWith(mockUserId);
     });
   });

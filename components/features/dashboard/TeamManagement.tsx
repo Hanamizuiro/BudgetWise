@@ -3,7 +3,7 @@
  * Simple collaborator system - owner can invite helpers with equal access
  */
 
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
   Collaborator,
   generateInviteCode,

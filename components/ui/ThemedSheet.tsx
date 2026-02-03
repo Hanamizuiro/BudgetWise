@@ -1,7 +1,7 @@
 // ThemedSheet - Modal bottom sheet component
 // Reusable bottom drawer with consistent styling and animations
 
-import { useTheme } from '@/contexts/ThemeContext';
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from '@expo/vector-icons';
 import BottomSheet, {
     BottomSheetBackdrop,

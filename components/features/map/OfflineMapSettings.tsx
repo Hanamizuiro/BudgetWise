@@ -5,7 +5,7 @@
  * Shows download progress, storage info, and delete options.
  */
 
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { useOfflineMaps } from "@/hooks/useOfflineMaps";
 import { haptics } from "@/utils/haptics";
 import { Ionicons } from "@expo/vector-icons";

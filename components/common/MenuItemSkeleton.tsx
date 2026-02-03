@@ -5,7 +5,7 @@
  * Shows placeholder for menu item name, description, and price.
  */
 
-import { useTheme } from '@/contexts/ThemeContext';
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Skeleton } from './SkeletonLoader';

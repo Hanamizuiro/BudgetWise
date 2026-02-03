@@ -6,7 +6,7 @@
 
 import { NotificationItemSkeleton } from "@/components/common/SkeletonLoader";
 import { useAuth } from "@/contexts/AuthContext";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
   getPriceChangeNotifications,

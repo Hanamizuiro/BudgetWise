@@ -19,9 +19,10 @@ export function testCriticalImports(): { success: boolean; errors: string[] } {
       } else {
         logger.log('[ImportTest] ✅ TIMING imported successfully');
       }
-    } catch (e: any) {
-      errors.push(`Failed to import TIMING: ${e.message}`);
-      logger.error('[ImportTest] ❌ TIMING import failed:', e);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      errors.push(`Failed to import TIMING: ${message}`);
+      logger.error('[ImportTest] ❌ TIMING import failed:', error);
     }
 
     // Test 2: Supabase client
@@ -32,9 +33,10 @@ export function testCriticalImports(): { success: boolean; errors: string[] } {
       } else {
         logger.log('[ImportTest] ✅ Supabase client initialized');
       }
-    } catch (e: any) {
-      errors.push(`Failed to initialize Supabase: ${e.message}`);
-      logger.error('[ImportTest] ❌ Supabase init failed:', e);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      errors.push(`Failed to initialize Supabase: ${message}`);
+      logger.error('[ImportTest] ❌ Supabase init failed:', error);
     }
 
     // Test 3: Auth service
@@ -45,9 +47,10 @@ export function testCriticalImports(): { success: boolean; errors: string[] } {
       } else {
         logger.log('[ImportTest] ✅ Auth service imported successfully');
       }
-    } catch (e: any) {
-      errors.push(`Failed to import auth service: ${e.message}`);
-      logger.error('[ImportTest] ❌ Auth service import failed:', e);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      errors.push(`Failed to import auth service: ${message}`);
+      logger.error('[ImportTest] ❌ Auth service import failed:', error);
     }
 
     // Test 4: Restaurant service
@@ -58,9 +61,10 @@ export function testCriticalImports(): { success: boolean; errors: string[] } {
       } else {
         logger.log('[ImportTest] ✅ Restaurant service imported successfully');
       }
-    } catch (e: any) {
-      errors.push(`Failed to import restaurant service: ${e.message}`);
-      logger.error('[ImportTest] ❌ Restaurant service import failed:', e);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      errors.push(`Failed to import restaurant service: ${message}`);
+      logger.error('[ImportTest] ❌ Restaurant service import failed:', error);
     }
 
     const success = errors.length === 0;
@@ -73,11 +77,12 @@ export function testCriticalImports(): { success: boolean; errors: string[] } {
     }
 
     return { success, errors };
-  } catch (e: any) {
-    logger.error('[ImportTest] ❌ Unexpected error during import test:', e);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    logger.error('[ImportTest] ❌ Unexpected error during import test:', error);
     return {
       success: false,
-      errors: [`Unexpected error: ${e.message}`],
+      errors: [`Unexpected error: ${message}`],
     };
   }
 }

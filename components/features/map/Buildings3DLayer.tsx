@@ -11,7 +11,7 @@
  * - Smooth animations
  */
 
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import React, { useMemo } from "react";
 
 // Note: These are imported dynamically in map.tsx to handle web fallback

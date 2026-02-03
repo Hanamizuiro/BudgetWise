@@ -4,7 +4,7 @@
  * Displays analytics data in visual charts for owner dashboard
  */
 
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
   AnalyticsSummary,
   DailyAnalytics,

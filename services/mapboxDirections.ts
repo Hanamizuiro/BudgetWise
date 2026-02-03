@@ -151,8 +151,23 @@ export async function getDirections(
     const route = routes[0];
     const leg = route.legs[0];
 
+    interface MapboxStep {
+      distance: number;
+      duration: number;
+      name?: string;
+      geometry?: GeoJSON.LineString;
+      maneuver?: {
+        type?: string;
+        modifier?: string;
+        instruction?: string;
+        bearing_before?: number;
+        bearing_after?: number;
+        location?: [number, number];
+      };
+    }
+
     // Transform steps to our format
-    const steps: RouteStep[] = leg.steps.map((step: any) => ({
+    const steps: RouteStep[] = (leg.steps as MapboxStep[]).map((step) => ({
       distance: step.distance,
       duration: step.duration,
       instruction: step.maneuver?.instruction || "",

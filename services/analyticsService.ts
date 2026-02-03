@@ -105,7 +105,7 @@ export const trackSpotView = async (
     } else {
       // Insert new record
       const sourceField = getSourceField(source);
-      const newRecord: Partial<SpotAnalytics> = {
+      const newRecord: Partial<SpotAnalytics> & Record<string, unknown> = {
         spot_id: spotId,
         date: today,
         view_count: 1,
@@ -119,7 +119,7 @@ export const trackSpotView = async (
       };
 
       if (sourceField && sourceField in newRecord) {
-        (newRecord as any)[sourceField] = 1;
+        newRecord[sourceField] = 1;
       }
 
       await supabase.from("spot_analytics").insert(newRecord);

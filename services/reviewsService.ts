@@ -7,6 +7,7 @@ import {
 } from "@/types";
 import { logger } from "@/utils/logger";
 import { validateNoProfanity } from "@/utils/profanityFilter";
+import { sanitizeInput, sanitizeUrl } from "@/utils/security";
 import { isOnline } from "./networkDetector";
 import { cacheReviews, getCachedReviewsOffline } from "./offlineCache";
 import { supabase } from "./supabase";
@@ -149,14 +150,20 @@ export const createReview = async (
     return { success: false, error: commentProfanityError };
   }
 
+  // Sanitize inputs before database insertion
+  const sanitizedTitle = title ? sanitizeInput(title, { maxLength: 100 }) : null;
+  const sanitizedComment = comment 
+    ? sanitizeInput(comment, { maxLength: LIMITS.MAX_REVIEW_LENGTH, allowNewlines: true }) 
+    : null;
+
   const { data, error } = await supabase
     .from("reviews")
     .insert({
       user_id: user.id,
       restaurant_id: restaurantId,
       rating,
-      title: title || null,
-      comment: comment || null,
+      title: sanitizedTitle,
+      comment: sanitizedComment,
       visit_date: visitDate || null,
     })
     .select("id")

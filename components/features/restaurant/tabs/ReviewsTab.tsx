@@ -4,7 +4,7 @@ import ReviewSortSelector from "@/components/features/reviews/ReviewSortSelector
 import ReviewVoteButtons from "@/components/features/reviews/ReviewVoteButtons";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { useAuth } from "@/contexts/AuthContext";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
   subscribeToReviewsChanges,

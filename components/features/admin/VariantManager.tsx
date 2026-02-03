@@ -1,5 +1,5 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
     addMenuItemVariant,
     deleteMenuItemVariant,

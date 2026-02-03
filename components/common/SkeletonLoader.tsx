@@ -4,7 +4,7 @@
  * Provides smooth loading experience while content is being fetched
  */
 
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import React, { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {

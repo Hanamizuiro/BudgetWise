@@ -1,0 +1,101 @@
+# Restaurant Search Flow - Tests restaurant search functionality
+# Run: maestro test .maestro/restaurant/search.yaml
+
+appId: com.budgetwise.app
+name: Restaurant Search Flow
+
+---
+
+# Prerequisites: User should be logged in
+# This flow assumes the app is already authenticated
+
+- launchApp
+
+# Wait for app to load
+- waitForAnimationToEnd:
+    timeout: 5000
+
+# Navigate to search/explore tab
+- runFlow:
+    when:
+      visible:
+        id: "tab-explore"
+    commands:
+      - tapOn:
+          id: "tab-explore"
+      - waitForAnimationToEnd
+
+# Find and tap search bar
+- tapOn:
+    id: "search-input"
+- waitForAnimationToEnd
+
+# Test 1: Search with no results
+- inputText: "xyznonexistent123"
+- waitForAnimationToEnd:
+    timeout: 3000
+
+# Check for no results state
+- runFlow:
+    when:
+      visible: "No results found"
+    commands:
+      - assertVisible: "No results found"
+      - takeScreenshot: "search-no-results"
+
+# Clear search
+- tapOn:
+    id: "clear-search"
+- waitForAnimationToEnd
+
+# Test 2: Search with results
+- tapOn:
+    id: "search-input"
+- inputText: "chicken"
+- waitForAnimationToEnd:
+    timeout: 3000
+
+# Should show results
+- runFlow:
+    when:
+      notVisible: "No results found"
+    commands:
+      - takeScreenshot: "search-results"
+      
+# Test 3: Tap on a result
+- runFlow:
+    when:
+      visible:
+        id: "restaurant-card-0"
+    commands:
+      - tapOn:
+          id: "restaurant-card-0"
+      - waitForAnimationToEnd
+      - takeScreenshot: "restaurant-detail-from-search"
+      
+      # Go back
+      - tapOn:
+          id: "back-button"
+      - waitForAnimationToEnd
+
+# Test 4: Search history
+- tapOn:
+    id: "search-input"
+- waitForAnimationToEnd
+
+# Should show recent searches
+- runFlow:
+    when:
+      visible: "Recent"
+    commands:
+      - assertVisible: "chicken"
+      - takeScreenshot: "search-history"
+
+# Clear history test
+- runFlow:
+    when:
+      visible: "Clear all"
+    commands:
+      - tapOn: "Clear all"
+      - waitForAnimationToEnd
+      - assertNotVisible: "chicken"

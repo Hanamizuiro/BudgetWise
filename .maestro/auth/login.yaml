@@ -1,0 +1,78 @@
+# Login Flow - Tests user authentication
+# Run: maestro test .maestro/auth/login.yaml
+
+appId: com.budgetwise.app
+name: Login Flow
+
+---
+
+# Start fresh
+- launchApp:
+    clearState: true
+
+# Wait for app to load
+- waitForAnimationToEnd:
+    timeout: 5000
+
+# Check if we're on the login screen or need to navigate there
+- runFlow:
+    when:
+      visible: "Get Started"
+    commands:
+      - tapOn: "Get Started"
+      - waitForAnimationToEnd
+
+# Ensure we're on the login screen
+- assertVisible: "Welcome back"
+
+# Test 1: Empty form submission
+- tapOn: "Sign In"
+- assertVisible: "Email is required"
+
+# Test 2: Invalid email format
+- tapOn:
+    id: "email-input"
+- inputText: "invalid-email"
+- tapOn:
+    id: "password-input"
+- inputText: "password123"
+- tapOn: "Sign In"
+- assertVisible: "Please enter a valid email"
+
+# Clear fields
+- tapOn:
+    id: "email-input"
+- eraseText: 20
+- tapOn:
+    id: "password-input"
+- eraseText: 20
+
+# Test 3: Valid login flow
+- tapOn:
+    id: "email-input"
+- inputText: ${TEST_EMAIL}
+- tapOn:
+    id: "password-input"
+- inputText: ${TEST_PASSWORD}
+- hideKeyboard
+- tapOn: "Sign In"
+
+# Wait for authentication
+- waitForAnimationToEnd:
+    timeout: 10000
+
+# Verify successful login - should see main app screen
+- runFlow:
+    when:
+      visible: "Explore"
+    commands:
+      - assertVisible: "Explore"
+      - takeScreenshot: "login-success"
+
+# Handle case where preferences need to be set
+- runFlow:
+    when:
+      visible: "Set Your Preferences"
+    commands:
+      - assertVisible: "Set Your Preferences"
+      - takeScreenshot: "login-needs-preferences"

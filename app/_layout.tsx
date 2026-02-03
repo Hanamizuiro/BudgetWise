@@ -28,22 +28,37 @@ import ErrorBoundary from "@/components/common/ErrorBoundary";
 import LoadingScreen from "@/components/common/LoadingScreen";
 import OfflineBanner from "@/components/common/OfflineBanner";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { secureCompare, validateDeepLinkUrl } from "@/utils/security";
 import { ToastProvider } from "@/components/ui/Toast";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { FavoritesProvider } from "@/contexts/FavoritesContext";
 import { MapFocusProvider } from "@/contexts/MapFocusContext";
-import { NetworkProvider } from "@/contexts/NetworkContext";
 import { NotificationProvider } from "@/contexts/NotificationContext";
 import { SearchProvider } from "@/contexts/SearchContext";
-import { ThemeProvider } from "@/contexts/ThemeContext";
+import {
+  initializeNetworkStore,
+  useNetworkStore,
+} from "@/stores/networkStore";
+import {
+  initializeThemeStore,
+  useThemeStore,
+} from "@/stores/themeStore";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { queryClient } from "@/lib/queryClient";
 import { supabase } from "@/services/supabase";
+import { secureGet, secureRemove } from "@/services/secureStorage";
+import {
+  initializeErrorTracking,
+  captureError,
+  setUserContext,
+  trackNavigation,
+} from "@/services/errorTrackingService";
 import {
   checkEnvironmentVariables,
   getEnvErrorMessage,
 } from "@/utils/envCheck";
 import { logger } from "@/utils/logger";
+import { TIMING } from "@/constants/config";
 
 // Check environment variables on app startup
 logger.log("=".repeat(80));
@@ -65,6 +80,14 @@ if (!envCheck.allPresent) {
 } else {
   logger.log("✅ All environment variables present");
 }
+
+// Initialize error tracking early (before any errors can occur)
+// Uses Sentry (free tier: 5K errors/month) + Supabase (unlimited)
+initializeErrorTracking({
+  enableSentry: true,
+  enableSupabase: true,
+});
+logger.log("✅ Error tracking initialized");
 
 logger.log("=".repeat(80));
 
@@ -181,11 +204,12 @@ function RootLayoutNav() {
           const refreshToken = queryParams.get("refresh_token");
           const type = queryParams.get("type");
 
-          // CSRF validation
+          // SECURITY: CSRF validation using SecureStorage
           const stateParam = queryParams.get("state");
-          const storedState = await AsyncStorage.getItem("oauth_state");
+          const storedState = await secureGet("oauth_state");
 
-          if (stateParam && storedState && stateParam !== storedState) {
+          // SECURITY: Use secure comparison to prevent timing attacks
+          if (stateParam && storedState && !secureCompare(stateParam, storedState)) {
             logger.error("[Deep Link] CSRF validation failed");
             showAlert({
               title: "Security Check Failed",
@@ -193,12 +217,12 @@ function RootLayoutNav() {
                 "We detected a potential security issue with this login attempt. Please try signing in again from the app.",
               buttons: [{ text: "OK" }],
             });
-            await AsyncStorage.removeItem("oauth_state");
+            await secureRemove("oauth_state");
             return;
           }
 
           if (storedState) {
-            await AsyncStorage.removeItem("oauth_state");
+            await secureRemove("oauth_state");
           }
 
           if (accessToken && refreshToken) {
@@ -295,9 +319,10 @@ function RootLayoutNav() {
       isNavigatingRef.current = true;
       router.replace(route as any);
       // Reset the lock after navigation completes
+      // Using TIMING.SESSION_REFRESH_DELAY for navigation state propagation
       setTimeout(() => {
         isNavigatingRef.current = false;
-      }, 500);
+      }, TIMING.SESSION_REFRESH_DELAY);
     };
 
     // Route 1: Onboarding not complete -> go to onboarding
@@ -456,10 +481,29 @@ export default function RootLayout() {
     Poppins_700Bold,
   });
 
-  // Global error handler
+  // Get theme from Zustand store
+  const isDark = useThemeStore((state) => state.isDark);
+
+  // Initialize stores on mount
+  useEffect(() => {
+    const cleanupTheme = initializeThemeStore();
+    const cleanupNetwork = initializeNetworkStore();
+
+    return () => {
+      cleanupTheme();
+      cleanupNetwork();
+    };
+  }, []);
+
+  // Global error handler - reports to error tracking service
   useEffect(() => {
     const errorHandler = (error: Error) => {
       logger.error("[Global] Unhandled error:", error);
+      // Report to Sentry + Supabase
+      captureError(error, "error", {
+        component: "GlobalErrorHandler",
+        action: "unhandled_error",
+      });
     };
 
     const previousErrorHandler = (
@@ -485,23 +529,19 @@ export default function RootLayout() {
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <GestureHandlerRootView style={{ flex: 1 }}>
-          <ThemeProvider>
-            <AuthProvider>
-              <NetworkProvider>
-                <NotificationProvider>
-                  <SearchProvider>
-                    <FavoritesProvider>
-                      <MapFocusProvider>
-                        <ToastProvider>
-                          <RootLayoutNav />
-                        </ToastProvider>
-                      </MapFocusProvider>
-                    </FavoritesProvider>
-                  </SearchProvider>
-                </NotificationProvider>
-              </NetworkProvider>
-            </AuthProvider>
-          </ThemeProvider>
+          <AuthProvider>
+            <NotificationProvider>
+              <SearchProvider>
+                <FavoritesProvider>
+                  <MapFocusProvider>
+                    <ToastProvider>
+                      <RootLayoutNav />
+                    </ToastProvider>
+                  </MapFocusProvider>
+                </FavoritesProvider>
+              </SearchProvider>
+            </NotificationProvider>
+          </AuthProvider>
         </GestureHandlerRootView>
       </QueryClientProvider>
     </ErrorBoundary>

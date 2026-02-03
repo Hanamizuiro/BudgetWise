@@ -9,7 +9,7 @@ import { useToast } from "@/components/ui/Toast";
 import { APP_INFO } from "@/constants/config";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNotifications } from "@/contexts/NotificationContext";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
   DeleteAccountFormData,
   deleteAccountSchema,
@@ -121,9 +121,13 @@ export default function SettingsScreen() {
   // Notification preferences state
   const [notifPrefs, setNotifPrefs] = useState<NotificationPreferences>({
     priceChangeAlerts: true,
+    priceDropOnly: false,
+    minPriceChangePercent: 5.0,
     favoriteSpotAlerts: true,
     promotionAlerts: true,
     reviewReplies: true,
+    quietHoursStart: null,
+    quietHoursEnd: null,
   });
   const [loadingPrefs, setLoadingPrefs] = useState(true);
 
@@ -158,11 +162,11 @@ export default function SettingsScreen() {
         if (!success) {
           // Revert on failure
           setNotifPrefs((prev) => ({ ...prev, [key]: !value }));
-          showToast("Failed to update preference", "error");
+          showToast({ message: "Failed to update preference", type: "error" });
         }
       } catch (error) {
         setNotifPrefs((prev) => ({ ...prev, [key]: !value }));
-        showToast("Failed to update preference", "error");
+        showToast({ message: "Failed to update preference", type: "error" });
       }
     },
     [user, showToast],
@@ -1036,7 +1040,7 @@ export default function SettingsScreen() {
               <TouchableOpacity
                 onPress={() => {
                   setJoinModalVisible(false);
-                  setInviteCode("");
+                  resetInviteForm();
                 }}
                 disabled={isJoining}
               >
@@ -1149,7 +1153,7 @@ export default function SettingsScreen() {
               <TouchableOpacity
                 onPress={() => {
                   setDeleteModalVisible(false);
-                  setPassword("");
+                  resetDeleteForm();
                 }}
                 disabled={isDeleting}
               >
@@ -1254,9 +1258,7 @@ export default function SettingsScreen() {
               <TouchableOpacity
                 onPress={() => {
                   setHelpModalVisible(false);
-                  setSupportSubject("");
-                  setSupportMessage("");
-                  setSupportType("question");
+                  resetSupportForm();
                 }}
               >
                 <Ionicons name="close" size={28} color={colors.text} />

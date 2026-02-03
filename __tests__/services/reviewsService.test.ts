@@ -310,9 +310,14 @@ describe("Reviews Service", () => {
 
   describe("deleteReview", () => {
     it("should delete review successfully", async () => {
-      const chain = setupMockChain({ error: null });
-      mockDelete.mockReturnValue(chain);
-      chain.eq.mockReturnValue({ error: null });
+      // Create a proper mock chain that supports .eq().eq()
+      const eqChainResult = { error: null };
+      const eqSecondCall = jest.fn().mockReturnValue(eqChainResult);
+      const eqFirstCall = jest.fn().mockReturnValue({ eq: eqSecondCall });
+      const deleteChain = { eq: eqFirstCall };
+      
+      mockFrom.mockReturnValue({ delete: jest.fn().mockReturnValue(deleteChain) });
+      mockGetUser.mockResolvedValue({ data: { user: mockUser } });
 
       const result = await deleteReview("review-789");
 

@@ -178,7 +178,11 @@ export async function searchOffline(
     if (filters.favoritesOnly && userId) {
       const favorites = await getCachedFavorites(userId);
       if (favorites) {
-        favoriteIds = new Set(favorites.map((f: any) => f.restaurant_id));
+        interface CachedFavorite {
+          restaurant_id: string;
+          [key: string]: unknown;
+        }
+        favoriteIds = new Set(favorites.map((f: CachedFavorite) => f.restaurant_id));
       }
     }
 
@@ -294,10 +298,15 @@ export async function getFavoritesOffline(
     const cached = await getCachedFavorites(userId);
     if (!cached) return [];
 
+    interface CachedFavoriteWithSpot {
+      dining_spots: DiningSpot | null;
+      [key: string]: unknown;
+    }
+
     // Extract dining_spots from favorites
-    return cached
-      .map((fav: any) => fav.dining_spots)
-      .filter((spot: any) => spot !== null);
+    return (cached as CachedFavoriteWithSpot[])
+      .map((fav) => fav.dining_spots)
+      .filter((spot): spot is DiningSpot => spot !== null);
   } catch (error) {
     logger.error("[OfflineSearch] Error getting favorites:", error);
     return [];

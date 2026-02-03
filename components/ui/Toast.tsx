@@ -4,7 +4,7 @@
  * Non-blocking, auto-dismissing feedback messages
  */
 
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React, {
   createContext,

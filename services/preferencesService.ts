@@ -138,9 +138,10 @@ export async function savePreferences(
 
     logger.log('[PreferencesService] Preferences saved successfully, caches cleared');
     return { success: true };
-  } catch (error: any) {
+  } catch (error: unknown) {
     logger.error('[PreferencesService] Exception saving preferences:', error);
-    return { success: false, error: error?.message || 'Unknown error' };
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    return { success: false, error: message };
   }
 }
 

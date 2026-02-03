@@ -1,4 +1,4 @@
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { buttonA11yProps } from "@/utils/accessibility";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useMemo } from "react";

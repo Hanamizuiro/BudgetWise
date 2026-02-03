@@ -10,7 +10,7 @@
  * - Serving size display
  */
 
-import { useTheme } from '@/contexts/ThemeContext';
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { MenuItem } from '@/services/menuService';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';

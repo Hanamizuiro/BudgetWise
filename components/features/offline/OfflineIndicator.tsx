@@ -10,8 +10,8 @@
  * - Detailed sync queue breakdown
  */
 
-import { useNetwork, useSyncStatus } from "@/contexts/NetworkContext";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useNetworkCompat as useNetwork, useSyncStatus } from "@/stores/networkStore";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useRef, useState } from "react";

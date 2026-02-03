@@ -1,5 +1,5 @@
 import { ThemedText } from '@/components/ui/ThemedComponents';
-import { useTheme } from '@/contexts/ThemeContext';
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Dimensions, StyleSheet, View } from 'react-native';

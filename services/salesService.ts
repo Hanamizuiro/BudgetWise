@@ -381,10 +381,15 @@ export const getHourlySales = async (
       });
 
       if (!error && data) {
-        return data.map((row: any) => ({
+        interface HourlySalesRow {
+          hour: number;
+          transaction_count: number;
+          revenue: string | number;
+        }
+        return data.map((row: HourlySalesRow) => ({
           hour: row.hour,
           transactionCount: row.transaction_count,
-          revenue: parseFloat(row.revenue) || 0,
+          revenue: parseFloat(String(row.revenue)) || 0,
         }));
       }
     }
@@ -556,6 +561,14 @@ export const getTransactions = async (
         .order("sold_at", { ascending: false });
 
       if (!error && data) {
+        interface TransactionItemRow {
+          menu_item_id: string;
+          menu_item_name: string;
+          quantity: number;
+          unit_price: string | number;
+          subtotal: string | number;
+        }
+        
         for (const row of data) {
           transactions.push({
             id: row.id,
@@ -563,12 +576,12 @@ export const getTransactions = async (
             diningSpotId,
             totalAmount: parseFloat(row.total_amount) || 0,
             itemsCount: row.items_count,
-            items: (row.transaction_items || []).map((item: any) => ({
+            items: (row.transaction_items || []).map((item: TransactionItemRow) => ({
               menuItemId: item.menu_item_id,
               menuItemName: item.menu_item_name,
               quantity: item.quantity,
-              unitPrice: parseFloat(item.unit_price) || 0,
-              subtotal: parseFloat(item.subtotal) || 0,
+              unitPrice: parseFloat(String(item.unit_price)) || 0,
+              subtotal: parseFloat(String(item.subtotal)) || 0,
             })),
             notes: row.notes,
             soldAt: row.sold_at,

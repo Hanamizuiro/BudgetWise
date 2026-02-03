@@ -87,7 +87,16 @@ export async function getPriceHistory(
       `[PriceHistory] Found ${data?.length || 0} price history records`
     );
 
-    return (data || []).map((record: any) => ({
+    interface PriceHistoryRow {
+      id: string;
+      menu_item_id: string;
+      old_price: number;
+      new_price: number;
+      changed_at: string;
+      changed_by: string | null;
+    }
+
+    return (data || []).map((record: PriceHistoryRow) => ({
       id: record.id,
       menu_item_id: record.menu_item_id,
       menu_item_name: menuItemNames[record.menu_item_id] || "Unknown Item",
@@ -138,7 +147,17 @@ export async function getMenuItemPriceHistory(
       return [];
     }
 
-    return (data || []).map((record: any) => ({
+    interface PriceHistoryRow {
+      id: string;
+      menu_item_id: string;
+      old_price: number;
+      new_price: number;
+      changed_at: string;
+      changed_by: string | null;
+      menu_items: { name: string } | null;
+    }
+
+    return ((data || []) as unknown as PriceHistoryRow[]).map((record) => ({
       id: record.id,
       menu_item_id: record.menu_item_id,
       menu_item_name: record.menu_items?.name || "Unknown Item",
@@ -279,7 +298,14 @@ export async function getMenuItemsStability(
       { count: number; lastChange: string | null; totalChangePercent: number }
     > = {};
 
-    (priceHistory || []).forEach((record: any) => {
+    interface PriceHistoryItem {
+      menu_item_id: string;
+      old_price: number;
+      new_price: number;
+      changed_at: string;
+    }
+
+    (priceHistory || []).forEach((record: PriceHistoryItem) => {
       if (!historyByItem[record.menu_item_id]) {
         historyByItem[record.menu_item_id] = {
           count: 0,
@@ -299,8 +325,14 @@ export async function getMenuItemsStability(
       }
     });
 
+    interface MenuItemRow {
+      id: string;
+      name: string;
+      price: number;
+    }
+
     // Build stability data for each menu item
-    return menuItems.map((item: any) => {
+    return (menuItems as MenuItemRow[]).map((item) => {
       const history = historyByItem[item.id];
       const changeCount = history?.count || 0;
 

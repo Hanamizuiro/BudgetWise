@@ -1,0 +1,85 @@
+# Toggle Favorite Flow - Tests adding/removing favorites
+# Run: maestro test .maestro/favorites/toggle-favorite.yaml
+
+appId: com.budgetwise.app
+name: Toggle Favorite Flow
+
+---
+
+# Prerequisites: User should be logged in
+- launchApp
+
+# Wait for app to load
+- waitForAnimationToEnd:
+    timeout: 5000
+
+# Navigate to explore tab
+- runFlow:
+    when:
+      visible:
+        id: "tab-explore"
+    commands:
+      - tapOn:
+          id: "tab-explore"
+      - waitForAnimationToEnd
+
+# Find a restaurant card
+- runFlow:
+    when:
+      visible:
+        id: "restaurant-card-0"
+    commands:
+      # Tap on favorite button
+      - tapOn:
+          id: "favorite-button-0"
+      - waitForAnimationToEnd:
+          timeout: 2000
+      - takeScreenshot: "favorite-toggled"
+      
+      # Navigate to favorites tab to verify
+      - tapOn:
+          id: "tab-favorites"
+      - waitForAnimationToEnd
+      - takeScreenshot: "favorites-list"
+      
+      # If favorites list has items, test unfavorite
+      - runFlow:
+          when:
+            visible:
+              id: "favorite-item-0"
+          commands:
+            # Long press or tap to unfavorite
+            - tapOn:
+                id: "unfavorite-button-0"
+            - waitForAnimationToEnd
+            - takeScreenshot: "after-unfavorite"
+
+# Alternative: Navigate to restaurant detail and toggle from there
+- runFlow:
+    when:
+      visible:
+        id: "tab-explore"
+    commands:
+      - tapOn:
+          id: "tab-explore"
+      - waitForAnimationToEnd
+      
+      - runFlow:
+          when:
+            visible:
+              id: "restaurant-card-0"
+          commands:
+            - tapOn:
+                id: "restaurant-card-0"
+            - waitForAnimationToEnd
+            
+            # Find favorite button in detail screen
+            - tapOn:
+                id: "detail-favorite-button"
+            - waitForAnimationToEnd
+            - takeScreenshot: "detail-favorite-toggled"
+            
+            # Go back
+            - tapOn:
+                id: "back-button"
+            - waitForAnimationToEnd

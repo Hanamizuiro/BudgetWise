@@ -3,7 +3,7 @@ import { LocationPickerButton } from "@/components/features/submission/LocationP
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useToast } from "@/components/ui/Toast";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
   assignUserAsOwner,

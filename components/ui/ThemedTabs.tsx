@@ -1,7 +1,7 @@
 // ThemedTabs - Animated tab component with indicator
 // Inspired by shadcn/ui tabs with smooth sliding indicator
 
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useState } from "react";
 import {

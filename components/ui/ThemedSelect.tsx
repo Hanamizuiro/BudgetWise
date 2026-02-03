@@ -1,7 +1,7 @@
 // ThemedSelect - Dropdown/Picker component with bottom sheet presentation
 // Optimized for mobile UX with smooth animations
 
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import BottomSheet, {
   BottomSheetBackdrop,

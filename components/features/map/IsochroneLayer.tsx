@@ -11,7 +11,7 @@
  * - Toggle visibility
  */
 
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
   getMultipleIsochrones,
   ISOCHRONE_COLORS,

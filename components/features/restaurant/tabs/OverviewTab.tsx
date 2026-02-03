@@ -1,10 +1,10 @@
-import { useTheme } from "@/contexts/ThemeContext";
+import OptimizedImage from "@/components/common/OptimizedImage";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { DiningSpot } from "@/services/restaurantService";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import {
-    Image,
     Linking,
     ScrollView,
     StyleSheet,
@@ -52,11 +52,11 @@ export default function OverviewTab({
     <View>
       {/* Restaurant Image - Only show in BottomSheet context and if image exists */}
       {useBottomSheet && spot.image_url && (
-        <Image
-          source={{
-            uri: spot.image_url,
-          }}
+        <OptimizedImage
+          source={spot.image_url}
           style={styles.image}
+          contentFit="cover"
+          fallbackIcon="restaurant"
         />
       )}
 

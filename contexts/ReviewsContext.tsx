@@ -118,11 +118,15 @@ export const ReviewsProvider: React.FC<ReviewsProviderProps> = ({
   /**
    * Safe state setter that checks if component is still mounted
    */
-  const safeSetState = useCallback(<T,>(setter: React.Dispatch<React.SetStateAction<T>>, value: React.SetStateAction<T>) => {
-    if (isMountedRef.current) {
-      setter(value);
-    }
-  }, []);
+  const safeSetState = useCallback(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (setter: React.Dispatch<React.SetStateAction<any>>, value: any) => {
+      if (isMountedRef.current) {
+        setter(value);
+      }
+    },
+    []
+  );
 
   /**
    * Load reviews for a restaurant

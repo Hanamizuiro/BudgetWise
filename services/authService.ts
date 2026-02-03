@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Session, User } from '@supabase/supabase-js';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
@@ -7,6 +6,7 @@ import { isSessionValid, withTimeout } from '../utils/async';
 import { logger } from '../utils/logger';
 import { signInWithGoogleNative, signOutFromGoogle } from './googleSignIn';
 import { clearAllCaches } from './offlineCache';
+import { secureSet, secureGet, secureRemove } from './secureStorage';
 import { supabase } from './supabase';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -161,9 +161,9 @@ export async function signInWithGoogle(): Promise<AuthResponse> {
   try {
     logger.log('[OAuth Browser] Starting Google sign-in...');
     
-    // Generate and store OAuth state for CSRF protection
+    // SECURITY: Generate and store OAuth state in SecureStorage for CSRF protection
     const state = generateOAuthState();
-    await AsyncStorage.setItem('oauth_state', state);
+    await secureSet('oauth_state', state);
     logger.log('[OAuth Browser] Generated OAuth state for CSRF protection');
     
     const { data, error } = await supabase.auth.signInWithOAuth({
@@ -180,7 +180,7 @@ export async function signInWithGoogle(): Promise<AuthResponse> {
     if (error || !data.url) {
       logger.error('[OAuth Browser] Error getting OAuth URL:', error);
       // Clean up state on error
-      await AsyncStorage.removeItem('oauth_state');
+      await secureRemove('oauth_state');
       return { 
         user: null, 
         session: null, 
@@ -457,11 +457,13 @@ export async function getCurrentUser(): Promise<User | null> {
 export async function getUserProfile(userId: string): Promise<UserProfile | null> {
   try {
     const result = await withTimeout(
-      supabase
-        .from('users_profiles')
-        .select('*')
-        .eq('id', userId)
-        .maybeSingle<UserProfile>(),
+      Promise.resolve(
+        supabase
+          .from('users_profiles')
+          .select('*')
+          .eq('id', userId)
+          .maybeSingle<UserProfile>()
+      ),
       TIMING.API_TIMEOUT,
       'Profile fetch timed out'
     );

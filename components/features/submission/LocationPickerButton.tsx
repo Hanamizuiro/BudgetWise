@@ -1,5 +1,5 @@
 import { ThemedText } from "@/components/ui/ThemedComponents";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
@@ -175,7 +175,10 @@ export const LocationPickerButton: React.FC<LocationPickerButtonProps> = ({
         throw new Error("Could not get location");
       }
 
-      const accuracy = bestLocation.coords.accuracy;
+      // TypeScript narrowing helper - bestLocation is now definitely not null
+      const location = bestLocation as Location.LocationObject;
+
+      const accuracy = location.coords.accuracy;
       setLocationAccuracy(accuracy || null);
 
       // Warn user if accuracy is still not great
@@ -189,8 +192,8 @@ export const LocationPickerButton: React.FC<LocationPickerButtonProps> = ({
       }
 
       // Use 7 decimal places for ~1cm precision
-      const lat = bestLocation.coords.latitude.toFixed(7);
-      const lng = bestLocation.coords.longitude.toFixed(7);
+      const lat = location.coords.latitude.toFixed(7);
+      const lng = location.coords.longitude.toFixed(7);
 
       logger.log("[LocationPicker] Final location:", { lat, lng, accuracy });
 

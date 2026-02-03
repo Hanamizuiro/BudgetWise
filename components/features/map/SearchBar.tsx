@@ -1,5 +1,5 @@
 import { useSearch } from "@/contexts/SearchContext";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
   BSU_CENTER,
   GeocodingFeature,

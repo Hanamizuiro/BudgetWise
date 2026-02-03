@@ -1,5 +1,5 @@
 import { ThemedText } from "@/components/ui/ThemedComponents";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 

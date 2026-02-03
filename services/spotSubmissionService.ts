@@ -1,4 +1,5 @@
 import { logger } from "@/utils/logger";
+import { sanitizeInput, sanitizeUrl } from "@/utils/security";
 import { isOnline } from "./networkDetector";
 import { clearDiningSpotsCache } from "./offlineCache";
 import { supabase } from "./supabase";
@@ -82,11 +83,20 @@ export const registerAsOwner = async (data: {
   if (offlineError) return offlineError;
 
   try {
+    // Sanitize input data
+    const sanitizedData = {
+      business_name: sanitizeInput(data.business_name, { maxLength: 100 }),
+      owner_name: sanitizeInput(data.owner_name, { maxLength: 100 }),
+      phone: sanitizeInput(data.phone, { maxLength: 20 }),
+      email: sanitizeInput(data.email, { maxLength: 254 }),
+      user_id: data.user_id,
+    };
+
     // Check if user is already registered
     const { data: existingOwner } = await supabase
       .from("restaurant_owners")
       .select("id, verification_status")
-      .eq("user_id", data.user_id)
+      .eq("user_id", sanitizedData.user_id)
       .maybeSingle();
 
     if (existingOwner) {

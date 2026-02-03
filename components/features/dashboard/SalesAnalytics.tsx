@@ -4,7 +4,7 @@
  * Uses pure React Native Views for charts (no victory-native dependency)
  */
 
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
     DailySummary,
     getSalesByDateRange,

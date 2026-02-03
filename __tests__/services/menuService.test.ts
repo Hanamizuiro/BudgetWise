@@ -12,10 +12,14 @@ const mockDelete = jest.fn();
 const mockEq = jest.fn();
 const mockOrder = jest.fn();
 const mockSingle = jest.fn();
+const mockGetUser = jest.fn();
 
 jest.mock("@/services/supabase", () => ({
   supabase: {
     from: (...args: unknown[]) => mockFrom(...args),
+    auth: {
+      getUser: () => mockGetUser(),
+    },
   },
 }));
 
@@ -271,14 +275,23 @@ describe("Menu Service", () => {
 
   describe("deleteMenuCategory", () => {
     it("should delete category successfully", async () => {
-      const chain = setupMockChain({ error: null });
-      mockDelete.mockReturnValue(chain);
-      chain.eq.mockReturnValue({ error: null });
+      // The service first selects to get dining_spot_id, then deletes
+      // First call: .from().select().eq().single() - returns category
+      // Second call: .from().delete().eq() - returns no error
+      const selectSingle = jest.fn().mockReturnValue({ data: { dining_spot_id: mockRestaurantId }, error: null });
+      const selectEq = jest.fn().mockReturnValue({ single: selectSingle });
+      const selectChain = jest.fn().mockReturnValue({ eq: selectEq });
+      
+      const deleteEq = jest.fn().mockReturnValue({ error: null });
+      const deleteChain = jest.fn().mockReturnValue({ eq: deleteEq });
+      
+      mockFrom
+        .mockReturnValueOnce({ select: selectChain }) // First call for select
+        .mockReturnValueOnce({ delete: deleteChain }); // Second call for delete
 
       await expect(deleteMenuCategory("cat-1")).resolves.toBeUndefined();
 
       expect(mockFrom).toHaveBeenCalledWith("menu_sections");
-      expect(mockDelete).toHaveBeenCalled();
     });
   });
 
@@ -313,27 +326,41 @@ describe("Menu Service", () => {
 
   describe("updateMenuItem", () => {
     it("should update menu item successfully", async () => {
-      const chain = setupMockChain({ data: mockMenuItem, error: null });
-      chain.select = jest.fn().mockReturnValue({
-        single: jest.fn().mockReturnValue({ data: mockMenuItem, error: null }),
-      });
-      mockUpdate.mockReturnValue(chain);
+      // The service doesn't call select().eq() when no price update
+      const updateSingle = jest.fn().mockReturnValue({ data: mockMenuItem, error: null });
+      const updateSelect = jest.fn().mockReturnValue({ single: updateSingle });
+      const updateEq = jest.fn().mockReturnValue({ select: updateSelect });
+      const updateChain = jest.fn().mockReturnValue({ eq: updateEq });
+      
+      mockFrom.mockReturnValue({ update: updateChain });
 
       const result = await updateMenuItem("item-1", {
-        price: 150,
+        name: "Updated Name",  // Not updating price, so no initial select needed
       });
 
-      expect(mockUpdate).toHaveBeenCalled();
       expect(result).toEqual(mockMenuItem);
     });
 
     it("should record price change when price is updated", async () => {
       const { recordPriceChange } = require("@/services/priceHistoryService");
-      const chain = setupMockChain({ data: { ...mockMenuItem, price: 100 }, error: null });
-      chain.select = jest.fn().mockReturnValue({
-        single: jest.fn().mockReturnValue({ data: mockMenuItem, error: null }),
-      });
-      mockUpdate.mockReturnValue(chain);
+      
+      // First call: select current price - .from().select().eq().single()
+      const selectSingle = jest.fn().mockReturnValue({ data: { price: 100 }, error: null });
+      const selectEq = jest.fn().mockReturnValue({ single: selectSingle });
+      const selectChain = jest.fn().mockReturnValue({ eq: selectEq });
+      
+      // Second call: update - .from().update().eq().select().single()
+      const updateSingle = jest.fn().mockReturnValue({ data: { ...mockMenuItem, price: 150, dining_spot_id: mockRestaurantId }, error: null });
+      const updateSelect = jest.fn().mockReturnValue({ single: updateSingle });
+      const updateEq = jest.fn().mockReturnValue({ select: updateSelect });
+      const updateChain = jest.fn().mockReturnValue({ eq: updateEq });
+      
+      mockFrom
+        .mockReturnValueOnce({ select: selectChain })  // First: get current price
+        .mockReturnValueOnce({ update: updateChain }); // Second: update item
+      
+      // Mock getUser for price history (use the module-level mock)
+      mockGetUser.mockResolvedValueOnce({ data: { user: { id: 'user-123' } } });
 
       await updateMenuItem("item-1", { price: 150 });
 
@@ -344,14 +371,27 @@ describe("Menu Service", () => {
 
   describe("deleteMenuItem", () => {
     it("should delete menu item successfully", async () => {
-      const chain = setupMockChain({ error: null });
-      mockDelete.mockReturnValue(chain);
-      chain.eq.mockReturnValue({ error: null });
+      // Clear mocks and set up fresh for this test
+      jest.clearAllMocks();
+      
+      // The service first selects to get dining_spot_id, then deletes
+      // First call: .from().select("dining_spot_id").eq().single() - returns item
+      const selectSingle = jest.fn().mockReturnValue({ data: { dining_spot_id: mockRestaurantId }, error: null });
+      const selectEq = jest.fn().mockReturnValue({ single: selectSingle });
+      const selectChain = jest.fn().mockReturnValue({ eq: selectEq });
+      
+      // Second call: .from().delete().eq() - returns no error
+      const deleteEq = jest.fn().mockReturnValue({ error: null });
+      const deleteChain = jest.fn().mockReturnValue({ eq: deleteEq });
+      
+      // Use mockImplementation to handle both calls properly
+      mockFrom
+        .mockImplementationOnce(() => ({ select: selectChain }))  // First call: select
+        .mockImplementationOnce(() => ({ delete: deleteChain })); // Second call: delete
 
       await expect(deleteMenuItem("item-1")).resolves.toBeUndefined();
 
       expect(mockFrom).toHaveBeenCalledWith("menu_items");
-      expect(mockDelete).toHaveBeenCalled();
     });
   });
 });

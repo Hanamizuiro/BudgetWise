@@ -1,4 +1,5 @@
 import { logger } from '@/utils/logger';
+import { sanitizeInput, sanitizeUrl } from '@/utils/security';
 import * as ImagePicker from 'expo-image-picker';
 import { isOnline } from './networkDetector';
 import { supabase } from './supabase';
@@ -38,9 +39,17 @@ export const updateProfile = async (
   if (offlineError) return { data: null, error: offlineError };
   
   try {
+    // Sanitize string inputs before database update
+    const sanitizedUpdates: UpdateProfileData = {
+      ...updates,
+      full_name: updates.full_name 
+        ? sanitizeInput(updates.full_name, { maxLength: 100 }) 
+        : updates.full_name,
+    };
+
     const { data, error } = await supabase
       .from('users_profiles')
-      .update(updates)
+      .update(sanitizedUpdates)
       .eq('id', userId)
       .select()
       .single();

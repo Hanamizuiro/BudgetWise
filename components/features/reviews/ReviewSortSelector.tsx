@@ -4,7 +4,7 @@
  * Dropdown for selecting review sort order
  */
 
-import { useTheme } from "@/contexts/ThemeContext";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { ReviewSortOption } from "@/services/reviewsService";
 import { haptics } from "@/utils/haptics";
 import { Ionicons } from "@expo/vector-icons";
