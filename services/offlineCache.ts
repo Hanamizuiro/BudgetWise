@@ -724,3 +724,304 @@ export class SyncQueue {
 
 // Export singleton instance
 export const syncQueue = SyncQueue.getInstance();
+
+// ============================================================================
+// Conflict Resolution for Offline Sync
+// ============================================================================
+
+/**
+ * Conflict resolution strategies
+ */
+export type ConflictStrategy = 
+  | 'client-wins'      // Local changes always win
+  | 'server-wins'      // Server state always wins
+  | 'latest-wins'      // Most recent timestamp wins
+  | 'merge'            // Attempt to merge changes
+  | 'manual';          // Require user intervention
+
+/**
+ * Conflict information for resolution
+ */
+export interface SyncConflict<T = unknown> {
+  id: string;
+  operation: SyncOperationType;
+  localData: T;
+  serverData: T;
+  localTimestamp: string;
+  serverTimestamp: string;
+  fieldConflicts?: string[];  // Fields that differ
+}
+
+/**
+ * Conflict resolution result
+ */
+export interface ConflictResolution<T = unknown> {
+  resolved: boolean;
+  strategy: ConflictStrategy;
+  finalData: T;
+  requiresManualReview: boolean;
+}
+
+/**
+ * Conflict resolution configuration
+ */
+export interface ConflictResolutionConfig {
+  defaultStrategy: ConflictStrategy;
+  operationStrategies?: Partial<Record<SyncOperationType, ConflictStrategy>>;
+  mergeFields?: string[];  // Fields to attempt merging
+  onConflict?: (conflict: SyncConflict) => Promise<ConflictResolution>;
+}
+
+/**
+ * Default conflict resolution configuration
+ */
+const DEFAULT_CONFLICT_CONFIG: ConflictResolutionConfig = {
+  defaultStrategy: 'latest-wins',
+  operationStrategies: {
+    // Reviews: user's local changes typically take priority
+    CREATE_REVIEW: 'client-wins',
+    UPDATE_REVIEW: 'latest-wins',
+    DELETE_REVIEW: 'client-wins',  // If user wants to delete, honor it
+    
+    // Favorites: simple toggle, latest wins
+    ADD_FAVORITE: 'latest-wins',
+    REMOVE_FAVORITE: 'latest-wins',
+    
+    // Sales: business data, prefer server for consistency
+    CREATE_SALE: 'latest-wins',
+    UPDATE_SALE: 'merge',
+    DELETE_SALE: 'server-wins',  // Don't delete sales accidentally
+    
+    // Menu updates: server is source of truth
+    UPDATE_MENU_ITEM: 'server-wins',
+    UPDATE_RESTAURANT: 'server-wins',
+    
+    // Images: keep both by renaming
+    UPLOAD_IMAGE: 'merge',
+  },
+};
+
+/**
+ * ConflictResolver class for handling sync conflicts
+ */
+export class ConflictResolver {
+  private config: ConflictResolutionConfig;
+  private pendingConflicts: SyncConflict[] = [];
+  private listeners: ((conflicts: SyncConflict[]) => void)[] = [];
+
+  constructor(config: Partial<ConflictResolutionConfig> = {}) {
+    this.config = { ...DEFAULT_CONFLICT_CONFIG, ...config };
+  }
+
+  /**
+   * Detect if there's a conflict between local and server data
+   */
+  detectConflict<T extends Record<string, unknown>>(
+    operation: SyncOperationType,
+    localData: T,
+    serverData: T | null,
+    localTimestamp: string,
+    serverTimestamp?: string
+  ): SyncConflict<T> | null {
+    // No conflict if server has no data (new item)
+    if (!serverData) {
+      return null;
+    }
+
+    // For DELETE operations, conflict if server has newer data
+    if (operation.startsWith('DELETE_') && serverTimestamp) {
+      if (new Date(serverTimestamp) > new Date(localTimestamp)) {
+        return {
+          id: `conflict_${Date.now()}`,
+          operation,
+          localData,
+          serverData,
+          localTimestamp,
+          serverTimestamp,
+        };
+      }
+      return null;
+    }
+
+    // Detect field-level conflicts
+    const fieldConflicts: string[] = [];
+    for (const key of Object.keys(localData)) {
+      if (
+        serverData[key] !== undefined &&
+        JSON.stringify(localData[key]) !== JSON.stringify(serverData[key])
+      ) {
+        fieldConflicts.push(key);
+      }
+    }
+
+    // No conflict if all fields match
+    if (fieldConflicts.length === 0) {
+      return null;
+    }
+
+    return {
+      id: `conflict_${Date.now()}`,
+      operation,
+      localData,
+      serverData,
+      localTimestamp,
+      serverTimestamp: serverTimestamp || new Date().toISOString(),
+      fieldConflicts,
+    };
+  }
+
+  /**
+   * Resolve a conflict using the configured strategy
+   */
+  async resolveConflict<T extends Record<string, unknown>>(
+    conflict: SyncConflict<T>
+  ): Promise<ConflictResolution<T>> {
+    // Get strategy for this operation type
+    const strategy =
+      this.config.operationStrategies?.[conflict.operation] ||
+      this.config.defaultStrategy;
+
+    logger.info(`[ConflictResolver] Resolving ${conflict.operation} with strategy: ${strategy}`);
+
+    switch (strategy) {
+      case 'client-wins':
+        return {
+          resolved: true,
+          strategy,
+          finalData: conflict.localData,
+          requiresManualReview: false,
+        };
+
+      case 'server-wins':
+        return {
+          resolved: true,
+          strategy,
+          finalData: conflict.serverData,
+          requiresManualReview: false,
+        };
+
+      case 'latest-wins':
+        const localTime = new Date(conflict.localTimestamp).getTime();
+        const serverTime = new Date(conflict.serverTimestamp).getTime();
+        return {
+          resolved: true,
+          strategy,
+          finalData: localTime > serverTime ? conflict.localData : conflict.serverData,
+          requiresManualReview: false,
+        };
+
+      case 'merge':
+        return this.mergeData(conflict);
+
+      case 'manual':
+        this.addPendingConflict(conflict);
+        return {
+          resolved: false,
+          strategy,
+          finalData: conflict.serverData, // Use server data until resolved
+          requiresManualReview: true,
+        };
+
+      default:
+        return {
+          resolved: true,
+          strategy: 'server-wins',
+          finalData: conflict.serverData,
+          requiresManualReview: false,
+        };
+    }
+  }
+
+  /**
+   * Merge local and server data
+   * Takes non-conflicting fields from both, prefers local for conflicts
+   */
+  private mergeData<T extends Record<string, unknown>>(
+    conflict: SyncConflict<T>
+  ): ConflictResolution<T> {
+    const merged = { ...conflict.serverData };
+    const localTime = new Date(conflict.localTimestamp).getTime();
+    const serverTime = new Date(conflict.serverTimestamp).getTime();
+
+    // For each field, take the latest value
+    for (const key of Object.keys(conflict.localData)) {
+      const isConflicting = conflict.fieldConflicts?.includes(key);
+      
+      if (!isConflicting) {
+        // Non-conflicting: prefer local (more recent change)
+        merged[key] = conflict.localData[key];
+      } else {
+        // Conflicting: take latest based on timestamp
+        if (localTime > serverTime) {
+          merged[key] = conflict.localData[key];
+        }
+        // Otherwise keep server value (already in merged)
+      }
+    }
+
+    return {
+      resolved: true,
+      strategy: 'merge',
+      finalData: merged as T,
+      requiresManualReview: false,
+    };
+  }
+
+  /**
+   * Add a conflict to pending list for manual review
+   */
+  private addPendingConflict(conflict: SyncConflict): void {
+    this.pendingConflicts.push(conflict);
+    this.notifyListeners();
+    logger.info(`[ConflictResolver] Added pending conflict: ${conflict.id}`);
+  }
+
+  /**
+   * Get all pending conflicts requiring manual review
+   */
+  getPendingConflicts(): SyncConflict[] {
+    return [...this.pendingConflicts];
+  }
+
+  /**
+   * Resolve a pending conflict manually
+   */
+  async resolveManually<T>(
+    conflictId: string,
+    resolution: 'use-local' | 'use-server' | 'custom',
+    customData?: T
+  ): Promise<boolean> {
+    const index = this.pendingConflicts.findIndex((c) => c.id === conflictId);
+    if (index === -1) {
+      return false;
+    }
+
+    const conflict = this.pendingConflicts[index];
+    this.pendingConflicts.splice(index, 1);
+    this.notifyListeners();
+
+    logger.info(`[ConflictResolver] Manually resolved conflict: ${conflictId} with ${resolution}`);
+    return true;
+  }
+
+  /**
+   * Subscribe to conflict changes
+   */
+  subscribe(listener: (conflicts: SyncConflict[]) => void): () => void {
+    this.listeners.push(listener);
+    return () => {
+      this.listeners = this.listeners.filter((l) => l !== listener);
+    };
+  }
+
+  /**
+   * Notify listeners of changes
+   */
+  private notifyListeners(): void {
+    this.listeners.forEach((l) => l(this.getPendingConflicts()));
+  }
+}
+
+// Export singleton instance with default config
+export const conflictResolver = new ConflictResolver();
+
