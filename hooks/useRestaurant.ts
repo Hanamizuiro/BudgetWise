@@ -96,9 +96,10 @@ export function useRestaurant(
             .from("dining_spots")
             .select("*")
             .eq("id", restaurantId)
-            .single();
+            .maybeSingle();
 
           if (fetchError) throw fetchError;
+          if (!data) throw new Error("Restaurant not found");
           return data as DiningSpot;
         },
         { restaurantId },

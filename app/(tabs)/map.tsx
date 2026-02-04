@@ -1014,7 +1014,7 @@ const MapScreen: React.FC = () => {
           pressedCoordinate?.longitude ?? spot.longitude,
           pressedCoordinate?.latitude ?? spot.latitude,
         ],
-        zoomLevel: 17,
+        zoomLevel: 20,
         animationDuration: 300,
       });
     },
@@ -1153,7 +1153,8 @@ const MapScreen: React.FC = () => {
           // Show the error message from the directions service
           showAlert({
             title: "Route Error",
-            message: result.error || "Could not calculate route to this location.",
+            message:
+              result.error || "Could not calculate route to this location.",
             buttons: [{ text: "OK", style: "default" }],
           });
         }
@@ -2002,7 +2003,7 @@ const MapScreen: React.FC = () => {
                     "rgba(63, 81, 181, 0.2)",
                     "rgba(76, 175, 80, 0.2)",
                   ],
-                  circleRadius: 24,
+                  circleRadius: 16,
                   circlePitchAlignment: "map",
                 }}
               />
@@ -2013,8 +2014,8 @@ const MapScreen: React.FC = () => {
                 filter={["!", ["has", "point_count"]]}
                 style={{
                   circleColor: "#FFFFFF",
-                  circleRadius: 14,
-                  circleStrokeWidth: 3,
+                  circleRadius: 10,
+                  circleStrokeWidth: 2,
                   circleStrokeColor: [
                     "case",
                     ["==", ["get", "spotType"], "campus_service"],
@@ -2037,7 +2038,7 @@ const MapScreen: React.FC = () => {
                     "food-icon",
                   ],
                   // Slightly larger so icons remain visible inside the marker circle
-                  iconSize: 0.04,
+                  iconSize: 0.028,
                   // Turn off overlapping icons (enable collision detection)
                   iconAllowOverlap: false,
                   iconIgnorePlacement: false,

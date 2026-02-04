@@ -123,10 +123,7 @@ export default function OverviewTab({
           {/* Rating Card */}
           {spot.average_rating !== undefined && spot.average_rating > 0 && (
             <View
-              style={[
-                styles.quickInfoCard,
-                { backgroundColor: "#FFC10712" },
-              ]}
+              style={[styles.quickInfoCard, { backgroundColor: "#FFC10712" }]}
             >
               <View style={styles.quickInfoIconWrapper}>
                 <Ionicons name="star" size={16} color="#FFC107" />
@@ -303,7 +300,9 @@ export default function OverviewTab({
           <TouchableOpacity
             style={styles.infoRow}
             onPress={() => {
-              const query = encodeURIComponent(spot.address || `${spot.latitude},${spot.longitude}`);
+              const query = encodeURIComponent(
+                spot.address || `${spot.latitude},${spot.longitude}`,
+              );
               const url = Platform.select({
                 ios: `maps://app?q=${query}`,
                 android: `geo:0,0?q=${query}`,
@@ -313,16 +312,16 @@ export default function OverviewTab({
             activeOpacity={0.7}
           >
             <View
-              style={[
-                styles.infoIconWrapper,
-                { backgroundColor: "#FF572218" },
-              ]}
+              style={[styles.infoIconWrapper, { backgroundColor: "#FF572218" }]}
             >
               <Ionicons name="location" size={18} color="#FF5722" />
             </View>
             <View style={styles.infoContent}>
               <Text
-                style={[styles.infoLabel, { color: theme.colors.textSecondary }]}
+                style={[
+                  styles.infoLabel,
+                  { color: theme.colors.textSecondary },
+                ]}
               >
                 Address
               </Text>
@@ -358,7 +357,10 @@ export default function OverviewTab({
             </View>
             <View style={styles.infoContent}>
               <Text
-                style={[styles.infoLabel, { color: theme.colors.textSecondary }]}
+                style={[
+                  styles.infoLabel,
+                  { color: theme.colors.textSecondary },
+                ]}
               >
                 Phone
               </Text>
@@ -398,7 +400,10 @@ export default function OverviewTab({
             </View>
             <View style={styles.infoContent}>
               <Text
-                style={[styles.infoLabel, { color: theme.colors.textSecondary }]}
+                style={[
+                  styles.infoLabel,
+                  { color: theme.colors.textSecondary },
+                ]}
               >
                 Website
               </Text>
@@ -421,16 +426,16 @@ export default function OverviewTab({
         {spot.hours && (
           <View style={styles.infoRow}>
             <View
-              style={[
-                styles.infoIconWrapper,
-                { backgroundColor: "#9C27B018" },
-              ]}
+              style={[styles.infoIconWrapper, { backgroundColor: "#9C27B018" }]}
             >
               <Ionicons name="time" size={18} color="#9C27B0" />
             </View>
             <View style={styles.infoContent}>
               <Text
-                style={[styles.infoLabel, { color: theme.colors.textSecondary }]}
+                style={[
+                  styles.infoLabel,
+                  { color: theme.colors.textSecondary },
+                ]}
               >
                 Hours
               </Text>
@@ -452,7 +457,10 @@ export default function OverviewTab({
               : `https://${spot.foodpanda_url}`;
             if (cleaned) {
               Linking.openURL(cleaned).catch((err) =>
-                logger.error("[OverviewTab] Failed to open Foodpanda URL:", err),
+                logger.error(
+                  "[OverviewTab] Failed to open Foodpanda URL:",
+                  err,
+                ),
               );
             }
           }}

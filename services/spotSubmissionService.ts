@@ -1,12 +1,12 @@
 import { logger } from "@/utils/logger";
-import { sanitizeInput, sanitizeUrl } from "@/utils/security";
+import { sanitizeInput } from "@/utils/security";
 import { isOnline } from "./networkDetector";
 import { clearDiningSpotsCache } from "./offlineCache";
 import { supabase } from "./supabase";
 
 // Network check helper - returns error result if offline
 const checkOnline = (
-  operation: string
+  operation: string,
 ): { success: false; error: string } | null => {
   if (!isOnline()) {
     return {
@@ -145,7 +145,7 @@ export const registerAsOwner = async (data: {
  * Check if user is a registered owner
  */
 export const getOwnerStatus = async (
-  userId: string
+  userId: string,
 ): Promise<RestaurantOwner | null> => {
   try {
     const { data, error } = await supabase
@@ -195,21 +195,55 @@ export const submitDiningSpot = async (data: {
     // Exclude rejected and deleted submissions so users can resubmit
     const { data: existingSubmissions, error: checkError } = await supabase
       .from("restaurant_submissions")
-      .select("id, name, submission_status")
+      .select("id, name, submission_status, dining_spot_id")
       .eq("owner_id", data.owner_id)
       .not("submission_status", "in", "(rejected,deleted)");
 
     if (checkError) {
       logger.error(
         "[SpotSubmission] Error checking existing submissions:",
-        checkError
+        checkError,
       );
     }
 
+    // Filter out orphaned approved submissions (dining spot was deleted)
+    let hasBlockingSubmission = false;
+    let blockingSubmissionName = "";
+
     if (existingSubmissions && existingSubmissions.length > 0) {
+      for (const sub of existingSubmissions) {
+        // Pending submissions always block new submissions
+        if (sub.submission_status === "pending") {
+          hasBlockingSubmission = true;
+          blockingSubmissionName = sub.name;
+          break;
+        }
+
+        // Approved submissions only block if the dining spot still exists
+        if (sub.submission_status === "approved") {
+          const spotId = sub.dining_spot_id;
+          if (spotId) {
+            const { data: spotExists } = await supabase
+              .from("dining_spots")
+              .select("id")
+              .eq("id", spotId)
+              .maybeSingle();
+
+            if (spotExists) {
+              hasBlockingSubmission = true;
+              blockingSubmissionName = sub.name;
+              break;
+            }
+          }
+          // If no spotId or spot doesn't exist, this is orphaned - don't block
+        }
+      }
+    }
+
+    if (hasBlockingSubmission) {
       return {
         success: false,
-        error: `You have already submitted a dining spot ("${existingSubmissions[0].name}"). Each user can only submit one dining spot.`,
+        error: `You have already submitted a dining spot ("${blockingSubmissionName}"). Each user can only submit one dining spot.`,
       };
     }
 
@@ -245,10 +279,10 @@ export const submitDiningSpot = async (data: {
 
 /**
  * Get user's submissions
- * Excludes deleted submissions so they don't appear in the UI
+ * Excludes deleted submissions and orphaned approved submissions (dining spot was deleted)
  */
 export const getUserSubmissions = async (
-  ownerId: string
+  ownerId: string,
 ): Promise<SpotSubmission[]> => {
   try {
     const { data, error } = await supabase
@@ -263,7 +297,57 @@ export const getUserSubmissions = async (
       return [];
     }
 
-    return data || [];
+    if (!data || data.length === 0) {
+      return [];
+    }
+
+    // Filter out orphaned approved submissions (dining spot was deleted)
+    const validSubmissions: SpotSubmission[] = [];
+
+    for (const submission of data) {
+      // If submission is approved, check if the associated dining spot still exists
+      if (submission.submission_status === "approved") {
+        const spotId = submission.dining_spot_id || submission.restaurant_id;
+
+        // If no dining_spot_id at all, this is an orphaned approved submission
+        if (!spotId) {
+          logger.log(
+            "[SpotSubmission] Skipping approved submission without dining_spot_id:",
+            submission.id,
+          );
+          continue;
+        }
+
+        // Verify the spot still exists
+        const { data: spotExists, error: spotError } = await supabase
+          .from("dining_spots")
+          .select("id")
+          .eq("id", spotId)
+          .maybeSingle();
+
+        // If dining spot doesn't exist anymore, skip this submission
+        if (spotError || !spotExists) {
+          logger.log(
+            "[SpotSubmission] Skipping orphaned submission (spot deleted):",
+            submission.id,
+            "spotId:",
+            spotId,
+          );
+          continue;
+        }
+      }
+
+      validSubmissions.push(submission);
+    }
+
+    logger.log(
+      "[SpotSubmission] getUserSubmissions: total=",
+      data.length,
+      "valid=",
+      validSubmissions.length,
+    );
+
+    return validSubmissions;
   } catch (error) {
     logger.error("[SpotSubmission] Error in getUserSubmissions:", error);
     return [];
@@ -274,14 +358,14 @@ export const getUserSubmissions = async (
  * Get submission by ID
  */
 export const getSubmissionById = async (
-  submissionId: string
+  submissionId: string,
 ): Promise<SpotSubmission | null> => {
   try {
     const { data, error } = await supabase
       .from("restaurant_submissions")
       .select("*")
       .eq("id", submissionId)
-      .single();
+      .maybeSingle();
 
     if (error) {
       logger.error("[SpotSubmission] Error fetching submission:", error);
@@ -314,7 +398,7 @@ export const updateSubmission = async (
     hours: string | null;
     image_url: string | null;
     logo_image: string | null;
-  }>
+  }>,
 ): Promise<{ success: boolean; error?: string }> => {
   // Check network connectivity first
   const offlineError = checkOnline("update submission");
@@ -352,7 +436,7 @@ export const updateSubmission = async (
  * Delete a submission (only if pending)
  */
 export const deleteSubmission = async (
-  submissionId: string
+  submissionId: string,
 ): Promise<{ success: boolean; error?: string }> => {
   // Check network connectivity first
   const offlineError = checkOnline("delete submission");
@@ -388,7 +472,7 @@ export const deleteSubmission = async (
  */
 export const toggleDiningSpotVisibility = async (
   diningSpotId: string,
-  isVisible: boolean
+  isVisible: boolean,
 ): Promise<{ success: boolean; error?: string }> => {
   // Validate diningSpotId
   if (!diningSpotId) {
@@ -411,7 +495,7 @@ export const toggleDiningSpotVisibility = async (
       })
       .eq("id", diningSpotId)
       .select("is_visible")
-      .single();
+      .maybeSingle();
 
     if (error) {
       logger.error("[SpotSubmission] Error toggling visibility:", error);
@@ -424,7 +508,7 @@ export const toggleDiningSpotVisibility = async (
     // Verify the update actually took effect
     if (data?.is_visible !== isVisible) {
       logger.error(
-        "[SpotSubmission] Visibility update didn't take effect - possible RLS issue"
+        "[SpotSubmission] Visibility update didn't take effect - possible RLS issue",
       );
       return {
         success: false,
@@ -437,13 +521,13 @@ export const toggleDiningSpotVisibility = async (
     await clearDiningSpotsCache();
 
     logger.log(
-      `[SpotSubmission] Visibility updated to ${isVisible} for ${diningSpotId}`
+      `[SpotSubmission] Visibility updated to ${isVisible} for ${diningSpotId}`,
     );
     return { success: true };
   } catch (error) {
     logger.error(
       "[SpotSubmission] Error in toggleDiningSpotVisibility:",
-      error
+      error,
     );
     return {
       success: false,
@@ -456,14 +540,14 @@ export const toggleDiningSpotVisibility = async (
  * Get visibility status of a dining spot
  */
 export const getDiningSpotVisibility = async (
-  diningSpotId: string
+  diningSpotId: string,
 ): Promise<{ isVisible: boolean | null; error?: string }> => {
   try {
     const { data, error } = await supabase
       .from("dining_spots")
       .select("is_visible")
       .eq("id", diningSpotId)
-      .single();
+      .maybeSingle();
 
     if (error) {
       logger.error("[SpotSubmission] Error getting visibility:", error);

@@ -356,7 +356,7 @@ function RestaurantBottomSheet({
         showsVerticalScrollIndicator={false}
         onScroll={Animated.event(
           [{ nativeEvent: { contentOffset: { y: scrollY } } }],
-          { useNativeDriver: false }
+          { useNativeDriver: false },
         )}
         scrollEventThrottle={16}
       >
@@ -370,7 +370,12 @@ function RestaurantBottomSheet({
               {spot.name}
             </Text>
             {/* Verification Badge */}
-            <View style={[styles.verificationBadge, { backgroundColor: theme.colors.primary }]}>
+            <View
+              style={[
+                styles.verificationBadge,
+                { backgroundColor: theme.colors.primary },
+              ]}
+            >
               <Ionicons name="checkmark-circle" size={14} color="#fff" />
               <Text style={styles.verificationText}>SY 25-26</Text>
             </View>

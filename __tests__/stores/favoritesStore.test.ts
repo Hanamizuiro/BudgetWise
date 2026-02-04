@@ -38,10 +38,10 @@ jest.mock("@/utils/logger", () => ({
 
 // Import after mocks
 import {
-    addFavorite as addFavoriteService,
-    Favorite,
-    getFavorites,
-    removeFavorite as removeFavoriteService,
+  addFavorite as addFavoriteService,
+  Favorite,
+  getFavorites,
+  removeFavorite as removeFavoriteService,
 } from "@/services/favoritesService";
 import { isOnline } from "@/services/networkDetector";
 import { DiningSpot } from "@/services/restaurantService";
@@ -167,7 +167,13 @@ describe("favoritesStore", () => {
 
     it("should set isLoading to true while loading", async () => {
       (getFavorites as jest.Mock).mockImplementation(
-        () => new Promise((resolve) => setTimeout(() => resolve({ data: [], count: 0, hasMore: false }), 100))
+        () =>
+          new Promise((resolve) =>
+            setTimeout(
+              () => resolve({ data: [], count: 0, hasMore: false }),
+              100,
+            ),
+          ),
       );
 
       const loadPromise = useFavoritesStore.getState().loadFavorites();
@@ -227,7 +233,9 @@ describe("favoritesStore", () => {
       (addFavoriteService as jest.Mock).mockRejectedValue(new Error("Failed"));
 
       await act(async () => {
-        const result = await useFavoritesStore.getState().addFavorite(mockRestaurant as any);
+        const result = await useFavoritesStore
+          .getState()
+          .addFavorite(mockRestaurant as any);
         expect(result).toBe(false);
       });
     });
@@ -235,7 +243,9 @@ describe("favoritesStore", () => {
     it("should return false if not online", async () => {
       (isOnline as jest.Mock).mockReturnValue(false);
 
-      const result = await useFavoritesStore.getState().addFavorite(mockRestaurant as any);
+      const result = await useFavoritesStore
+        .getState()
+        .addFavorite(mockRestaurant as any);
       expect(result).toBe(false);
     });
   });
@@ -273,7 +283,9 @@ describe("favoritesStore", () => {
       });
 
       await act(async () => {
-        await useFavoritesStore.getState().toggleFavorite(mockRestaurant as any);
+        await useFavoritesStore
+          .getState()
+          .toggleFavorite(mockRestaurant as any);
       });
 
       const { favoriteIds } = useFavoritesStore.getState();
@@ -289,7 +301,9 @@ describe("favoritesStore", () => {
       (removeFavoriteService as jest.Mock).mockResolvedValue({ error: null });
 
       await act(async () => {
-        await useFavoritesStore.getState().toggleFavorite(mockRestaurant as any);
+        await useFavoritesStore
+          .getState()
+          .toggleFavorite(mockRestaurant as any);
       });
 
       const { favoriteIds } = useFavoritesStore.getState();

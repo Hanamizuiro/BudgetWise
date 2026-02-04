@@ -30,10 +30,10 @@ export interface MenuItemStability {
  * Get price history for all menu items in a restaurant
  */
 export async function getPriceHistory(
-  restaurantId: string
+  restaurantId: string,
 ): Promise<PriceHistoryRecord[]> {
   logger.log(
-    `[PriceHistory] Fetching price history for restaurant: ${restaurantId}`
+    `[PriceHistory] Fetching price history for restaurant: ${restaurantId}`,
   );
 
   try {
@@ -46,7 +46,7 @@ export async function getPriceHistory(
     if (menuError) {
       logger.error(
         "[PriceHistory] Error fetching menu items:",
-        menuError.message
+        menuError.message,
       );
       return [];
     }
@@ -58,11 +58,11 @@ export async function getPriceHistory(
 
     const menuItemIds = menuItems.map((m) => m.id);
     const menuItemNames = Object.fromEntries(
-      menuItems.map((m) => [m.id, m.name])
+      menuItems.map((m) => [m.id, m.name]),
     );
 
     logger.log(
-      `[PriceHistory] Found ${menuItemIds.length} menu items, fetching price history...`
+      `[PriceHistory] Found ${menuItemIds.length} menu items, fetching price history...`,
     );
 
     // Now fetch price history for these menu items
@@ -78,13 +78,13 @@ export async function getPriceHistory(
         "[PriceHistory] Error fetching price history:",
         error.message,
         error.code,
-        error.details
+        error.details,
       );
       return [];
     }
 
     logger.log(
-      `[PriceHistory] Found ${data?.length || 0} price history records`
+      `[PriceHistory] Found ${data?.length || 0} price history records`,
     );
 
     interface PriceHistoryRow {
@@ -121,7 +121,7 @@ export async function getPriceHistory(
  * Get price history for a specific menu item
  */
 export async function getMenuItemPriceHistory(
-  menuItemId: string
+  menuItemId: string,
 ): Promise<PriceHistoryRecord[]> {
   try {
     // First fetch the menu item name
@@ -129,7 +129,7 @@ export async function getMenuItemPriceHistory(
       .from("menu_items")
       .select("name")
       .eq("id", menuItemId)
-      .single();
+      .maybeSingle();
 
     if (menuItemError) {
       logger.error("[PriceHistory] Error fetching menu item:", menuItemError);
@@ -187,7 +187,7 @@ export async function recordPriceChange(
   menuItemId: string,
   oldPrice: number,
   newPrice: number,
-  changedBy?: string
+  changedBy?: string,
 ): Promise<boolean> {
   // Don't record if prices are the same
   if (oldPrice === newPrice) {
@@ -196,7 +196,7 @@ export async function recordPriceChange(
   }
 
   logger.log(
-    `[PriceHistory] Recording price change: ${oldPrice} → ${newPrice} for item ${menuItemId}`
+    `[PriceHistory] Recording price change: ${oldPrice} → ${newPrice} for item ${menuItemId}`,
   );
 
   try {
@@ -219,7 +219,7 @@ export async function recordPriceChange(
       // Ignore duplicate entry errors (trigger may have also fired)
       if (error.code === "23505") {
         logger.log(
-          "[PriceHistory] Price history already recorded (trigger fired)"
+          "[PriceHistory] Price history already recorded (trigger fired)",
         );
         return true;
       }
@@ -227,7 +227,7 @@ export async function recordPriceChange(
         "[PriceHistory] Error recording price change:",
         error.message,
         error.code,
-        error.details
+        error.details,
       );
       return false;
     }
@@ -237,7 +237,7 @@ export async function recordPriceChange(
   } catch (error) {
     logger.error(
       "[PriceHistory] Unexpected error recording price change:",
-      error
+      error,
     );
     return false;
   }
@@ -250,10 +250,10 @@ export async function recordPriceChange(
  * - volatile: 3+ price changes
  */
 export async function getMenuItemsStability(
-  restaurantId: string
+  restaurantId: string,
 ): Promise<MenuItemStability[]> {
   logger.log(
-    `[PriceHistory] Fetching menu items stability for restaurant: ${restaurantId}`
+    `[PriceHistory] Fetching menu items stability for restaurant: ${restaurantId}`,
   );
 
   try {
@@ -267,7 +267,7 @@ export async function getMenuItemsStability(
     if (menuError) {
       logger.error(
         "[PriceHistory] Error fetching menu items:",
-        menuError.message
+        menuError.message,
       );
       return [];
     }
@@ -289,7 +289,7 @@ export async function getMenuItemsStability(
     if (historyError) {
       logger.error(
         "[PriceHistory] Error fetching price history:",
-        historyError.message
+        historyError.message,
       );
     }
 

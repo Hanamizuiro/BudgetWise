@@ -2,23 +2,23 @@ import { SubmissionQueueStatus } from "@/components/features/offline/OfflineIndi
 import { LocationPickerButton } from "@/components/features/submission/LocationPickerButton";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import {
-    ThemedButton,
-    ThemedInput,
-    ThemedText,
+  ThemedButton,
+  ThemedInput,
+  ThemedText,
 } from "@/components/ui/ThemedComponents";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
 import {
-    SpotSubmissionFormData,
-    spotSubmissionSchema,
+  SpotSubmissionFormData,
+  spotSubmissionSchema,
 } from "@/lib/validations";
 import {
-    getOwnerStatus,
-    getUserSubmissions,
-    registerAsOwner,
-    RestaurantOwner,
-    SpotSubmission,
-    submitDiningSpot,
+  getOwnerStatus,
+  getUserSubmissions,
+  registerAsOwner,
+  RestaurantOwner,
+  SpotSubmission,
+  submitDiningSpot,
 } from "@/services/spotSubmissionService";
 import { supabase } from "@/services/supabase";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
@@ -32,16 +32,16 @@ import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
-    ActivityIndicator,
-    Image,
-    KeyboardAvoidingView,
-    Platform,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -1112,7 +1112,21 @@ export default function SubmitSpotScreen() {
 
               <ThemedButton
                 variant="primary"
-                onPress={handleSubmit(handleSubmitSpot)}
+                onPress={() => {
+                  // Log form errors for debugging
+                  if (Object.keys(errors).length > 0) {
+                    logger.warn("[SubmitSpot] Form validation errors:", errors);
+                    const firstError = Object.values(errors)[0];
+                    showToast({
+                      message:
+                        firstError?.message ||
+                        "Please fill in all required fields",
+                      type: "error",
+                    });
+                    return;
+                  }
+                  handleSubmit(handleSubmitSpot)();
+                }}
                 disabled={isSaving}
                 loading={isSaving}
                 style={styles.submitButton}

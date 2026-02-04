@@ -6,8 +6,8 @@
  */
 
 import {
-  getAllForYouSections,
   ForYouSection,
+  getAllForYouSections,
 } from "@/services/menuRecommendationsService";
 import { logger } from "@/utils/logger";
 import { useCallback, useEffect, useState } from "react";
@@ -21,7 +21,7 @@ interface UseMenuRecommendationsResult {
 
 export function useMenuRecommendations(
   userId?: string,
-  enabled: boolean = true
+  enabled: boolean = true,
 ): UseMenuRecommendationsResult {
   const [sections, setSections] = useState<ForYouSection[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -44,14 +44,14 @@ export function useMenuRecommendations(
       logger.log(
         "[useMenuRecommendations] Loaded",
         forYouSections.length,
-        "sections"
+        "sections",
       );
     } catch (err) {
       logger.error("[useMenuRecommendations] Error:", err);
       setError(
         err instanceof Error
           ? err
-          : new Error("Failed to load recommendations")
+          : new Error("Failed to load recommendations"),
       );
     } finally {
       setIsLoading(false);

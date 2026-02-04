@@ -4,25 +4,25 @@
  * Uses pure React Native Views for charts (no victory-native dependency)
  */
 
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
-    DailySummary,
-    getSalesByDateRange,
-    getTopSellers,
-    TopSellerItem,
+  DailySummary,
+  getSalesByDateRange,
+  getTopSellers,
+  TopSellerItem,
 } from "@/services/salesService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-    ActivityIndicator,
-    Modal,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 
 // Date range presets
@@ -56,18 +56,18 @@ export const SalesAnalytics: React.FC<SalesAnalyticsProps> = ({
   const [selectedDay, setSelectedDay] = useState<DailySummary | null>(null);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [chartType, setChartType] = useState<"revenue" | "transactions">(
-    "revenue"
+    "revenue",
   );
   const [comparisonMode, setComparisonMode] = useState(false);
   const [previousPeriodData, setPreviousPeriodData] = useState<DailySummary[]>(
-    []
+    [],
   );
 
   // Calculate previous period for comparison
   const previousPeriod = useMemo(() => {
     const daysDiff = Math.ceil(
       (dateRange.end.getTime() - dateRange.start.getTime()) /
-        (1000 * 60 * 60 * 24)
+        (1000 * 60 * 60 * 24),
     );
     const prevEnd = new Date(dateRange.start);
     prevEnd.setDate(prevEnd.getDate() - 1);
@@ -84,7 +84,7 @@ export const SalesAnalytics: React.FC<SalesAnalyticsProps> = ({
         getSalesByDateRange(
           diningSpotId,
           dateRange.start.toISOString().split("T")[0],
-          dateRange.end.toISOString().split("T")[0]
+          dateRange.end.toISOString().split("T")[0],
         ),
         getTopSellers(diningSpotId, 10),
       ]);
@@ -96,7 +96,7 @@ export const SalesAnalytics: React.FC<SalesAnalyticsProps> = ({
         const prevData = await getSalesByDateRange(
           diningSpotId,
           previousPeriod.start.toISOString().split("T")[0],
-          previousPeriod.end.toISOString().split("T")[0]
+          previousPeriod.end.toISOString().split("T")[0],
         );
         setPreviousPeriodData(prevData);
       }
@@ -138,15 +138,15 @@ export const SalesAnalytics: React.FC<SalesAnalyticsProps> = ({
   const totals = useMemo(() => {
     const totalRevenue = dailySummaries.reduce(
       (sum, d) => sum + d.totalRevenue,
-      0
+      0,
     );
     const totalTransactions = dailySummaries.reduce(
       (sum, d) => sum + d.totalTransactions,
-      0
+      0,
     );
     const totalItems = dailySummaries.reduce(
       (sum, d) => sum + d.totalItemsSold,
-      0
+      0,
     );
     const avgOrder =
       totalTransactions > 0 ? totalRevenue / totalTransactions : 0;
@@ -154,11 +154,11 @@ export const SalesAnalytics: React.FC<SalesAnalyticsProps> = ({
     // Calculate changes vs previous period
     const prevTotalRevenue = previousPeriodData.reduce(
       (sum, d) => sum + d.totalRevenue,
-      0
+      0,
     );
     const prevTotalTransactions = previousPeriodData.reduce(
       (sum, d) => sum + d.totalTransactions,
-      0
+      0,
     );
 
     const revenueChange =
@@ -211,19 +211,14 @@ export const SalesAnalytics: React.FC<SalesAnalyticsProps> = ({
 
   if (isLoading) {
     return (
-      <View
-        style={[styles.container, { backgroundColor: theme.colors.surface }]}
-      >
+      <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={theme.colors.primary} />
       </View>
     );
   }
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: theme.colors.surface }]}
-      showsVerticalScrollIndicator={false}
-    >
+    <View style={styles.container}>
       {/* Header with Date Range */}
       <View style={styles.header}>
         <Text style={[styles.title, { color: theme.colors.text }]}>
@@ -638,7 +633,7 @@ export const SalesAnalytics: React.FC<SalesAnalyticsProps> = ({
           </View>
         </View>
       </Modal>
-    </ScrollView>
+    </View>
   );
 };
 
@@ -659,7 +654,7 @@ const SimpleBarChart: React.FC<{
       const value = Math.round(step * i);
       if (chartType === "revenue") {
         labels.push(
-          value >= 1000 ? `₱${(value / 1000).toFixed(0)}k` : `₱${value}`
+          value >= 1000 ? `₱${(value / 1000).toFixed(0)}k` : `₱${value}`,
         );
       } else {
         labels.push(value.toString());
@@ -872,9 +867,12 @@ const DayStat: React.FC<{ label: string; value: string; theme: any }> = ({
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
-    padding: 20,
-    borderRadius: 16,
+    // No flex: 1 - let content determine height
+  },
+  loadingContainer: {
+    padding: 40,
+    alignItems: "center",
+    justifyContent: "center",
   },
   header: {
     flexDirection: "row",

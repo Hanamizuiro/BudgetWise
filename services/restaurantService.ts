@@ -265,7 +265,7 @@ export const getDiningSpotById = async (
     .from("dining_spots")
     .select("*")
     .eq("id", id)
-    .single();
+    .maybeSingle();
 
   if (error) {
     logger.error("Error fetching dining spot:", error);
@@ -1549,7 +1549,7 @@ export const getOwnedRestaurants = async (
         .from("admin_users")
         .select("role")
         .eq("user_id", user.id)
-        .single();
+        .maybeSingle();
 
       // If user is an admin, return all restaurants
       if (adminData) {
@@ -1647,7 +1647,7 @@ export const updateDiningSpot = async (
       .from("dining_spots")
       .select("owner_id")
       .eq("id", restaurantId)
-      .single();
+      .maybeSingle();
 
     if (!restaurant || restaurant.owner_id !== user.id) {
       return {

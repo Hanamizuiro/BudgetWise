@@ -72,7 +72,7 @@ export const generateLocalId = (): string => {
  * Get pending offline sales that need to be synced
  */
 export const getOfflineSales = async (
-  diningSpotId: string
+  diningSpotId: string,
 ): Promise<Sale[]> => {
   try {
     const key = `${OFFLINE_SALES_KEY}_${diningSpotId}`;
@@ -105,7 +105,7 @@ export const saveOfflineSale = async (sale: Sale): Promise<void> => {
  */
 export const removeOfflineSale = async (
   diningSpotId: string,
-  localId: string
+  localId: string,
 ): Promise<void> => {
   try {
     const key = `${OFFLINE_SALES_KEY}_${diningSpotId}`;
@@ -121,7 +121,7 @@ export const removeOfflineSale = async (
  * Log a new sale (offline-first)
  */
 export const logSale = async (
-  sale: Omit<Sale, "localId" | "synced">
+  sale: Omit<Sale, "localId" | "synced">,
 ): Promise<{ success: boolean; sale?: Sale; error?: string }> => {
   const localId = generateLocalId();
   const newSale: Sale = {
@@ -145,7 +145,7 @@ export const logSale = async (
     } catch (error) {
       logger.warn(
         "[Sales] Failed to sync immediately, will retry later:",
-        error
+        error,
       );
     }
   }
@@ -157,7 +157,7 @@ export const logSale = async (
  * Sync a single sale to the server
  */
 const syncSaleToServer = async (
-  sale: Sale
+  sale: Sale,
 ): Promise<{ success: boolean; id?: string; error?: string }> => {
   try {
     // Insert transaction
@@ -220,7 +220,7 @@ const syncSaleToServer = async (
  * Sync all pending offline sales
  */
 export const syncOfflineSales = async (
-  diningSpotId: string
+  diningSpotId: string,
 ): Promise<{ synced: number; failed: number }> => {
   if (!isOnline()) {
     return { synced: 0, failed: 0 };
@@ -250,7 +250,7 @@ export const syncOfflineSales = async (
  * Get today's sales summary
  */
 export const getTodaySummary = async (
-  diningSpotId: string
+  diningSpotId: string,
 ): Promise<DailySummary | null> => {
   const today = new Date().toISOString().split("T")[0];
   return getDailySummary(diningSpotId, today);
@@ -261,7 +261,7 @@ export const getTodaySummary = async (
  */
 export const getDailySummary = async (
   diningSpotId: string,
-  date: string
+  date: string,
 ): Promise<DailySummary | null> => {
   try {
     // Get from server if online
@@ -271,7 +271,7 @@ export const getDailySummary = async (
         .select("*")
         .eq("dining_spot_id", diningSpotId)
         .eq("sale_date", date)
-        .single();
+        .maybeSingle();
 
       if (!error && data) {
         const summary: DailySummary = {
@@ -302,7 +302,7 @@ export const getDailySummary = async (
 const cacheDailySummary = async (
   diningSpotId: string,
   date: string,
-  summary: DailySummary
+  summary: DailySummary,
 ): Promise<void> => {
   try {
     const key = `${SALES_CACHE_PREFIX}summary_${diningSpotId}_${date}`;
@@ -311,7 +311,7 @@ const cacheDailySummary = async (
       JSON.stringify({
         data: summary,
         timestamp: Date.now(),
-      })
+      }),
     );
   } catch (error) {
     logger.error("[Sales] Error caching summary:", error);
@@ -323,7 +323,7 @@ const cacheDailySummary = async (
  */
 const getCachedDailySummary = async (
   diningSpotId: string,
-  date: string
+  date: string,
 ): Promise<DailySummary | null> => {
   try {
     const key = `${SALES_CACHE_PREFIX}summary_${diningSpotId}_${date}`;
@@ -345,7 +345,7 @@ const getCachedDailySummary = async (
     // Add offline sales for today
     const offlineSales = await getOfflineSales(diningSpotId);
     const todayOffline = offlineSales.filter(
-      (s) => s.soldAt.startsWith(date) && !s.synced
+      (s) => s.soldAt.startsWith(date) && !s.synced,
     );
 
     for (const sale of todayOffline) {
@@ -371,7 +371,7 @@ const getCachedDailySummary = async (
  */
 export const getHourlySales = async (
   diningSpotId: string,
-  date: string
+  date: string,
 ): Promise<HourlySales[]> => {
   try {
     if (isOnline()) {
@@ -407,7 +407,7 @@ export const getHourlySales = async (
  */
 const calculateOfflineHourlySales = async (
   diningSpotId: string,
-  date: string
+  date: string,
 ): Promise<HourlySales[]> => {
   const offlineSales = await getOfflineSales(diningSpotId);
   const todaySales = offlineSales.filter((s) => s.soldAt.startsWith(date));
@@ -438,7 +438,7 @@ const calculateOfflineHourlySales = async (
 export const getTopSellers = async (
   diningSpotId: string,
   limit: number = 10,
-  date?: string
+  date?: string,
 ): Promise<TopSellerItem[]> => {
   try {
     if (isOnline()) {
@@ -492,7 +492,7 @@ export const getTopSellers = async (
 const calculateOfflineTopSellers = async (
   diningSpotId: string,
   date: string | undefined,
-  limit: number
+  limit: number,
 ): Promise<TopSellerItem[]> => {
   const offlineSales = await getOfflineSales(diningSpotId);
   const filteredSales = date
@@ -527,7 +527,7 @@ const calculateOfflineTopSellers = async (
  */
 export const getTransactions = async (
   diningSpotId: string,
-  date: string
+  date: string,
 ): Promise<Sale[]> => {
   const transactions: Sale[] = [];
 
@@ -553,7 +553,7 @@ export const getTransactions = async (
                         unit_price,
                         subtotal
                     )
-                `
+                `,
         )
         .eq("dining_spot_id", diningSpotId)
         .gte("sold_at", startOfDay)
@@ -568,7 +568,7 @@ export const getTransactions = async (
           unit_price: string | number;
           subtotal: string | number;
         }
-        
+
         for (const row of data) {
           transactions.push({
             id: row.id,
@@ -576,13 +576,15 @@ export const getTransactions = async (
             diningSpotId,
             totalAmount: parseFloat(row.total_amount) || 0,
             itemsCount: row.items_count,
-            items: (row.transaction_items || []).map((item: TransactionItemRow) => ({
-              menuItemId: item.menu_item_id,
-              menuItemName: item.menu_item_name,
-              quantity: item.quantity,
-              unitPrice: parseFloat(String(item.unit_price)) || 0,
-              subtotal: parseFloat(String(item.subtotal)) || 0,
-            })),
+            items: (row.transaction_items || []).map(
+              (item: TransactionItemRow) => ({
+                menuItemId: item.menu_item_id,
+                menuItemName: item.menu_item_name,
+                quantity: item.quantity,
+                unitPrice: parseFloat(String(item.unit_price)) || 0,
+                subtotal: parseFloat(String(item.subtotal)) || 0,
+              }),
+            ),
             notes: row.notes,
             soldAt: row.sold_at,
             synced: true,
@@ -597,7 +599,7 @@ export const getTransactions = async (
   // Add offline transactions
   const offlineSales = await getOfflineSales(diningSpotId);
   const offlineForDate = offlineSales.filter(
-    (s) => s.soldAt.startsWith(date) && !s.synced
+    (s) => s.soldAt.startsWith(date) && !s.synced,
   );
 
   // Merge, avoiding duplicates
@@ -610,7 +612,7 @@ export const getTransactions = async (
 
   // Sort by time descending
   return transactions.sort(
-    (a, b) => new Date(b.soldAt).getTime() - new Date(a.soldAt).getTime()
+    (a, b) => new Date(b.soldAt).getTime() - new Date(a.soldAt).getTime(),
   );
 };
 
@@ -620,7 +622,7 @@ export const getTransactions = async (
 export const getSalesReport = async (
   diningSpotId: string,
   diningSpotName: string,
-  date: string
+  date: string,
 ): Promise<SalesReport | null> => {
   const [summary, hourlyBreakdown, topSellers, transactions] =
     await Promise.all([
@@ -649,7 +651,7 @@ export const getSalesReport = async (
  */
 export const getSalesHistory = async (
   diningSpotId: string,
-  days: number = 30
+  days: number = 30,
 ): Promise<DailySummary[]> => {
   const summaries: DailySummary[] = [];
 
@@ -691,7 +693,7 @@ export const getSalesHistory = async (
 export const getSalesByDateRange = async (
   diningSpotId: string,
   startDate: string,
-  endDate: string
+  endDate: string,
 ): Promise<DailySummary[]> => {
   const summaries: DailySummary[] = [];
 
@@ -777,18 +779,18 @@ export const getSalesByDateRange = async (
 export const deleteTransaction = async (
   diningSpotId: string,
   transactionId: string,
-  isLocalId: boolean = false
+  isLocalId: boolean = false,
 ): Promise<{ success: boolean; error?: string }> => {
   try {
     if (isLocalId || !isOnline()) {
       // Remove from offline storage
       const offlineSales = await getOfflineSales(diningSpotId);
       const filtered = offlineSales.filter(
-        (s) => s.localId !== transactionId && s.id !== transactionId
+        (s) => s.localId !== transactionId && s.id !== transactionId,
       );
       await AsyncStorage.setItem(
         `${OFFLINE_SALES_KEY}_${diningSpotId}`,
-        JSON.stringify(filtered)
+        JSON.stringify(filtered),
       );
       return { success: true };
     }

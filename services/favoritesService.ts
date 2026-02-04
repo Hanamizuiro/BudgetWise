@@ -67,9 +67,10 @@ export const addFavorite = async (
 
   try {
     // Build insert data based on spot type
-    const insertData = spotType === "dining"
-      ? { user_id: userId, dining_spot_id: spotId }
-      : { user_id: userId, campus_service_id: spotId };
+    const insertData =
+      spotType === "dining"
+        ? { user_id: userId, dining_spot_id: spotId }
+        : { user_id: userId, campus_service_id: spotId };
 
     const { data, error } = await supabase
       .from("favorites")
@@ -175,10 +176,10 @@ export const removeFavorite = async (
       }
       const cached = ((await getCachedFavorites(userId)) ||
         []) as CachedFavorite[];
-      const filtered = cached.filter((f) => 
-        spotType === "dining" 
-          ? f.dining_spot_id !== spotId 
-          : f.campus_service_id !== spotId
+      const filtered = cached.filter((f) =>
+        spotType === "dining"
+          ? f.dining_spot_id !== spotId
+          : f.campus_service_id !== spotId,
       );
       await cacheFavorites(userId, filtered);
 
@@ -191,11 +192,8 @@ export const removeFavorite = async (
 
   try {
     // Build delete query based on spot type
-    let query = supabase
-      .from("favorites")
-      .delete()
-      .eq("user_id", userId);
-    
+    let query = supabase.from("favorites").delete().eq("user_id", userId);
+
     if (spotType === "dining") {
       query = query.eq("dining_spot_id", spotId);
     } else {
@@ -217,10 +215,10 @@ export const removeFavorite = async (
     }
     const cached = ((await getCachedFavorites(userId)) ||
       []) as CachedFavorite[];
-    const filtered = cached.filter((f) => 
-      spotType === "dining" 
-        ? f.dining_spot_id !== spotId 
-        : f.campus_service_id !== spotId
+    const filtered = cached.filter((f) =>
+      spotType === "dining"
+        ? f.dining_spot_id !== spotId
+        : f.campus_service_id !== spotId,
     );
     await cacheFavorites(userId, filtered);
 

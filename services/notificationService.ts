@@ -75,7 +75,7 @@ Notifications.setNotificationHandler({
  *
  * NOTE: Push notifications require Firebase setup (google-services.json for Android).
  * If Firebase is not configured, the app gracefully falls back to in-app notifications only.
- * 
+ *
  * To enable push notifications:
  * 1. Run: eas credentials (and follow prompts for Android push setup)
  * 2. Download google-services.json from Firebase and place in android/app/
@@ -237,7 +237,7 @@ export async function getNotificationPreferences(
       .from("user_notification_preferences")
       .select("*")
       .eq("user_id", userId)
-      .single();
+      .maybeSingle();
 
     if (error || !data) {
       return DEFAULT_PREFERENCES;

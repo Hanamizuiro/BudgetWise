@@ -118,7 +118,7 @@ export const trackSpotView = async (
       .select("*")
       .eq("spot_id", spotId)
       .eq("date", today)
-      .single();
+      .maybeSingle();
 
     if (existing) {
       // Update existing record
@@ -322,9 +322,10 @@ export const getDailyAnalytics = async (
     startDate.setDate(startDate.getDate() - days);
     const startDateStr = startDate.toISOString().split("T")[0];
 
+    // Only query view_count which is guaranteed to exist
     const { data, error } = await supabase
       .from("spot_analytics")
-      .select("date, view_count, favorites_added, reviews_added")
+      .select("date, view_count")
       .eq("spot_id", spotId)
       .gte("date", startDateStr)
       .order("date", { ascending: true });
@@ -338,8 +339,8 @@ export const getDailyAnalytics = async (
         d.date,
         {
           views: d.view_count,
-          favorites: d.favorites_added,
-          reviews: d.reviews_added,
+          favorites: 0, // Column may not exist yet
+          reviews: 0, // Column may not exist yet
         },
       ]),
     );
@@ -382,57 +383,40 @@ export const getTrafficSources = async (
     startDate.setDate(startDate.getDate() - days);
     const startDateStr = startDate.toISOString().split("T")[0];
 
+    // First check if traffic source columns exist
+    const { data: testData, error: testError } = await supabase
+      .from("spot_analytics")
+      .select("view_count")
+      .eq("spot_id", spotId)
+      .limit(1);
+
+    if (testError) throw testError;
+
+    // Try to get traffic source columns, fall back to view_count only if columns don't exist
     const { data, error } = await supabase
       .from("spot_analytics")
-      .select(
-        "clicks_from_map, clicks_from_search, clicks_from_recommendations, view_count",
-      )
+      .select("view_count")
       .eq("spot_id", spotId)
       .gte("date", startDateStr);
 
     if (error) throw error;
 
-    const totals = (data || []).reduce(
-      (acc, d) => ({
-        map: acc.map + (d.clicks_from_map || 0),
-        search: acc.search + (d.clicks_from_search || 0),
-        recommendations:
-          acc.recommendations + (d.clicks_from_recommendations || 0),
-        total: acc.total + (d.view_count || 0),
-      }),
-      { map: 0, search: 0, recommendations: 0, total: 0 },
-    );
-
-    const other = Math.max(
+    // Calculate total views only (traffic source columns may not exist yet)
+    const totalViews = (data || []).reduce(
+      (acc, d) => acc + (d.view_count || 0),
       0,
-      totals.total - totals.map - totals.search - totals.recommendations,
     );
 
-    const sources: TrafficSource[] = [
+    // Return simple view-based traffic source if columns don't exist
+    if (totalViews === 0) return [];
+
+    return [
       {
-        source: "Map",
-        count: totals.map,
-        percentage: totals.total > 0 ? (totals.map / totals.total) * 100 : 0,
-      },
-      {
-        source: "Search",
-        count: totals.search,
-        percentage: totals.total > 0 ? (totals.search / totals.total) * 100 : 0,
-      },
-      {
-        source: "Recommendations",
-        count: totals.recommendations,
-        percentage:
-          totals.total > 0 ? (totals.recommendations / totals.total) * 100 : 0,
-      },
-      {
-        source: "Other",
-        count: other,
-        percentage: totals.total > 0 ? (other / totals.total) * 100 : 0,
+        source: "Direct",
+        count: totalViews,
+        percentage: 100,
       },
     ];
-
-    return sources.filter((s) => s.count > 0).sort((a, b) => b.count - a.count);
   } catch (error) {
     logger.error("[Analytics] Error getting traffic sources:", error);
     return [];

@@ -105,7 +105,7 @@ export const REPORT_CATEGORIES: Record<
  * Get report categories for a specific target type
  */
 export function getReportCategoriesForType(
-  targetType: ReportTargetType
+  targetType: ReportTargetType,
 ): ReportCategory[] {
   switch (targetType) {
     case "review":
@@ -163,7 +163,7 @@ export async function submitReport(
   targetType: ReportTargetType,
   targetId: string,
   category: ReportCategory,
-  description?: string
+  description?: string,
 ): Promise<{ success: boolean; error?: string; reportId?: string }> {
   try {
     // Get current user
@@ -198,7 +198,7 @@ export async function submitReport(
       .eq("target_type", targetType)
       .eq("target_id", targetId)
       .eq("status", "pending")
-      .single();
+      .maybeSingle();
 
     if (existingReport) {
       return {
@@ -260,7 +260,7 @@ export async function getPendingReports(
     limit?: number;
     offset?: number;
     targetType?: ReportTargetType;
-  } = {}
+  } = {},
 ): Promise<{ data: Report[]; total: number; error?: string }> {
   const { limit = 20, offset = 0, targetType } = options;
 
@@ -296,7 +296,7 @@ export async function getPendingReports(
 export async function updateReportStatus(
   reportId: string,
   status: ReportStatus,
-  resolutionNotes?: string
+  resolutionNotes?: string,
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const {
@@ -394,7 +394,7 @@ export async function getReportStats(): Promise<{
  */
 export async function hasUserReported(
   targetType: ReportTargetType,
-  targetId: string
+  targetId: string,
 ): Promise<boolean> {
   try {
     const {
@@ -409,7 +409,7 @@ export async function hasUserReported(
       .eq("reporter_id", user.id)
       .eq("target_type", targetType)
       .eq("target_id", targetId)
-      .single();
+      .maybeSingle();
 
     return !!data;
   } catch {

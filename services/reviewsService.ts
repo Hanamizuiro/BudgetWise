@@ -78,9 +78,7 @@ export const getRestaurantReviews = async (
     .in("id", userIds);
 
   // Create a map of user profiles for quick lookup
-  const profilesMap = new Map(
-    (profilesData || []).map((p) => [p.id, p])
-  );
+  const profilesMap = new Map((profilesData || []).map((p) => [p.id, p]));
 
   // Transform to ReviewWithProfile format
   const reviews = reviewsData.map((review) => {
@@ -117,13 +115,9 @@ export const getUserReviewForRestaurant = async (
     .select("*")
     .eq("user_id", user.id)
     .eq("dining_spot_id", restaurantId)
-    .single();
+    .maybeSingle();
 
   if (error) {
-    if (error.code === "PGRST116") {
-      // No review found - this is not an error
-      return null;
-    }
     logger.error("[Reviews] Error fetching user review:", error);
     return null;
   }
@@ -379,9 +373,9 @@ export const getReviewStats = async (restaurantId: string) => {
     .from("dining_spots")
     .select("average_rating, total_reviews")
     .eq("id", restaurantId)
-    .single();
+    .maybeSingle();
 
-  if (error) {
+  if (error || !data) {
     logger.error("[Reviews] Error fetching review stats:", error);
     return { average_rating: 0, total_reviews: 0 };
   }
@@ -690,10 +684,9 @@ export const getUserVote = async (
     .select("*")
     .eq("review_id", reviewId)
     .eq("user_id", user.id)
-    .single();
+    .maybeSingle();
 
   if (error) {
-    if (error.code === "PGRST116") return null; // No vote found
     logger.error("[Reviews] Error fetching user vote:", error);
     return null;
   }
@@ -799,9 +792,7 @@ export const getRestaurantReviewsSorted = async (
     .in("id", userIds);
 
   // Create a map of user profiles for quick lookup
-  const profilesMap = new Map(
-    (profilesData || []).map((p) => [p.id, p])
-  );
+  const profilesMap = new Map((profilesData || []).map((p) => [p.id, p]));
 
   // Transform to ReviewWithProfile format
   const reviews = reviewsData.map((review) => {
@@ -993,7 +984,7 @@ export const deleteReviewPhoto = async (
       .select("photo_urls")
       .eq("id", reviewId)
       .eq("user_id", user.id)
-      .single();
+      .maybeSingle();
 
     if (fetchError || !review) {
       return { success: false, error: "Review not found" };

@@ -251,7 +251,13 @@ export function useAddFavorite() {
   const { user } = useAuth();
 
   return useMutation({
-    mutationFn: async ({ spot, spotType = "dining" }: { spot: DiningSpot; spotType?: "dining" | "campus_service" }) => {
+    mutationFn: async ({
+      spot,
+      spotType = "dining",
+    }: {
+      spot: DiningSpot;
+      spotType?: "dining" | "campus_service";
+    }) => {
       if (!user?.id) throw new Error("User not authenticated");
       const result = await addFavoriteService(user.id, spot.id, spotType);
       return result;
@@ -313,7 +319,13 @@ export function useRemoveFavorite() {
   const { user } = useAuth();
 
   return useMutation({
-    mutationFn: async ({ spotId, spotType = "dining" }: { spotId: string; spotType?: "dining" | "campus_service" }) => {
+    mutationFn: async ({
+      spotId,
+      spotType = "dining",
+    }: {
+      spotId: string;
+      spotType?: "dining" | "campus_service";
+    }) => {
       if (!user?.id) throw new Error("User not authenticated");
       await removeFavoriteService(user.id, spotId, spotType);
     },
@@ -330,7 +342,10 @@ export function useRemoveFavorite() {
       if (previousFavorites && user?.id) {
         queryClient.setQueryData<Favorite[]>(
           queryKeys.favorites.list(user.id),
-          previousFavorites.filter((f) => f.dining_spot_id !== spotId && f.campus_service_id !== spotId),
+          previousFavorites.filter(
+            (f) =>
+              f.dining_spot_id !== spotId && f.campus_service_id !== spotId,
+          ),
         );
       }
 

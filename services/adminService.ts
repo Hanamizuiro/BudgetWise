@@ -411,7 +411,7 @@ export const assignUserAsOwner = async (
       .from("dining_spots")
       .select("name")
       .eq("id", diningSpotId)
-      .single();
+      .maybeSingle();
 
     // Ensure user has a restaurant_owner record (for owner dashboard access)
     const { data: existingOwner, error: checkError } = await supabase
@@ -430,7 +430,7 @@ export const assignUserAsOwner = async (
       .from("users_profiles")
       .select("full_name, email")
       .eq("id", userId)
-      .single();
+      .maybeSingle();
 
     // If no restaurant_owner record exists, create one
     if (!existingOwner) {
@@ -822,7 +822,7 @@ export const deleteDiningSpot = async (spotId: string): Promise<boolean> => {
     .from("dining_spots")
     .select("owner_id")
     .eq("id", spotId)
-    .single();
+    .maybeSingle();
 
   if (fetchError) {
     logger.error(
@@ -1544,7 +1544,7 @@ export const deleteCampusService = async (
       .from("campus_services")
       .select("name")
       .eq("id", id)
-      .single();
+      .maybeSingle();
 
     const { error } = await supabase
       .from("campus_services")

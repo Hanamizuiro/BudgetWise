@@ -41,7 +41,7 @@ export interface InviteResult {
  * Returns a shareable code that others can use to join
  */
 export const generateInviteCode = async (
-  diningSpotId: string
+  diningSpotId: string,
 ): Promise<InviteResult> => {
   try {
     const { data: user } = await supabase.auth.getUser();
@@ -54,7 +54,7 @@ export const generateInviteCode = async (
       .from("dining_spots")
       .select("id, owner_id, name")
       .eq("id", diningSpotId)
-      .single();
+      .maybeSingle();
 
     if (spotError || !spot) {
       return { success: false, error: "Restaurant not found" };
@@ -74,7 +74,7 @@ export const generateInviteCode = async (
       .eq("dining_spot_id", diningSpotId)
       .eq("status", "pending")
       .is("user_id", null)
-      .single();
+      .maybeSingle();
 
     // Generate a unique 8-character code
     const code = generateCode();
@@ -124,7 +124,7 @@ export const generateInviteCode = async (
  * Accept an invite using a share code
  */
 export const acceptInvite = async (
-  inviteCode: string
+  inviteCode: string,
 ): Promise<{ success: boolean; restaurant_name?: string; error?: string }> => {
   try {
     const { data: user } = await supabase.auth.getUser();
@@ -142,18 +142,21 @@ export const acceptInvite = async (
         invited_by,
         status,
         dining_spots:dining_spot_id (name, owner_id)
-      `
+      `,
       )
       .eq("invite_code", inviteCode.toUpperCase())
       .eq("status", "pending")
-      .single();
+      .maybeSingle();
 
     if (findError || !invite) {
       return { success: false, error: "Invalid or expired invite code" };
     }
 
     // Supabase returns joined table as object (single relation)
-    const spot = invite.dining_spots as unknown as { name: string; owner_id: string };
+    const spot = invite.dining_spots as unknown as {
+      name: string;
+      owner_id: string;
+    };
 
     // Check if user is not the owner (can't collaborate on own store)
     if (spot.owner_id === user.user.id) {
@@ -167,7 +170,7 @@ export const acceptInvite = async (
       .eq("dining_spot_id", invite.dining_spot_id)
       .eq("user_id", user.user.id)
       .eq("status", "accepted")
-      .single();
+      .maybeSingle();
 
     if (existing) {
       return { success: false, error: "You're already a collaborator" };
@@ -205,7 +208,7 @@ export const acceptInvite = async (
  * Get all collaborators for a dining spot
  */
 export const getCollaborators = async (
-  diningSpotId: string
+  diningSpotId: string,
 ): Promise<Collaborator[]> => {
   try {
     // First get collaborator records
@@ -297,7 +300,7 @@ export const getMyCollaborations = async (): Promise<
       .in("id", ownerIds);
 
     const ownerMap = new Map(
-      ownerProfiles?.map((p) => [p.id, p.full_name]) || []
+      ownerProfiles?.map((p) => [p.id, p.full_name]) || [],
     );
 
     return spots.map((s) => ({
@@ -317,7 +320,7 @@ export const getMyCollaborations = async (): Promise<
  */
 export const removeCollaborator = async (
   collaboratorId: string,
-  diningSpotId: string
+  diningSpotId: string,
 ): Promise<{ success: boolean; error?: string }> => {
   try {
     const { data: user } = await supabase.auth.getUser();
@@ -330,7 +333,7 @@ export const removeCollaborator = async (
       .from("restaurant_collaborators")
       .select("user_id, invited_by")
       .eq("id", collaboratorId)
-      .single();
+      .maybeSingle();
 
     if (fetchError || !collab) {
       return { success: false, error: "Collaborator not found" };
@@ -341,7 +344,7 @@ export const removeCollaborator = async (
       .from("dining_spots")
       .select("owner_id")
       .eq("id", diningSpotId)
-      .single();
+      .maybeSingle();
 
     // Prevent removing the owner
     if (spot && collab.user_id === spot.owner_id) {
@@ -378,7 +381,7 @@ export const removeCollaborator = async (
  * Leave a store I'm collaborating on
  */
 export const leaveCollaboration = async (
-  diningSpotId: string
+  diningSpotId: string,
 ): Promise<{ success: boolean; error?: string }> => {
   try {
     const { data: user } = await supabase.auth.getUser();
@@ -413,7 +416,7 @@ export const leaveCollaboration = async (
  * Check if current user has access to a dining spot
  */
 export const hasStoreAccess = async (
-  diningSpotId: string
+  diningSpotId: string,
 ): Promise<boolean> => {
   try {
     const { data: user } = await supabase.auth.getUser();
@@ -424,7 +427,7 @@ export const hasStoreAccess = async (
       .from("dining_spots")
       .select("owner_id")
       .eq("id", diningSpotId)
-      .single();
+      .maybeSingle();
 
     if (spot?.owner_id === user.user.id) return true;
 
@@ -435,7 +438,7 @@ export const hasStoreAccess = async (
       .eq("dining_spot_id", diningSpotId)
       .eq("user_id", user.user.id)
       .eq("status", "accepted")
-      .single();
+      .maybeSingle();
 
     return !!collab;
   } catch {

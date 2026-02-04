@@ -16,18 +16,24 @@
  *   - useFavoritesStore() - full store access
  */
 
-import { Favorite } from '@/services/favoritesService';
-import { DiningSpot } from '@/services/restaurantService';
-import { UnifiedSpot } from '@/types';
+import { Favorite } from "@/services/favoritesService";
+import { DiningSpot } from "@/services/restaurantService";
 import {
   useFavoriteIds,
   useFavoritesError,
   useFavoritesLoading,
   useFavorites as useFavoritesSelector,
   useFavoritesStore,
-} from '@/stores/favoritesStore';
-import React, { ReactNode, createContext, useCallback, useContext, useEffect } from 'react';
-import { useAuth } from './AuthContext';
+} from "@/stores/favoritesStore";
+import { UnifiedSpot } from "@/types";
+import React, {
+  ReactNode,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+} from "react";
+import { useAuth } from "./AuthContext";
 
 // ============================================================================
 // Types (maintained for backwards compatibility)
@@ -43,14 +49,19 @@ type FavoritesContextType = {
   totalCount: number;
   error: string | null;
   addFavorite: (spot: UnifiedSpot) => Promise<boolean>;
-  removeFavorite: (spotId: string, spotType?: "dining" | "campus_service") => Promise<boolean>;
+  removeFavorite: (
+    spotId: string,
+    spotType?: "dining" | "campus_service",
+  ) => Promise<boolean>;
   toggleFavorite: (spot: UnifiedSpot) => Promise<boolean>;
   isFavorite: (spotId: string) => boolean;
   refreshFavorites: () => Promise<void>;
   loadMoreFavorites: () => Promise<void>;
 };
 
-const FavoritesContext = createContext<FavoritesContextType | undefined>(undefined);
+const FavoritesContext = createContext<FavoritesContextType | undefined>(
+  undefined,
+);
 
 // ============================================================================
 // Provider Component
@@ -112,28 +123,28 @@ export const FavoritesProvider = ({ children }: FavoritesProviderProps) => {
     async (restaurant: DiningSpot): Promise<boolean> => {
       return storeAddFavorite(restaurant);
     },
-    [storeAddFavorite]
+    [storeAddFavorite],
   );
 
   const removeFavorite = useCallback(
     async (restaurantId: string): Promise<boolean> => {
       return storeRemoveFavorite(restaurantId);
     },
-    [storeRemoveFavorite]
+    [storeRemoveFavorite],
   );
 
   const toggleFavorite = useCallback(
     async (restaurant: DiningSpot): Promise<boolean> => {
       return storeToggleFavorite(restaurant);
     },
-    [storeToggleFavorite]
+    [storeToggleFavorite],
   );
 
   const isFavorite = useCallback(
     (restaurantId: string): boolean => {
       return storeIsFavorite(restaurantId);
     },
-    [storeIsFavorite]
+    [storeIsFavorite],
   );
 
   const refreshFavorites = useCallback(async (): Promise<void> => {
@@ -162,7 +173,11 @@ export const FavoritesProvider = ({ children }: FavoritesProviderProps) => {
     loadMoreFavorites,
   };
 
-  return <FavoritesContext.Provider value={value}>{children}</FavoritesContext.Provider>;
+  return (
+    <FavoritesContext.Provider value={value}>
+      {children}
+    </FavoritesContext.Provider>
+  );
 };
 
 // ============================================================================
@@ -187,7 +202,7 @@ export const FavoritesProvider = ({ children }: FavoritesProviderProps) => {
 export const useFavorites = (): FavoritesContextType => {
   const context = useContext(FavoritesContext);
   if (context === undefined) {
-    throw new Error('useFavorites must be used within a FavoritesProvider');
+    throw new Error("useFavorites must be used within a FavoritesProvider");
   }
   return context;
 };

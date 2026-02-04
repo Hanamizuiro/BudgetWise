@@ -1,5 +1,5 @@
-import { useCustomAlert } from "@/components/ui/CustomAlert";
 import OfflineMapSettings from "@/components/features/map/OfflineMapSettings";
+import { useCustomAlert } from "@/components/ui/CustomAlert";
 import {
   ThemedCard,
   ThemedInput,

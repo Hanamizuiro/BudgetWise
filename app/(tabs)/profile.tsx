@@ -1,10 +1,10 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import {
-    ThemedAvatar,
-    ThemedButton,
-    ThemedCard,
-    ThemedInput,
-    ThemedText,
+  ThemedAvatar,
+  ThemedButton,
+  ThemedCard,
+  ThemedInput,
+  ThemedText,
 } from "@/components/ui/ThemedComponents";
 import { APP_INFO } from "@/constants/config";
 import { useAuth } from "@/contexts/AuthContext";
@@ -13,20 +13,18 @@ import { checkIsAdmin } from "@/services/adminService";
 import { pickAndUploadAvatar, updateProfile } from "@/services/profileService";
 import { getOwnedRestaurants } from "@/services/restaurantService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
-import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -210,7 +208,7 @@ export default function ProfileScreen() {
         entering={FadeInDown.duration(500)}
         style={[styles.content, { paddingTop: insets.top + 16 }]}
       >
-{/* Profile Header */}
+        {/* Profile Header */}
         <Animated.View
           entering={FadeInUp.delay(100).springify()}
           style={styles.profileHeader}

@@ -235,10 +235,10 @@ export const getPriceTierColor = (tier: number): string => {
  * Cluster circle sizes based on point count
  */
 export const CLUSTER_CIRCLE_SIZES = {
-  small: { maxCount: 10, size: 30 },
-  medium: { maxCount: 50, size: 40 },
-  large: { maxCount: 100, size: 50 },
-  extraLarge: { size: 60 },
+  small: { maxCount: 10, size: 20 },
+  medium: { maxCount: 50, size: 28 },
+  large: { maxCount: 100, size: 36 },
+  extraLarge: { size: 44 },
 };
 
 /**

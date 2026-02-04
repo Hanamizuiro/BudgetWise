@@ -192,10 +192,14 @@ export async function getDirections(
       userMessage = "Invalid Mapbox access token";
     } else if (error?.statusCode === 429) {
       userMessage = "Too many requests. Please try again later.";
-    } else if (error?.statusCode === 422 || error?.body?.code === "InvalidInput") {
+    } else if (
+      error?.statusCode === 422 ||
+      error?.body?.code === "InvalidInput"
+    ) {
       // Handle distance limitation error
       if (error?.message?.includes("maximum distance")) {
-        userMessage = "Destination is too far for walking directions (max ~10km). Try a closer location.";
+        userMessage =
+          "Destination is too far for walking directions (max ~10km). Try a closer location.";
       } else {
         userMessage = "Invalid route request. Please try a different location.";
       }

@@ -9,31 +9,31 @@ import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
 import { checkIsAdmin } from "@/services/adminService";
 import {
-    getRestaurantMenuOffline,
-    MenuCategoryWithItems,
-    MenuItem,
+  getRestaurantMenuOffline,
+  MenuCategoryWithItems,
+  MenuItem,
 } from "@/services/menuService";
 import {
-    isOnline,
-    subscribeToNetworkChanges,
+  isOnline,
+  subscribeToNetworkChanges,
 } from "@/services/networkDetector";
 import {
-    DiningSpot,
-    getDiningSpotById,
-    getOwnedRestaurants,
+  DiningSpot,
+  getDiningSpotById,
+  getOwnedRestaurants,
 } from "@/services/restaurantService";
 import {
-    DailySummary,
-    getOfflineSales,
-    getTodaySummary,
-    logSale,
-    SaleItem,
-    syncOfflineSales,
+  DailySummary,
+  getOfflineSales,
+  getTodaySummary,
+  logSale,
+  SaleItem,
+  syncOfflineSales,
 } from "@/services/salesService";
 import {
-    getOwnerStatus,
-    getUserSubmissions,
-    SpotSubmission,
+  getOwnerStatus,
+  getUserSubmissions,
+  SpotSubmission,
 } from "@/services/spotSubmissionService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
@@ -44,15 +44,15 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-    ActivityIndicator,
-    Dimensions,
-    FlatList,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Dimensions,
+  FlatList,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -438,9 +438,7 @@ export default function SalesLoggerScreen() {
 
         showAlert({
           title: "Sale Logged!",
-          message: `₱${cartTotal.toFixed(2)} - ${
-            result.sale?.synced ? "Synced" : "Saved offline"
-          }`,
+          message: `₱${cartTotal.toFixed(2)}`,
           buttons: [{ text: "OK" }],
         });
       }

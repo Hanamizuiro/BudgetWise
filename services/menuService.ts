@@ -1,12 +1,107 @@
 import { logger } from "@/utils/logger";
 import { isOnline } from "./networkDetector";
 import {
-    getNutritionWithFallback,
-    parseServingSizeToGrams,
+  getNutritionWithFallback,
+  parseServingSizeToGrams,
 } from "./nutritionService";
 import { cacheMenu, clearMenuCache, getCachedMenu } from "./offlineCache";
 import { recordPriceChange } from "./priceHistoryService";
 import { supabase } from "./supabase";
+
+// ============================================================================
+// PRICE RANGE AUTO-CALCULATION
+// ============================================================================
+
+/**
+ * Recalculate and update dining spot min/max prices based on menu items
+ * Called after menu item create/update/delete operations
+ *
+ * @param diningSpotId - Dining spot ID to update
+ */
+export async function updateDiningSpotPriceRange(
+  diningSpotId: string,
+): Promise<void> {
+  try {
+    logger.log(
+      "[Menu] Recalculating price range for dining spot:",
+      diningSpotId,
+    );
+
+    // Get min and max prices from all menu items for this dining spot
+    const { data: priceData, error: priceError } = await supabase
+      .from("menu_items")
+      .select("price")
+      .eq("dining_spot_id", diningSpotId)
+      .gt("price", 0); // Only consider items with valid prices
+
+    if (priceError) {
+      logger.error("[Menu] Error fetching menu item prices:", priceError);
+      throw priceError;
+    }
+
+    let minPrice: number | null = null;
+    let maxPrice: number | null = null;
+    let priceRange: number | null = null;
+    let priceRangeText: string | null = null;
+
+    if (priceData && priceData.length > 0) {
+      // Calculate min and max from menu items
+      const prices = priceData.map((item) => item.price);
+      minPrice = Math.min(...prices);
+      maxPrice = Math.max(...prices);
+
+      // Determine price range tier based on min price
+      // Tier 1: ₱0-100, Tier 2: ₱101-300, Tier 3: ₱301-600, Tier 4: ₱601+
+      if (minPrice <= 100) {
+        priceRange = 1;
+      } else if (minPrice <= 300) {
+        priceRange = 2;
+      } else if (minPrice <= 600) {
+        priceRange = 3;
+      } else {
+        priceRange = 4;
+      }
+
+      // Format price range text
+      if (minPrice === maxPrice) {
+        priceRangeText = `₱${minPrice}`;
+      } else {
+        priceRangeText = `₱${minPrice} - ₱${maxPrice}`;
+      }
+
+      logger.log("[Menu] Calculated price range:", {
+        minPrice,
+        maxPrice,
+        priceRange,
+        priceRangeText,
+      });
+    } else {
+      // No menu items with valid prices - reset to null
+      logger.log("[Menu] No menu items with prices, resetting price range");
+    }
+
+    // Update dining spot with calculated prices
+    const { error: updateError } = await supabase
+      .from("dining_spots")
+      .update({
+        min_price: minPrice,
+        max_price: maxPrice,
+        price_range: priceRange,
+        price_range_text: priceRangeText,
+      })
+      .eq("id", diningSpotId);
+
+    if (updateError) {
+      logger.error("[Menu] Error updating dining spot prices:", updateError);
+      throw updateError;
+    }
+
+    logger.log("[Menu] Dining spot price range updated successfully");
+  } catch (error) {
+    logger.error("[Menu] Error in updateDiningSpotPriceRange:", error);
+    // Don't throw - price update failure shouldn't break menu operations
+  }
+}
 
 export interface MenuCategory {
   id: string;
@@ -173,9 +268,10 @@ export async function getMenuCategory(
       .from("menu_sections")
       .select("*")
       .eq("id", categoryId)
-      .single();
+      .maybeSingle();
 
     if (categoryError) throw categoryError;
+    if (!category) return null;
 
     const { data: items, error: itemsError } = await supabase
       .from("menu_items")
@@ -205,7 +301,7 @@ export async function getMenuItem(itemId: string): Promise<MenuItem | null> {
       .from("menu_items")
       .select("*")
       .eq("id", itemId)
-      .single();
+      .maybeSingle();
 
     if (error) throw error;
 
@@ -368,6 +464,9 @@ export async function createMenuItem(
     // Clear menu cache for this restaurant
     clearMenuCache(restaurantId);
 
+    // Update dining spot price range based on menu items
+    await updateDiningSpotPriceRange(restaurantId);
+
     return data;
   } catch (error) {
     logger.error("[Menu] Error creating menu item:", error);
@@ -424,7 +523,7 @@ export async function updateMenuItem(
         .from("menu_items")
         .select("price")
         .eq("id", itemId)
-        .single();
+        .maybeSingle();
       oldPrice = currentItem?.price ?? null;
     }
 
@@ -453,6 +552,11 @@ export async function updateMenuItem(
     // Clear menu cache for this restaurant
     if (data?.dining_spot_id) {
       clearMenuCache(data.dining_spot_id);
+
+      // Update dining spot price range if price was changed
+      if (updates.price !== undefined) {
+        await updateDiningSpotPriceRange(data.dining_spot_id);
+      }
     }
 
     return data;
@@ -471,17 +575,20 @@ export async function updateMenuItem(
  */
 export async function fetchNutritionForMenuItem(
   itemId: string,
-): Promise<MenuItem> {
+): Promise<MenuItem | null> {
   try {
-    // Get current item data
+    // Get current item data - use maybeSingle to avoid PGRST116 error
     const { data: item, error: fetchError } = await supabase
       .from("menu_items")
       .select("*")
       .eq("id", itemId)
-      .single();
+      .maybeSingle();
 
     if (fetchError) throw fetchError;
-    if (!item) throw new Error("Menu item not found");
+    if (!item) {
+      logger.warn("[Menu] Menu item not found:", itemId);
+      return null;
+    }
 
     logger.log("[Menu] Fetching nutrition for existing item:", item.name);
 
@@ -517,9 +624,13 @@ export async function fetchNutritionForMenuItem(
       })
       .eq("id", itemId)
       .select()
-      .single();
+      .maybeSingle();
 
     if (updateError) throw updateError;
+    if (!updatedItem) {
+      logger.warn("[Menu] Failed to update menu item:", itemId);
+      return null;
+    }
 
     // Clear menu cache for this restaurant
     if (updatedItem?.dining_spot_id) {
@@ -609,7 +720,7 @@ export async function deleteMenuCategory(categoryId: string): Promise<void> {
       .from("menu_sections")
       .select("dining_spot_id")
       .eq("id", categoryId)
-      .single();
+      .maybeSingle();
 
     const { error } = await supabase
       .from("menu_sections")
@@ -645,7 +756,7 @@ export async function deleteMenuItem(itemId: string): Promise<void> {
       .from("menu_items")
       .select("dining_spot_id")
       .eq("id", itemId)
-      .single();
+      .maybeSingle();
 
     const { error } = await supabase
       .from("menu_items")
@@ -660,6 +771,9 @@ export async function deleteMenuItem(itemId: string): Promise<void> {
     // Clear menu cache for this restaurant
     if (item?.dining_spot_id) {
       clearMenuCache(item.dining_spot_id);
+
+      // Update dining spot price range after item deletion
+      await updateDiningSpotPriceRange(item.dining_spot_id);
     }
 
     logger.log("[Menu] Menu item deleted successfully");
@@ -923,7 +1037,7 @@ export async function addMenuItemVariant(
       .update({ has_variants: true })
       .eq("id", menuItemId)
       .select("dining_spot_id")
-      .single();
+      .maybeSingle();
 
     // Clear menu cache for this restaurant
     if (menuItem?.dining_spot_id) {

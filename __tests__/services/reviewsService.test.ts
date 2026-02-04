@@ -87,7 +87,10 @@ describe("Reviews Service", () => {
     user_avatar: null,
     photo_urls: [],
   };
-  const setupMockChain = (returnValue: { data?: unknown; error?: unknown }, profilesReturnValue?: { data?: unknown; error?: unknown }) => {
+  const setupMockChain = (
+    returnValue: { data?: unknown; error?: unknown },
+    profilesReturnValue?: { data?: unknown; error?: unknown },
+  ) => {
     // Create separate chains for reviews and profiles queries
     const reviewsChain: Record<string, jest.Mock> = {
       select: jest.fn(),
@@ -112,7 +115,12 @@ describe("Reviews Service", () => {
 
     // Setup profiles chain
     profilesChain.select.mockReturnValue(profilesChain);
-    profilesChain.in.mockReturnValue(profilesReturnValue || { data: [{ id: mockUserId, full_name: "Test User", avatar_url: null }], error: null });
+    profilesChain.in.mockReturnValue(
+      profilesReturnValue || {
+        data: [{ id: mockUserId, full_name: "Test User", avatar_url: null }],
+        error: null,
+      },
+    );
 
     // Mock from() to return appropriate chain based on table name
     mockFrom.mockImplementation((table: string) => {
