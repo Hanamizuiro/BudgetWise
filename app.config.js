@@ -100,23 +100,30 @@ module.exports = () => {
         [
           "expo-local-authentication",
           {
-            faceIDPermission: "Allow BudgetWise to use Face ID for secure authentication."
-          }
+            faceIDPermission:
+              "Allow BudgetWise to use Face ID for secure authentication.",
+          },
         ],
         // Sentry for error tracking (free tier: 5,000 errors/month)
         // NOTE: This plugin requires a development build (not Expo Go)
         // To enable: set SENTRY_DSN and SENTRY_AUTH_TOKEN in your environment variables
         // The plugin is only included when SENTRY_DSN is set to avoid Expo Go issues
-        ...(process.env.SENTRY_DSN ? [[
-          "@sentry/react-native/expo",
-          {
-            organization: process.env.SENTRY_ORG || "your-org",
-            project: process.env.SENTRY_PROJECT || "budgetwise",
-            // Disables source map upload during development
-            // Set to true and add SENTRY_AUTH_TOKEN for production builds
-            uploadSourceMaps: process.env.SENTRY_AUTH_TOKEN ? true : false,
-          },
-        ]] : []),
+        ...(process.env.SENTRY_DSN
+          ? [
+              [
+                "@sentry/react-native/expo",
+                {
+                  organization: process.env.SENTRY_ORG || "your-org",
+                  project: process.env.SENTRY_PROJECT || "budgetwise",
+                  // Disables source map upload during development
+                  // Set to true and add SENTRY_AUTH_TOKEN for production builds
+                  uploadSourceMaps: process.env.SENTRY_AUTH_TOKEN
+                    ? true
+                    : false,
+                },
+              ],
+            ]
+          : []),
       ],
       experiments: {
         typedRoutes: true,
