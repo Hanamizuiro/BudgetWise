@@ -81,7 +81,16 @@ def enableMinifyInReleaseBuilds = (findProperty('android.enableMinifyInReleaseBu
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
-apply from: new File(["node", "--print", "require.resolve('@sentry/react-native/package.json')"].execute().text.trim(), "../sentry.gradle")
+// Sentry integration - only apply if auth token is available
+// This prevents build failures when SENTRY_AUTH_TOKEN is not set
+def sentryPropertiesFile = new File(rootDir, "sentry.properties")
+def hasSentryAuth = System.getenv("SENTRY_AUTH_TOKEN") != null || 
+    (sentryPropertiesFile.exists() && sentryPropertiesFile.text.contains("auth.token=") && !sentryPropertiesFile.text.contains("auth.token=\n"))
+
+if (hasSentryAuth && System.getenv("SENTRY_UPLOAD_ENABLED") != "false") {
+    apply from: new File(["node", "--print", "require.resolve('@sentry/react-native/package.json')"].execute().text.trim(), "../sentry.gradle")
+}
+
 android {
 // @generated begin @rnmapbox/maps-libcpp - expo prebuild (DO NOT MODIFY) sync-e24830a5a3e854b398227dfe9630aabfaa1cadd1
 packagingOptions {
