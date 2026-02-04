@@ -57,6 +57,10 @@ android/app/.cxx/
 .env.*.local
 .env.local
 
+# Sentry
+android/sentry.properties
+ios/sentry.properties
+
 # Test coverage
 coverage/
 *.lcov
