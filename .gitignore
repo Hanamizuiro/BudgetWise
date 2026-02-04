@@ -40,14 +40,7 @@ app-example
 
 # generated native folders
 /ios
-# /android - if you want to track android folder, comment out above and use specific ignores below
-
-# Android/Gradle
-android/local.properties
-android/.gradle/
-android/build/
-android/app/build/
-android/.cxx/
+/android
 android/app/.cxx/
 *.apk
 *.aab
