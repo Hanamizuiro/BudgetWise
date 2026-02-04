@@ -81,6 +81,11 @@ def enableMinifyInReleaseBuilds = (findProperty('android.enableMinifyInReleaseBu
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
+// Configure Sentry to skip uploads when SENTRY_UPLOAD_ENABLED is false or not set
+project.ext.sentryCli = [
+    skipUpload: System.getenv("SENTRY_UPLOAD_ENABLED") != "true"
+]
+
 apply from: new File(["node", "--print", "require('path').dirname(require.resolve('@sentry/react-native/package.json'))"].execute().text.trim(), "sentry.gradle")
 
 android {
