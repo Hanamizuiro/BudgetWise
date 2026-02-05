@@ -467,84 +467,123 @@ jest.mock("@supabase/supabase-js", () => {
   };
 
   return {
-    createClient: jest.fn(() => ({
-      auth: {
-        getSession: jest
-          .fn()
-          .mockResolvedValue({ data: { session: null }, error: null }),
-        getUser: jest
-          .fn()
-          .mockResolvedValue({ data: { user: null }, error: null }),
-        signInWithPassword: jest
-          .fn()
-          .mockResolvedValue({
-            data: { user: null, session: null },
-            error: null,
-          }),
-        signUp: jest
-          .fn()
-          .mockResolvedValue({
-            data: { user: null, session: null },
-            error: null,
-          }),
-        signOut: jest.fn().mockResolvedValue({ error: null }),
-        signInWithOAuth: jest
-          .fn()
-          .mockResolvedValue({ data: { url: "test-url" }, error: null }),
-        resetPasswordForEmail: jest.fn().mockResolvedValue({ error: null }),
-        updateUser: jest
-          .fn()
-          .mockResolvedValue({ data: { user: null }, error: null }),
-        onAuthStateChange: jest.fn(() => ({
-          data: { subscription: { unsubscribe: jest.fn() } },
-        })),
-      },
-      from: jest.fn(() => ({
-        select: jest.fn().mockReturnThis(),
-        insert: jest.fn().mockReturnThis(),
-        update: jest.fn().mockReturnThis(),
-        upsert: jest.fn().mockReturnThis(),
-        delete: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-        neq: jest.fn().mockReturnThis(),
-        gt: jest.fn().mockReturnThis(),
-        gte: jest.fn().mockReturnThis(),
-        lt: jest.fn().mockReturnThis(),
-        lte: jest.fn().mockReturnThis(),
-        like: jest.fn().mockReturnThis(),
-        ilike: jest.fn().mockReturnThis(),
-        is: jest.fn().mockReturnThis(),
-        in: jest.fn().mockReturnThis(),
-        contains: jest.fn().mockReturnThis(),
-        containedBy: jest.fn().mockReturnThis(),
-        range: jest.fn().mockReturnThis(),
-        order: jest.fn().mockReturnThis(),
-        limit: jest.fn().mockReturnThis(),
+    createClient: jest.fn(() => {
+      // Create a single query builder that's fully chainable
+      const queryBuilder = {
+        select: jest.fn(function () {
+          return this;
+        }),
+        insert: jest.fn(function () {
+          return this;
+        }),
+        update: jest.fn(function () {
+          return this;
+        }),
+        upsert: jest.fn(function () {
+          return this;
+        }),
+        delete: jest.fn(function () {
+          return this;
+        }),
+        eq: jest.fn(function () {
+          return this;
+        }),
+        neq: jest.fn(function () {
+          return this;
+        }),
+        gt: jest.fn(function () {
+          return this;
+        }),
+        gte: jest.fn(function () {
+          return this;
+        }),
+        lt: jest.fn(function () {
+          return this;
+        }),
+        lte: jest.fn(function () {
+          return this;
+        }),
+        like: jest.fn(function () {
+          return this;
+        }),
+        ilike: jest.fn(function () {
+          return this;
+        }),
+        is: jest.fn(function () {
+          return this;
+        }),
+        in: jest.fn(function () {
+          return this;
+        }),
+        contains: jest.fn(function () {
+          return this;
+        }),
+        containedBy: jest.fn(function () {
+          return this;
+        }),
+        range: jest.fn(function () {
+          return this;
+        }),
+        order: jest.fn(function () {
+          return this;
+        }),
+        limit: jest.fn(function () {
+          return this;
+        }),
         single: jest.fn().mockResolvedValue({ data: null, error: null }),
         maybeSingle: jest.fn().mockResolvedValue({ data: null, error: null }),
-        then: jest.fn().mockResolvedValue({ data: [], error: null }),
-      })),
-      channel: jest.fn(() => mockChannel),
-      removeChannel: jest.fn(),
-      rpc: jest.fn().mockResolvedValue({ data: null, error: null }),
-      storage: {
-        from: jest.fn(() => ({
-          upload: jest
+        then: jest.fn((resolve) => resolve({ data: [], error: null })),
+      };
+
+      return {
+        auth: {
+          getSession: jest
             .fn()
-            .mockResolvedValue({ data: { path: "test-path" }, error: null }),
-          download: jest
+            .mockResolvedValue({ data: { session: null }, error: null }),
+          getUser: jest
             .fn()
-            .mockResolvedValue({ data: new Blob(), error: null }),
-          remove: jest.fn().mockResolvedValue({ data: [], error: null }),
-          getPublicUrl: jest
+            .mockResolvedValue({ data: { user: null }, error: null }),
+          signInWithPassword: jest.fn().mockResolvedValue({
+            data: { user: null, session: null },
+            error: null,
+          }),
+          signUp: jest.fn().mockResolvedValue({
+            data: { user: null, session: null },
+            error: null,
+          }),
+          signOut: jest.fn().mockResolvedValue({ error: null }),
+          signInWithOAuth: jest
             .fn()
-            .mockReturnValue({
+            .mockResolvedValue({ data: { url: "test-url" }, error: null }),
+          resetPasswordForEmail: jest.fn().mockResolvedValue({ error: null }),
+          updateUser: jest
+            .fn()
+            .mockResolvedValue({ data: { user: null }, error: null }),
+          onAuthStateChange: jest.fn(() => ({
+            data: { subscription: { unsubscribe: jest.fn() } },
+          })),
+        },
+        from: jest.fn(() => queryBuilder),
+        channel: jest.fn(() => mockChannel),
+        removeChannel: jest.fn(),
+        rpc: jest.fn().mockResolvedValue({ data: null, error: null }),
+        storage: {
+          from: jest.fn(() => ({
+            upload: jest
+              .fn()
+              .mockResolvedValue({ data: { path: "test-path" }, error: null }),
+            download: jest
+              .fn()
+              .mockResolvedValue({ data: new Blob(), error: null }),
+            remove: jest.fn().mockResolvedValue({ data: [], error: null }),
+            getPublicUrl: jest.fn().mockReturnValue({
               data: { publicUrl: "https://test.com/image.jpg" },
             }),
-          list: jest.fn().mockResolvedValue({ data: [], error: null }),
-        })),
-      },
-    })),
+            list: jest.fn().mockResolvedValue({ data: [], error: null }),
+          })),
+        },
+      };
+    }),
   };
 });
 

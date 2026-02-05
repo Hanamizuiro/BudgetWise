@@ -10,7 +10,8 @@
       "distribution": "internal",
       "channel": "development",
       "env": {
-        "SENTRY_UPLOAD_ENABLED": "false"
+        "SENTRY_UPLOAD_ENABLED": "false",
+        "EAS_BUILD_PROFILE": "development"
       }
     },
     "preview": {
@@ -23,7 +24,8 @@
         "distribution": "internal"
       },
       "env": {
-        "SENTRY_UPLOAD_ENABLED": "false"
+        "SENTRY_UPLOAD_ENABLED": "true",
+        "EAS_BUILD_PROFILE": "preview"
       }
     },
     "production": {
@@ -32,7 +34,8 @@
         "buildType": "apk"
       },
       "env": {
-        "SENTRY_UPLOAD_ENABLED": "true"
+        "SENTRY_UPLOAD_ENABLED": "true",
+        "EAS_BUILD_PROFILE": "production"
       }
     }
   },

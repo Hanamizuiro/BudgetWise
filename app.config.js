@@ -106,20 +106,19 @@ module.exports = () => {
         ],
         // Sentry for error tracking (free tier: 5,000 errors/month)
         // NOTE: This plugin requires a development build (not Expo Go)
-        // To enable: set SENTRY_DSN and SENTRY_AUTH_TOKEN in your environment variables
-        // The plugin is only included when SENTRY_DSN is set to avoid Expo Go issues
-        ...(process.env.SENTRY_DSN
+        // Enabled for all environments: development, preview, and production
+        ...(process.env.EXPO_PUBLIC_SENTRY_DSN
           ? [
               [
                 "@sentry/react-native/expo",
                 {
-                  organization: process.env.SENTRY_ORG || "your-org",
+                  organization: process.env.SENTRY_ORG || "thesisgroup",
                   project: process.env.SENTRY_PROJECT || "budgetwise",
-                  // Disables source map upload during development
-                  // Set to true and add SENTRY_AUTH_TOKEN for production builds
-                  uploadSourceMaps: process.env.SENTRY_AUTH_TOKEN
-                    ? true
-                    : false,
+                  // Upload source maps based on environment
+                  uploadSourceMaps:
+                    process.env.SENTRY_UPLOAD_ENABLED === "true",
+                  // Set appropriate environment
+                  environment: process.env.EAS_BUILD_PROFILE || "development",
                 },
               ],
             ]
@@ -134,8 +133,11 @@ module.exports = () => {
         eas: {
           projectId: "3db7e316-51ea-40a5-b2ba-dcb15f8dab2b",
         },
-        // Sentry DSN for error tracking (free tier)
-        SENTRY_DSN: process.env.SENTRY_DSN,
+        // Build environment info
+        EAS_BUILD_PROFILE: process.env.EAS_BUILD_PROFILE,
+        // Sentry DSN for error tracking (free tier) - accessible at runtime
+        SENTRY_DSN: process.env.EXPO_PUBLIC_SENTRY_DSN,
+        EXPO_PUBLIC_SENTRY_DSN: process.env.EXPO_PUBLIC_SENTRY_DSN,
         // Map EAS Secrets to app config so they're accessible at runtime
         EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
         EXPO_PUBLIC_SUPABASE_ANON_KEY:

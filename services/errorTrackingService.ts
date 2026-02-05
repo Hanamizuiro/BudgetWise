@@ -19,6 +19,9 @@ import * as Device from "expo-device";
 import React from "react";
 import { Platform } from "react-native";
 
+import { storage } from "./mmkvStorage";
+import { supabase } from "./supabase";
+
 // Sentry interface type for when module is available
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type SentryModule = any;
@@ -32,10 +35,10 @@ let sentryLoadAttempted = false;
 const loadSentry = (): boolean => {
   // Already loaded successfully
   if (isSentryAvailable && Sentry !== null) return true;
-  
+
   // Already tried and failed
   if (sentryLoadAttempted) return false;
-  
+
   // First attempt to load
   sentryLoadAttempted = true;
   try {
@@ -43,7 +46,7 @@ const loadSentry = (): boolean => {
     Sentry = require("@sentry/react-native");
     isSentryAvailable = true;
     return true;
-  } catch (error) {
+  } catch (_error) {
     console.warn(
       "[ErrorTracking] Sentry native module not available. Error tracking will use Supabase only.",
     );
@@ -51,9 +54,6 @@ const loadSentry = (): boolean => {
     return false;
   }
 };
-
-import storage from "./mmkvStorage";
-import { supabase } from "./supabase";
 
 // ============================================================================
 // Types
@@ -118,7 +118,10 @@ interface DeviceInfo {
 // Configuration
 // ============================================================================
 
-const SENTRY_DSN = Constants.expoConfig?.extra?.SENTRY_DSN || "";
+const SENTRY_DSN =
+  Constants.expoConfig?.extra?.EXPO_PUBLIC_SENTRY_DSN ||
+  Constants.expoConfig?.extra?.SENTRY_DSN ||
+  "";
 const APP_VERSION = Constants.expoConfig?.version || "1.0.0";
 const IS_DEV = __DEV__;
 
@@ -176,10 +179,12 @@ export const initializeErrorTracking = (options?: {
         dsn: SENTRY_DSN,
         // Performance monitoring (free tier includes some transactions)
         tracesSampleRate: IS_DEV ? 1.0 : 0.1, // 10% in production
-        // Enable in both dev and prod for better debugging
+        // Enable in all environments for better debugging
         enabled: true,
-        // Environment
-        environment: IS_DEV ? "development" : "production",
+        // Environment - use EAS build profile or fallback to dev/prod
+        environment:
+          Constants.expoConfig?.extra?.EAS_BUILD_PROFILE ||
+          (IS_DEV ? "development" : "production"),
         // Release version
         release: `budgetwise@${APP_VERSION}`,
         // Automatically capture breadcrumbs
@@ -194,7 +199,10 @@ export const initializeErrorTracking = (options?: {
         // Privacy: Don't send PII by default
         sendDefaultPii: false,
         // Before send hook for data sanitization
-        beforeSend: (event) => {
+        beforeSend: (event: {
+          user?: { email?: string; ip_address?: string };
+          breadcrumbs?: { data?: Record<string, unknown> }[];
+        }) => {
           // Remove sensitive data
           if (event.user) {
             delete event.user.email;
@@ -202,24 +210,26 @@ export const initializeErrorTracking = (options?: {
           }
           // Redact any potential sensitive strings in breadcrumbs
           if (event.breadcrumbs) {
-            event.breadcrumbs = event.breadcrumbs.map((crumb) => {
-              if (crumb.data) {
-                // Remove potential tokens/passwords from breadcrumb data
-                const sensitiveKeys = [
-                  "password",
-                  "token",
-                  "secret",
-                  "key",
-                  "authorization",
-                ];
-                for (const key of sensitiveKeys) {
-                  if (crumb.data[key]) {
-                    crumb.data[key] = "[REDACTED]";
+            event.breadcrumbs = event.breadcrumbs.map(
+              (crumb: { data?: Record<string, unknown> }) => {
+                if (crumb.data) {
+                  // Remove potential tokens/passwords from breadcrumb data
+                  const sensitiveKeys = [
+                    "password",
+                    "token",
+                    "secret",
+                    "key",
+                    "authorization",
+                  ];
+                  for (const key of sensitiveKeys) {
+                    if (crumb.data[key]) {
+                      crumb.data[key] = "[REDACTED]";
+                    }
                   }
                 }
-              }
-              return crumb;
-            });
+                return crumb;
+              },
+            );
           }
           return event;
         },
@@ -239,12 +249,12 @@ export const initializeErrorTracking = (options?: {
         ],
       });
 
-      console.log("[ErrorTracking] Sentry initialized");
+      console.info("[ErrorTracking] Sentry initialized");
     } catch (error) {
       console.error("[ErrorTracking] Sentry initialization failed:", error);
     }
   } else if (!SENTRY_DSN) {
-    console.log(
+    console.info(
       "[ErrorTracking] No Sentry DSN configured, using Supabase only",
     );
   }
@@ -260,7 +270,7 @@ export const initializeErrorTracking = (options?: {
 /**
  * Set user context for error tracking
  */
-export const setUserContext = (userId: string | null, email?: string) => {
+export const setUserContext = (userId: string | null, _email?: string) => {
   // Ensure Sentry is loaded
   if (!loadSentry()) return;
 
@@ -447,7 +457,7 @@ export const startTransaction = (
     const start = performance.now();
     return () => {
       const duration = performance.now() - start;
-      console.log(`[Performance] ${name}: ${duration.toFixed(2)}ms`);
+      console.debug(`[Performance] ${name}: ${duration.toFixed(2)}ms`);
     };
   }
 
@@ -555,14 +565,14 @@ export const processErrorQueue = async (): Promise<void> => {
     const queue: ErrorLogEntry[] = JSON.parse(queueJson);
     if (queue.length === 0) return;
 
-    console.log(`[ErrorTracking] Processing ${queue.length} queued errors`);
+    console.info(`[ErrorTracking] Processing ${queue.length} queued errors`);
 
     const { error } = await supabase.from("error_logs").insert(queue);
 
     if (!error) {
       // Clear queue on success
       storage.remove(ERROR_QUEUE_KEY);
-      console.log("[ErrorTracking] Queue processed successfully");
+      console.info("[ErrorTracking] Queue processed successfully");
     }
   } catch (e) {
     console.error("[ErrorTracking] Failed to process error queue:", e);
@@ -712,12 +722,11 @@ export const errorTracking = {
   withPerformanceTracking,
   handleBoundaryError,
   wrapWithSentry,
-  showFeedbackDialog,
+
   processQueue: processErrorQueue,
 };
 
 // Test utility to reset internal state (only use in tests)
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const __resetForTesting = () => {
   isInitialized = false;
   sentryLoadAttempted = false;
