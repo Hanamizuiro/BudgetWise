@@ -1,9 +1,9 @@
 /**
  * App Settings Service
- * 
+ *
  * Manages local app settings that don't need to sync to the server.
  * Uses secure storage for persistence.
- * 
+ *
  * Settings like:
  * - Review image upload toggle
  * - Data saver mode
@@ -26,6 +26,8 @@ export interface AppSettings {
   dataSaverMode: boolean;
   /** Auto-sync when connected to WiFi only */
   wifiOnlySync: boolean;
+  /** Map style URL */
+  mapStyle: "streets" | "satellite" | "satellite-streets" | "light" | "dark";
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -33,13 +35,14 @@ const DEFAULT_SETTINGS: AppSettings = {
   showGpsAccuracy: true,
   dataSaverMode: false,
   wifiOnlySync: false,
+  mapStyle: "streets",
 };
 
 /**
  * Get a specific setting value
  */
 export async function getSetting<K extends keyof AppSettings>(
-  key: K
+  key: K,
 ): Promise<AppSettings[K]> {
   try {
     const value = await secureGet(`${SETTINGS_PREFIX}${key}`);
@@ -62,7 +65,7 @@ export async function getSetting<K extends keyof AppSettings>(
  */
 export async function setSetting<K extends keyof AppSettings>(
   key: K,
-  value: AppSettings[K]
+  value: AppSettings[K],
 ): Promise<boolean> {
   try {
     await secureSet(`${SETTINGS_PREFIX}${key}`, String(value));
@@ -80,11 +83,11 @@ export async function setSetting<K extends keyof AppSettings>(
 export async function getAllSettings(): Promise<AppSettings> {
   try {
     const settings: AppSettings = { ...DEFAULT_SETTINGS };
-    
+
     for (const key of Object.keys(DEFAULT_SETTINGS) as (keyof AppSettings)[]) {
       settings[key] = await getSetting(key);
     }
-    
+
     return settings;
   } catch (error) {
     logger.error("[AppSettings] Error getting all settings:", error);
@@ -123,6 +126,36 @@ export async function toggleReviewImages(enabled: boolean): Promise<boolean> {
   return setSetting("allowReviewImages", enabled);
 }
 
+/**
+ * Get map style URL from style name
+ */
+export function getMapStyleURL(styleName: AppSettings["mapStyle"]): string {
+  const styles = {
+    streets: "mapbox://styles/mapbox/streets-v12",
+    satellite: "mapbox://styles/mapbox/satellite-v9",
+    "satellite-streets": "mapbox://styles/mapbox/satellite-streets-v12",
+    light: "mapbox://styles/mapbox/light-v11",
+    dark: "mapbox://styles/mapbox/dark-v11",
+  };
+  return styles[styleName] || styles.streets;
+}
+
+/**
+ * Get current map style setting
+ */
+export async function getMapStyle(): Promise<AppSettings["mapStyle"]> {
+  return getSetting("mapStyle");
+}
+
+/**
+ * Set map style
+ */
+export async function setMapStyle(
+  style: AppSettings["mapStyle"],
+): Promise<boolean> {
+  return setSetting("mapStyle", style);
+}
+
 export default {
   getSetting,
   setSetting,
@@ -130,4 +163,7 @@ export default {
   resetSettings,
   areReviewImagesAllowed,
   toggleReviewImages,
+  getMapStyleURL,
+  getMapStyle,
+  setMapStyle,
 };

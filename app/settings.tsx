@@ -18,6 +18,7 @@ import {
   SupportTicketFormData,
   supportTicketSchema,
 } from "@/lib/validations";
+import { getMapStyle, setMapStyle } from "@/services/appSettings";
 import {
   deleteUserAccount,
   getCurrentUser,
@@ -123,6 +124,11 @@ export default function SettingsScreen() {
   // Offline maps modal state
   const [showOfflineMapsModal, setShowOfflineMapsModal] = useState(false);
 
+  // Map style state
+  const [currentMapStyle, setCurrentMapStyle] = useState<
+    "streets" | "satellite" | "satellite-streets" | "light" | "dark"
+  >("streets");
+
   // Notification preferences state
   const [notifPrefs, setNotifPrefs] = useState<NotificationPreferences>({
     priceChangeAlerts: true,
@@ -152,6 +158,19 @@ export default function SettingsScreen() {
     loadPrefs();
   }, [user]);
 
+  // Load map style preference
+  useEffect(() => {
+    const loadMapStylePref = async () => {
+      try {
+        const style = await getMapStyle();
+        setCurrentMapStyle(style);
+      } catch (error) {
+        logger.error("[Settings] Error loading map style:", error);
+      }
+    };
+    loadMapStylePref();
+  }, []);
+
   // Update notification preference
   const handleNotifPrefChange = useCallback(
     async (key: keyof NotificationPreferences, value: boolean) => {
@@ -169,12 +188,31 @@ export default function SettingsScreen() {
           setNotifPrefs((prev) => ({ ...prev, [key]: !value }));
           showToast({ message: "Failed to update preference", type: "error" });
         }
-      } catch (error) {
+      } catch (_error) {
         setNotifPrefs((prev) => ({ ...prev, [key]: !value }));
         showToast({ message: "Failed to update preference", type: "error" });
       }
     },
     [user, showToast],
+  );
+
+  // Handle map style change
+  const handleMapStyleChange = useCallback(
+    async (
+      style: "streets" | "satellite" | "satellite-streets" | "light" | "dark",
+    ) => {
+      // Optimistic update
+      setCurrentMapStyle(style);
+
+      try {
+        await setMapStyle(style);
+        showToast({ message: "Map style updated", type: "success" });
+      } catch (_error) {
+        logger.error("[Settings] Failed to save map style:", _error);
+        showToast({ message: "Failed to update map style", type: "error" });
+      }
+    },
+    [showToast],
   );
 
   // Check owner status on mount
@@ -531,6 +569,97 @@ export default function SettingsScreen() {
                 color={colors.textSecondary}
               />
             </TouchableOpacity>
+
+            {/* Map Style Selector */}
+            <View
+              style={[
+                styles.settingRow,
+                { flexDirection: "column", alignItems: "flex-start" },
+              ]}
+            >
+              <View style={styles.settingLeft}>
+                <View
+                  style={[
+                    styles.iconCircle,
+                    { backgroundColor: colors.primary + "15" },
+                  ]}
+                >
+                  <Ionicons
+                    name="map-outline"
+                    size={20}
+                    color={colors.primary}
+                  />
+                </View>
+                <View style={styles.settingContent}>
+                  <ThemedText variant="body" weight="medium">
+                    Map Style
+                  </ThemedText>
+                  <ThemedText variant="small" color="secondary">
+                    Choose your preferred map appearance
+                  </ThemedText>
+                </View>
+              </View>
+
+              {/* Style Options */}
+              <View style={styles.mapStyleOptions}>
+                {[
+                  {
+                    key: "streets" as const,
+                    label: "Streets",
+                    icon: "map-outline",
+                  },
+                  {
+                    key: "satellite" as const,
+                    label: "Satellite",
+                    icon: "globe-outline",
+                  },
+                  {
+                    key: "satellite-streets" as const,
+                    label: "Hybrid",
+                    icon: "layers-outline",
+                  },
+                  {
+                    key: "light" as const,
+                    label: "Light",
+                    icon: "sunny-outline",
+                  },
+                  { key: "dark" as const, label: "Dark", icon: "moon-outline" },
+                ].map((style) => (
+                  <TouchableOpacity
+                    key={style.key}
+                    style={[
+                      styles.mapStyleOption,
+                      currentMapStyle === style.key && {
+                        backgroundColor: colors.primary + "20",
+                        borderColor: colors.primary,
+                      },
+                    ]}
+                    onPress={() => handleMapStyleChange(style.key)}
+                  >
+                    <Ionicons
+                      name={style.icon as keyof typeof Ionicons.glyphMap}
+                      size={20}
+                      color={
+                        currentMapStyle === style.key
+                          ? colors.primary
+                          : colors.textSecondary
+                      }
+                    />
+                    <ThemedText
+                      variant="small"
+                      weight={
+                        currentMapStyle === style.key ? "semiBold" : "regular"
+                      }
+                      color={
+                        currentMapStyle === style.key ? "primary" : "secondary"
+                      }
+                    >
+                      {style.label}
+                    </ThemedText>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
           </ThemedCard>
         </Animated.View>
 
@@ -1723,5 +1852,24 @@ const styles = StyleSheet.create({
   supportTypeText: {
     fontSize: 13,
     fontWeight: "500",
+  },
+  // Map style options
+  mapStyleOptions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 12,
+    width: "100%",
+    paddingLeft: 68,
+  },
+  mapStyleOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "transparent",
   },
 });

@@ -16,6 +16,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useMapFocus } from "@/contexts/MapFocusContext";
 import { useAStarPathfinding } from "@/hooks/useAStarPathfinding";
 import { useDebounce } from "@/hooks/useDebounce";
+import { getMapStyle, getMapStyleURL } from "@/services/appSettings";
 import { pathToGeoJSON } from "@/services/astarPathfinding";
 import { getDirections as getMapboxDirections } from "@/services/mapboxDirections";
 import { isOnline } from "@/services/networkDetector";
@@ -189,6 +190,9 @@ const MapScreen: React.FC = () => {
   const [totalRouteDistance, setTotalRouteDistance] = useState<number>(0);
   const [isMapReady, setIsMapReady] = useState(false);
   const [, setIsOfflineMode] = useState(!isOnline());
+  const [mapStyleURL, setMapStyleURL] = useState<string>(
+    "mapbox://styles/mapbox/streets-v12",
+  );
   // Layer visibility from store - persisted via MMKV
   const { showFoodSpots, showCampusServices } = useMapLayerStore();
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null); // GPS accuracy in meters
@@ -573,6 +577,21 @@ const MapScreen: React.FC = () => {
   );
 
   // Focus camera on BSU once the map has finished loading
+  // Load map style preference on mount
+  useEffect(() => {
+    const loadMapStyle = async () => {
+      try {
+        const styleName = await getMapStyle();
+        const styleURL = getMapStyleURL(styleName);
+        setMapStyleURL(styleURL);
+      } catch (error) {
+        logger.error("[Map] Failed to load map style preference", error);
+      }
+    };
+
+    loadMapStyle();
+  }, []);
+
   useEffect(() => {
     if (!isMapReady) {
       return;
@@ -1756,14 +1775,12 @@ const MapScreen: React.FC = () => {
     );
   }
 
-  const mapStyle = "mapbox://styles/mapbox/streets-v12";
-
   return (
     <View style={styles.container}>
       {AlertComponent}
       <MapView
         style={styles.map}
-        styleURL={mapStyle}
+        styleURL={mapStyleURL}
         onDidFinishLoadingMap={() => setIsMapReady(true)}
         onDidFinishRenderingFrameFully={() => setIsMapReady(true)}
         onLongPress={handleMapLongPress}

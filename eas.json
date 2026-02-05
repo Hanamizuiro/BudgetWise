@@ -10,7 +10,7 @@
       "distribution": "internal",
       "channel": "development",
       "env": {
-        "SENTRY_UPLOAD_ENABLED": "false",
+        "SENTRY_UPLOAD_ENABLED": "true",
         "EAS_BUILD_PROFILE": "development"
       }
     },
@@ -26,7 +26,9 @@
       "env": {
         "SENTRY_UPLOAD_ENABLED": "true",
         "EAS_BUILD_PROFILE": "preview"
-      }
+      },
+      "autoIncrement": false,
+      "prebuildCommand": "echo 'Skipping prebuild - using existing native folders'"
     },
     "production": {
       "autoIncrement": true,
