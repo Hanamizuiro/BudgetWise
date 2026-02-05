@@ -5,6 +5,8 @@
 
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 
+import { useRestaurant, type UseRestaurantResult } from "@/hooks/useRestaurant";
+
 // Mock performance utility
 jest.mock("@/utils/performance", () => ({
   measurePerformance: jest.fn((name, fn) => fn()),
@@ -36,8 +38,6 @@ jest.mock("@/services/supabase", () => ({
     from: (table: string) => mockFrom(table),
   },
 }));
-
-import { useRestaurant, type UseRestaurantResult } from "@/hooks/useRestaurant";
 
 describe("useRestaurant", () => {
   const mockRestaurant = {
@@ -158,14 +158,16 @@ describe("useRestaurant", () => {
         ({ id }: { id: string }) => useRestaurant(id),
         {
           initialProps: { id: "rest-123" },
-        }
+        },
       );
 
       await waitFor(() => {
         expect((result.current as UseRestaurantResult).isLoading).toBe(false);
       });
 
-      expect((result.current as UseRestaurantResult).restaurant?.id).toBe("rest-123");
+      expect((result.current as UseRestaurantResult).restaurant?.id).toBe(
+        "rest-123",
+      );
 
       // Clear and setup new mock
       jest.clearAllMocks();
@@ -180,7 +182,9 @@ describe("useRestaurant", () => {
       rerender({ id: "rest-456" });
 
       await waitFor(() => {
-        expect((result.current as UseRestaurantResult).restaurant?.id).toBe("rest-456");
+        expect((result.current as UseRestaurantResult).restaurant?.id).toBe(
+          "rest-456",
+        );
       });
     });
   });
