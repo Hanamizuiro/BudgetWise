@@ -11,19 +11,11 @@ node_modules/
 dist/
 web-build/
 
-# Native build folders
-/ios
-/android
-
-# Keep certain Android/iOS config files but ignore builds
-!android/
-!ios/
+# Build artifacts only (keep source files for EAS Build)
 android/.gradle/
 android/app/build/
 android/app/.cxx/
 android/build/
-android/gradlew
-android/gradlew.bat
 ios/Pods/
 ios/*.xcworkspace
 ios/*.xcodeproj/xcuserdata/
