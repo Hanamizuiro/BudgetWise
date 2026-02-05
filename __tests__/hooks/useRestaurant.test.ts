@@ -33,11 +33,11 @@ const mockFrom = jest.fn(() => ({
 
 jest.mock("@/services/supabase", () => ({
   supabase: {
-    from: (...args: unknown[]) => mockFrom(...args),
+    from: (table: string) => mockFrom(table),
   },
 }));
 
-import { useRestaurant } from "@/hooks/useRestaurant";
+import { useRestaurant, type UseRestaurantResult } from "@/hooks/useRestaurant";
 
 describe("useRestaurant", () => {
   const mockRestaurant = {
@@ -154,15 +154,18 @@ describe("useRestaurant", () => {
 
   describe("restaurantId change", () => {
     it("should fetch new restaurant when id changes", async () => {
-      const { result, rerender } = renderHook(({ id }) => useRestaurant(id), {
-        initialProps: { id: "rest-123" },
-      });
+      const { result, rerender } = renderHook(
+        ({ id }: { id: string }) => useRestaurant(id),
+        {
+          initialProps: { id: "rest-123" },
+        }
+      );
 
       await waitFor(() => {
-        expect(result.current.isLoading).toBe(false);
+        expect((result.current as UseRestaurantResult).isLoading).toBe(false);
       });
 
-      expect(result.current.restaurant?.id).toBe("rest-123");
+      expect((result.current as UseRestaurantResult).restaurant?.id).toBe("rest-123");
 
       // Clear and setup new mock
       jest.clearAllMocks();
@@ -177,7 +180,7 @@ describe("useRestaurant", () => {
       rerender({ id: "rest-456" });
 
       await waitFor(() => {
-        expect(result.current.restaurant?.id).toBe("rest-456");
+        expect((result.current as UseRestaurantResult).restaurant?.id).toBe("rest-456");
       });
     });
   });
