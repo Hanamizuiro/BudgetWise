@@ -61,9 +61,7 @@ describe("collaboratorService", () => {
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
         is: jest.fn().mockReturnThis(),
-        maybeSingle: jest
-          .fn()
-          .mockResolvedValue({ data: null, error: null }),
+        maybeSingle: jest.fn().mockResolvedValue({ data: null, error: null }),
       });
 
       // Mock: create new invite
@@ -395,7 +393,9 @@ describe("collaboratorService", () => {
       ];
 
       // First query: get collaborations (needs two .eq() chains)
-      const eqMock = jest.fn().mockResolvedValue({ data: mockCollaborations, error: null });
+      const eqMock = jest
+        .fn()
+        .mockResolvedValue({ data: mockCollaborations, error: null });
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnValue({
           eq: jest.fn().mockReturnValue({
@@ -547,12 +547,10 @@ describe("collaboratorService", () => {
       mockFrom.mockImplementation(() => ({
         select: jest.fn().mockReturnValue({
           eq: jest.fn().mockReturnValue({
-            maybeSingle: jest
-              .fn()
-              .mockResolvedValue({
-                data: null,
-                error: { message: "Not found" },
-              }),
+            maybeSingle: jest.fn().mockResolvedValue({
+              data: null,
+              error: { message: "Not found" },
+            }),
           }),
         }),
       }));

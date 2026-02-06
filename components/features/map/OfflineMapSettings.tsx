@@ -10,13 +10,7 @@ import { useOfflineMaps } from "@/hooks/useOfflineMaps";
 import { haptics } from "@/utils/haptics";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  StyleSheet,
-  Text,
-    View,
-} from "react-native";
+import { ActivityIndicator, Alert, StyleSheet, Text, View } from "react-native";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import Animated, {
   useAnimatedStyle,
@@ -451,4 +445,3 @@ const styles = StyleSheet.create({
 });
 
 export default OfflineMapSettings;
-

@@ -4,7 +4,6 @@
  * Tests for the hybrid error tracking solution using Sentry + Supabase
  */
 
-
 // Mock dependencies
 jest.mock("@sentry/react-native", () => ({
   init: jest.fn(),
@@ -61,20 +60,20 @@ jest.mock("@/services/mmkvStorage", () => {
 
 // Import after mocks
 import {
-    __resetForTesting,
-    addBreadcrumb,
-    captureError,
-    captureFatalError,
-    captureWarning,
-    clearUserContext,
-    handleBoundaryError,
-    initializeErrorTracking,
-    processErrorQueue,
-    setUserContext,
-    startTransaction,
-    trackApiRequest,
-    trackNavigation,
-    trackUserAction
+  __resetForTesting,
+  addBreadcrumb,
+  captureError,
+  captureFatalError,
+  captureWarning,
+  clearUserContext,
+  handleBoundaryError,
+  initializeErrorTracking,
+  processErrorQueue,
+  setUserContext,
+  startTransaction,
+  trackApiRequest,
+  trackNavigation,
+  trackUserAction,
 } from "@/services/errorTrackingService";
 import { storage } from "@/services/mmkvStorage";
 import { supabase } from "@/services/supabase";
@@ -96,11 +95,11 @@ describe("errorTrackingService", () => {
 
     it("should process error queue on initialization", async () => {
       (storage.getString as jest.Mock).mockReturnValue(null);
-      
+
       // Note: Already initialized from first test, so this will be a no-op
       // Just verify no errors occur
       initializeErrorTracking({ enableSupabase: true });
-      
+
       // Queue processing is async, wait a tick
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
@@ -109,7 +108,7 @@ describe("errorTrackingService", () => {
   describe("setUserContext", () => {
     it("should set user in Sentry when userId provided", () => {
       setUserContext("user-123", "test@example.com");
-      
+
       expect(Sentry.setUser).toHaveBeenCalledWith({
         id: "user-123",
       });
@@ -117,7 +116,7 @@ describe("errorTrackingService", () => {
 
     it("should clear user in Sentry when userId is null", () => {
       setUserContext(null);
-      
+
       expect(Sentry.setUser).toHaveBeenCalledWith(null);
     });
   });
@@ -125,7 +124,7 @@ describe("errorTrackingService", () => {
   describe("clearUserContext", () => {
     it("should clear user from Sentry", () => {
       clearUserContext();
-      
+
       expect(Sentry.setUser).toHaveBeenCalledWith(null);
     });
   });
@@ -133,24 +132,24 @@ describe("errorTrackingService", () => {
   describe("captureError", () => {
     it("should log error in development mode", async () => {
       const consoleSpy = jest.spyOn(console, "error").mockImplementation();
-      
+
       await captureError(new Error("Test error"), "error", {
         component: "TestComponent",
       });
-      
+
       // In __DEV__ mode, errors are logged to console
       expect(consoleSpy).toHaveBeenCalled();
-      
+
       consoleSpy.mockRestore();
     });
 
     it("should accept string as error message", async () => {
       const consoleSpy = jest.spyOn(console, "error").mockImplementation();
-      
+
       await captureError("Test error string", "error");
-      
+
       expect(consoleSpy).toHaveBeenCalled();
-      
+
       consoleSpy.mockRestore();
     });
   });
@@ -159,14 +158,14 @@ describe("errorTrackingService", () => {
     it("should capture error with fatal severity", async () => {
       const consoleSpy = jest.spyOn(console, "error").mockImplementation();
       const error = new Error("Fatal error");
-      
+
       // In dev mode, fatal errors are still logged
       await captureFatalError(error, { component: "TestComponent" });
-      
+
       // Fatal errors are captured even in dev mode
       // Verify the function runs without error
       expect(error.message).toBe("Fatal error");
-      
+
       consoleSpy.mockRestore();
     });
   });
@@ -174,11 +173,11 @@ describe("errorTrackingService", () => {
   describe("captureWarning", () => {
     it("should capture warning message", async () => {
       const consoleSpy = jest.spyOn(console, "error").mockImplementation();
-      
+
       await captureWarning("Test warning", { component: "TestComponent" });
-      
+
       expect(consoleSpy).toHaveBeenCalled();
-      
+
       consoleSpy.mockRestore();
     });
   });
@@ -186,24 +185,24 @@ describe("errorTrackingService", () => {
   describe("addBreadcrumb", () => {
     it("should add breadcrumb to Sentry", () => {
       addBreadcrumb("test-category", "Test message", { key: "value" });
-      
+
       expect(Sentry.addBreadcrumb).toHaveBeenCalledWith(
         expect.objectContaining({
           category: "test-category",
           message: "Test message",
           data: { key: "value" },
           level: "info",
-        })
+        }),
       );
     });
 
     it("should accept custom severity level", () => {
       addBreadcrumb("error", "Error breadcrumb", {}, "error");
-      
+
       expect(Sentry.addBreadcrumb).toHaveBeenCalledWith(
         expect.objectContaining({
           level: "error",
-        })
+        }),
       );
     });
   });
@@ -211,7 +210,7 @@ describe("errorTrackingService", () => {
   describe("trackNavigation", () => {
     it("should add navigation breadcrumb", () => {
       trackNavigation("HomeScreen", "ProfileScreen", { userId: "123" });
-      
+
       expect(Sentry.addBreadcrumb).toHaveBeenCalledWith(
         expect.objectContaining({
           category: "navigation",
@@ -221,7 +220,7 @@ describe("errorTrackingService", () => {
             to: "ProfileScreen",
             userId: "123",
           }),
-        })
+        }),
       );
     });
   });
@@ -229,23 +228,23 @@ describe("errorTrackingService", () => {
   describe("trackUserAction", () => {
     it("should add user action breadcrumb", () => {
       trackUserAction("tap", "submit_button", { formId: "login" });
-      
+
       expect(Sentry.addBreadcrumb).toHaveBeenCalledWith(
         expect.objectContaining({
           category: "user",
           message: "tap: submit_button",
-        })
+        }),
       );
     });
 
     it("should handle action without target", () => {
       trackUserAction("scroll");
-      
+
       expect(Sentry.addBreadcrumb).toHaveBeenCalledWith(
         expect.objectContaining({
           category: "user",
           message: "scroll",
-        })
+        }),
       );
     });
   });
@@ -253,23 +252,23 @@ describe("errorTrackingService", () => {
   describe("trackApiRequest", () => {
     it("should add HTTP breadcrumb for successful request", () => {
       trackApiRequest("GET", "https://api.example.com/users", 200, 150);
-      
+
       expect(Sentry.addBreadcrumb).toHaveBeenCalledWith(
         expect.objectContaining({
           category: "http",
           message: "GET https://api.example.com/users",
           level: "info",
-        })
+        }),
       );
     });
 
     it("should use error level for failed requests", () => {
       trackApiRequest("POST", "https://api.example.com/users", 500, 200);
-      
+
       expect(Sentry.addBreadcrumb).toHaveBeenCalledWith(
         expect.objectContaining({
           level: "error",
-        })
+        }),
       );
     });
   });
@@ -277,7 +276,7 @@ describe("errorTrackingService", () => {
   describe("startTransaction", () => {
     it("should return a finish function in development", () => {
       const finish = startTransaction("test-transaction", "test-operation");
-      
+
       expect(typeof finish).toBe("function");
       expect(() => finish()).not.toThrow();
     });
@@ -285,14 +284,14 @@ describe("errorTrackingService", () => {
     it("should log performance in development mode", () => {
       // Service uses console.debug, not console.log
       const consoleSpy = jest.spyOn(console, "debug").mockImplementation();
-      
+
       const finish = startTransaction("test-transaction", "test-operation");
       finish();
-      
+
       expect(consoleSpy).toHaveBeenCalledWith(
-        expect.stringContaining("[Performance] test-transaction:")
+        expect.stringContaining("[Performance] test-transaction:"),
       );
-      
+
       consoleSpy.mockRestore();
     });
   });
@@ -301,7 +300,7 @@ describe("errorTrackingService", () => {
     it("should capture error with component stack", () => {
       const error = new Error("Boundary error");
       const errorInfo = { componentStack: "<App>\n  <ErrorComponent>" };
-      
+
       // handleBoundaryError calls captureError internally
       // In dev mode it logs to console, in prod it reports to Sentry
       expect(() => handleBoundaryError(error, errorInfo)).not.toThrow();
@@ -311,9 +310,9 @@ describe("errorTrackingService", () => {
   describe("processErrorQueue", () => {
     it("should do nothing if queue is empty", async () => {
       (storage.getString as jest.Mock).mockReturnValue(null);
-      
+
       await processErrorQueue();
-      
+
       expect(supabase.from).not.toHaveBeenCalled();
     });
 
@@ -328,25 +327,31 @@ describe("errorTrackingService", () => {
           synced_to_sentry: false,
         },
       ];
-      
-      (storage.getString as jest.Mock).mockReturnValue(JSON.stringify(queuedErrors));
-      
+
+      (storage.getString as jest.Mock).mockReturnValue(
+        JSON.stringify(queuedErrors),
+      );
+
       await processErrorQueue();
-      
+
       expect(supabase.from).toHaveBeenCalledWith("error_logs");
       expect(storage.remove).toHaveBeenCalled();
     });
 
     it("should not clear queue on database error", async () => {
       const queuedErrors = [{ error_message: "Test" }];
-      
-      (storage.getString as jest.Mock).mockReturnValue(JSON.stringify(queuedErrors));
+
+      (storage.getString as jest.Mock).mockReturnValue(
+        JSON.stringify(queuedErrors),
+      );
       (supabase.from as jest.Mock).mockReturnValue({
-        insert: jest.fn(() => Promise.resolve({ error: new Error("DB Error") })),
+        insert: jest.fn(() =>
+          Promise.resolve({ error: new Error("DB Error") }),
+        ),
       });
-      
+
       await processErrorQueue();
-      
+
       expect(storage.remove).not.toHaveBeenCalled();
     });
   });
@@ -354,26 +359,26 @@ describe("errorTrackingService", () => {
   describe("error context", () => {
     it("should include device info in error context", async () => {
       const consoleSpy = jest.spyOn(console, "error").mockImplementation();
-      
+
       await captureError(new Error("Test"), "error", {
         component: "TestComponent",
         screen: "HomeScreen",
         metadata: { extra: "data" },
       });
-      
+
       consoleSpy.mockRestore();
     });
 
     it("should support custom tags", async () => {
       const consoleSpy = jest.spyOn(console, "error").mockImplementation();
-      
+
       await captureError(new Error("Test"), "error", {
         tags: {
           feature: "authentication",
           build: "production",
         },
       });
-      
+
       consoleSpy.mockRestore();
     });
   });
@@ -385,9 +390,9 @@ describe("URL sanitization", () => {
     trackApiRequest(
       "GET",
       "https://api.example.com/users?token=secret123",
-      200
+      200,
     );
-    
+
     // Just verify it doesn't throw
     expect(Sentry.addBreadcrumb).toHaveBeenCalled();
   });

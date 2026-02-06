@@ -46,13 +46,13 @@ global.fetch = jest.fn();
 
 import { isOnline } from "@/services/networkDetector";
 import {
-    deleteAvatar,
-    getProfile,
-    pickAndUploadAvatar,
-    updateProfile,
-    uploadAvatar,
-    type UpdateProfileData,
-    type UserProfile,
+  deleteAvatar,
+  getProfile,
+  pickAndUploadAvatar,
+  updateProfile,
+  uploadAvatar,
+  type UpdateProfileData,
+  type UserProfile,
 } from "@/services/profileService";
 import * as ImagePicker from "expo-image-picker";
 
@@ -88,7 +88,10 @@ describe("Profile Service", () => {
     return chain;
   };
 
-  const setupStorageMock = (uploadResult: { data?: unknown; error?: unknown }) => {
+  const setupStorageMock = (uploadResult: {
+    data?: unknown;
+    error?: unknown;
+  }) => {
     mockStorageFrom.mockReturnValue({
       upload: mockUpload.mockResolvedValue(uploadResult),
       remove: mockRemove,
@@ -193,7 +196,9 @@ describe("Profile Service", () => {
     });
 
     it("should handle fetch errors", async () => {
-      (global.fetch as jest.Mock).mockRejectedValueOnce(new Error("Network error"));
+      (global.fetch as jest.Mock).mockRejectedValueOnce(
+        new Error("Network error"),
+      );
 
       const result = await uploadAvatar(mockUserId, mockImageUri);
 
@@ -203,13 +208,13 @@ describe("Profile Service", () => {
 
   describe("pickAndUploadAvatar", () => {
     it("should pick and upload avatar successfully", async () => {
-      (ImagePicker.requestMediaLibraryPermissionsAsync as jest.Mock)
-        .mockResolvedValueOnce({ granted: true });
-      (ImagePicker.launchImageLibraryAsync as jest.Mock)
-        .mockResolvedValueOnce({
-          canceled: false,
-          assets: [{ uri: "file:///picked/image.jpg" }],
-        });
+      (
+        ImagePicker.requestMediaLibraryPermissionsAsync as jest.Mock
+      ).mockResolvedValueOnce({ granted: true });
+      (ImagePicker.launchImageLibraryAsync as jest.Mock).mockResolvedValueOnce({
+        canceled: false,
+        assets: [{ uri: "file:///picked/image.jpg" }],
+      });
       setupStorageMock({
         data: { path: "user-123/avatar.jpg" },
         error: null,
@@ -222,10 +227,12 @@ describe("Profile Service", () => {
     });
 
     it("should return cancelled when user cancels picker", async () => {
-      (ImagePicker.requestMediaLibraryPermissionsAsync as jest.Mock)
-        .mockResolvedValueOnce({ granted: true });
-      (ImagePicker.launchImageLibraryAsync as jest.Mock)
-        .mockResolvedValueOnce({ canceled: true });
+      (
+        ImagePicker.requestMediaLibraryPermissionsAsync as jest.Mock
+      ).mockResolvedValueOnce({ granted: true });
+      (ImagePicker.launchImageLibraryAsync as jest.Mock).mockResolvedValueOnce({
+        canceled: true,
+      });
 
       const result = await pickAndUploadAvatar(mockUserId);
 
@@ -234,8 +241,9 @@ describe("Profile Service", () => {
     });
 
     it("should fail when permission denied", async () => {
-      (ImagePicker.requestMediaLibraryPermissionsAsync as jest.Mock)
-        .mockResolvedValueOnce({ granted: false });
+      (
+        ImagePicker.requestMediaLibraryPermissionsAsync as jest.Mock
+      ).mockResolvedValueOnce({ granted: false });
 
       const result = await pickAndUploadAvatar(mockUserId);
 
@@ -245,7 +253,8 @@ describe("Profile Service", () => {
   });
 
   describe("deleteAvatar", () => {
-    const mockAvatarUrl = "https://storage.example.com/avatars/user-123/avatar.jpg";
+    const mockAvatarUrl =
+      "https://storage.example.com/avatars/user-123/avatar.jpg";
 
     it("should delete avatar successfully", async () => {
       mockStorageFrom.mockReturnValue({
@@ -276,7 +285,9 @@ describe("Profile Service", () => {
 
     it("should handle storage errors", async () => {
       mockStorageFrom.mockReturnValue({
-        remove: mockRemove.mockResolvedValue({ error: { message: "Delete failed" } }),
+        remove: mockRemove.mockResolvedValue({
+          error: { message: "Delete failed" },
+        }),
       });
 
       const result = await deleteAvatar(mockAvatarUrl);

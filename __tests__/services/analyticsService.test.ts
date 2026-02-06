@@ -32,13 +32,13 @@ jest.mock("@/utils/logger", () => ({
 
 // Import after mocks
 import {
-    getAnalyticsSummary,
-    getDailyAnalytics,
-    getTrafficSources,
-    trackFavoriteAdded,
-    trackFavoriteRemoved,
-    trackReviewAdded,
-    trackSpotView,
+  getAnalyticsSummary,
+  getDailyAnalytics,
+  getTrafficSources,
+  trackFavoriteAdded,
+  trackFavoriteRemoved,
+  trackReviewAdded,
+  trackSpotView,
 } from "@/services/analyticsService";
 import { isOnline } from "@/services/networkDetector";
 
@@ -63,12 +63,10 @@ describe("Analytics Service", () => {
             limit: jest.fn().mockResolvedValue({ error: null }),
             eq: jest.fn().mockReturnValue({
               eq: jest.fn().mockReturnValue({
-                single: jest
-                  .fn()
-                  .mockResolvedValue({
-                    data: null,
-                    error: { code: "PGRST116" },
-                  }),
+                single: jest.fn().mockResolvedValue({
+                  data: null,
+                  error: { code: "PGRST116" },
+                }),
               }),
             }),
           }),
@@ -146,7 +144,10 @@ describe("Analytics Service", () => {
       await trackSpotView("spot-123", "recommendations");
 
       // Verify RPC was called for tracking
-      expect(mockRpc).toHaveBeenCalledWith("increment_analytics_counter", expect.any(Object));
+      expect(mockRpc).toHaveBeenCalledWith(
+        "increment_analytics_counter",
+        expect.any(Object),
+      );
     });
 
     it("should silently skip when analytics table does not exist", async () => {

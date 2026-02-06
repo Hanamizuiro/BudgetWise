@@ -31,13 +31,13 @@ jest.mock("@/utils/rateLimit", () => ({
 
 // Import after mocks
 import {
-    getPendingReports,
-    getReportCategoriesForType,
-    getReportStats,
-    hasUserReported,
-    REPORT_CATEGORIES,
-    submitReport,
-    updateReportStatus,
+  getPendingReports,
+  getReportCategoriesForType,
+  getReportStats,
+  hasUserReported,
+  REPORT_CATEGORIES,
+  submitReport,
+  updateReportStatus,
 } from "@/services/reportService";
 import { checkRateLimit } from "@/utils/rateLimit";
 
@@ -178,12 +178,10 @@ describe("Report Service", () => {
             eq: jest.fn().mockReturnValue({
               eq: jest.fn().mockReturnValue({
                 eq: jest.fn().mockReturnValue({
-                  maybeSingle: jest
-                    .fn()
-                    .mockResolvedValue({
-                      data: { id: "existing-report" },
-                      error: null,
-                    }),
+                  maybeSingle: jest.fn().mockResolvedValue({
+                    data: { id: "existing-report" },
+                    error: null,
+                  }),
                 }),
               }),
             }),
@@ -325,9 +323,10 @@ describe("Report Service", () => {
           eq: jest.fn().mockReturnValue({
             eq: jest.fn().mockReturnValue({
               eq: jest.fn().mockReturnValue({
-                maybeSingle: jest
-                  .fn()
-                  .mockResolvedValue({ data: { id: "report-123" }, error: null }),
+                maybeSingle: jest.fn().mockResolvedValue({
+                  data: { id: "report-123" },
+                  error: null,
+                }),
               }),
             }),
           }),
@@ -345,7 +344,9 @@ describe("Report Service", () => {
           eq: jest.fn().mockReturnValue({
             eq: jest.fn().mockReturnValue({
               eq: jest.fn().mockReturnValue({
-                maybeSingle: jest.fn().mockResolvedValue({ data: null, error: null }),
+                maybeSingle: jest
+                  .fn()
+                  .mockResolvedValue({ data: null, error: null }),
               }),
             }),
           }),
