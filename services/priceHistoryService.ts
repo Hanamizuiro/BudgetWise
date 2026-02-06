@@ -28,6 +28,7 @@ export interface MenuItemStability {
 
 /**
  * Get price history for all menu items in a restaurant
+ * Uses a single query with relational join to avoid N+1
  */
 export async function getPriceHistory(
   restaurantId: string,
@@ -37,39 +38,16 @@ export async function getPriceHistory(
   );
 
   try {
-    // First get all menu item IDs for this restaurant
-    const { data: menuItems, error: menuError } = await supabase
-      .from("menu_items")
-      .select("id, name")
-      .eq("dining_spot_id", restaurantId);
-
-    if (menuError) {
-      logger.error(
-        "[PriceHistory] Error fetching menu items:",
-        menuError.message,
-      );
-      return [];
-    }
-
-    if (!menuItems || menuItems.length === 0) {
-      logger.log("[PriceHistory] No menu items found for restaurant");
-      return [];
-    }
-
-    const menuItemIds = menuItems.map((m) => m.id);
-    const menuItemNames = Object.fromEntries(
-      menuItems.map((m) => [m.id, m.name]),
-    );
-
-    logger.log(
-      `[PriceHistory] Found ${menuItemIds.length} menu items, fetching price history...`,
-    );
-
-    // Now fetch price history for these menu items
+    // Single query: join price history with menu item names
     const { data, error } = await supabase
       .from("menu_item_price_history")
-      .select("id, menu_item_id, old_price, new_price, changed_at, changed_by")
-      .in("menu_item_id", menuItemIds)
+      .select(
+        `
+        id, menu_item_id, old_price, new_price, changed_at, changed_by,
+        menu_items!inner ( id, name, dining_spot_id )
+        `,
+      )
+      .eq("menu_items.dining_spot_id", restaurantId)
       .order("changed_at", { ascending: false })
       .limit(100);
 
@@ -87,19 +65,10 @@ export async function getPriceHistory(
       `[PriceHistory] Found ${data?.length || 0} price history records`,
     );
 
-    interface PriceHistoryRow {
-      id: string;
-      menu_item_id: string;
-      old_price: number;
-      new_price: number;
-      changed_at: string;
-      changed_by: string | null;
-    }
-
-    return (data || []).map((record: PriceHistoryRow) => ({
+    return (data || []).map((record: any) => ({
       id: record.id,
       menu_item_id: record.menu_item_id,
-      menu_item_name: menuItemNames[record.menu_item_id] || "Unknown Item",
+      menu_item_name: record.menu_items?.name || "Unknown Item",
       old_price: record.old_price,
       new_price: record.new_price,
       price_change: record.new_price - record.old_price,
@@ -119,49 +88,34 @@ export async function getPriceHistory(
 
 /**
  * Get price history for a specific menu item
+ * Uses a single joined query to avoid N+1 (fetches item name in same query)
  */
 export async function getMenuItemPriceHistory(
   menuItemId: string,
 ): Promise<PriceHistoryRecord[]> {
   try {
-    // First fetch the menu item name
-    const { data: menuItem, error: menuItemError } = await supabase
-      .from("menu_items")
-      .select("name")
-      .eq("id", menuItemId)
-      .maybeSingle();
-
-    if (menuItemError) {
-      logger.error("[PriceHistory] Error fetching menu item:", menuItemError);
-    }
-
-    const menuItemName = menuItem?.name || "Unknown Item";
-
-    // Fetch price history without foreign key join
+    // Single query: join price history with menu item name to avoid N+1
     const { data, error } = await supabase
       .from("menu_item_price_history")
-      .select("id, menu_item_id, old_price, new_price, changed_at, changed_by")
+      .select(
+        `
+        id, menu_item_id, old_price, new_price, changed_at, changed_by,
+        menu_items ( name )
+        `,
+      )
       .eq("menu_item_id", menuItemId)
-      .order("changed_at", { ascending: false });
+      .order("changed_at", { ascending: false })
+      .limit(200);
 
     if (error) {
       logger.error("[PriceHistory] Error fetching item price history:", error);
       return [];
     }
 
-    interface PriceHistoryRow {
-      id: string;
-      menu_item_id: string;
-      old_price: number;
-      new_price: number;
-      changed_at: string;
-      changed_by: string | null;
-    }
-
-    return ((data || []) as PriceHistoryRow[]).map((record) => ({
+    return (data || []).map((record: any) => ({
       id: record.id,
       menu_item_id: record.menu_item_id,
-      menu_item_name: menuItemName,
+      menu_item_name: record.menu_items?.name || "Unknown Item",
       old_price: record.old_price,
       new_price: record.new_price,
       price_change: record.new_price - record.old_price,

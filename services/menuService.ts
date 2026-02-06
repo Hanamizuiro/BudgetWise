@@ -1,8 +1,8 @@
 import { logger } from "@/utils/logger";
 import { isOnline } from "./networkDetector";
 import {
-    getNutritionWithFallback,
-    parseServingSizeToGrams,
+  getNutritionWithFallback,
+  parseServingSizeToGrams,
 } from "./nutritionService";
 import { cacheMenu, clearMenuCache, getCachedMenu } from "./offlineCache";
 import { recordPriceChange } from "./priceHistoryService";
@@ -99,7 +99,16 @@ export async function updateDiningSpotPriceRange(
     logger.log("[Menu] Dining spot price range updated successfully");
   } catch (error) {
     logger.error("[Menu] Error in updateDiningSpotPriceRange:", error);
-    // Don't throw - price update failure shouldn't break menu operations
+    // Log but don't throw - price update failure shouldn't break menu operations
+    // However, track it so we can detect persistent failures
+    if (error instanceof Error) {
+      logger.warn(
+        "[Menu] Price range update failed for spot:",
+        diningSpotId,
+        "- Reason:",
+        error.message,
+      );
+    }
   }
 }
 
@@ -313,32 +322,41 @@ export async function getRestaurantMenuForAdmin(
 
 /**
  * Fetch a specific menu category with its items
+ * Uses a single joined query to avoid N+1 pattern
  */
 export async function getMenuCategory(
   categoryId: string,
 ): Promise<MenuCategoryWithItems | null> {
   try {
-    const { data: category, error: categoryError } = await supabase
+    // Single query with relational join - avoids N+1
+    const { data: categoryWithItems, error } = await supabase
       .from("menu_sections")
-      .select("*")
+      .select(
+        `
+        *,
+        menu_items!menu_items_section_id_fkey (
+          *
+        )
+      `,
+      )
       .eq("id", categoryId)
       .maybeSingle();
 
-    if (categoryError) throw categoryError;
-    if (!category) return null;
-
-    const { data: items, error: itemsError } = await supabase
-      .from("menu_items")
-      .select("*")
-      .eq("section_id", categoryId)
-      .eq("is_available", true)
-      .order("display_order", { ascending: true });
-
-    if (itemsError) throw itemsError;
+    if (error) throw error;
+    if (!categoryWithItems) return null;
 
     return {
-      ...category,
-      items: items || [],
+      id: categoryWithItems.id,
+      dining_spot_id: categoryWithItems.dining_spot_id,
+      name: categoryWithItems.name,
+      description: categoryWithItems.description,
+      display_order: categoryWithItems.display_order,
+      is_active: categoryWithItems.is_active,
+      created_at: categoryWithItems.created_at,
+      updated_at: categoryWithItems.updated_at,
+      items: (categoryWithItems.menu_items || [])
+        .filter((item: MenuItem) => item.is_available)
+        .sort((a: MenuItem, b: MenuItem) => a.display_order - b.display_order),
     };
   } catch (error) {
     logger.error("[Menu] Error fetching menu category:", error);
@@ -847,16 +865,16 @@ export async function updateCategoryDisplayOrders(
   restaurantId: string,
 ): Promise<void> {
   try {
-    logger.log("[Menu] Updating category display orders:", orderedCategories.length);
+    logger.log(
+      "[Menu] Updating category display orders:",
+      orderedCategories.length,
+    );
 
     // Use Promise.all for parallel updates
     await Promise.all(
       orderedCategories.map(({ id, display_order }) =>
-        supabase
-          .from("menu_sections")
-          .update({ display_order })
-          .eq("id", id)
-      )
+        supabase.from("menu_sections").update({ display_order }).eq("id", id),
+      ),
     );
 
     // Clear menu cache
@@ -884,11 +902,8 @@ export async function updateItemDisplayOrders(
     // Use Promise.all for parallel updates
     await Promise.all(
       orderedItems.map(({ id, display_order }) =>
-        supabase
-          .from("menu_items")
-          .update({ display_order })
-          .eq("id", id)
-      )
+        supabase.from("menu_items").update({ display_order }).eq("id", id),
+      ),
     );
 
     // Clear menu cache

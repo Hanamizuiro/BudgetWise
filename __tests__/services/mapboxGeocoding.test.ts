@@ -124,15 +124,19 @@ describe("Mapbox Geocoding Service", () => {
 
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining("mapbox.places/Valencia%20Hall.json"),
+        expect.anything(),
       );
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining("country=PH"),
+        expect.anything(),
       );
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining("limit=5"),
+        expect.anything(),
       );
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining("language=en"),
+        expect.anything(),
       );
     });
 
@@ -145,6 +149,7 @@ describe("Mapbox Geocoding Service", () => {
         expect.stringContaining(
           `proximity=${BSU_CENTER.longitude}%2C${BSU_CENTER.latitude}`,
         ),
+        expect.anything(),
       );
     });
 
@@ -153,7 +158,7 @@ describe("Mapbox Geocoding Service", () => {
         bbox: BSU_BOUNDS,
       });
 
-      expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining("bbox="));
+      expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining("bbox="), expect.anything());
     });
 
     it("should filter by place types when provided", async () => {
@@ -163,6 +168,7 @@ describe("Mapbox Geocoding Service", () => {
 
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining("types=poi%2Caddress"),
+        expect.anything(),
       );
     });
 
@@ -251,6 +257,7 @@ describe("Mapbox Geocoding Service", () => {
       // Mapbox API uses comma-separated coordinates (not URL-encoded)
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining("120.815,14.858.json"),
+        expect.anything(),
       );
     });
 
@@ -298,6 +305,7 @@ describe("Mapbox Geocoding Service", () => {
 
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining("types=address%2Cpoi"),
+        expect.anything(),
       );
     });
   });

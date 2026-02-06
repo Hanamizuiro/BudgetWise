@@ -265,28 +265,21 @@ describe("Favorites Service", () => {
 
   describe("getFavorites", () => {
     it("should fetch favorites successfully when online", async () => {
-      // The service makes TWO supabase calls:
-      // 1. Count query
-      // 2. Data query with complex chain
-      let callCount = 0;
-
-      const countChain = {
-        select: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnValue({ count: 1 }),
-      };
-
-      const dataChain = {
-        select: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-        not: jest.fn().mockReturnThis(),
-        order: jest.fn().mockReturnThis(),
-        range: jest.fn().mockReturnValue({ data: [mockFavorite], error: null }),
-      };
-
-      mockFrom.mockImplementation(() => {
-        callCount++;
-        if (callCount === 1) return countChain;
-        return dataChain;
+      // Single query with count: "exact" option
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnValue({
+          eq: jest.fn().mockReturnValue({
+            not: jest.fn().mockReturnValue({
+              order: jest.fn().mockReturnValue({
+                range: jest.fn().mockReturnValue({
+                  data: [mockFavorite],
+                  error: null,
+                  count: 1,
+                }),
+              }),
+            }),
+          }),
+        }),
       });
 
       const result = await getFavorites(mockUserId);
@@ -297,38 +290,28 @@ describe("Favorites Service", () => {
     });
 
     it("should support pagination", async () => {
-      // The service makes TWO supabase calls:
-      // 1. Count query: .select("*", { count: "exact", head: true }).eq().  Returns { count: 25 }
-      // 2. Data query: .select(...).eq().not().order().range().  Returns { data: [...], error: null }
+      // Single query with count: "exact" and range for pagination
+      const mockRange = jest.fn().mockReturnValue({
+        data: [mockFavorite],
+        error: null,
+        count: 25,
+      });
 
-      let callCount = 0;
-
-      // First call for count
-      const countChain = {
-        select: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnValue({ count: 25 }),
-      };
-
-      // Second call for data
-      const dataChain = {
-        select: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-        not: jest.fn().mockReturnThis(),
-        order: jest.fn().mockReturnThis(),
-        range: jest.fn().mockReturnValue({ data: [mockFavorite], error: null }),
-      };
-
-      mockFrom.mockImplementation(() => {
-        callCount++;
-        if (callCount === 1) {
-          return countChain;
-        }
-        return dataChain;
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnValue({
+          eq: jest.fn().mockReturnValue({
+            not: jest.fn().mockReturnValue({
+              order: jest.fn().mockReturnValue({
+                range: mockRange,
+              }),
+            }),
+          }),
+        }),
       });
 
       const result = await getFavorites(mockUserId, { page: 1, pageSize: 20 });
 
-      expect(dataChain.range).toHaveBeenCalledWith(0, 19);
+      expect(mockRange).toHaveBeenCalledWith(0, 19);
       expect(result.hasMore).toBe(true);
     });
 
@@ -344,25 +327,21 @@ describe("Favorites Service", () => {
     });
 
     it("should cache results for offline use", async () => {
-      let callCount = 0;
-
-      const countChain = {
-        select: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnValue({ count: 1 }),
-      };
-
-      const dataChain = {
-        select: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-        not: jest.fn().mockReturnThis(),
-        order: jest.fn().mockReturnThis(),
-        range: jest.fn().mockReturnValue({ data: [mockFavorite], error: null }),
-      };
-
-      mockFrom.mockImplementation(() => {
-        callCount++;
-        if (callCount === 1) return countChain;
-        return dataChain;
+      // Single query with count: "exact"
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnValue({
+          eq: jest.fn().mockReturnValue({
+            not: jest.fn().mockReturnValue({
+              order: jest.fn().mockReturnValue({
+                range: jest.fn().mockReturnValue({
+                  data: [mockFavorite],
+                  error: null,
+                  count: 1,
+                }),
+              }),
+            }),
+          }),
+        }),
       });
 
       await getFavorites(mockUserId);
@@ -371,25 +350,21 @@ describe("Favorites Service", () => {
     });
 
     it("should handle empty favorites", async () => {
-      let callCount = 0;
-
-      const countChain = {
-        select: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnValue({ count: 0 }),
-      };
-
-      const dataChain = {
-        select: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-        not: jest.fn().mockReturnThis(),
-        order: jest.fn().mockReturnThis(),
-        range: jest.fn().mockReturnValue({ data: [], error: null }),
-      };
-
-      mockFrom.mockImplementation(() => {
-        callCount++;
-        if (callCount === 1) return countChain;
-        return dataChain;
+      // Single query with count: "exact"
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnValue({
+          eq: jest.fn().mockReturnValue({
+            not: jest.fn().mockReturnValue({
+              order: jest.fn().mockReturnValue({
+                range: jest.fn().mockReturnValue({
+                  data: [],
+                  error: null,
+                  count: 0,
+                }),
+              }),
+            }),
+          }),
+        }),
       });
 
       const result = await getFavorites(mockUserId);

@@ -99,7 +99,9 @@ describe("Reviews Service", () => {
       delete: mockDelete,
       eq: jest.fn(),
       order: jest.fn(),
+      range: jest.fn(),
       single: mockSingle,
+      maybeSingle: jest.fn(),
       in: mockIn,
     };
 
@@ -108,10 +110,12 @@ describe("Reviews Service", () => {
       in: jest.fn(),
     };
 
-    // Setup reviews chain
+    // Setup reviews chain — order returns chain so .range() can be called
     reviewsChain.select.mockReturnValue(reviewsChain);
     reviewsChain.eq.mockReturnValue(reviewsChain);
-    reviewsChain.order.mockReturnValue(returnValue);
+    reviewsChain.order.mockReturnValue(reviewsChain);
+    reviewsChain.range.mockReturnValue(returnValue);
+    reviewsChain.maybeSingle.mockReturnValue(returnValue);
 
     // Setup profiles chain
     profilesChain.select.mockReturnValue(profilesChain);
@@ -147,21 +151,23 @@ describe("Reviews Service", () => {
   describe("getRestaurantReviews", () => {
     it("should fetch reviews with user profiles when online", async () => {
       setupMockChain({
-        data: [mockReview],
+        data: [{ ...mockReview, profiles: { id: mockUserId, full_name: "Test User", avatar_url: null } }],
         error: null,
+        count: 1,
       });
 
       const result = await getRestaurantReviews(mockRestaurantId);
 
       expect(mockFrom).toHaveBeenCalledWith("reviews");
-      expect(result).toHaveLength(1);
-      expect(result[0].rating).toBe(4);
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0].rating).toBe(4);
     });
 
     it("should cache reviews after successful fetch", async () => {
       setupMockChain({
-        data: [mockReview],
+        data: [{ ...mockReview, profiles: { id: mockUserId, full_name: "Test User", avatar_url: null } }],
         error: null,
+        count: 1,
       });
 
       await getRestaurantReviews(mockRestaurantId);
@@ -186,7 +192,7 @@ describe("Reviews Service", () => {
       const result = await getRestaurantReviews(mockRestaurantId);
 
       expect(mockFrom).not.toHaveBeenCalled();
-      expect(result).toHaveLength(1);
+      expect(result.data).toHaveLength(1);
     });
 
     it("should fall back to cache on database error", async () => {
@@ -197,15 +203,15 @@ describe("Reviews Service", () => {
 
       const result = await getRestaurantReviews(mockRestaurantId);
 
-      expect(result).toHaveLength(1);
+      expect(result.data).toHaveLength(1);
     });
 
     it("should return empty array when no reviews and no cache", async () => {
-      setupMockChain({ data: [], error: null });
+      setupMockChain({ data: [], error: null, count: 0 });
 
       const result = await getRestaurantReviews(mockRestaurantId);
 
-      expect(result).toEqual([]);
+      expect(result.data).toEqual([]);
     });
   });
 

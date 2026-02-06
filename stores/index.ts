@@ -268,11 +268,11 @@ interface UIState {
   isOffline: boolean;
   bottomSheetOpen: boolean;
   selectedRestaurantId: string | null;
-  toastQueue: Array<{
+  toastQueue: {
     id: string;
     message: string;
     type: "success" | "error" | "info" | "warning";
-  }>;
+  }[];
 
   // Actions
   setIsOffline: (isOffline: boolean) => void;
@@ -389,4 +389,5 @@ export const useShowCampusServices = () =>
   useMapLayerStore((s) => s.showCampusServices);
 
 // UI selectors
-export const useIsOffline = () => useUIStore((s) => s.isOffline);
+// Note: useIsOffline is exported from networkStore.ts via the barrel export above.
+// Use that version (backed by real network detection) instead of duplicating here.

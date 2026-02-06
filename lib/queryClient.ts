@@ -93,8 +93,9 @@ export const queryClient = new QueryClient({
       retry: shouldRetryQuery,
       retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000),
 
-      // Refetch on window focus (useful when app comes back to foreground)
-      refetchOnWindowFocus: true,
+      // On mobile, refetch on app foreground is more appropriate than windowFocus
+      // This avoids unnecessary refetches on keyboard open/close on mobile
+      refetchOnWindowFocus: false,
 
       // Refetch on mount if data is stale
       refetchOnMount: true,

@@ -46,7 +46,7 @@ describe("collaboratorService", () => {
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
-        single: jest.fn().mockResolvedValue({
+        maybeSingle: jest.fn().mockResolvedValue({
           data: {
             id: "spot-123",
             owner_id: "user-123",
@@ -61,9 +61,9 @@ describe("collaboratorService", () => {
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
         is: jest.fn().mockReturnThis(),
-        single: jest
+        maybeSingle: jest
           .fn()
-          .mockResolvedValue({ data: null, error: { code: "PGRST116" } }),
+          .mockResolvedValue({ data: null, error: null }),
       });
 
       // Mock: create new invite
@@ -82,7 +82,7 @@ describe("collaboratorService", () => {
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
-        single: jest.fn().mockResolvedValue({
+        maybeSingle: jest.fn().mockResolvedValue({
           data: {
             id: "spot-123",
             owner_id: "user-123",
@@ -97,7 +97,7 @@ describe("collaboratorService", () => {
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
         is: jest.fn().mockReturnThis(),
-        single: jest.fn().mockResolvedValue({
+        maybeSingle: jest.fn().mockResolvedValue({
           data: { id: "existing-invite", invite_code: "OLDCODE1" },
           error: null,
         }),
@@ -128,7 +128,7 @@ describe("collaboratorService", () => {
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
-        single: jest
+        maybeSingle: jest
           .fn()
           .mockResolvedValue({ data: null, error: { message: "Not found" } }),
       });
@@ -144,7 +144,7 @@ describe("collaboratorService", () => {
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
-        single: jest.fn().mockResolvedValue({
+        maybeSingle: jest.fn().mockResolvedValue({
           data: {
             id: "spot-123",
             owner_id: "different-user",
@@ -164,7 +164,7 @@ describe("collaboratorService", () => {
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
-        single: jest.fn().mockResolvedValue({
+        maybeSingle: jest.fn().mockResolvedValue({
           data: {
             id: "spot-123",
             owner_id: "user-123",
@@ -178,7 +178,7 @@ describe("collaboratorService", () => {
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
         is: jest.fn().mockReturnThis(),
-        single: jest.fn().mockResolvedValue({ data: null, error: null }),
+        maybeSingle: jest.fn().mockResolvedValue({ data: null, error: null }),
       });
 
       mockFrom.mockReturnValueOnce({
@@ -200,7 +200,7 @@ describe("collaboratorService", () => {
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
-        single: jest.fn().mockResolvedValue({
+        maybeSingle: jest.fn().mockResolvedValue({
           data: {
             id: "invite-123",
             dining_spot_id: "spot-123",
@@ -216,7 +216,7 @@ describe("collaboratorService", () => {
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
-        single: jest.fn().mockResolvedValue({ data: null, error: null }),
+        maybeSingle: jest.fn().mockResolvedValue({ data: null, error: null }),
       });
 
       // Update invite to accepted
@@ -244,7 +244,7 @@ describe("collaboratorService", () => {
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
-        single: jest
+        maybeSingle: jest
           .fn()
           .mockResolvedValue({ data: null, error: { code: "PGRST116" } }),
       });
@@ -259,7 +259,7 @@ describe("collaboratorService", () => {
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
-        single: jest.fn().mockResolvedValue({
+        maybeSingle: jest.fn().mockResolvedValue({
           data: {
             id: "invite-123",
             dining_spot_id: "spot-123",
@@ -281,7 +281,7 @@ describe("collaboratorService", () => {
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
-        single: jest.fn().mockResolvedValue({
+        maybeSingle: jest.fn().mockResolvedValue({
           data: {
             id: "invite-123",
             dining_spot_id: "spot-123",
@@ -297,7 +297,7 @@ describe("collaboratorService", () => {
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
-        single: jest.fn().mockResolvedValue({
+        maybeSingle: jest.fn().mockResolvedValue({
           data: { id: "existing-collab" },
           error: null,
         }),
@@ -380,33 +380,37 @@ describe("collaboratorService", () => {
   describe("getMyCollaborations", () => {
     it("should return collaborations with owner names", async () => {
       const mockCollaborations = [
-        {
-          dining_spot_id: "spot-1",
-          dining_spots: {
-            id: "spot-1",
-            name: "Restaurant 1",
-            owner_id: "owner-1",
-          },
-        },
+        { dining_spot_id: "spot-1" },
+        { dining_spot_id: "spot-2" },
       ];
 
-      const mockOwners = [{ id: "owner-1", full_name: "Owner One" }];
+      const mockSpots = [
+        { id: "spot-1", name: "Restaurant 1", owner_id: "owner-1" },
+        { id: "spot-2", name: "Restaurant 2", owner_id: "owner-2" },
+      ];
 
+      const mockOwners = [
+        { id: "owner-1", full_name: "Owner One" },
+        { id: "owner-2", full_name: "Owner Two" },
+      ];
+
+      // First query: get collaborations (needs two .eq() chains)
+      const eqMock = jest.fn().mockResolvedValue({ data: mockCollaborations, error: null });
       mockFrom.mockReturnValueOnce({
-        select: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
+        select: jest.fn().mockReturnValue({
+          eq: jest.fn().mockReturnValue({
+            eq: eqMock,
+          }),
+        }),
       });
 
-      // Chain the second eq call
+      // Second query: get dining spots
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockImplementation(() => ({
-          eq: jest
-            .fn()
-            .mockResolvedValue({ data: mockCollaborations, error: null }),
-        })),
+        in: jest.fn().mockResolvedValue({ data: mockSpots, error: null }),
       });
 
+      // Third query: get owner profiles
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnThis(),
         in: jest.fn().mockResolvedValue({ data: mockOwners, error: null }),
@@ -414,7 +418,17 @@ describe("collaboratorService", () => {
 
       const result = await collaboratorService.getMyCollaborations();
 
-      expect(result).toBeDefined();
+      expect(result).toHaveLength(2);
+      expect(result[0]).toEqual({
+        id: "spot-1",
+        name: "Restaurant 1",
+        owner_name: "Owner One",
+      });
+      expect(result[1]).toEqual({
+        id: "spot-2",
+        name: "Restaurant 2",
+        owner_name: "Owner Two",
+      });
     });
 
     it("should return empty array if not authenticated", async () => {
@@ -442,7 +456,7 @@ describe("collaboratorService", () => {
           return {
             select: jest.fn().mockReturnValue({
               eq: jest.fn().mockReturnValue({
-                single: jest.fn().mockResolvedValue({
+                maybeSingle: jest.fn().mockResolvedValue({
                   data: { user_id: "collab-user", invited_by: "user-123" },
                   error: null,
                 }),
@@ -454,7 +468,7 @@ describe("collaboratorService", () => {
           return {
             select: jest.fn().mockReturnValue({
               eq: jest.fn().mockReturnValue({
-                single: jest.fn().mockResolvedValue({
+                maybeSingle: jest.fn().mockResolvedValue({
                   data: { owner_id: "user-123" },
                   error: null,
                 }),
@@ -499,7 +513,7 @@ describe("collaboratorService", () => {
           return {
             select: jest.fn().mockReturnValue({
               eq: jest.fn().mockReturnValue({
-                single: jest.fn().mockResolvedValue({
+                maybeSingle: jest.fn().mockResolvedValue({
                   data: { user_id: "owner-user", invited_by: "owner-user" },
                   error: null,
                 }),
@@ -510,7 +524,7 @@ describe("collaboratorService", () => {
           return {
             select: jest.fn().mockReturnValue({
               eq: jest.fn().mockReturnValue({
-                single: jest.fn().mockResolvedValue({
+                maybeSingle: jest.fn().mockResolvedValue({
                   data: { owner_id: "owner-user" }, // Same as collab user_id
                   error: null,
                 }),
@@ -533,7 +547,7 @@ describe("collaboratorService", () => {
       mockFrom.mockImplementation(() => ({
         select: jest.fn().mockReturnValue({
           eq: jest.fn().mockReturnValue({
-            single: jest
+            maybeSingle: jest
               .fn()
               .mockResolvedValue({
                 data: null,
@@ -593,7 +607,7 @@ describe("collaboratorService", () => {
       mockFrom.mockImplementation(() => ({
         select: jest.fn().mockReturnValue({
           eq: jest.fn().mockReturnValue({
-            single: jest.fn().mockResolvedValue({
+            maybeSingle: jest.fn().mockResolvedValue({
               data: { owner_id: "user-123" },
               error: null,
             }),
@@ -615,7 +629,7 @@ describe("collaboratorService", () => {
           return {
             select: jest.fn().mockReturnValue({
               eq: jest.fn().mockReturnValue({
-                single: jest.fn().mockResolvedValue({
+                maybeSingle: jest.fn().mockResolvedValue({
                   data: { owner_id: "different-user" },
                   error: null,
                 }),
@@ -629,7 +643,7 @@ describe("collaboratorService", () => {
               eq: jest.fn().mockReturnValue({
                 eq: jest.fn().mockReturnValue({
                   eq: jest.fn().mockReturnValue({
-                    single: jest.fn().mockResolvedValue({
+                    maybeSingle: jest.fn().mockResolvedValue({
                       data: { id: "collab-123" },
                       error: null,
                     }),
@@ -662,7 +676,7 @@ describe("collaboratorService", () => {
           return {
             select: jest.fn().mockReturnValue({
               eq: jest.fn().mockReturnValue({
-                single: jest.fn().mockResolvedValue({
+                maybeSingle: jest.fn().mockResolvedValue({
                   data: { owner_id: "different-user" },
                   error: null,
                 }),
@@ -675,7 +689,7 @@ describe("collaboratorService", () => {
               eq: jest.fn().mockReturnValue({
                 eq: jest.fn().mockReturnValue({
                   eq: jest.fn().mockReturnValue({
-                    single: jest
+                    maybeSingle: jest
                       .fn()
                       .mockResolvedValue({ data: null, error: null }),
                   }),

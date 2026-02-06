@@ -48,9 +48,12 @@ class NetworkSyncManager {
   private syncListeners: SyncStatusListener[] = [];
   private lastSyncResult?: SyncResult;
   private syncDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private retryAttempts = 0;
   private maxRetryAttempts = 5;
   private baseRetryDelay = 1000; // 1 second
+  private processedItemIds = new Set<string>(); // Deduplication tracking
+  private lastProcessedCleanup = 0;
 
   private constructor() {}
 
@@ -108,6 +111,12 @@ class NetworkSyncManager {
       this.syncDebounceTimer = null;
     }
 
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
+
+    this.processedItemIds.clear();
     this.syncListeners = [];
     this.isInitialized = false;
     logger.log("[SyncManager] Cleaned up");
@@ -157,7 +166,7 @@ class NetworkSyncManager {
       logger.log("[SyncManager] Starting queue processing");
 
       const result = await syncQueue.processQueue(
-        this.handleSyncItem.bind(this)
+        this.handleSyncItem.bind(this),
       );
 
       this.lastSyncResult = {
@@ -197,9 +206,23 @@ class NetworkSyncManager {
   }
 
   /**
-   * Handle individual sync item
+   * Handle individual sync item with deduplication
    */
   private async handleSyncItem(item: SyncQueueItem): Promise<boolean> {
+    // Deduplication: skip items already processed in this sync cycle
+    if (this.processedItemIds.has(item.id)) {
+      logger.log("[SyncManager] Skipping duplicate item:", item.id);
+      return true; // Mark as processed to remove from queue
+    }
+
+    // Periodically clean up processed IDs to prevent memory growth
+    const now = Date.now();
+    if (now - this.lastProcessedCleanup > 60000) {
+      // Every 60 seconds
+      this.processedItemIds.clear();
+      this.lastProcessedCleanup = now;
+    }
+
     logger.log("[SyncManager] Processing item:", item.operation, item.id);
 
     try {
@@ -227,7 +250,7 @@ class NetworkSyncManager {
             data.rating,
             data.title,
             data.comment,
-            data.visitDate
+            data.visitDate,
           );
           return result.success;
         }
@@ -264,7 +287,10 @@ class NetworkSyncManager {
 
         case "REMOVE_FAVORITE": {
           const data = item.data as { userId: string; restaurantId: string };
-          const { error } = await removeFavorite(data.userId, data.restaurantId);
+          const { error } = await removeFavorite(
+            data.userId,
+            data.restaurantId,
+          );
           return error === null;
         }
 
@@ -275,11 +301,15 @@ class NetworkSyncManager {
     } catch (error) {
       logger.error("[SyncManager] Error processing item:", error);
       return false;
+    } finally {
+      // Track processed item for deduplication regardless of success/failure
+      this.processedItemIds.add(item.id);
     }
   }
 
   /**
-   * Schedule retry with exponential backoff
+   * Schedule retry with exponential backoff + jitter
+   * Jitter prevents thundering herd when multiple clients reconnect simultaneously
    */
   private scheduleRetry(): void {
     if (this.retryAttempts >= this.maxRetryAttempts) {
@@ -287,14 +317,23 @@ class NetworkSyncManager {
       return;
     }
 
+    // Cancel any pending retry
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer);
+    }
+
     this.retryAttempts++;
-    const delay = this.baseRetryDelay * Math.pow(2, this.retryAttempts - 1);
+    // Exponential backoff with full jitter: random(0, base * 2^attempt)
+    const maxDelay = this.baseRetryDelay * Math.pow(2, this.retryAttempts - 1);
+    const jitter = Math.random() * maxDelay;
+    const delay = Math.min(jitter, 30000); // Cap at 30 seconds
 
     logger.log(
-      `[SyncManager] Scheduling retry in ${delay}ms (attempt ${this.retryAttempts})`
+      `[SyncManager] Scheduling retry in ${Math.round(delay)}ms (attempt ${this.retryAttempts}, max ${maxDelay}ms)`,
     );
 
-    setTimeout(() => {
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
       if (isOnline()) {
         this.processSyncQueue();
       }

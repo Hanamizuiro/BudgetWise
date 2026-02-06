@@ -401,7 +401,9 @@ export async function signOut(): Promise<{ error: Error | null }> {
 }
 
 /**
- * Get current session
+ * Get current session with automatic token refresh retry
+ * If the session is expired or about to expire, attempts to refresh the token
+ * with exponential backoff before giving up
  */
 export async function getCurrentSession(): Promise<Session | null> {
   try {
@@ -421,9 +423,33 @@ export async function getCurrentSession(): Promise<Session | null> {
 
     // Validate session hasn't expired
     if (data.session && !isSessionValid(data.session.expires_at)) {
-      logger.warn("[Auth] Session expired, clearing...");
+      logger.warn("[Auth] Session expired, attempting token refresh...");
+
+      // Attempt to refresh the token with retry logic
+      const refreshedSession = await refreshSessionWithRetry(
+        data.session.refresh_token,
+      );
+      if (refreshedSession) {
+        return refreshedSession;
+      }
+
+      // Refresh failed - clear the invalid session
+      logger.warn("[Auth] Token refresh failed, clearing session");
       await supabase.auth.signOut({ scope: "local" });
       return null;
+    }
+
+    // Proactively refresh if session expires within 5 minutes
+    if (data.session?.expires_at) {
+      const expiresAt = data.session.expires_at * 1000; // Convert to ms
+      const fiveMinutes = 5 * 60 * 1000;
+      if (expiresAt - Date.now() < fiveMinutes) {
+        logger.log("[Auth] Session expiring soon, proactively refreshing...");
+        // Fire-and-forget refresh - don't block the current request
+        supabase.auth.refreshSession().catch((err) => {
+          logger.warn("[Auth] Proactive refresh failed (non-critical):", err);
+        });
+      }
     }
 
     return data.session;
@@ -437,6 +463,56 @@ export async function getCurrentSession(): Promise<Session | null> {
     }
     return null;
   }
+}
+
+/**
+ * Refresh session with exponential backoff retry
+ * Attempts up to 3 times before giving up
+ */
+async function refreshSessionWithRetry(
+  refreshToken: string,
+  maxRetries: number = 3,
+): Promise<Session | null> {
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      const { data, error } = await withTimeout(
+        supabase.auth.refreshSession({ refresh_token: refreshToken }),
+        TIMING.API_TIMEOUT,
+        "Token refresh timed out",
+      );
+
+      if (!error && data.session) {
+        logger.log(`[Auth] Token refreshed successfully on attempt ${attempt}`);
+        return data.session;
+      }
+
+      if (error) {
+        // Don't retry on auth errors that indicate invalid refresh token
+        if (
+          error.message?.includes("Invalid Refresh Token") ||
+          error.message?.includes("refresh_token_not_found") ||
+          error.status === 401
+        ) {
+          logger.warn("[Auth] Refresh token is invalid, cannot retry");
+          return null;
+        }
+        logger.warn(`[Auth] Refresh attempt ${attempt} failed:`, error.message);
+      }
+    } catch (err) {
+      logger.warn(`[Auth] Refresh attempt ${attempt} error:`, err);
+    }
+
+    // Exponential backoff with jitter before next retry
+    if (attempt < maxRetries) {
+      const delay = Math.min(
+        1000 * Math.pow(2, attempt - 1) + Math.random() * 500,
+        5000,
+      );
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+
+  return null;
 }
 
 /**

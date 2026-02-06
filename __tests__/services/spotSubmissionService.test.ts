@@ -293,9 +293,15 @@ describe("spotSubmissionService", () => {
     it("should return user submissions", async () => {
       const mockSubmissions = [
         { id: "sub-1", name: "Restaurant 1", submission_status: "pending" },
-        { id: "sub-2", name: "Restaurant 2", submission_status: "approved" },
+        {
+          id: "sub-2",
+          name: "Restaurant 2",
+          submission_status: "approved",
+          dining_spot_id: "spot-123",
+        },
       ];
 
+      // Mock the initial query for submissions
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
@@ -303,6 +309,15 @@ describe("spotSubmissionService", () => {
         order: jest
           .fn()
           .mockResolvedValue({ data: mockSubmissions, error: null }),
+      });
+
+      // Mock the dining spot existence check for the approved submission
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnThis(),
+        maybeSingle: jest
+          .fn()
+          .mockResolvedValue({ data: { id: "spot-123" }, error: null }),
       });
 
       const result =
@@ -337,7 +352,7 @@ describe("spotSubmissionService", () => {
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
-        single: jest
+        maybeSingle: jest
           .fn()
           .mockResolvedValue({ data: mockSubmission, error: null }),
       });
@@ -351,9 +366,9 @@ describe("spotSubmissionService", () => {
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
-        single: jest
+        maybeSingle: jest
           .fn()
-          .mockResolvedValue({ error: { message: "Not found" } }),
+          .mockResolvedValue({ data: null, error: { message: "Not found" } }),
       });
 
       const result =
@@ -444,12 +459,12 @@ describe("spotSubmissionService", () => {
     });
 
     it("should successfully toggle visibility", async () => {
-      // The supabase chain: .from().update().eq().select().single()
+      // The supabase chain: .from().update().eq().select().maybeSingle()
       mockFrom.mockImplementation(() => ({
         update: jest.fn().mockImplementation(() => ({
           eq: jest.fn().mockImplementation(() => ({
             select: jest.fn().mockImplementation(() => ({
-              single: jest.fn().mockResolvedValue({
+              maybeSingle: jest.fn().mockResolvedValue({
                 data: { is_visible: false },
                 error: null,
               }),
@@ -498,7 +513,7 @@ describe("spotSubmissionService", () => {
         update: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
         select: jest.fn().mockReturnThis(),
-        single: jest.fn().mockResolvedValue({
+        maybeSingle: jest.fn().mockResolvedValue({
           data: { is_visible: true }, // Didn't update to false
           error: null,
         }),
@@ -519,7 +534,7 @@ describe("spotSubmissionService", () => {
         update: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
         select: jest.fn().mockReturnThis(),
-        single: jest.fn().mockResolvedValue({
+        maybeSingle: jest.fn().mockResolvedValue({
           data: null,
           error: { message: "Database error" },
         }),
@@ -541,7 +556,7 @@ describe("spotSubmissionService", () => {
       const mockChain = {
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
-        single: jest.fn().mockResolvedValue({
+        maybeSingle: jest.fn().mockResolvedValue({
           data: { is_visible: true },
           error: null,
         }),
@@ -558,7 +573,7 @@ describe("spotSubmissionService", () => {
       const mockChain = {
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
-        single: jest.fn().mockResolvedValue({
+        maybeSingle: jest.fn().mockResolvedValue({
           data: null,
           error: { message: "Not found" },
         }),
@@ -576,7 +591,7 @@ describe("spotSubmissionService", () => {
       const mockChain = {
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
-        single: jest.fn().mockResolvedValue({
+        maybeSingle: jest.fn().mockResolvedValue({
           data: {},
           error: null,
         }),

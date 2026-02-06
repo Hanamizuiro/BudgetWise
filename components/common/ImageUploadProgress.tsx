@@ -11,10 +11,10 @@
 
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
+import { Image } from "expo-image";
 import React from "react";
 import {
     ActivityIndicator,
-    Image,
     StyleSheet,
     Text,
         View,
@@ -130,7 +130,7 @@ export default function ImageUploadProgress({
       <Image
         source={{ uri: imageUri }}
         style={[styles.thumbnail, { borderRadius: size * 0.1 }]}
-        resizeMode="cover"
+        contentFit="cover"
       />
 
       {/* Progress bar (for uploading state) */}

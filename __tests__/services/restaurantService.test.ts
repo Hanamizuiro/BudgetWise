@@ -134,6 +134,13 @@ describe("Restaurant Service", () => {
       resolve({ data: mockDiningSpot, error: null }),
     );
 
+    // Create maybeSingle chain that returns single spot
+    const maybeSingleChain = {
+      then: jest.fn((resolve) =>
+        resolve({ data: mockDiningSpot, error: null }),
+      ),
+    };
+
     // Setup the mock chain
     mockFrom.mockReturnValue(defaultChain);
     mockSelect.mockReturnValue(defaultChain);
@@ -144,7 +151,7 @@ describe("Restaurant Service", () => {
     mockNot.mockReturnValue(defaultChain);
     mockLimit.mockReturnValue(defaultChain);
     mockSingle.mockReturnValue(singleChain);
-    mockMaybeSingle.mockReturnValue({ data: null, error: null });
+    mockMaybeSingle.mockReturnValue(maybeSingleChain);
   });
 
   describe("calculateDistance", () => {
@@ -262,19 +269,24 @@ describe("Restaurant Service", () => {
     });
 
     it("should handle database errors gracefully", async () => {
-      // Create an error-returning chain
-      const errorChain = {
+      // Create an error-returning chain with all methods including limit
+      const errorChain: Record<string, jest.Mock> = {
         select: mockSelect,
         eq: mockEq,
         lte: mockLte,
         not: mockNot,
+        order: mockOrder,
+        limit: jest.fn(),
         then: jest.fn((resolve) =>
           resolve({ data: null, error: { message: "Database error" } }),
         ),
       };
+      // limit returns the same thenable chain
+      errorChain.limit.mockReturnValue(errorChain);
       mockFrom.mockReturnValue(errorChain);
       mockSelect.mockReturnValue(errorChain);
       mockEq.mockReturnValue(errorChain);
+      mockOrder.mockReturnValue(errorChain);
 
       const spots = await getDiningSpots();
 
@@ -284,7 +296,12 @@ describe("Restaurant Service", () => {
 
   describe("getDiningSpotById", () => {
     it("should fetch a single dining spot", async () => {
-      mockSingle.mockReturnValue({ data: mockDiningSpot, error: null });
+      // Service uses maybeSingle(), so we need to mock that
+      mockMaybeSingle.mockReturnValue({
+        then: jest.fn((resolve) =>
+          resolve({ data: mockDiningSpot, error: null }),
+        ),
+      });
 
       const spot = await getDiningSpotById("spot-123");
 
@@ -294,9 +311,10 @@ describe("Restaurant Service", () => {
     });
 
     it("should return null for non-existent spot", async () => {
-      mockSingle.mockReturnValue({
-        data: null,
-        error: { message: "Not found" },
+      mockMaybeSingle.mockReturnValue({
+        then: jest.fn((resolve) =>
+          resolve({ data: null, error: { message: "Not found" } }),
+        ),
       });
 
       const spot = await getDiningSpotById("non-existent");

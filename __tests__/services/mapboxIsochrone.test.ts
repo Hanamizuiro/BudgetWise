@@ -99,14 +99,17 @@ describe("Mapbox Isochrone Service", () => {
 
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining("isochrone/v1/mapbox/walking"),
+        expect.anything(),
       );
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining(
           `${mockLocation.longitude},${mockLocation.latitude}`,
         ),
+        expect.anything(),
       );
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining("contours_minutes=5"),
+        expect.anything(),
       );
     });
 
@@ -118,6 +121,7 @@ describe("Mapbox Isochrone Service", () => {
 
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining("isochrone/v1/mapbox/cycling"),
+        expect.anything(),
       );
     });
 
@@ -129,6 +133,7 @@ describe("Mapbox Isochrone Service", () => {
 
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining("isochrone/v1/mapbox/driving"),
+        expect.anything(),
       );
     });
 
@@ -137,6 +142,7 @@ describe("Mapbox Isochrone Service", () => {
 
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining("polygons=true"),
+        expect.anything(),
       );
     });
 
@@ -148,6 +154,7 @@ describe("Mapbox Isochrone Service", () => {
 
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining("polygons=false"),
+        expect.anything(),
       );
     });
 
@@ -159,6 +166,7 @@ describe("Mapbox Isochrone Service", () => {
 
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining("denoise=0.5"),
+        expect.anything(),
       );
     });
 
@@ -170,6 +178,7 @@ describe("Mapbox Isochrone Service", () => {
 
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining("generalize=100"),
+        expect.anything(),
       );
     });
 
@@ -178,6 +187,7 @@ describe("Mapbox Isochrone Service", () => {
       await getIsochrone(mockLocation, { minutes: 0 });
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining("contours_minutes=1"),
+        expect.anything(),
       );
 
       // Test upper bound
@@ -185,6 +195,7 @@ describe("Mapbox Isochrone Service", () => {
       await getIsochrone(mockLocation, { minutes: 100 });
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining("contours_minutes=60"),
+        expect.anything(),
       );
     });
 
@@ -233,6 +244,7 @@ describe("Mapbox Isochrone Service", () => {
 
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining("access_token=pk.test-token"),
+        expect.anything(),
       );
     });
   });
@@ -277,6 +289,7 @@ describe("Mapbox Isochrone Service", () => {
 
       expect(mockFetch).toHaveBeenCalledWith(
         expect.stringContaining("contours_minutes=5%2C10%2C15"),
+        expect.anything(),
       );
     });
 

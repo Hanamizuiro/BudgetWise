@@ -46,14 +46,18 @@ jest.mock("@/services/supabase", () => ({
   },
 }));
 
-jest.mock("@/services/mmkvStorage", () => ({
-  __esModule: true,
-  default: {
+jest.mock("@/services/mmkvStorage", () => {
+  const mockStorageObj = {
     getString: jest.fn(),
     set: jest.fn(),
     remove: jest.fn(),
-  },
-}));
+  };
+  return {
+    __esModule: true,
+    default: mockStorageObj,
+    storage: mockStorageObj,
+  };
+});
 
 // Import after mocks
 import {
@@ -72,7 +76,7 @@ import {
     trackNavigation,
     trackUserAction
 } from "@/services/errorTrackingService";
-import storage from "@/services/mmkvStorage";
+import { storage } from "@/services/mmkvStorage";
 import { supabase } from "@/services/supabase";
 import * as Sentry from "@sentry/react-native";
 
@@ -279,7 +283,8 @@ describe("errorTrackingService", () => {
     });
 
     it("should log performance in development mode", () => {
-      const consoleSpy = jest.spyOn(console, "log").mockImplementation();
+      // Service uses console.debug, not console.log
+      const consoleSpy = jest.spyOn(console, "debug").mockImplementation();
       
       const finish = startTransaction("test-transaction", "test-operation");
       finish();

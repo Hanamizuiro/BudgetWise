@@ -1,17 +1,17 @@
 import {
-    CampusService as CampusServiceType,
-    DiningSpot as DiningSpotType,
-    MenuItemWithSection,
-    SortOption as SortOptionType,
+  CampusService as CampusServiceType,
+  DiningSpot as DiningSpotType,
+  MenuItemWithSection,
+  SortOption as SortOptionType,
 } from "@/types";
 import { logger } from "@/utils/logger";
 import { isOnline } from "./networkDetector";
 import {
-    cacheDiningSpots,
-    cacheRecommendations,
-    getCachedDiningSpots,
-    getCachedRecommendations,
-    updateLastSyncTime,
+  cacheDiningSpots,
+  cacheRecommendations,
+  getCachedDiningSpots,
+  getCachedRecommendations,
+  updateLastSyncTime,
 } from "./offlineCache";
 import { supabase } from "./supabase";
 
@@ -133,7 +133,9 @@ export const getTopRatedRestaurants = async (
 ): Promise<DiningSpot[]> => {
   const { data, error } = await supabase
     .from("dining_spots")
-    .select("*")
+    .select(
+      "id, name, description, latitude, longitude, address, food_category, image_url, average_rating, total_reviews, price_range, price_range_text, min_price, max_price, is_visible, is_verified, created_at, updated_at",
+    )
     .order("average_rating", { ascending: false })
     .order("total_reviews", { ascending: false })
     .limit(limit);
@@ -155,7 +157,9 @@ export const getTopReviewedRestaurants = async (
 ): Promise<DiningSpot[]> => {
   const { data, error } = await supabase
     .from("dining_spots")
-    .select("*")
+    .select(
+      "id, name, description, latitude, longitude, address, food_category, image_url, average_rating, total_reviews, price_range, price_range_text, min_price, max_price, is_visible, is_verified, created_at, updated_at",
+    )
     .gt("total_reviews", 0) // Only restaurants with at least 1 review
     .order("total_reviews", { ascending: false })
     .order("average_rating", { ascending: false })
@@ -210,12 +214,19 @@ export const calculateDistance = (
 };
 
 // Updated function to filter by actual budget amount with sorting options
+// Applies server-side pagination to prevent loading entire tables
 export const getDiningSpots = async (
   maxBudget?: number,
   sortBy: SortOption = "none",
   userLocation?: { latitude: number; longitude: number },
+  options?: { limit?: number },
 ): Promise<DiningSpot[]> => {
-  let query = supabase.from("dining_spots").select("*");
+  const queryLimit = options?.limit ?? 200; // Default cap to prevent unbounded queries
+  let query = supabase
+    .from("dining_spots")
+    .select(
+      "id, name, description, latitude, longitude, address, food_category, image_url, average_rating, total_reviews, price_range, price_range_text, min_price, max_price, is_visible, is_verified, created_at, updated_at",
+    );
 
   query = query.eq("is_visible", true);
 
@@ -223,6 +234,16 @@ export const getDiningSpots = async (
     query = query.lte("min_price", maxBudget);
     query = query.not("min_price", "is", null);
   }
+
+  // Apply server-side sorting when possible to reduce client-side work
+  if (sortBy === "highest-rated") {
+    query = query
+      .order("average_rating", { ascending: false })
+      .order("total_reviews", { ascending: false });
+  }
+
+  // Always apply a limit to prevent unbounded queries
+  query = query.limit(queryLimit);
 
   const { data, error } = await query;
 
@@ -233,7 +254,7 @@ export const getDiningSpots = async (
 
   let spots = (data as DiningSpot[]) || [];
 
-  // Apply sorting
+  // Apply client-side sorting only when server can't do it
   if (sortBy === "closest" && userLocation) {
     spots = spots
       .map((spot) => ({
@@ -246,10 +267,6 @@ export const getDiningSpots = async (
         ),
       }))
       .sort((a, b) => (a.distance || 0) - (b.distance || 0));
-  } else if (sortBy === "highest-rated") {
-    spots = spots.sort(
-      (a, b) => (b.average_rating || 0) - (a.average_rating || 0),
-    );
   }
 
   return spots;
@@ -263,7 +280,9 @@ export const getDiningSpotById = async (
 ): Promise<DiningSpot | null> => {
   const { data, error } = await supabase
     .from("dining_spots")
-    .select("*")
+    .select(
+      "id, name, description, latitude, longitude, address, food_category, image_url, average_rating, total_reviews, price_range, price_range_text, min_price, max_price, is_visible, is_verified, owner_id, operating_hours, phone, website_url, social_media, features, created_at, updated_at",
+    )
     .eq("id", id)
     .maybeSingle();
 
@@ -466,12 +485,12 @@ export const searchByBudget = async (
   userLocation?: { latitude: number; longitude: number },
   limit: number = 50,
   includeServices: boolean = false,
-  offset: number = 0,
+  _offset: number = 0,
 ): Promise<SearchResult[]> => {
   const results: SearchResult[] = [];
 
   try {
-    // Get menu items within budget
+    // Get menu items within budget - apply server limit to prevent unbounded queries
     const { data: menuItems, error: menuError } = await supabase
       .from("menu_items")
       .select(
@@ -497,7 +516,8 @@ export const searchByBudget = async (
       )
       .eq("is_available", true)
       .lte("price", budget)
-      .order("price", { ascending: true });
+      .order("price", { ascending: true })
+      .limit(limit * 2); // Fetch 2x limit to account for client-side scoring/filtering
 
     if (menuError) {
       logger.error("[SearchByBudget] Error fetching menu items:", menuError);
@@ -728,7 +748,7 @@ export const searchWithMenuItems = async (
   query: string,
   maxBudget?: number,
   userLocation?: { latitude: number; longitude: number },
-  maxDistanceKm: number = 10,
+  _maxDistanceKm: number = 10,
   limit: number = 50,
   includeServices: boolean = false,
 ): Promise<SearchResult[]> => {
@@ -738,8 +758,12 @@ export const searchWithMenuItems = async (
   if (!queryLower) return [];
 
   try {
-    // Limit to 200 results to prevent unbounded queries (client-side filtering happens after)
-    let restaurantQuery = supabase.from("dining_spots").select("*").limit(200);
+    // Limit to 100 results to prevent unbounded queries (client-side filtering happens after)
+    let restaurantQuery = supabase
+      .from("dining_spots")
+      .select("*")
+      .eq("is_visible", true)
+      .limit(100);
     if (maxBudget) {
       restaurantQuery = restaurantQuery.lte("min_price", maxBudget);
     }
@@ -1167,7 +1191,7 @@ export const getDiningSpotsOffline = async (
       logger.log("[Offline] Using cached dining spots:", cached.length);
 
       // Apply filters to cached data
-      let filteredSpots = applyFiltersToSpots(
+      const filteredSpots = applyFiltersToSpots(
         cached,
         maxBudget,
         sortBy,
@@ -1236,8 +1260,8 @@ export const getDiningSpotsOffline = async (
  * Updates cache silently without affecting UI
  */
 async function refreshDiningSpotsInBackground(
-  maxBudget?: number,
-  sortBy: SortOption = "none",
+  _maxBudget?: number,
+  _sortBy: SortOption = "none",
   userLocation?: { latitude: number; longitude: number },
 ): Promise<void> {
   try {
@@ -1360,7 +1384,9 @@ export const getCampusServicesForMap = async (): Promise<CampusService[]> => {
 
     const { data, error } = await supabase
       .from("campus_services")
-      .select("*")
+      .select(
+        "id, name, description, category, latitude, longitude, address, building, floor, room, phone, email, website_url, operating_hours, image_url, icon, is_visible, created_at, updated_at",
+      )
       .eq("is_visible", true)
       .order("name", { ascending: true });
 

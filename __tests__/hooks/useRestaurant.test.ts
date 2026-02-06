@@ -22,9 +22,9 @@ jest.mock("@/utils/logger", () => ({
 }));
 
 // Mock Supabase
-const mockSingle = jest.fn();
+const mockMaybeSingle = jest.fn();
 const mockEq = jest.fn(() => ({
-  single: mockSingle,
+  maybeSingle: mockMaybeSingle,
 }));
 const mockSelect = jest.fn(() => ({
   eq: mockEq,
@@ -51,8 +51,8 @@ describe("useRestaurant", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    // Reset mocks to default behavior
-    mockSingle.mockResolvedValue({ data: mockRestaurant, error: null });
+    // Reset mocks to default behavior - service uses maybeSingle()
+    mockMaybeSingle.mockResolvedValue({ data: mockRestaurant, error: null });
   });
 
   it("should return restaurant data, isLoading, error, and refresh", async () => {
@@ -115,7 +115,7 @@ describe("useRestaurant", () => {
     });
 
     it("should handle fetch error", async () => {
-      mockSingle.mockResolvedValue({
+      mockMaybeSingle.mockResolvedValue({
         data: null,
         error: { message: "Not found" },
       });
@@ -176,7 +176,7 @@ describe("useRestaurant", () => {
         id: "rest-456",
         name: "New Restaurant",
       };
-      mockSingle.mockResolvedValue({ data: newRestaurant, error: null });
+      mockMaybeSingle.mockResolvedValue({ data: newRestaurant, error: null });
 
       // Change ID
       rerender({ id: "rest-456" });

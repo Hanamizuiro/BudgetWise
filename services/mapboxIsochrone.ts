@@ -13,6 +13,30 @@ import { logger } from "@/utils/logger";
 import Constants from "expo-constants";
 
 // ============================================================================
+// Timeout Helper
+// ============================================================================
+
+const FETCH_TIMEOUT_MS = 15000; // 15 seconds (isochrone computation can be slower)
+
+/**
+ * Fetch with timeout to prevent hanging requests
+ */
+async function fetchWithTimeout(
+  url: string,
+  options?: RequestInit,
+  timeoutMs: number = FETCH_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, { ...options, signal: controller.signal });
+    return response;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+// ============================================================================
 // Types
 // ============================================================================
 
@@ -163,7 +187,7 @@ export async function getIsochrone(
   });
 
   try {
-    const response = await fetch(url.toString());
+    const response = await fetchWithTimeout(url.toString());
 
     if (!response.ok) {
       const errorText = await response.text();
@@ -199,11 +223,14 @@ export async function getIsochrone(
       data,
     };
   } catch (error) {
-    logger.error("[Isochrone] Network error:", error);
+    const message = error instanceof Error
+      ? error.name === "AbortError" ? "Request timed out" : error.message
+      : "Network error";
+    logger.error("[Isochrone] Network error:", message);
     return {
       success: false,
       data: null,
-      error: error instanceof Error ? error.message : "Network error",
+      error: message,
     };
   }
 }
@@ -247,7 +274,7 @@ export async function getMultipleIsochrones(
   });
 
   try {
-    const response = await fetch(url.toString());
+    const response = await fetchWithTimeout(url.toString());
 
     if (!response.ok) {
       const errorText = await response.text();
@@ -283,11 +310,14 @@ export async function getMultipleIsochrones(
       data,
     };
   } catch (error) {
-    logger.error("[Isochrone] Network error:", error);
+    const message = error instanceof Error
+      ? error.name === "AbortError" ? "Request timed out" : error.message
+      : "Network error";
+    logger.error("[Isochrone] Network error:", message);
     return {
       success: false,
       data: null,
-      error: error instanceof Error ? error.message : "Network error",
+      error: message,
     };
   }
 }

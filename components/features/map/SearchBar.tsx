@@ -11,11 +11,8 @@ import {
   searchWithMenuItems,
 } from "@/services/restaurantService";
 import { useMapLayerStore, useSearchStore } from "@/stores";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { UnifiedSpot } from "@/types";
-import { buttonA11yProps, searchInputA11yProps } from "@/utils/accessibility";
 import { logger } from "@/utils/logger";
-import { Ionicons } from "@expo/vector-icons";
 import React, {
   useCallback,
   useEffect,
@@ -23,16 +20,12 @@ import React, {
   useRef,
   useState,
 } from "react";
-import {
-  ActivityIndicator,
-  Keyboard,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-    View,
-} from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { Keyboard, TextInput } from "react-native";
+import SearchInput from "./search/SearchInput";
+import ServiceCategoryFilters from "./search/ServiceCategoryFilters";
+import NoResults from "./search/NoResults";
+import SearchHistory from "./search/SearchHistory";
+import SearchSuggestions from "./search/SearchSuggestions";
 
 interface SearchBarProps {
   budget: string;
@@ -59,11 +52,9 @@ export default function SearchBar({
   onFilterPress,
   onLocationSelect,
 }: SearchBarProps) {
-  const { theme } = useTheme();
   const { searchHistory, addToHistory, removeFromHistory, clearHistory } =
     useSearch();
-  const { activeLayerMode, showFoodSpots, showCampusServices } =
-    useMapLayerStore();
+  const { activeLayerMode } = useMapLayerStore();
   const { activeFilters } = useSearchStore();
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -72,8 +63,7 @@ export default function SearchBar({
   const [isSearching, setIsSearching] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
   const [noResults, setNoResults] = useState(false);
-  const [displayLimit, setDisplayLimit] = useState(15); // Initial display limit for pagination
-  const [hasMoreResults, setHasMoreResults] = useState(false);
+  const [displayLimit, setDisplayLimit] = useState(15);
 
   // Count active filters for badge
   const activeFilterCount = useMemo(() => {
@@ -388,8 +378,7 @@ export default function SearchBar({
         setHasMoreResults(results.length > displayLimit);
         setDisplayLimit(15); // Reset display limit for new search
       } catch (error) {
-        logger.error("[SearchBar] Search error:", error);
-        // Fallback to local search on error (use service search in services mode)
+        logFallback to local search on error (use service search in services mode)
         const localResults =
           activeLayerMode === "services"
             ? performServiceSearch(query)
@@ -403,7 +392,6 @@ export default function SearchBar({
         setIsSearching(false);
       }
     },
-    [
       allSpots,
       userLocation,
       maxBudget,
@@ -504,12 +492,8 @@ export default function SearchBar({
   const handleLoadMore = useCallback(() => {
     setDisplayLimit((prev) => {
       const newLimit = prev + 15;
-      setHasMoreResults(suggestions.length > newLimit);
-      return newLimit;
-    });
-  }, [suggestions.length]);
-
-  const handleHistoryItemPress = (query: string) => {
+      setHasMoreResults(suggesprev + 15);
+  }, [mPress = (query: string) => {
     isSelectingRef.current = true;
     onBudgetChange(query);
     setShowHistory(false);
@@ -567,16 +551,19 @@ export default function SearchBar({
     setShowSuggestions(false);
     setShowHistory(false);
     setNoResults(false);
+  const handlePlaceSelect = async (place: GeocodingFeature) => {
+    isSelectingRef.current = true;
+    setShowSuggestions(false);
+    setShowHistory(false);
+    setNoResults(false);
     Keyboard.dismiss();
 
-    // Add to history
     if (place.text) {
       await addToHistory(place.text);
     }
 
-    onBudgetChange(""); // Clear search
+    onBudgetChange("");
 
-    // Notify parent about location selection
     if (onLocationSelect) {
       onLocationSelect({
         latitude: place.center[1],
@@ -588,22 +575,7 @@ export default function SearchBar({
     setTimeout(() => {
       isSelectingRef.current = false;
     }, 100);
-  };
-
-  // Service category quick filters
-  const serviceCategories = [
-    { id: "printing", label: "Printing", icon: "print-outline" },
-    { id: "photocopy", label: "Photocopy", icon: "copy-outline" },
-    { id: "laundry", label: "Laundry", icon: "shirt-outline" },
-    { id: "souvenir", label: "Souvenir", icon: "gift-outline" },
-    { id: "school_supplies", label: "Supplies", icon: "pencil-outline" },
-  ];
-
-  const handleServiceCategoryPress = (category: string) => {
-    onBudgetChange(category);
-    inputRef.current?.focus();
-  };
-
+  }
   return (
     <>
       {/* Search Bar Container */}
@@ -623,948 +595,60 @@ export default function SearchBar({
             styles.searchIconContainer,
             { backgroundColor: theme.colors.primary + "15" },
           ]}
-        >
-          <Ionicons name="search" size={18} color={theme.colors.primary} />
-        </View>
-        <TextInput
-          ref={inputRef}
-          style={[styles.budgetInput, { color: theme.colors.text }]}
-          placeholder={searchConfig.placeholder}
-          placeholderTextColor={theme.colors.textSecondary}
-          value={budget}
-          onChangeText={handleBudgetChange}
-          onFocus={handleFocus}
-          onBlur={handleBlur}
-          keyboardType={searchConfig.keyboardType}
-          returnKeyType="search"
-          autoCorrect={false}
-          autoCapitalize="none"
-          {...searchInputA11yProps(searchConfig.placeholder)}
-        />
-        {isSearching && (
-          <ActivityIndicator size="small" color={theme.colors.primary} />
-        )}
-        {budget.length > 0 && !isSearching && (
-          <SimplePressable
-            onPress={handleClearSearch}
-            style={styles.clearButton}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            {...buttonA11yProps(
-              "Clear search",
-              "Clears the current search text",
-            )}
-          >
-            <Ionicons
-              name="close-circle"
-              size={22}
-              color={theme.colors.textSecondary}
-            />
-          </SimplePressable>
-        )}
-        {/* Filter Button - Only show for food mode */}
-        {activeLayerMode !== "services" && onFilterPress && (
-          <SimplePressable
-            onPress={onFilterPress}
-            style={[
-              styles.filterButton,
-              {
-                backgroundColor:
-                  activeFilterCount > 0
-                    ? theme.colors.primary + "20"
-                    : theme.colors.background,
-                borderColor:
-                  activeFilterCount > 0
-                    ? theme.colors.primary
-                    : theme.colors.border,
-              },
-            ]}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            {...buttonA11yProps(
-              "Filters",
-              `Open search filters. ${activeFilterCount} filters active`,
-            )}
-          >
-            <Ionicons
-              name="options"
-              size={18}
-              color={
-                activeFilterCount > 0
-                  ? theme.colors.primary
-                  : theme.colors.textSecondary
-              }
-            />
-            {activeFilterCount > 0 && (
-              <View
-                style={[
-                  styles.filterBadge,
-                  { backgroundColor: theme.colors.primary },
-                ]}
-              >
-                <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
-              </View>
-            )}
-          </SimplePressable>
-        )}
-      </View>
+      <SearchInput
+        value={budget}
+        onChangeText={handleBudgetChange}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
+        onClear={handleClearSearch}
+        placeholder={searchConfig.placeholder}
+        keyboardType={searchConfig.keyboardType}
+        isSearching={isSearching}
+        isFocused={isFocused}
+        inputRef={inputRef}
+        showFilterButton={!!onFilterPress}
+        onFilterPress={onFilterPress}
+        activeFilterCount={activeFilterCount}
+        activeLayerMode={activeLayerMode}
+      />
 
-      {/* Service Category Quick Filters - Show when in services mode and search is empty */}
       {activeLayerMode === "services" &&
         !budget.trim() &&
         !showSuggestions &&
         !showHistory && (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={[
-              styles.serviceCategoriesContainer,
-              { backgroundColor: theme.colors.surface + "E0" },
-            ]}
-            contentContainerStyle={styles.serviceCategoriesContent}
-          >
-            {serviceCategories.map((category) => (
-              <SimplePressable
-                key={category.id}
-                style={[
-                  styles.serviceCategoryChip,
-                  {
-                    backgroundColor: theme.colors.primary + "15",
-                    borderColor: theme.colors.primary + "30",
-                  },
-                ]}
-                onPress={() => handleServiceCategoryPress(category.label)}
-                >
-                <Ionicons
-                  name={category.icon as any}
-                  size={14}
-                  color={theme.colors.primary}
-                />
-                <Text
-                  style={[
-                    styles.serviceCategoryText,
-                    { color: theme.colors.primary },
-                  ]}
-                >
-                  {category.label}
-                </Text>
-              </SimplePressable>
-            ))}
-          </ScrollView>
+          <ServiceCategoryFilters
+            onCategoryPress={handleServiceCategoryPress}
+          />
         )}
 
-      {/* No Results Message */}
       {noResults && budget.trim().length > 0 && !isSearching && (
-        <View
-          style={[
-            styles.suggestionsContainer,
-            {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.border,
-              ...theme.shadows.lg,
-            },
-          ]}
-        >
-          <View style={styles.noResultsContainer}>
-            <Ionicons
-              name="search-outline"
-              size={32}
-              color={theme.colors.textSecondary}
-            />
-            <Text
-              style={[
-                styles.noResultsText,
-                { color: theme.colors.textSecondary },
-              ]}
-            >
-              {activeLayerMode === "services"
-                ? `No services found for "${budget}"`
-                : /^[₱]?\d+(?:\.\d{1,2})?$/.test(budget.trim())
-                  ? `No meals found within ₱${budget.replace("₱", "")} budget`
-                  : `No results found for "${budget}"`}
-            </Text>
-            <Text
-              style={[
-                styles.noResultsHint,
-                { color: theme.colors.textSecondary },
-              ]}
-            >
-              {activeLayerMode === "services"
-                ? searchConfig.noResultsHint
-                : /^[₱]?\d+(?:\.\d{1,2})?$/.test(budget.trim())
-                  ? "Try a higher budget or search for specific dishes"
-                  : searchConfig.noResultsHint}
-            </Text>
-          </View>
-        </View>
+        <NoResults
+          query={budget}
+          activeLayerMode={activeLayerMode}
+          isBudgetSearch={/^[₱]?\d+(?:\.\d{1,2})?$/.test(budget.trim())}
+        />
       )}
 
-      {/* Search History Dropdown */}
       {showHistory && searchHistory.length > 0 && (
-        <View
-          style={[
-            styles.suggestionsContainer,
-            {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.border,
-              ...theme.shadows.lg,
-            },
-          ]}
-        >
-          <View style={styles.historyHeader}>
-            <Text
-              style={[
-                styles.historyTitle,
-                { color: theme.colors.textSecondary },
-              ]}
-            >
-              Recent Searches
-            </Text>
-            <SimplePressable onPress={clearHistory}>
-              <Text
-                style={[styles.clearButton, { color: theme.colors.primary }]}
-              >
-                Clear all
-              </Text>
-            </SimplePressable>
-          </View>
-          {searchHistory.map((query, index) => (
-            <SimplePressable
-              key={`${query}-${index}`}
-              style={[
-                styles.suggestionItem,
-                { borderBottomColor: theme.colors.border },
-              ]}
-              onPress={() => handleHistoryItemPress(query)}
-              >
-              <View style={styles.suggestionLeft}>
-                <Ionicons
-                  name="time-outline"
-                  size={18}
-                  color={theme.colors.textSecondary}
-                />
-                <Text
-                  style={[styles.historyText, { color: theme.colors.text }]}
-                >
-                  {query}
-                </Text>
-              </View>
-              <SimplePressable
-                onPress={(e) => {
-                  e.stopPropagation();
-                  removeFromHistory(query);
-                }}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              >
-                <Ionicons
-                  name="close"
-                  size={18}
-                  color={theme.colors.textSecondary}
-                />
-              </SimplePressable>
-            </SimplePressable>
-          ))}
-        </View>
+        <SearchHistory
+          history={searchHistory}
+          onItemPress={handleHistoryItemPress}
+          onRemoveItem={removeFromHistory}
+          onClearAll={clearHistory}
+        />
       )}
 
-      {/* Suggestions Dropdown */}
       {showSuggestions && suggestions.length > 0 && (
-        <View
-          style={[
-            styles.suggestionsContainer,
-            {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.border,
-              ...theme.shadows.lg,
-            },
-          ]}
-        >
-          {/* Search results header */}
-          <View
-            style={[
-              styles.resultsHeader,
-              { borderBottomColor: theme.colors.border },
-            ]}
-          >
-            <View style={styles.resultsHeaderLeft}>
-              <Ionicons
-                name={
-                  /^[₱]?\d+(?:\.\d{1,2})?$/.test(budget.trim())
-                    ? "wallet-outline"
-                    : "search"
-                }
-                size={16}
-                color={theme.colors.primary}
-              />
-              <Text
-                style={[
-                  styles.resultsHeaderTitle,
-                  { color: theme.colors.text },
-                ]}
-              >
-                {/^[₱]?\d+(?:\.\d{1,2})?$/.test(budget.trim())
-                  ? `Meals within ₱${budget.replace("₱", "")}`
-                  : `Results for "${budget}"`}
-              </Text>
-            </View>
-            <View
-              style={[
-                styles.resultsCountBadge,
-                { backgroundColor: theme.colors.primary + "15" },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.resultsCountText,
-                  { color: theme.colors.primary },
-                ]}
-              >
-                {suggestions.length}
-              </Text>
-            </View>
-          </View>
-          <ScrollView
-            style={styles.suggestionsList}
-            showsVerticalScrollIndicator={true}
-            keyboardShouldPersistTaps="handled"
-            nestedScrollEnabled={true}
-            decelerationRate="normal"
-            scrollEventThrottle={16}
-            bounces={true}
-            overScrollMode="always"
-          >
-            {suggestions.slice(0, displayLimit).map((result, index) => {
-              const isRestaurant = result.type === "restaurant";
-              const isMenuItem = result.type === "menu_item";
-              const isServiceItem = result.type === "service_item";
-
-              const item = isRestaurant
-                ? result.restaurant
-                : isMenuItem
-                  ? result.menuItem
-                  : result.serviceItem;
-              if (!item) return null;
-
-              return (
-                <SimplePressable
-                  key={`${result.type}-${item.id || index}`}
-                  style={[
-                    styles.suggestionItem,
-                    {
-                      borderBottomColor: theme.colors.border,
-                      backgroundColor:
-                        index === 0
-                          ? theme.colors.primary + "08"
-                          : "transparent",
-                    },
-                  ]}
-                  onPress={() => handleSuggestionPress(result)}
-                  >
-                  <View
-                    style={[
-                      styles.suggestionIcon,
-                      {
-                        backgroundColor: isRestaurant
-                          ? theme.colors.primary + "15"
-                          : isMenuItem
-                            ? theme.colors.accent + "15"
-                            : theme.colors.info + "15",
-                      },
-                    ]}
-                  >
-                    <Ionicons
-                      name={
-                        isRestaurant
-                          ? "storefront"
-                          : isMenuItem
-                            ? "fast-food"
-                            : "cube-outline"
-                      }
-                      size={18}
-                      color={
-                        isRestaurant
-                          ? theme.colors.primary
-                          : isMenuItem
-                            ? theme.colors.accent
-                            : theme.colors.info
-                      }
-                    />
-                  </View>
-                  <View style={styles.suggestionContent}>
-                    <View style={styles.suggestionHeader}>
-                      <Text
-                        style={[
-                          styles.suggestionName,
-                          { color: theme.colors.text },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {item.name}
-                      </Text>
-                    </View>
-                    {isMenuItem && result.menuItem && (
-                      <Text
-                        style={[
-                          styles.restaurantName,
-                          { color: theme.colors.textSecondary },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        at {result.menuItem.restaurantName}
-                      </Text>
-                    )}
-                    {isServiceItem && result.serviceItem && (
-                      <Text
-                        style={[
-                          styles.restaurantName,
-                          { color: theme.colors.textSecondary },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        at {result.serviceItem.spotName}
-                      </Text>
-                    )}
-                    <View style={styles.suggestionMeta}>
-                      {isMenuItem && result.menuItem && (
-                        <Text
-                          style={[
-                            styles.priceText,
-                            { color: theme.colors.primary },
-                          ]}
-                        >
-                          ₱{result.menuItem.price}
-                        </Text>
-                      )}
-                      {isServiceItem &&
-                        result.serviceItem &&
-                        result.serviceItem.price !== null && (
-                          <Text
-                            style={[
-                              styles.priceText,
-                              { color: theme.colors.primary },
-                            ]}
-                          >
-                            ₱{result.serviceItem.price}
-                          </Text>
-                        )}
-                      {isMenuItem && result.menuItem?.calories && (
-                        <Text
-                          style={[
-                            styles.calorieText,
-                            { color: theme.colors.textSecondary },
-                          ]}
-                        >
-                          {result.menuItem.calories} cal
-                        </Text>
-                      )}
-                      {isServiceItem && result.serviceItem?.category && (
-                        <Text
-                          style={[
-                            styles.calorieText,
-                            { color: theme.colors.textSecondary },
-                          ]}
-                        >
-                          {result.serviceItem.category}
-                        </Text>
-                      )}
-                      {isRestaurant &&
-                        result.restaurant?.price_range_text &&
-                        !("service_category" in result.restaurant) && (
-                          <Text
-                            style={[
-                              styles.priceRangeText,
-                              { color: theme.colors.textSecondary },
-                            ]}
-                          >
-                            {result.restaurant.price_range_text}
-                          </Text>
-                        )}
-                      {result.distanceText && (
-                        <View style={styles.distanceContainer}>
-                          <Ionicons
-                            name="location"
-                            size={12}
-                            color={theme.colors.textSecondary}
-                          />
-                          <Text
-                            style={[
-                              styles.distanceText,
-                              { color: theme.colors.textSecondary },
-                            ]}
-                          >
-                            {result.distanceText}
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-                    {item.matchReason && (
-                      <Text
-                        style={[
-                          styles.matchReason,
-                          { color: theme.colors.textTertiary },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {item.matchReason}
-                      </Text>
-                    )}
-                  </View>
-                  <Ionicons
-                    name="chevron-forward"
-                    size={18}
-                    color={theme.colors.textSecondary}
-                  />
-                </SimplePressable>
-              );
-            })}
-
-            {/* Load More Button */}
-            {suggestions.length > displayLimit && (
-              <SimplePressable
-                style={[
-                  styles.loadMoreButton,
-                  { borderColor: theme.colors.border },
-                ]}
-                onPress={handleLoadMore}
-                >
-                <Ionicons
-                  name="chevron-down"
-                  size={18}
-                  color={theme.colors.primary}
-                />
-                <Text
-                  style={[styles.loadMoreText, { color: theme.colors.primary }]}
-                >
-                  Show more ({suggestions.length - displayLimit} remaining)
-                </Text>
-              </SimplePressable>
-            )}
-
-            {/* Geocoding Results - Places/Locations */}
-            {geocodeResults.length > 0 && (
-              <>
-                <View
-                  style={[
-                    styles.resultsHeader,
-                    {
-                      borderBottomColor: theme.colors.border,
-                      marginTop: suggestions.length > 0 ? 8 : 0,
-                    },
-                  ]}
-                >
-                  <View style={styles.resultsHeaderLeft}>
-                    <Ionicons
-                      name="location"
-                      size={16}
-                      color={theme.colors.info}
-                    />
-                    <Text
-                      style={[
-                        styles.resultsHeaderTitle,
-                        { color: theme.colors.text },
-                      ]}
-                    >
-                      Places
-                    </Text>
-                  </View>
-                </View>
-                {geocodeResults.map((place, index) => (
-                  <SimplePressable
-                    key={`place-${place.id || index}`}
-                    style={[
-                      styles.suggestionItem,
-                      {
-                        borderBottomColor: theme.colors.border,
-                      },
-                    ]}
-                    onPress={() => handlePlaceSelect(place)}
-                    >
-                    <View
-                      style={[
-                        styles.suggestionIcon,
-                        { backgroundColor: theme.colors.info + "15" },
-                      ]}
-                    >
-                      <Ionicons
-                        name={
-                          place.place_type.includes("poi")
-                            ? "business"
-                            : place.place_type.includes("address")
-                              ? "home"
-                              : "location"
-                        }
-                        size={18}
-                        color={theme.colors.info}
-                      />
-                    </View>
-                    <View style={styles.suggestionContent}>
-                      <Text
-                        style={[
-                          styles.suggestionName,
-                          { color: theme.colors.text },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {place.text}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.restaurantName,
-                          { color: theme.colors.textSecondary },
-                        ]}
-                        numberOfLines={2}
-                      >
-                        {place.place_name}
-                      </Text>
-                    </View>
-                    <Ionicons
-                      name="navigate"
-                      size={18}
-                      color={theme.colors.info}
-                    />
-                  </SimplePressable>
-                ))}
-              </>
-            )}
-          </ScrollView>
-        </View>
+        <SearchSuggestions
+          suggestions={suggestions}
+          geocodeResults={geocodeResults}
+          budget={budget}
+          displayLimit={displayLimit}
+          onSuggestionPress={handleSuggestionPress}
+          onPlaceSelect={handlePlaceSelect}
+          onLoadMore={handleLoadMore}
+        />
       )}
     </>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    position: "absolute",
-    top: 56,
-    left: 16,
-    right: 16,
-    flexDirection: "row",
-    alignItems: "center",
-    borderRadius: 20,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    gap: 10,
-    zIndex: 10000,
-    elevation: 6,
-  },
-  searchIconContainer: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  budgetInput: {
-    flex: 1,
-    fontSize: 15,
-    fontWeight: "500",
-    paddingVertical: 8,
-    paddingHorizontal: 4,
-  },
-  clearButton: {
-    padding: 4,
-  },
-  filterButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1.5,
-    position: "relative",
-  },
-  filterBadge: {
-    position: "absolute",
-    top: -5,
-    right: -5,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  filterBadgeText: {
-    color: "#fff",
-    fontSize: 10,
-    fontWeight: "700",
-  },
-  suggestionsContainer: {
-    position: "absolute",
-    top: 120,
-    left: 16,
-    right: 16,
-    borderRadius: 20,
-    borderWidth: 1,
-    maxHeight: 400,
-    zIndex: 999,
-    elevation: 5,
-    overflow: "hidden",
-  },
-  suggestionsList: {
-    maxHeight: 340,
-  },
-  resultsHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-  },
-  resultsHeaderLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    flex: 1,
-  },
-  resultsHeaderTitle: {
-    fontSize: 14,
-    fontWeight: "600",
-  },
-  resultsCountBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  resultsCountText: {
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  suggestionItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderBottomWidth: 1,
-    gap: 12,
-  },
-  suggestionIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  suggestionContent: {
-    flex: 1,
-    gap: 2,
-  },
-  suggestionLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    flex: 1,
-  },
-  suggestionTextContainer: {
-    flex: 1,
-    gap: 3,
-  },
-  suggestionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  suggestionName: {
-    fontSize: 15,
-    fontWeight: "600",
-    flex: 1,
-  },
-  typeBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  typeBadgeText: {
-    fontSize: 9,
-    fontWeight: "700",
-    color: "#fff",
-    letterSpacing: 0.5,
-  },
-  restaurantName: {
-    fontSize: 12,
-  },
-  suggestionMeta: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    marginTop: 2,
-  },
-  priceText: {
-    fontSize: 14,
-    fontWeight: "700",
-  },
-  calorieText: {
-    fontSize: 12,
-  },
-  priceRangeText: {
-    fontSize: 12,
-  },
-  distanceContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-  },
-  distanceText: {
-    fontSize: 11,
-  },
-  metaText: {
-    fontSize: 12,
-  },
-  matchReason: {
-    fontSize: 11,
-    marginTop: 2,
-  },
-  tagsContainer: {
-    flexDirection: "row",
-    gap: 4,
-    marginTop: 2,
-  },
-  tag: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  tagText: {
-    fontSize: 10,
-    fontWeight: "500",
-  },
-  suggestionPrice: {
-    fontSize: 13,
-  },
-  filtersContainer: {
-    position: "absolute",
-    top: 115,
-    left: 20,
-    right: 20,
-    zIndex: 998,
-    paddingVertical: 8,
-    borderRadius: 8,
-  },
-  filtersContent: {
-    gap: 8,
-    paddingHorizontal: 4,
-  },
-  filterChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    borderWidth: 1,
-  },
-  filterChipText: {
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  historyHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: "#e0e0e0",
-  },
-  historyTitle: {
-    fontSize: 12,
-    fontWeight: "600",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-  },
-  clearHistoryButton: {
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  historyText: {
-    fontSize: 14,
-  },
-  affordableBadge: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  affordableBadgeText: {
-    color: "#fff",
-    fontSize: 10,
-    fontWeight: "700",
-  },
-  noResultsContainer: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 32,
-    paddingHorizontal: 24,
-    gap: 8,
-  },
-  noResultsText: {
-    fontSize: 15,
-    fontWeight: "600",
-    textAlign: "center",
-    marginTop: 12,
-  },
-  noResultsHint: {
-    fontSize: 13,
-    textAlign: "center",
-    opacity: 0.8,
-    lineHeight: 18,
-  },
-  budgetSearchHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    gap: 8,
-  },
-  budgetSearchTitle: {
-    fontSize: 14,
-    fontWeight: "600",
-    flex: 1,
-  },
-  budgetSearchCount: {
-    fontSize: 12,
-    fontWeight: "500",
-  },
-  serviceCategoriesContainer: {
-    position: "absolute",
-    top: 68,
-    left: 20,
-    right: 20,
-    maxHeight: 50,
-    borderRadius: 16,
-    zIndex: 997,
-  },
-  serviceCategoriesContent: {
-    paddingHorizontal: 8,
-    paddingVertical: 8,
-    gap: 8,
-    flexDirection: "row",
-  },
-  serviceCategoryChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 16,
-    borderWidth: 1,
-    gap: 6,
-  },
-  serviceCategoryText: {
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  loadMoreButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    marginHorizontal: 12,
-    marginVertical: 8,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderStyle: "dashed",
-    gap: 8,
-  },
-  loadMoreText: {
-    fontSize: 14,
-    fontWeight: "600",
-  },
-});
-

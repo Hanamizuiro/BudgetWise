@@ -6,6 +6,7 @@
 // Mock dependencies before imports
 const mockFrom = jest.fn();
 const mockGetUser = jest.fn();
+const mockRpc = jest.fn();
 
 jest.mock("@/services/supabase", () => ({
   supabase: {
@@ -13,6 +14,7 @@ jest.mock("@/services/supabase", () => ({
       getUser: () => mockGetUser(),
     },
     from: (...args: unknown[]) => mockFrom(...args),
+    rpc: (...args: unknown[]) => mockRpc(...args),
   },
 }));
 
@@ -49,6 +51,9 @@ describe("Analytics Service", () => {
     jest.resetModules();
     (isOnline as jest.Mock).mockReturnValue(true);
     mockGetUser.mockResolvedValue({ data: { user: mockUser } });
+
+    // Mock RPC calls (used by trackSpotView, trackFavoriteAdded, etc.)
+    mockRpc.mockResolvedValue({ error: null });
 
     // Default: analytics table exists (mock the checkAnalyticsTable call)
     mockFrom.mockImplementation((table: string) => {
@@ -135,36 +140,13 @@ describe("Analytics Service", () => {
     });
 
     it("should handle different traffic sources", async () => {
-      mockFrom.mockReturnValueOnce({
-        select: jest.fn().mockReturnValue({
-          limit: jest.fn().mockResolvedValue({ error: null }),
-        }),
-      });
-
-      mockFrom.mockReturnValueOnce({
-        select: jest.fn().mockReturnValue({
-          eq: jest.fn().mockReturnValue({
-            eq: jest.fn().mockReturnValue({
-              single: jest.fn().mockResolvedValue({
-                data: { view_count: 1 },
-                error: null,
-              }),
-            }),
-          }),
-        }),
-      });
-
-      mockFrom.mockReturnValueOnce({
-        update: jest.fn().mockReturnValue({
-          eq: jest.fn().mockReturnValue({
-            eq: jest.fn().mockResolvedValue({ error: null }),
-          }),
-        }),
-      });
+      // trackSpotView uses RPC first, so we need to ensure RPC is called
+      mockRpc.mockResolvedValue({ error: null });
 
       await trackSpotView("spot-123", "recommendations");
 
-      expect(mockFrom).toHaveBeenCalled();
+      // Verify RPC was called for tracking
+      expect(mockRpc).toHaveBeenCalledWith("increment_analytics_counter", expect.any(Object));
     });
 
     it("should silently skip when analytics table does not exist", async () => {

@@ -1,8 +1,9 @@
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { isOnline } from '@/services/networkDetector';
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 interface LoadingScreenProps {
   /** Custom message to show below the loader */
@@ -36,7 +37,7 @@ export default function LoadingScreen({ message }: LoadingScreenProps) {
         <Image 
           source={require('@/assets/images/logo.png')}
           style={styles.logo}
-          resizeMode="contain"
+          contentFit="contain"
         />
       </View>
       <Text style={[styles.title, { color: theme.colors.text }]}>Budget Wise</Text>

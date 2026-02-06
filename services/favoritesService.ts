@@ -265,13 +265,8 @@ export const getFavorites = async (
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
 
-    // Get total count
-    const { count } = await supabase
-      .from("favorites")
-      .select("*", { count: "exact", head: true })
-      .eq("user_id", userId);
-
-    const { data, error } = await supabase
+    // Single query with count - avoids separate count query (was N+1)
+    const { data, error, count } = await supabase
       .from("favorites")
       .select(
         `
@@ -304,6 +299,7 @@ export const getFavorites = async (
           updated_at
         )
       `,
+        { count: "exact" },
       )
       .eq("user_id", userId)
       .not("dining_spot_id", "is", null)

@@ -16,6 +16,30 @@ import { logger } from "@/utils/logger";
 import Constants from "expo-constants";
 
 // ============================================================================
+// Timeout Helper
+// ============================================================================
+
+const FETCH_TIMEOUT_MS = 10000; // 10 seconds
+
+/**
+ * Fetch with timeout to prevent hanging requests
+ */
+async function fetchWithTimeout(
+  url: string,
+  options?: RequestInit,
+  timeoutMs: number = FETCH_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, { ...options, signal: controller.signal });
+    return response;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+// ============================================================================
 // Types
 // ============================================================================
 
@@ -217,7 +241,7 @@ export async function forwardGeocode(
   logger.log("[Geocoding] Forward geocoding:", { query, options });
 
   try {
-    const response = await fetch(url.toString());
+    const response = await fetchWithTimeout(url.toString());
 
     if (!response.ok) {
       const errorText = await response.text();
@@ -241,11 +265,14 @@ export async function forwardGeocode(
       data: data.features,
     };
   } catch (error) {
-    logger.error("[Geocoding] Network error:", error);
+    const message = error instanceof Error
+      ? error.name === "AbortError" ? "Request timed out" : error.message
+      : "Network error";
+    logger.error("[Geocoding] Network error:", message);
     return {
       success: false,
       data: [],
-      error: error instanceof Error ? error.message : "Network error",
+      error: message,
     };
   }
 }
@@ -301,7 +328,7 @@ export async function reverseGeocode(
   logger.log("[Geocoding] Reverse geocoding:", location);
 
   try {
-    const response = await fetch(url.toString());
+    const response = await fetchWithTimeout(url.toString());
 
     if (!response.ok) {
       const errorText = await response.text();
@@ -336,12 +363,15 @@ export async function reverseGeocode(
       feature,
     };
   } catch (error) {
-    logger.error("[Geocoding] Network error:", error);
+    const message = error instanceof Error
+      ? error.name === "AbortError" ? "Request timed out" : error.message
+      : "Network error";
+    logger.error("[Geocoding] Network error:", message);
     return {
       success: false,
       address: null,
       feature: null,
-      error: error instanceof Error ? error.message : "Network error",
+      error: message,
     };
   }
 }

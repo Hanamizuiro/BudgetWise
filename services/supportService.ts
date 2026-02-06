@@ -121,7 +121,7 @@ export async function updateSupportMessageStatus(
   try {
     const { data: userData } = await supabase.auth.getUser();
     
-    const updateData: Record<string, any> = {
+    const updateData: Record<string, string | null> = {
       status,
       admin_notes: adminNotes || null,
     };

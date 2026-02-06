@@ -20,7 +20,7 @@ import { supabase } from './supabase';
 // Event types for type safety
 export type RealtimeEventType = 'INSERT' | 'UPDATE' | 'DELETE';
 
-export interface RealtimePayload<T = any> {
+export interface RealtimePayload<T = unknown> {
     eventType: RealtimeEventType;
     new: T | null;
     old: T | null;
@@ -28,18 +28,18 @@ export interface RealtimePayload<T = any> {
 }
 
 // Callback type for subscribers
-export type RealtimeCallback<T = any> = (payload: RealtimePayload<T>) => void;
+export type RealtimeCallback<T = unknown> = (payload: RealtimePayload<T>) => void;
 
 /**
  * Debounce helper with cleanup to prevent memory leaks
  * Returns a debounced function with a cancel method
  */
-interface DebouncedFunction<T extends (...args: any[]) => any> {
+interface DebouncedFunction<T extends (...args: unknown[]) => unknown> {
     (...args: Parameters<T>): void;
     cancel: () => void;
 }
 
-function debounce<T extends (...args: any[]) => any>(
+function debounce<T extends (...args: unknown[]) => unknown>(
     func: T,
     delay: number
 ): DebouncedFunction<T> {
@@ -66,6 +66,9 @@ function debounce<T extends (...args: any[]) => any>(
 
     return debouncedFn as DebouncedFunction<T>;
 }
+
+// Track debounced callbacks per channel for cleanup
+const channelDebouncedCallbacks = new Map<RealtimeChannel, DebouncedFunction<(...args: unknown[]) => unknown>>();
 
 /**
  * Subscribe to dining_spots table changes
@@ -119,6 +122,9 @@ export function subscribeToDiningSpotsChanges(
                 logger.log('[RealtimeSync] Subscription to dining_spots closed');
             }
         });
+
+    // Track debounced callback for cleanup
+    channelDebouncedCallbacks.set(channel, debouncedCallback);
 
     return channel;
 }
@@ -174,6 +180,9 @@ export function subscribeToMenuItemsChanges(
             }
         });
 
+    // Track debounced callback for cleanup
+    channelDebouncedCallbacks.set(channel, debouncedCallback);
+
     return channel;
 }
 
@@ -228,6 +237,9 @@ export function subscribeToMenuCategoriesChanges(
             }
         });
 
+    // Track debounced callback for cleanup
+    channelDebouncedCallbacks.set(channel, debouncedCallback);
+
     return channel;
 }
 
@@ -281,6 +293,9 @@ export function subscribeToMenuItemVariantsChanges(
                 logger.log('[RealtimeSync] Subscription to menu_item_variants closed');
             }
         });
+
+    // Track debounced callback for cleanup
+    channelDebouncedCallbacks.set(channel, debouncedCallback);
 
     return channel;
 }
@@ -337,11 +352,14 @@ export function subscribeToReviewsChanges(
             }
         });
 
+    // Track debounced callback for cleanup
+    channelDebouncedCallbacks.set(channel, debouncedCallback);
+
     return channel;
 }
 
 /**
- * Unsubscribe from a realtime channel
+ * Unsubscribe from a realtime channel and cancel associated debounced callbacks
  * 
  * @param channel The channel to unsubscribe from
  */
@@ -350,6 +368,14 @@ export async function unsubscribeChannel(channel: RealtimeChannel | null): Promi
 
     try {
         logger.log('[RealtimeSync] Unsubscribing from channel:', channel.topic);
+
+        // Cancel any debounced callbacks associated with this channel
+        const debouncedFn = channelDebouncedCallbacks.get(channel);
+        if (debouncedFn) {
+            debouncedFn.cancel();
+            channelDebouncedCallbacks.delete(channel);
+        }
+
         await supabase.removeChannel(channel);
         logger.log('[RealtimeSync] Successfully unsubscribed');
     } catch (error) {

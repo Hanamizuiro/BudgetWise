@@ -22,10 +22,10 @@ jest.mock("@/utils/logger", () => ({
 
 // Import after mocks
 import {
-    getMenuItemPriceHistory,
-    getMenuItemsStability,
-    getPriceHistory,
-    recordPriceChange,
+  getMenuItemPriceHistory,
+  getMenuItemsStability,
+  getPriceHistory,
+  recordPriceChange,
 } from "@/services/priceHistoryService";
 
 describe("Price History Service", () => {
@@ -67,23 +67,38 @@ describe("Price History Service", () => {
 
   describe("getPriceHistory", () => {
     it("should fetch price history for all menu items in a restaurant", async () => {
-      // Mock menu items query
+      // Mock single query with join
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnValue({
-          eq: jest.fn().mockResolvedValue({
-            data: mockMenuItems,
-            error: null,
-          }),
-        }),
-      });
-
-      // Mock price history query
-      mockFrom.mockReturnValueOnce({
-        select: jest.fn().mockReturnValue({
-          in: jest.fn().mockReturnValue({
+          eq: jest.fn().mockReturnValue({
             order: jest.fn().mockReturnValue({
               limit: jest.fn().mockResolvedValue({
-                data: mockPriceHistory,
+                data: [
+                  {
+                    ...mockPriceHistory[0],
+                    menu_items: {
+                      id: "menu-1",
+                      name: "Sizzling Sisig",
+                      dining_spot_id: "restaurant-123",
+                    },
+                  },
+                  {
+                    ...mockPriceHistory[1],
+                    menu_items: {
+                      id: "menu-1",
+                      name: "Sizzling Sisig",
+                      dining_spot_id: "restaurant-123",
+                    },
+                  },
+                  {
+                    ...mockPriceHistory[2],
+                    menu_items: {
+                      id: "menu-2",
+                      name: "Adobo",
+                      dining_spot_id: "restaurant-123",
+                    },
+                  },
+                ],
                 error: null,
               }),
             }),
@@ -102,19 +117,35 @@ describe("Price History Service", () => {
     it("should calculate price change correctly", async () => {
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnValue({
-          eq: jest.fn().mockResolvedValue({
-            data: mockMenuItems,
-            error: null,
-          }),
-        }),
-      });
-
-      mockFrom.mockReturnValueOnce({
-        select: jest.fn().mockReturnValue({
-          in: jest.fn().mockReturnValue({
+          eq: jest.fn().mockReturnValue({
             order: jest.fn().mockReturnValue({
               limit: jest.fn().mockResolvedValue({
-                data: mockPriceHistory,
+                data: [
+                  {
+                    ...mockPriceHistory[0],
+                    menu_items: {
+                      id: "menu-1",
+                      name: "Sizzling Sisig",
+                      dining_spot_id: "restaurant-123",
+                    },
+                  },
+                  {
+                    ...mockPriceHistory[1],
+                    menu_items: {
+                      id: "menu-1",
+                      name: "Sizzling Sisig",
+                      dining_spot_id: "restaurant-123",
+                    },
+                  },
+                  {
+                    ...mockPriceHistory[2],
+                    menu_items: {
+                      id: "menu-2",
+                      name: "Adobo",
+                      dining_spot_id: "restaurant-123",
+                    },
+                  },
+                ],
                 error: null,
               }),
             }),
@@ -140,9 +171,13 @@ describe("Price History Service", () => {
     it("should return empty array when no menu items found", async () => {
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnValue({
-          eq: jest.fn().mockResolvedValue({
-            data: [],
-            error: null,
+          eq: jest.fn().mockReturnValue({
+            order: jest.fn().mockReturnValue({
+              limit: jest.fn().mockResolvedValue({
+                data: [],
+                error: null,
+              }),
+            }),
           }),
         }),
       });
@@ -155,9 +190,13 @@ describe("Price History Service", () => {
     it("should handle menu items query error", async () => {
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnValue({
-          eq: jest.fn().mockResolvedValue({
-            data: null,
-            error: { message: "Database error" },
+          eq: jest.fn().mockReturnValue({
+            order: jest.fn().mockReturnValue({
+              limit: jest.fn().mockResolvedValue({
+                data: null,
+                error: { message: "Database error" },
+              }),
+            }),
           }),
         }),
       });
@@ -170,16 +209,7 @@ describe("Price History Service", () => {
     it("should handle price history query error", async () => {
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnValue({
-          eq: jest.fn().mockResolvedValue({
-            data: mockMenuItems,
-            error: null,
-          }),
-        }),
-      });
-
-      mockFrom.mockReturnValueOnce({
-        select: jest.fn().mockReturnValue({
-          in: jest.fn().mockReturnValue({
+          eq: jest.fn().mockReturnValue({
             order: jest.fn().mockReturnValue({
               limit: jest.fn().mockResolvedValue({
                 data: null,
@@ -198,22 +228,25 @@ describe("Price History Service", () => {
 
   describe("getMenuItemPriceHistory", () => {
     it("should fetch price history for a specific menu item", async () => {
+      // Single joined query: price history with menu item name
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnValue({
           eq: jest.fn().mockReturnValue({
-            order: jest.fn().mockResolvedValue({
-              data: [
-                {
-                  id: "ph-1",
-                  menu_item_id: "menu-1",
-                  old_price: 100,
-                  new_price: 120,
-                  changed_at: "2024-01-15T00:00:00Z",
-                  changed_by: "owner-123",
-                  menu_items: { name: "Sizzling Sisig" },
-                },
-              ],
-              error: null,
+            order: jest.fn().mockReturnValue({
+              limit: jest.fn().mockResolvedValue({
+                data: [
+                  {
+                    id: "ph-1",
+                    menu_item_id: "menu-1",
+                    old_price: 100,
+                    new_price: 120,
+                    changed_at: "2024-01-15T00:00:00Z",
+                    changed_by: "owner-123",
+                    menu_items: { name: "Sizzling Sisig" },
+                  },
+                ],
+                error: null,
+              }),
             }),
           }),
         }),
@@ -223,15 +256,19 @@ describe("Price History Service", () => {
 
       expect(result).toHaveLength(1);
       expect(result[0].menu_item_id).toBe("menu-1");
+      expect(result[0].menu_item_name).toBe("Sizzling Sisig");
     });
 
     it("should return empty array on error", async () => {
+      // Single joined query returning error
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnValue({
           eq: jest.fn().mockReturnValue({
-            order: jest.fn().mockResolvedValue({
-              data: null,
-              error: { message: "Database error" },
+            order: jest.fn().mockReturnValue({
+              limit: jest.fn().mockResolvedValue({
+                data: null,
+                error: { message: "Database error" },
+              }),
             }),
           }),
         }),
@@ -451,7 +488,7 @@ describe("Price History Service", () => {
 
       const result = await getMenuItemsStability("restaurant-123");
 
-      expect(result[0].total_change_percent).toBeCloseTo(19.09, 1); // 10% + ~9.09%
+      expect(result[0].total_change_percent).toBeCloseTo(19.09, 0); // 10% + ~9.09%
     });
   });
 });

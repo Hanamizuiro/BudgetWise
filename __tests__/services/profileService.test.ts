@@ -9,6 +9,7 @@ const mockUpdate = jest.fn();
 const mockSelect = jest.fn();
 const mockEq = jest.fn();
 const mockSingle = jest.fn();
+const mockMaybeSingle = jest.fn();
 const mockStorageFrom = jest.fn();
 const mockUpload = jest.fn();
 const mockRemove = jest.fn();
@@ -75,14 +76,14 @@ describe("Profile Service", () => {
       update: mockUpdate,
       select: mockSelect,
       eq: mockEq,
-      single: mockSingle,
+      maybeSingle: mockMaybeSingle,
     };
 
     mockFrom.mockReturnValue(chain);
     mockUpdate.mockReturnValue(chain);
     mockSelect.mockReturnValue(chain);
     mockEq.mockReturnValue(chain);
-    mockSingle.mockReturnValue(returnValue);
+    mockMaybeSingle.mockReturnValue(returnValue);
 
     return chain;
   };
@@ -292,14 +293,16 @@ describe("Profile Service", () => {
 
       expect(mockFrom).toHaveBeenCalledWith("users_profiles");
       expect(result.data).toEqual(mockProfile);
+      expect(result.error).toBeNull();
     });
 
     it("should return null when profile not found", async () => {
-      setupMockChain({ data: null, error: { code: "PGRST116" } });
+      setupMockChain({ data: null, error: null });
 
       const result = await getProfile(mockUserId);
 
       expect(result.data).toBeNull();
+      expect(result.error).toBeNull();
     });
   });
 });

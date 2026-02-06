@@ -162,9 +162,9 @@ const OfflineMapSettings: React.FC<OfflineMapSettingsProps> = ({
         >
           {isDownloaded ? "Offline Ready" : "Download Map"}
         </Text>
-        {isDownloading && (
+        {isDownloading ? (
           <ActivityIndicator size="small" color={theme.colors.primary} />
-        )}
+        ) : null}
       </SimplePressable>
     );
   }
@@ -212,13 +212,13 @@ const OfflineMapSettings: React.FC<OfflineMapSettingsProps> = ({
       </View>
 
       {/* Progress bar during download */}
-      {(isDownloading || downloadState === "inactive") && (
+      {isDownloading || downloadState === "inactive" ? (
         <ProgressBar
           progress={progress}
           color={theme.colors.primary}
           backgroundColor={theme.colors.border}
         />
-      )}
+      ) : null}
 
       {/* Info section */}
       <View style={styles.infoSection}>
@@ -263,7 +263,7 @@ const OfflineMapSettings: React.FC<OfflineMapSettingsProps> = ({
           </SimplePressable>
         )}
 
-        {isDownloading && (
+        {isDownloading ? (
           <SimplePressable
             style={[
               styles.secondaryButton,
@@ -278,7 +278,7 @@ const OfflineMapSettings: React.FC<OfflineMapSettingsProps> = ({
               Pause
             </Text>
           </SimplePressable>
-        )}
+        ) : null}
 
         {downloadState === "inactive" && !isDownloading && (
           <SimplePressable
@@ -293,7 +293,7 @@ const OfflineMapSettings: React.FC<OfflineMapSettingsProps> = ({
           </SimplePressable>
         )}
 
-        {isDownloaded && (
+        {isDownloaded ? (
           <SimplePressable
             style={[styles.deleteButton, { borderColor: theme.colors.error }]}
             onPress={handleDelete}
@@ -315,7 +315,7 @@ const OfflineMapSettings: React.FC<OfflineMapSettingsProps> = ({
               </>
             )}
           </SimplePressable>
-        )}
+        ) : null}
       </View>
 
       {/* Help text */}

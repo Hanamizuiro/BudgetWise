@@ -114,29 +114,14 @@ describe("Report Service", () => {
 
   describe("submitReport", () => {
     it("should successfully submit a report", async () => {
-      const mockSelect = jest.fn().mockReturnThis();
-      const mockEq = jest.fn().mockReturnThis();
-      const mockSingle = jest
-        .fn()
-        .mockResolvedValueOnce({ data: null, error: null }) // no existing report
-        .mockResolvedValueOnce({ data: { id: "report-123" }, error: null }); // insert result
-      const mockInsert = jest.fn().mockReturnValue({ select: mockSelect });
-
-      mockFrom.mockReturnValue({
-        select: mockSelect,
-        insert: mockInsert,
-        eq: mockEq,
-        single: mockSingle,
-      });
-
-      // Chain for checking existing report
+      // Chain for checking existing report - should return null (no existing report)
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnValue({
           eq: jest.fn().mockReturnValue({
             eq: jest.fn().mockReturnValue({
               eq: jest.fn().mockReturnValue({
                 eq: jest.fn().mockReturnValue({
-                  single: jest
+                  maybeSingle: jest
                     .fn()
                     .mockResolvedValue({ data: null, error: null }),
                 }),
@@ -193,7 +178,7 @@ describe("Report Service", () => {
             eq: jest.fn().mockReturnValue({
               eq: jest.fn().mockReturnValue({
                 eq: jest.fn().mockReturnValue({
-                  single: jest
+                  maybeSingle: jest
                     .fn()
                     .mockResolvedValue({
                       data: { id: "existing-report" },
@@ -268,7 +253,7 @@ describe("Report Service", () => {
     it("should successfully update report status", async () => {
       mockFrom.mockReturnValueOnce({
         update: jest.fn().mockReturnValue({
-          eq: jest.fn().mockResolvedValue({ error: null }),
+          eq: jest.fn().mockResolvedValue({ data: null, error: null }),
         }),
       });
 
@@ -340,9 +325,9 @@ describe("Report Service", () => {
           eq: jest.fn().mockReturnValue({
             eq: jest.fn().mockReturnValue({
               eq: jest.fn().mockReturnValue({
-                single: jest
+                maybeSingle: jest
                   .fn()
-                  .mockResolvedValue({ data: { id: "report-123" } }),
+                  .mockResolvedValue({ data: { id: "report-123" }, error: null }),
               }),
             }),
           }),
@@ -360,7 +345,7 @@ describe("Report Service", () => {
           eq: jest.fn().mockReturnValue({
             eq: jest.fn().mockReturnValue({
               eq: jest.fn().mockReturnValue({
-                single: jest.fn().mockResolvedValue({ data: null }),
+                maybeSingle: jest.fn().mockResolvedValue({ data: null, error: null }),
               }),
             }),
           }),

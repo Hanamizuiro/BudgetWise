@@ -91,6 +91,8 @@ export interface TrafficSource {
 
 /**
  * Track a view for a dining spot
+ * Uses atomic upsert to prevent race conditions with concurrent requests
+ * Batches view_count and source field increment into a single transaction
  */
 export const trackSpotView = async (
   spotId: string,
@@ -105,59 +107,52 @@ export const trackSpotView = async (
   if (!(await checkAnalyticsTable())) return;
 
   try {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    // Use upsert to increment the counter for today
     const today = new Date().toISOString().split("T")[0];
+    const sourceField = getSourceField(source);
 
-    // First try to get existing record
-    const { data: existing } = await supabase
-      .from("spot_analytics")
-      .select("*")
-      .eq("spot_id", spotId)
-      .eq("date", today)
-      .maybeSingle();
+    // Single RPC for view_count increment
+    const rpcResult = await supabase.rpc("increment_analytics_counter", {
+      p_spot_id: spotId,
+      p_date: today,
+      p_field: "view_count",
+    });
 
-    if (existing) {
-      // Update existing record
-      const sourceField = getSourceField(source);
-      const updates: Record<string, number> = {
-        view_count: (existing.view_count || 0) + 1,
-      };
-
-      if (sourceField) {
-        updates[sourceField] =
-          (existing[sourceField as keyof typeof existing] || 0) + 1;
-      }
-
-      await supabase
-        .from("spot_analytics")
-        .update(updates)
-        .eq("spot_id", spotId)
-        .eq("date", today);
-    } else {
-      // Insert new record
-      const sourceField = getSourceField(source);
-      const newRecord: Partial<SpotAnalytics> & Record<string, unknown> = {
+    if (rpcResult.error) {
+      // Fallback to upsert if RPC doesn't exist
+      const newRecord: Record<string, unknown> = {
         spot_id: spotId,
         date: today,
         view_count: 1,
-        unique_viewers: user ? 1 : 0,
+        unique_viewers: 0,
         favorites_added: 0,
         favorites_removed: 0,
         reviews_added: 0,
-        clicks_from_map: 0,
-        clicks_from_search: 0,
-        clicks_from_recommendations: 0,
+        clicks_from_map: source === "map" ? 1 : 0,
+        clicks_from_search: source === "search" ? 1 : 0,
+        clicks_from_recommendations: source === "recommendations" ? 1 : 0,
       };
 
-      if (sourceField && sourceField in newRecord) {
-        newRecord[sourceField] = 1;
-      }
+      await supabase
+        .from("spot_analytics")
+        .upsert(newRecord, { onConflict: "spot_id,date" });
+      return;
+    }
 
-      await supabase.from("spot_analytics").insert(newRecord);
+    // Only make a second RPC call if there's a specific source field to increment
+    // This avoids the unnecessary second call for "direct" and "favorites" sources
+    if (sourceField) {
+      // Fire and forget - don't await to avoid double latency
+      supabase
+        .rpc("increment_analytics_counter", {
+          p_spot_id: spotId,
+          p_date: today,
+          p_field: sourceField,
+        })
+        .then(({ error }) => {
+          if (error) {
+            logger.warn("[Analytics] Failed to increment source field:", error);
+          }
+        });
     }
   } catch (error) {
     // Silent fail - analytics shouldn't break the app
@@ -261,14 +256,18 @@ export const getAnalyticsSummary = async (
     // Current period
     const { data: current } = await supabase
       .from("spot_analytics")
-      .select("*")
+      .select(
+        "view_count, unique_viewers, favorites_added, favorites_removed, reviews_added",
+      )
       .eq("spot_id", spotId)
       .gte("date", startDateStr);
 
     // Previous period for comparison
     const { data: previous } = await supabase
       .from("spot_analytics")
-      .select("*")
+      .select(
+        "view_count, unique_viewers, favorites_added, favorites_removed, reviews_added",
+      )
       .eq("spot_id", spotId)
       .gte("date", previousStartDateStr)
       .lt("date", startDateStr);
