@@ -17,9 +17,9 @@ import {
     StyleSheet,
     Text,
     TextInput,
-    TouchableOpacity,
-    View,
+        View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 interface VariantManagerProps {
   menuItemId: string;
@@ -240,7 +240,7 @@ export default function VariantManager({
         {/* Actions */}
         <View style={styles.variantActions}>
           {!item.is_default && (
-            <TouchableOpacity
+            <SimplePressable
               style={styles.actionButton}
               onPress={() => handleSetDefault(item)}
             >
@@ -249,9 +249,9 @@ export default function VariantManager({
                 size={20}
                 color={theme.colors.textSecondary}
               />
-            </TouchableOpacity>
+            </SimplePressable>
           )}
-          <TouchableOpacity
+          <SimplePressable
             style={styles.actionButton}
             onPress={() => handleEditVariant(item)}
           >
@@ -260,8 +260,8 @@ export default function VariantManager({
               size={20}
               color={theme.colors.primary}
             />
-          </TouchableOpacity>
-          <TouchableOpacity
+          </SimplePressable>
+          <SimplePressable
             style={styles.actionButton}
             onPress={() => handleDeleteVariant(item)}
           >
@@ -270,7 +270,7 @@ export default function VariantManager({
               size={20}
               color={theme.colors.error}
             />
-          </TouchableOpacity>
+          </SimplePressable>
         </View>
       </View>
     );
@@ -285,13 +285,13 @@ export default function VariantManager({
         <Text style={[styles.headerTitle, { color: theme.colors.text }]}>
           Size Variants
         </Text>
-        <TouchableOpacity
+        <SimplePressable
           style={[styles.addButton, { backgroundColor: theme.colors.primary }]}
           onPress={handleAddVariant}
         >
           <Ionicons name="add" size={16} color="#FFF" />
           <Text style={styles.addButtonText}>Add Variant</Text>
-        </TouchableOpacity>
+        </SimplePressable>
       </View>
 
       {/* Variants List */}
@@ -338,7 +338,7 @@ export default function VariantManager({
             <Text style={[styles.formTitle, { color: theme.colors.text }]}>
               {editingVariantId ? "Edit Variant" : "Add New Variant"}
             </Text>
-            <TouchableOpacity
+            <SimplePressable
               onPress={() => {
                 setIsAdding(false);
                 setEditingVariantId(null);
@@ -350,7 +350,7 @@ export default function VariantManager({
                 size={24}
                 color={theme.colors.textSecondary}
               />
-            </TouchableOpacity>
+            </SimplePressable>
           </View>
 
           {/* Variant Name */}
@@ -418,7 +418,7 @@ export default function VariantManager({
           />
 
           {/* Default Checkbox */}
-          <TouchableOpacity
+          <SimplePressable
             style={styles.checkboxRow}
             onPress={() =>
               setVariantForm({
@@ -441,10 +441,10 @@ export default function VariantManager({
             <Text style={[styles.checkboxLabel, { color: theme.colors.text }]}>
               Set as default variant
             </Text>
-          </TouchableOpacity>
+          </SimplePressable>
 
           {/* Save Button */}
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.saveButton,
               { backgroundColor: theme.colors.primary },
@@ -460,7 +460,7 @@ export default function VariantManager({
                 {editingVariantId ? "Update Variant" : "Add Variant"}
               </Text>
             )}
-          </TouchableOpacity>
+          </SimplePressable>
         </View>
       )}
     </View>
@@ -620,3 +620,4 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
   },
 });
+

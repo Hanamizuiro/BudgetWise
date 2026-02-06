@@ -25,9 +25,9 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
-  TouchableOpacity,
-  View,
+    View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 const FavoritesScreen: React.FC = () => {
   const {
@@ -105,7 +105,7 @@ const FavoritesScreen: React.FC = () => {
 
     return (
       <SwipeableRow rightActions={rightActions}>
-        <TouchableOpacity
+        <SimplePressable
           style={[
             styles.card,
             {
@@ -115,7 +115,6 @@ const FavoritesScreen: React.FC = () => {
             },
           ]}
           onPress={() => handleCardPress(restaurant)}
-          activeOpacity={0.8}
           accessibilityRole="button"
           accessibilityLabel={`${restaurant.name}${restaurant.average_rating ? `, rated ${restaurant.average_rating.toFixed(1)} stars` : ""}, saved to favorites`}
           accessibilityHint="Double tap to view restaurant details. Swipe left to remove."
@@ -132,7 +131,7 @@ const FavoritesScreen: React.FC = () => {
               recyclingKey={restaurant.id}
             />
             {/* Favorite button overlay - tap to remove */}
-            <TouchableOpacity
+            <SimplePressable
               style={[
                 styles.favoriteOverlay,
                 theme.shadows.sm,
@@ -142,12 +141,11 @@ const FavoritesScreen: React.FC = () => {
                 e.stopPropagation();
                 handleRemoveFavorite(restaurant.id);
               }}
-              activeOpacity={0.7}
               accessibilityRole="button"
               accessibilityLabel={`Remove ${restaurant.name} from favorites`}
             >
               <Ionicons name="heart" size={20} color={theme.colors.error} />
-            </TouchableOpacity>
+            </SimplePressable>
           </View>
 
           {/* Content Section */}
@@ -242,7 +240,7 @@ const FavoritesScreen: React.FC = () => {
               </View>
             )}
           </View>
-        </TouchableOpacity>
+        </SimplePressable>
       </SwipeableRow>
     );
   };
@@ -588,3 +586,4 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
   });
 
 export default FavoritesScreen;
+

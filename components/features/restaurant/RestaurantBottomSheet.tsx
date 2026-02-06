@@ -13,6 +13,7 @@ import {
 import { DiningSpot, getDiningSpotById } from "@/services/restaurantService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
+  CampusServiceWithHighlight,
   DiningSpotWithHighlight,
   Review,
   UnifiedSpot,
@@ -36,9 +37,9 @@ import {
   Linking,
   StyleSheet,
   Text,
-  TouchableOpacity,
-  View,
+    View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 // Constants for collapsing header
 const IMAGE_MAX_HEIGHT = 180;
@@ -67,17 +68,21 @@ function RestaurantBottomSheet({
   const { theme } = useTheme();
   const { isFavorite, toggleFavorite } = useFavorites();
   const [isTogglingFavorite, setIsTogglingFavorite] = useState(false);
+  const [isDirectionsPending, setIsDirectionsPending] = useState(false);
   const [activeTab, setActiveTab] = useState<TabType>("overview");
   const [reviewFormVisible, setReviewFormVisible] = useState(false);
   const [editingReview, setEditingReview] = useState<Review | null>(null);
   const [reportModalVisible, setReportModalVisible] = useState(false);
   const [spot, setSpot] = useState<InternalSpot>(initialSpot);
-  const highlightedMenuItemId = (
-    initialSpot as DiningSpotWithHighlight & { spot_type: "dining" }
-  )?._highlightedMenuItemId;
-  const highlightedServiceItemId = (
-    initialSpot as DiningSpotWithHighlight & { spot_type: "dining" }
-  )?._highlightedServiceItemId;
+  const highlightedMenuItemId =
+    initialSpot && "spot_type" in initialSpot && initialSpot.spot_type === "dining"
+      ? (initialSpot as DiningSpotWithHighlight)._highlightedMenuItemId
+      : undefined;
+
+  const highlightedServiceItemId =
+    initialSpot && "spot_type" in initialSpot && initialSpot.spot_type === "campus_service"
+      ? (initialSpot as CampusServiceWithHighlight)._highlightedServiceItemId
+      : undefined;
 
   // Animated scroll value for collapsing header effect
   const scrollY = useRef(new Animated.Value(0)).current;
@@ -124,15 +129,22 @@ function RestaurantBottomSheet({
     }
   }, [highlightedMenuItemId]);
 
+  useEffect(() => {
+    if (isLoadingDirections) {
+      setIsDirectionsPending(true);
+      return;
+    }
+
+    setIsDirectionsPending(false);
+  }, [isLoadingDirections]);
+
   // Auto-switch to services tab if a campus service item is highlighted
   useEffect(() => {
-    const spotWithHighlight = spot as DiningSpotWithHighlight | null;
-    const isCampusService =
-      spotWithHighlight && "service_category" in spotWithHighlight;
+    const isCampusService = spot && "service_category" in spot;
     if (
       highlightedServiceItemId &&
       isCampusService &&
-      Boolean((spotWithHighlight as any)?.has_items)
+      (spot as any).has_items
     ) {
       setActiveTab("services");
     }
@@ -256,7 +268,8 @@ function RestaurantBottomSheet({
   const favorite = isFavorite(spot.id);
 
   const handleOpenFoodPanda = async () => {
-    if (!spot.foodpanda_url) return;
+    // Check if spot has foodpanda_url (only DiningSpots have it)
+    if (!("foodpanda_url" in spot) || !spot.foodpanda_url) return;
 
     const normalized = spot.foodpanda_url.startsWith("http")
       ? spot.foodpanda_url
@@ -278,7 +291,13 @@ function RestaurantBottomSheet({
   const handleToggleFavorite = async () => {
     setIsTogglingFavorite(true);
     try {
-      await toggleFavorite(spot);
+      // Ensure spot has spot_type before toggling favorite
+      const unifiedSpot: UnifiedSpot =
+        "spot_type" in spot
+          ? (spot as UnifiedSpot)
+          : { ...spot, spot_type: "dining" as const };
+          
+      await toggleFavorite(unifiedSpot);
       // Silent success - no alert needed
     } catch (error) {
       logger.error("[RestaurantBottomSheet] Error toggling favorite:", error);
@@ -382,15 +401,14 @@ function RestaurantBottomSheet({
           </View>
           <View style={styles.headerButtons}>
             {/* Favorite Button */}
-            <TouchableOpacity
+            <SimplePressable
               style={[
                 styles.actionButton,
                 { backgroundColor: theme.colors.background },
               ]}
               onPress={handleToggleFavorite}
               disabled={isTogglingFavorite}
-              activeOpacity={0.7}
-            >
+              >
               {isTogglingFavorite ? (
                 <ActivityIndicator size="small" color={theme.colors.primary} />
               ) : (
@@ -400,16 +418,17 @@ function RestaurantBottomSheet({
                   color={favorite ? "#FF4444" : theme.colors.textSecondary}
                 />
               )}
-            </TouchableOpacity>
+            </SimplePressable>
             {/* Directions Button */}
             {onGetDirections && spot && (
-              <TouchableOpacity
+              <SimplePressable
                 style={[
                   styles.actionButton,
                   { backgroundColor: theme.colors.background },
                   hasRoute && { backgroundColor: theme.colors.primary },
                 ]}
                 onPress={() => {
+                  setIsDirectionsPending(true);
                   // Ensure spot has spot_type before calling onGetDirections
                   const unifiedSpot: UnifiedSpot =
                     "spot_type" in spot
@@ -417,10 +436,9 @@ function RestaurantBottomSheet({
                       : { ...spot, spot_type: "dining" as const };
                   onGetDirections(unifiedSpot);
                 }}
-                disabled={isLoadingDirections}
-                activeOpacity={0.7}
-              >
-                {isLoadingDirections ? (
+                disabled={isLoadingDirections || isDirectionsPending}
+                >
+                {isLoadingDirections || isDirectionsPending ? (
                   <ActivityIndicator
                     size="small"
                     color={theme.colors.primary}
@@ -432,72 +450,74 @@ function RestaurantBottomSheet({
                     color={hasRoute ? "#fff" : theme.colors.primary}
                   />
                 )}
-              </TouchableOpacity>
+              </SimplePressable>
             )}
             {/* Report Button */}
-            <TouchableOpacity
+            <SimplePressable
               style={[
                 styles.actionButton,
                 { backgroundColor: theme.colors.background },
               ]}
               onPress={() => setReportModalVisible(true)}
-              activeOpacity={0.7}
-            >
+              >
               <Ionicons
                 name="flag-outline"
                 size={24}
                 color={theme.colors.textSecondary}
               />
-            </TouchableOpacity>
+            </SimplePressable>
             {/* Foodpanda Button */}
-            {spot.foodpanda_url && (
-              <TouchableOpacity
+            {"foodpanda_url" in spot && spot.foodpanda_url && (
+              <SimplePressable
                 style={[styles.actionButton, styles.foodpandaButton]}
                 onPress={handleOpenFoodPanda}
-                activeOpacity={0.7}
-              >
+                >
                 <Ionicons name="fast-food" size={22} color="#fff" />
-              </TouchableOpacity>
+              </SimplePressable>
             )}
           </View>
         </View>
 
         {/* Tab Bar */}
-        <View
-          style={[styles.tabBar, { borderBottomColor: theme.colors.border }]}
-        >
+        <View style={styles.tabBar}>
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
-              <TouchableOpacity
+              <SimplePressable
                 key={tab.id}
                 style={[
                   styles.tab,
-                  isActive && { borderBottomColor: theme.colors.primary },
+                  isActive && {
+                    backgroundColor: theme.colors.surface,
+                    shadowColor: "#000",
+                    shadowOffset: { width: 0, height: 2 },
+                    shadowOpacity: 0.1,
+                    shadowRadius: 3,
+                    elevation: 3,
+                  },
                 ]}
                 onPress={() => setActiveTab(tab.id)}
-                activeOpacity={0.7}
-              >
+                >
                 <Ionicons
                   name={tab.icon as any}
-                  size={20}
+                  size={18}
                   color={
-                    isActive ? theme.colors.primary : theme.colors.textSecondary
+                    isActive ? theme.colors.text : theme.colors.textSecondary
                   }
                 />
                 <Text
                   style={[
                     styles.tabLabel,
-                    { color: theme.colors.textSecondary },
-                    isActive && {
-                      color: theme.colors.primary,
-                      fontWeight: "600",
+                    {
+                      color: isActive
+                        ? theme.colors.text
+                        : theme.colors.textSecondary,
                     },
                   ]}
                 >
                   {tab.label}
                 </Text>
-              </TouchableOpacity>
+              </SimplePressable>
             );
           })}
         </View>
@@ -561,7 +581,7 @@ function RestaurantBottomSheet({
 
 const styles = StyleSheet.create({
   container: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 24, // More breathing room
     paddingBottom: 150,
   },
   tabContent: {
@@ -571,73 +591,87 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    marginBottom: 20,
-    paddingTop: 8,
+    marginBottom: 24,
+    paddingTop: 12,
   },
   headerLeft: {
     flex: 1,
-    marginRight: 12,
+    marginRight: 16,
   },
   name: {
-    fontSize: 26,
+    fontSize: 32, // Much larger, editorial style
     fontWeight: "800",
-    lineHeight: 32,
-    letterSpacing: -0.5,
-    marginBottom: 10,
+    lineHeight: 38,
+    letterSpacing: -1,
+    color: '#000',
+    marginBottom: 8,
   },
   verificationBadge: {
     flexDirection: "row",
     alignItems: "center",
     alignSelf: "flex-start",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 20,
-    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 100, // Pill
+    gap: 6,
+    // Add shadow to badge for pop
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 2,
   },
   verificationText: {
     color: "#fff",
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "700",
+    letterSpacing: 0.5,
   },
   headerButtons: {
     flexDirection: "row",
-    gap: 8,
+    gap: 12, // More space between buttons
   },
   actionButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
+    width: 48, // Larger touch targets
+    height: 48,
+    borderRadius: 24, // Fully rounded
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: 'white',
+    // Soft, premium shadow
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    elevation: 4,
   },
   foodpandaButton: {
     backgroundColor: "#D70F64",
   },
   tabBar: {
     flexDirection: "row",
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    marginBottom: 16,
-    marginTop: 4,
+    marginBottom: 24,
+    marginTop: 8,
+    backgroundColor: '#F3F4F6', // Light gray background for tab pill container
+    borderRadius: 100,
+    padding: 4,
+    marginHorizontal: 0, // Align with content? No, maybe full width container
   },
   tab: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 12,
+    paddingVertical: 10,
     gap: 6,
-    borderBottomWidth: 3,
-    borderBottomColor: "transparent",
+    borderRadius: 100,
   },
+  // We'll need to modify the component to apply conditional styling for 'activeTab'
+  // to give it a white background + shadow (segmented control style)
   tabLabel: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "600",
-    letterSpacing: 0.1,
+    letterSpacing: 0.2,
   },
 });
 
@@ -655,3 +689,4 @@ export default memo(RestaurantBottomSheet, (prevProps, nextProps) => {
     prevProps.hasRoute === nextProps.hasRoute
   );
 });
+

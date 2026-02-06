@@ -22,9 +22,9 @@ import {
     Platform,
     ScrollView,
     StyleSheet,
-    TouchableOpacity,
-    View,
+        View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 
 export default function ForgotPasswordScreen() {
@@ -231,7 +231,7 @@ export default function ForgotPasswordScreen() {
 
             {/* Back to Login */}
             <View style={styles.backToLoginContainer}>
-              <TouchableOpacity
+              <SimplePressable
                 onPress={navigateBack}
                 disabled={isLoading}
                 style={styles.backToLoginButton}
@@ -249,7 +249,7 @@ export default function ForgotPasswordScreen() {
                 >
                   Back to Login
                 </ThemedText>
-              </TouchableOpacity>
+              </SimplePressable>
             </View>
           </Animated.View>
         </Animated.View>
@@ -324,3 +324,4 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
 });
+

@@ -1,6 +1,7 @@
 import VariantManager from "@/components/features/admin/VariantManager";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import {
   createMenuCategory,
   createMenuItem,
@@ -8,11 +9,13 @@ import {
   deleteMenuItem,
   fetchNutritionForMenuItem,
   getMenuItemVariants,
-  getRestaurantMenu,
+  getRestaurantMenuForAdmin,
   MenuCategoryWithItems,
   MenuItemVariant,
+  updateCategoryDisplayOrders,
+  updateItemDisplayOrders,
   updateMenuCategory,
-  updateMenuItem,
+  updateMenuItem
 } from "@/services/menuService";
 import {
   getNutritionWithFallback,
@@ -30,6 +33,7 @@ import {
   recordPriceChangeUpdate,
 } from "@/services/storeUpdateService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { MenuItem } from "@/types";
 import { logger } from "@/utils/logger";
 import {
   combineValidators,
@@ -53,7 +57,6 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -82,7 +85,7 @@ export default function MenuManagementScreen() {
   const [itemModalVisible, setItemModalVisible] = useState(false);
   const [editingSection, setEditingSection] =
     useState<MenuCategoryWithItems | null>(null);
-  const [editingItem, setEditingItem] = useState<any>(null);
+  const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
   const [selectedSectionForItem, setSelectedSectionForItem] =
     useState<MenuCategoryWithItems | null>(null);
 
@@ -126,7 +129,8 @@ export default function MenuManagementScreen() {
     async (restaurant: DiningSpot) => {
       setIsLoadingMenu(true);
       try {
-        const menuData = await getRestaurantMenu(restaurant.id);
+        // Use admin function to include unavailable items
+        const menuData = await getRestaurantMenuForAdmin(restaurant.id);
         setMenu(menuData);
       } catch (error) {
         logger.error(
@@ -314,7 +318,7 @@ export default function MenuManagementScreen() {
     }
 
     // Validate description if provided
-    if (sectionForm.description) {
+    if (sectionForm.description && sectionForm.description.trim()) {
       const descError = validateMaxLength(
         sectionForm.description,
         200,
@@ -334,9 +338,10 @@ export default function MenuManagementScreen() {
 
     try {
       const sanitizedName = sanitizeInput(sectionForm.name);
-      const sanitizedDesc = sectionForm.description
+      // Use null to actually clear the description from database when empty
+      const sanitizedDesc = sectionForm.description.trim()
         ? sanitizeInput(sectionForm.description)
-        : undefined;
+        : null;
 
       if (editingSection) {
         // Update existing section
@@ -439,7 +444,10 @@ export default function MenuManagementScreen() {
     setItemModalVisible(true);
   };
 
-  const handleEditItem = async (item: any, section: MenuCategoryWithItems) => {
+  const handleEditItem = async (
+    item: MenuItem,
+    section: MenuCategoryWithItems,
+  ) => {
     setEditingItem(item);
     setSelectedSectionForItem(section);
     setItemForm({
@@ -564,7 +572,7 @@ export default function MenuManagementScreen() {
   };
 
   // Handler to fetch nutrition for existing menu item and save to DB
-  const handleFetchNutritionForExistingItem = async (item: any) => {
+  const handleFetchNutritionForExistingItem = async (item: MenuItem) => {
     setIsFetchingNutrition(true);
     try {
       const updatedItem = await fetchNutritionForMenuItem(item.id);
@@ -626,7 +634,7 @@ export default function MenuManagementScreen() {
     }
 
     // Validate description if provided
-    if (itemForm.description) {
+    if (itemForm.description && itemForm.description.trim()) {
       const descError = validateMaxLength(
         itemForm.description,
         500,
@@ -687,13 +695,111 @@ export default function MenuManagementScreen() {
       }
     }
 
+    // Validate nutrition fields
+    if (itemForm.protein_g && itemForm.protein_g.trim()) {
+      const proteinError = validateNumber(itemForm.protein_g, 0, 500);
+      if (proteinError) {
+        showAlert({
+          title: "Validation Error",
+          message: `Protein ${proteinError.toLowerCase()}`,
+          buttons: [{ text: "OK" }],
+        });
+        return;
+      }
+    }
+
+    if (itemForm.carbs_g && itemForm.carbs_g.trim()) {
+      const carbsError = validateNumber(itemForm.carbs_g, 0, 500);
+      if (carbsError) {
+        showAlert({
+          title: "Validation Error",
+          message: `Carbs ${carbsError.toLowerCase()}`,
+          buttons: [{ text: "OK" }],
+        });
+        return;
+      }
+    }
+
+    if (itemForm.fat_g && itemForm.fat_g.trim()) {
+      const fatError = validateNumber(itemForm.fat_g, 0, 500);
+      if (fatError) {
+        showAlert({
+          title: "Validation Error",
+          message: `Fat ${fatError.toLowerCase()}`,
+          buttons: [{ text: "OK" }],
+        });
+        return;
+      }
+    }
+
+    if (itemForm.fiber_g && itemForm.fiber_g.trim()) {
+      const fiberError = validateNumber(itemForm.fiber_g, 0, 100);
+      if (fiberError) {
+        showAlert({
+          title: "Validation Error",
+          message: `Fiber ${fiberError.toLowerCase()}`,
+          buttons: [{ text: "OK" }],
+        });
+        return;
+      }
+    }
+
+    if (itemForm.sugar_g && itemForm.sugar_g.trim()) {
+      const sugarError = validateNumber(itemForm.sugar_g, 0, 200);
+      if (sugarError) {
+        showAlert({
+          title: "Validation Error",
+          message: `Sugar ${sugarError.toLowerCase()}`,
+          buttons: [{ text: "OK" }],
+        });
+        return;
+      }
+    }
+
+    if (itemForm.saturated_fat_g && itemForm.saturated_fat_g.trim()) {
+      const satFatError = validateNumber(itemForm.saturated_fat_g, 0, 200);
+      if (satFatError) {
+        showAlert({
+          title: "Validation Error",
+          message: `Saturated fat ${satFatError.toLowerCase()}`,
+          buttons: [{ text: "OK" }],
+        });
+        return;
+      }
+    }
+
+    if (itemForm.cholesterol_mg && itemForm.cholesterol_mg.trim()) {
+      const cholesterolError = validateNumber(itemForm.cholesterol_mg, 0, 1000);
+      if (cholesterolError) {
+        showAlert({
+          title: "Validation Error",
+          message: `Cholesterol ${cholesterolError.toLowerCase()}`,
+          buttons: [{ text: "OK" }],
+        });
+        return;
+      }
+    }
+
+    if (itemForm.sodium_mg && itemForm.sodium_mg.trim()) {
+      const sodiumError = validateNumber(itemForm.sodium_mg, 0, 5000);
+      if (sodiumError) {
+        showAlert({
+          title: "Validation Error",
+          message: `Sodium ${sodiumError.toLowerCase()}`,
+          buttons: [{ text: "OK" }],
+        });
+        return;
+      }
+    }
+
     if (!selectedRestaurant || !selectedSectionForItem) return;
 
     try {
       const sanitizedName = sanitizeInput(itemForm.name);
-      const sanitizedDesc = itemForm.description
+      // Use null instead of undefined to actually clear the field in database
+      const sanitizedDesc = itemForm.description.trim()
         ? sanitizeInput(itemForm.description)
-        : undefined;
+        : null;
       const sanitizedServingSize = itemForm.serving_size
         ? sanitizeInput(itemForm.serving_size)
         : undefined;
@@ -705,26 +811,51 @@ export default function MenuManagementScreen() {
           description: sanitizedDesc,
           price: price,
           serving_size: sanitizedServingSize,
-          spice_level: parseInt(itemForm.spice_level) || undefined,
-          calories: itemForm.calories ? parseInt(itemForm.calories) : undefined,
-          protein_g: itemForm.protein_g
-            ? parseFloat(itemForm.protein_g)
-            : undefined,
-          carbs_g: itemForm.carbs_g ? parseFloat(itemForm.carbs_g) : undefined,
-          fat_g: itemForm.fat_g ? parseFloat(itemForm.fat_g) : undefined,
-          fiber_g: itemForm.fiber_g ? parseFloat(itemForm.fiber_g) : undefined,
-          sugar_g: itemForm.sugar_g ? parseFloat(itemForm.sugar_g) : undefined,
-          saturated_fat_g: itemForm.saturated_fat_g
-            ? parseFloat(itemForm.saturated_fat_g)
-            : undefined,
-          cholesterol_mg: itemForm.cholesterol_mg
-            ? parseFloat(itemForm.cholesterol_mg)
-            : undefined,
-          sodium_mg: itemForm.sodium_mg
-            ? parseFloat(itemForm.sodium_mg)
-            : undefined,
+          // Fix: check for empty/whitespace before parsing, preserves zero values
+          spice_level:
+            itemForm.spice_level && itemForm.spice_level.trim()
+              ? parseInt(itemForm.spice_level)
+              : undefined,
+          calories:
+            itemForm.calories && itemForm.calories.trim()
+              ? parseInt(itemForm.calories)
+              : undefined,
+          protein_g:
+            itemForm.protein_g && itemForm.protein_g.trim()
+              ? parseFloat(itemForm.protein_g)
+              : undefined,
+          carbs_g:
+            itemForm.carbs_g && itemForm.carbs_g.trim()
+              ? parseFloat(itemForm.carbs_g)
+              : undefined,
+          fat_g:
+            itemForm.fat_g && itemForm.fat_g.trim()
+              ? parseFloat(itemForm.fat_g)
+              : undefined,
+          fiber_g:
+            itemForm.fiber_g && itemForm.fiber_g.trim()
+              ? parseFloat(itemForm.fiber_g)
+              : undefined,
+          sugar_g:
+            itemForm.sugar_g && itemForm.sugar_g.trim()
+              ? parseFloat(itemForm.sugar_g)
+              : undefined,
+          saturated_fat_g:
+            itemForm.saturated_fat_g && itemForm.saturated_fat_g.trim()
+              ? parseFloat(itemForm.saturated_fat_g)
+              : undefined,
+          cholesterol_mg:
+            itemForm.cholesterol_mg && itemForm.cholesterol_mg.trim()
+              ? parseFloat(itemForm.cholesterol_mg)
+              : undefined,
+          sodium_mg:
+            itemForm.sodium_mg && itemForm.sodium_mg.trim()
+              ? parseFloat(itemForm.sodium_mg)
+              : undefined,
           nutrition_source:
-            itemForm.protein_g || itemForm.carbs_g || itemForm.fat_g
+            (itemForm.protein_g && itemForm.protein_g.trim()) ||
+            (itemForm.carbs_g && itemForm.carbs_g.trim()) ||
+            (itemForm.fat_g && itemForm.fat_g.trim())
               ? "manual"
               : undefined,
           allergens:
@@ -738,6 +869,7 @@ export default function MenuManagementScreen() {
         if (editingItem.price !== price) {
           recordPriceChangeUpdate(
             selectedRestaurant.id,
+            selectedRestaurant.name,
             sanitizedName,
             editingItem.price,
             price,
@@ -758,26 +890,51 @@ export default function MenuManagementScreen() {
           description: sanitizedDesc,
           price: price,
           serving_size: sanitizedServingSize,
-          spice_level: parseInt(itemForm.spice_level) || undefined,
-          calories: itemForm.calories ? parseInt(itemForm.calories) : undefined,
-          protein_g: itemForm.protein_g
-            ? parseFloat(itemForm.protein_g)
-            : undefined,
-          carbs_g: itemForm.carbs_g ? parseFloat(itemForm.carbs_g) : undefined,
-          fat_g: itemForm.fat_g ? parseFloat(itemForm.fat_g) : undefined,
-          fiber_g: itemForm.fiber_g ? parseFloat(itemForm.fiber_g) : undefined,
-          sugar_g: itemForm.sugar_g ? parseFloat(itemForm.sugar_g) : undefined,
-          saturated_fat_g: itemForm.saturated_fat_g
-            ? parseFloat(itemForm.saturated_fat_g)
-            : undefined,
-          cholesterol_mg: itemForm.cholesterol_mg
-            ? parseFloat(itemForm.cholesterol_mg)
-            : undefined,
-          sodium_mg: itemForm.sodium_mg
-            ? parseFloat(itemForm.sodium_mg)
-            : undefined,
+          // Fix: Check if field has value before parsing to preserve zero values
+          spice_level:
+            itemForm.spice_level && itemForm.spice_level.trim()
+              ? parseInt(itemForm.spice_level)
+              : undefined,
+          calories:
+            itemForm.calories && itemForm.calories.trim()
+              ? parseInt(itemForm.calories)
+              : undefined,
+          protein_g:
+            itemForm.protein_g && itemForm.protein_g.trim()
+              ? parseFloat(itemForm.protein_g)
+              : undefined,
+          carbs_g:
+            itemForm.carbs_g && itemForm.carbs_g.trim()
+              ? parseFloat(itemForm.carbs_g)
+              : undefined,
+          fat_g:
+            itemForm.fat_g && itemForm.fat_g.trim()
+              ? parseFloat(itemForm.fat_g)
+              : undefined,
+          fiber_g:
+            itemForm.fiber_g && itemForm.fiber_g.trim()
+              ? parseFloat(itemForm.fiber_g)
+              : undefined,
+          sugar_g:
+            itemForm.sugar_g && itemForm.sugar_g.trim()
+              ? parseFloat(itemForm.sugar_g)
+              : undefined,
+          saturated_fat_g:
+            itemForm.saturated_fat_g && itemForm.saturated_fat_g.trim()
+              ? parseFloat(itemForm.saturated_fat_g)
+              : undefined,
+          cholesterol_mg:
+            itemForm.cholesterol_mg && itemForm.cholesterol_mg.trim()
+              ? parseFloat(itemForm.cholesterol_mg)
+              : undefined,
+          sodium_mg:
+            itemForm.sodium_mg && itemForm.sodium_mg.trim()
+              ? parseFloat(itemForm.sodium_mg)
+              : undefined,
           nutrition_source:
-            itemForm.protein_g || itemForm.carbs_g || itemForm.fat_g
+            (itemForm.protein_g && itemForm.protein_g.trim()) ||
+            (itemForm.carbs_g && itemForm.carbs_g.trim()) ||
+            (itemForm.fat_g && itemForm.fat_g.trim())
               ? "manual"
               : undefined,
           allergens:
@@ -788,12 +945,16 @@ export default function MenuManagementScreen() {
         });
 
         // Record new item update
-        recordNewItemUpdate(selectedRestaurant.id, sanitizedName, price).catch(
-          (err) =>
-            logger.warn(
-              "[MenuManagement] Failed to record new item update:",
-              err,
-            ),
+        recordNewItemUpdate(
+          selectedRestaurant.id,
+          selectedRestaurant.name,
+          sanitizedName,
+          price,
+        ).catch((err) =>
+          logger.warn(
+            "[MenuManagement] Failed to record new item update:",
+            err,
+          ),
         );
 
         showAlert({
@@ -816,7 +977,7 @@ export default function MenuManagementScreen() {
     }
   };
 
-  const handleDeleteItem = (item: any) => {
+  const handleDeleteItem = (item: MenuItem) => {
     showAlert({
       title: "Delete Menu Item?",
       message: `This will permanently remove "${item.name}" from your menu. This cannot be undone.`,
@@ -848,6 +1009,97 @@ export default function MenuManagementScreen() {
     });
   };
 
+  // Move section up or down in display order
+  const handleMoveSection = async (
+    section: MenuCategoryWithItems,
+    direction: "up" | "down"
+  ) => {
+    if (!selectedRestaurant) return;
+    
+    const currentIndex = menu.findIndex((s) => s.id === section.id);
+    const targetIndex = direction === "up" ? currentIndex - 1 : currentIndex + 1;
+    
+    // Check bounds
+    if (targetIndex < 0 || targetIndex >= menu.length) return;
+    
+    // 1. Snapshot previous state for rollback
+    const previousMenu = [...menu];
+
+    try {
+      // Create new order array by swapping
+      const newOrder = [...menu];
+      [newOrder[currentIndex], newOrder[targetIndex]] = [newOrder[targetIndex], newOrder[currentIndex]];
+      setMenu(newOrder); // Update UI immediately
+      
+      // Update display orders
+      const orderedCategories = newOrder.map((s, index) => ({
+        id: s.id,
+        display_order: index,
+      }));
+      
+      await updateCategoryDisplayOrders(orderedCategories, selectedRestaurant.id);
+      
+      // Refresh menu
+      // No loadMenu() needed - UI is already updated
+    } catch (error) {
+      // 4. Rollback on error
+      setMenu(previousMenu);
+      logger.error("[MenuManagement] Error moving section:", error);
+      showAlert({
+        title: "Couldn't Reorder",
+        message: "Something went wrong. Please try again.",
+        buttons: [{ text: "OK" }],
+      });
+    }
+  };
+
+  // Move item up or down within its section
+  const handleMoveItem = async (
+    section: MenuCategoryWithItems,
+    item: MenuItem,
+    direction: "up" | "down"
+  ) => {
+    if (!selectedRestaurant) return;
+    
+    const currentIndex = section.items.findIndex((i) => i.id === item.id);
+    const targetIndex = direction === "up" ? currentIndex - 1 : currentIndex + 1;
+    
+    // Check bounds
+    if (targetIndex < 0 || targetIndex >= section.items.length) return;
+    
+    // 1. Snapshot previous state for rollback
+    const previousMenu = [...menu];
+    try {
+      // Create new order array by swapping
+      const newOrder = [...section.items];
+      [newOrder[currentIndex], newOrder[targetIndex]] = [newOrder[targetIndex], newOrder[currentIndex]];
+      
+      // 2. Optimistic Update
+      const newMenu = menu.map(s => s.id === section.id ? { ...s, items: newOrder } : s);
+      setMenu(newMenu);
+      
+      // Update display orders
+      const orderedItems = newOrder.map((i, index) => ({
+        id: i.id,
+        display_order: index,
+      }));
+      
+      await updateItemDisplayOrders(orderedItems, selectedRestaurant.id);
+      
+      // Refresh menu
+      // No loadMenu() needed - UI is already updated
+    } catch (error) {
+      // 4. Rollback on error
+      setMenu(previousMenu);
+      logger.error("[MenuManagement] Error moving item:", error);
+      showAlert({
+        title: "Couldn't Reorder",
+        message: "Something went wrong. Please try again.",
+        buttons: [{ text: "OK" }],
+      });
+    }
+  };
+
   if (isLoading) {
     return (
       <View
@@ -876,12 +1128,12 @@ export default function MenuManagementScreen() {
           },
         ]}
       >
-        <TouchableOpacity
+        <SimplePressable
           onPress={() => router.back()}
           style={styles.backButton}
         >
           <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-        </TouchableOpacity>
+        </SimplePressable>
         <ThemedText variant="title">Menu Management</ThemedText>
         <View style={{ width: 40 }} />
       </View>
@@ -923,7 +1175,7 @@ export default function MenuManagementScreen() {
                 >
                   {loadError}
                 </ThemedText>
-                <TouchableOpacity
+                <SimplePressable
                   style={[
                     styles.retryButton,
                     { backgroundColor: theme.colors.primary },
@@ -936,12 +1188,12 @@ export default function MenuManagementScreen() {
                   >
                     Retry
                   </Text>
-                </TouchableOpacity>
+                </SimplePressable>
               </View>
             )}
 
             {restaurants.map((restaurant) => (
-              <TouchableOpacity
+              <SimplePressable
                 key={restaurant.id}
                 style={[
                   styles.restaurantCard,
@@ -977,7 +1229,7 @@ export default function MenuManagementScreen() {
                   size={24}
                   color={theme.colors.textSecondary}
                 />
-              </TouchableOpacity>
+              </SimplePressable>
             ))}
           </View>
         </ScrollView>
@@ -996,13 +1248,13 @@ export default function MenuManagementScreen() {
           >
             {/* Only show back arrow if there are multiple restaurants */}
             {restaurants.length > 1 && (
-              <TouchableOpacity onPress={() => setSelectedRestaurant(null)}>
+              <SimplePressable onPress={() => setSelectedRestaurant(null)}>
                 <Ionicons
                   name="arrow-back"
                   size={20}
                   color={theme.colors.primary}
                 />
-              </TouchableOpacity>
+              </SimplePressable>
             )}
             <View
               style={{ flex: 1, marginLeft: restaurants.length > 1 ? 12 : 0 }}
@@ -1020,7 +1272,7 @@ export default function MenuManagementScreen() {
                 {menu.reduce((sum, s) => sum + s.items.length, 0)} items
               </Text>
             </View>
-            <TouchableOpacity
+            <SimplePressable
               style={[
                 styles.addButton,
                 { backgroundColor: theme.colors.primary },
@@ -1036,7 +1288,7 @@ export default function MenuManagementScreen() {
               >
                 Section
               </Text>
-            </TouchableOpacity>
+            </SimplePressable>
           </View>
 
           {isLoadingMenu ? (
@@ -1115,7 +1367,29 @@ export default function MenuManagementScreen() {
                         )}
                       </View>
                       <View style={styles.sectionActions}>
-                        <TouchableOpacity
+                        <SimplePressable
+                          style={styles.iconButton}
+                          onPress={() => handleMoveSection(section, "up")}
+                          disabled={menu.indexOf(section) === 0}
+                        >
+                          <Ionicons
+                            name="chevron-up"
+                            size={20}
+                            color={menu.indexOf(section) === 0 ? theme.colors.border : theme.colors.textSecondary}
+                          />
+                        </SimplePressable>
+                        <SimplePressable
+                          style={styles.iconButton}
+                          onPress={() => handleMoveSection(section, "down")}
+                          disabled={menu.indexOf(section) === menu.length - 1}
+                        >
+                          <Ionicons
+                            name="chevron-down"
+                            size={20}
+                            color={menu.indexOf(section) === menu.length - 1 ? theme.colors.border : theme.colors.textSecondary}
+                          />
+                        </SimplePressable>
+                        <SimplePressable
                           style={styles.iconButton}
                           onPress={() => handleEditSection(section)}
                         >
@@ -1124,8 +1398,8 @@ export default function MenuManagementScreen() {
                             size={20}
                             color={theme.colors.primary}
                           />
-                        </TouchableOpacity>
-                        <TouchableOpacity
+                        </SimplePressable>
+                        <SimplePressable
                           style={styles.iconButton}
                           onPress={() => handleDeleteSection(section)}
                         >
@@ -1134,7 +1408,7 @@ export default function MenuManagementScreen() {
                             size={20}
                             color={theme.colors.error}
                           />
-                        </TouchableOpacity>
+                        </SimplePressable>
                       </View>
                     </View>
 
@@ -1257,7 +1531,7 @@ export default function MenuManagementScreen() {
                           </View>
                           <View style={styles.itemActions}>
                             {!isOwnerOnly && (
-                              <TouchableOpacity
+                              <SimplePressable
                                 style={styles.iconButton}
                                 onPress={() =>
                                   handleFetchNutritionForExistingItem(item)
@@ -1273,9 +1547,9 @@ export default function MenuManagementScreen() {
                                       : theme.colors.success
                                   }
                                 />
-                              </TouchableOpacity>
+                              </SimplePressable>
                             )}
-                            <TouchableOpacity
+                            <SimplePressable
                               style={styles.iconButton}
                               onPress={() => handleEditItem(item, section)}
                             >
@@ -1284,8 +1558,30 @@ export default function MenuManagementScreen() {
                                 size={18}
                                 color={theme.colors.primary}
                               />
-                            </TouchableOpacity>
-                            <TouchableOpacity
+                            </SimplePressable>
+                            <SimplePressable
+                              style={styles.iconButton}
+                              onPress={() => handleMoveItem(section, item, "up")}
+                              disabled={section.items.indexOf(item) === 0}
+                            >
+                              <Ionicons
+                                name="chevron-up"
+                                size={16}
+                                color={section.items.indexOf(item) === 0 ? theme.colors.border : theme.colors.textSecondary}
+                              />
+                            </SimplePressable>
+                            <SimplePressable
+                              style={styles.iconButton}
+                              onPress={() => handleMoveItem(section, item, "down")}
+                              disabled={section.items.indexOf(item) === section.items.length - 1}
+                            >
+                              <Ionicons
+                                name="chevron-down"
+                                size={16}
+                                color={section.items.indexOf(item) === section.items.length - 1 ? theme.colors.border : theme.colors.textSecondary}
+                              />
+                            </SimplePressable>
+                            <SimplePressable
                               style={styles.iconButton}
                               onPress={() => handleDeleteItem(item)}
                             >
@@ -1294,14 +1590,14 @@ export default function MenuManagementScreen() {
                                 size={18}
                                 color={theme.colors.error}
                               />
-                            </TouchableOpacity>
+                            </SimplePressable>
                           </View>
                         </View>
                       ))
                     )}
 
                     {/* Add Item Button */}
-                    <TouchableOpacity
+                    <SimplePressable
                       style={[
                         styles.addItemButton,
                         { borderColor: theme.colors.border },
@@ -1321,7 +1617,7 @@ export default function MenuManagementScreen() {
                       >
                         Add Item
                       </Text>
-                    </TouchableOpacity>
+                    </SimplePressable>
                   </View>
                 ))
               )}
@@ -1348,6 +1644,7 @@ export default function MenuManagementScreen() {
               styles.modalHeader,
               {
                 backgroundColor: theme.colors.surface,
+                paddingTop: insets.top + 16,
                 borderBottomColor: theme.colors.border,
               },
             ]}
@@ -1355,13 +1652,19 @@ export default function MenuManagementScreen() {
             <ThemedText variant="title">
               {editingSection ? "Edit Section" : "New Section"}
             </ThemedText>
-            <TouchableOpacity onPress={() => setSectionModalVisible(false)}>
+            <SimplePressable
+              onPress={() => setSectionModalVisible(false)}
+              hitSlop={16}
+              style={{ padding: 4 }}
+            >
               <Ionicons name="close" size={28} color={theme.colors.text} />
-            </TouchableOpacity>
+            </SimplePressable>
           </View>
           <ScrollView
             style={styles.modalScroll}
             contentContainerStyle={styles.modalContent}
+            keyboardDismissMode="on-drag"
+            keyboardShouldPersistTaps="handled"
           >
             <ThemedText variant="subtitle" style={styles.label}>
               Section Name *
@@ -1406,7 +1709,7 @@ export default function MenuManagementScreen() {
               numberOfLines={3}
             />
 
-            <TouchableOpacity
+            <SimplePressable
               style={[
                 styles.saveButton,
                 { backgroundColor: theme.colors.primary },
@@ -1421,7 +1724,7 @@ export default function MenuManagementScreen() {
               >
                 {editingSection ? "Update Section" : "Create Section"}
               </Text>
-            </TouchableOpacity>
+            </SimplePressable>
           </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
@@ -1444,6 +1747,7 @@ export default function MenuManagementScreen() {
               styles.modalHeader,
               {
                 backgroundColor: theme.colors.surface,
+                paddingTop: insets.top + 16,
                 borderBottomColor: theme.colors.border,
               },
             ]}
@@ -1451,13 +1755,19 @@ export default function MenuManagementScreen() {
             <ThemedText variant="title">
               {editingItem ? "Edit Item" : "New Item"}
             </ThemedText>
-            <TouchableOpacity onPress={() => setItemModalVisible(false)}>
+            <SimplePressable
+              onPress={() => setItemModalVisible(false)}
+              hitSlop={16}
+              style={{ padding: 4 }}
+            >
               <Ionicons name="close" size={28} color={theme.colors.text} />
-            </TouchableOpacity>
+            </SimplePressable>
           </View>
           <ScrollView
             style={styles.modalScroll}
             contentContainerStyle={styles.modalContent}
+            keyboardDismissMode="on-drag"
+            keyboardShouldPersistTaps="handled"
           >
             <ThemedText variant="subtitle" style={styles.label}>
               Item Name *
@@ -1584,7 +1894,7 @@ export default function MenuManagementScreen() {
                 keyboardType="number-pad"
               />
               {!isOwnerOnly && (
-                <TouchableOpacity
+                <SimplePressable
                   style={[
                     styles.fetchNutritionButton,
                     {
@@ -1617,7 +1927,7 @@ export default function MenuManagementScreen() {
                       </Text>
                     </>
                   )}
-                </TouchableOpacity>
+                </SimplePressable>
               )}
             </View>
             {!isOwnerOnly && (
@@ -1633,7 +1943,7 @@ export default function MenuManagementScreen() {
             )}
 
             {/* Toggle Button for Nutrients */}
-            <TouchableOpacity
+            <SimplePressable
               style={[
                 styles.nutrientToggleButton,
                 {
@@ -1658,7 +1968,7 @@ export default function MenuManagementScreen() {
                   ? "Hide Detailed Nutrients"
                   : "Show Detailed Nutrients"}
               </Text>
-            </TouchableOpacity>
+            </SimplePressable>
 
             {/* Macronutrients Section */}
             {showNutrients && (
@@ -1919,7 +2229,7 @@ export default function MenuManagementScreen() {
                 "sesame",
                 "gluten",
               ].map((allergen) => (
-                <TouchableOpacity
+                <SimplePressable
                   key={allergen}
                   style={[
                     styles.allergenChip,
@@ -1958,11 +2268,11 @@ export default function MenuManagementScreen() {
                       color={theme.colors.warning}
                     />
                   )}
-                </TouchableOpacity>
+                </SimplePressable>
               ))}
             </View>
 
-            <TouchableOpacity
+            <SimplePressable
               style={styles.checkboxRow}
               onPress={() =>
                 setItemForm({ ...itemForm, is_popular: !itemForm.is_popular })
@@ -1984,9 +2294,9 @@ export default function MenuManagementScreen() {
               >
                 Mark as Popular Item
               </Text>
-            </TouchableOpacity>
+            </SimplePressable>
 
-            <TouchableOpacity
+            <SimplePressable
               style={styles.checkboxRow}
               onPress={() =>
                 setItemForm({
@@ -2022,9 +2332,9 @@ export default function MenuManagementScreen() {
                   etc.)
                 </Text>
               </View>
-            </TouchableOpacity>
+            </SimplePressable>
 
-            <TouchableOpacity
+            <SimplePressable
               style={styles.checkboxRow}
               onPress={() => {
                 const newHasVariants = !itemForm.has_variants;
@@ -2062,7 +2372,7 @@ export default function MenuManagementScreen() {
                   different prices
                 </Text>
               </View>
-            </TouchableOpacity>
+            </SimplePressable>
 
             {/* Show VariantManager if item has variants and is being edited */}
             {itemForm.has_variants && editingItem && (
@@ -2100,7 +2410,7 @@ export default function MenuManagementScreen() {
               </View>
             )}
 
-            <TouchableOpacity
+            <SimplePressable
               style={[
                 styles.saveButton,
                 { backgroundColor: theme.colors.primary },
@@ -2115,7 +2425,7 @@ export default function MenuManagementScreen() {
               >
                 {editingItem ? "Update Item" : "Create Item"}
               </Text>
-            </TouchableOpacity>
+            </SimplePressable>
           </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
@@ -2268,12 +2578,12 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     paddingHorizontal: 20,
-    paddingTop: 60,
+    paddingTop: 16,
     paddingBottom: 16,
     borderBottomWidth: 1,
   },
   modalScroll: { flex: 1 },
-  modalContent: { padding: 20 },
+  modalContent: { padding: 20, flexGrow: 1 },
   label: { marginBottom: 8, marginTop: 16 },
   input: {
     borderWidth: 1,
@@ -2408,3 +2718,4 @@ const styles = StyleSheet.create({
   },
   saveButtonText: { fontSize: 16, fontWeight: "bold" },
 });
+

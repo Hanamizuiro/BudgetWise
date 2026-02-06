@@ -24,9 +24,9 @@ import {
     ScrollView,
     StyleSheet,
     TextInput,
-    TouchableOpacity,
-    View,
+        View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function ChangePasswordScreen() {
@@ -156,12 +156,12 @@ export default function ChangePasswordScreen() {
         >
           {/* Header */}
           <View style={[styles.header, { borderBottomColor: colors.border }]}>
-            <TouchableOpacity
+            <SimplePressable
               onPress={() => router.back()}
               style={styles.backButton}
             >
               <Ionicons name="arrow-back" size={24} color={colors.text} />
-            </TouchableOpacity>
+            </SimplePressable>
             <ThemedText variant="h3" weight="bold">
               Change Password
             </ThemedText>
@@ -218,7 +218,7 @@ export default function ChangePasswordScreen() {
                         autoCapitalize="none"
                         editable={!isLoading}
                       />
-                      <TouchableOpacity
+                      <SimplePressable
                         onPress={() =>
                           setShowCurrentPassword(!showCurrentPassword)
                         }
@@ -229,7 +229,7 @@ export default function ChangePasswordScreen() {
                           size={20}
                           color={colors.textSecondary}
                         />
-                      </TouchableOpacity>
+                      </SimplePressable>
                     </View>
                     {errors.currentPassword && (
                       <ThemedText
@@ -276,7 +276,7 @@ export default function ChangePasswordScreen() {
                         autoCapitalize="none"
                         editable={!isLoading}
                       />
-                      <TouchableOpacity
+                      <SimplePressable
                         onPress={() => setShowNewPassword(!showNewPassword)}
                         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                       >
@@ -285,7 +285,7 @@ export default function ChangePasswordScreen() {
                           size={20}
                           color={colors.textSecondary}
                         />
-                      </TouchableOpacity>
+                      </SimplePressable>
                     </View>
                     {errors.newPassword && (
                       <ThemedText
@@ -332,7 +332,7 @@ export default function ChangePasswordScreen() {
                         autoCapitalize="none"
                         editable={!isLoading}
                       />
-                      <TouchableOpacity
+                      <SimplePressable
                         onPress={() =>
                           setShowConfirmPassword(!showConfirmPassword)
                         }
@@ -343,7 +343,7 @@ export default function ChangePasswordScreen() {
                           size={20}
                           color={colors.textSecondary}
                         />
-                      </TouchableOpacity>
+                      </SimplePressable>
                     </View>
                     {errors.confirmPassword && (
                       <ThemedText
@@ -405,7 +405,7 @@ export default function ChangePasswordScreen() {
             </View>
 
             {/* Change Password Button */}
-            <TouchableOpacity
+            <SimplePressable
               style={[
                 styles.changeButton,
                 { backgroundColor: colors.primary },
@@ -428,7 +428,7 @@ export default function ChangePasswordScreen() {
                   </ThemedText>
                 </>
               )}
-            </TouchableOpacity>
+            </SimplePressable>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -520,3 +520,4 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
 });
+

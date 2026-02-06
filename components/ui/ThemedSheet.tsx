@@ -9,7 +9,8 @@ import BottomSheet, {
     BottomSheetView,
 } from '@gorhom/bottom-sheet';
 import React, { forwardRef, useCallback, useImperativeHandle, useMemo, useRef } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View, ViewStyle } from 'react-native';
+import { StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // ============================================================================
@@ -139,7 +140,7 @@ export const ThemedSheet = forwardRef<ThemedSheetRef, ThemedSheetProps>(
                         ]}
                     >
                         <View style={styles.headerContent}>
-                            <TouchableOpacity
+                            <SimplePressable
                                 onPress={handleClose}
                                 style={styles.closeButton}
                                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -149,7 +150,7 @@ export const ThemedSheet = forwardRef<ThemedSheetRef, ThemedSheetProps>(
                                     size={24}
                                     color={theme.colors.textSecondary}
                                 />
-                            </TouchableOpacity>
+                            </SimplePressable>
                             <View style={styles.titleContainer}>
                                 {title && (
                                     <Text
@@ -271,15 +272,14 @@ export function SheetAction({
         : theme.colors.text;
 
     return (
-        <TouchableOpacity
+        <SimplePressable
             onPress={onPress}
             disabled={disabled}
             style={[
                 styles.action,
                 { backgroundColor: theme.colors.backgroundSecondary },
             ]}
-            activeOpacity={0.7}
-        >
+            >
             <View
                 style={[
                     styles.actionIcon,
@@ -323,7 +323,7 @@ export function SheetAction({
                 size={18}
                 color={theme.colors.textTertiary}
             />
-        </TouchableOpacity>
+        </SimplePressable>
     );
 }
 
@@ -408,3 +408,4 @@ const styles = StyleSheet.create({
 });
 
 export default ThemedSheet;
+

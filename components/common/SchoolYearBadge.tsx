@@ -20,10 +20,10 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TouchableOpacity,
-  View,
+    View,
   ViewStyle,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 export type SchoolYearBadgeSize = "small" | "medium" | "large";
 export type SchoolYearBadgeVariant = "compact" | "full" | "icon-only";
@@ -43,7 +43,7 @@ const SIZE_CONFIGS: Record<
   SchoolYearBadgeSize,
   { iconSize: number; fontSize: number; padding: number }
 > = {
-  small: { iconSize: 12, fontSize: 10, padding: 4 },
+  small: { iconSize: 11, fontSize: 9, padding: 3 },
   medium: { iconSize: 14, fontSize: 11, padding: 6 },
   large: { iconSize: 18, fontSize: 13, padding: 8 },
 };
@@ -186,7 +186,7 @@ export const SchoolYearBadge: React.FC<SchoolYearBadgeProps> = ({
                   color={badgeColor}
                 />
               </View>
-              <TouchableOpacity
+              <SimplePressable
                 onPress={() => setShowInfoModal(false)}
                 style={styles.closeButton}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -196,7 +196,7 @@ export const SchoolYearBadge: React.FC<SchoolYearBadgeProps> = ({
                   size={24}
                   color={theme.colors.textSecondary}
                 />
-              </TouchableOpacity>
+              </SimplePressable>
             </View>
 
             {/* Content */}
@@ -255,7 +255,7 @@ export const SchoolYearBadge: React.FC<SchoolYearBadgeProps> = ({
             </View>
 
             {/* Close button */}
-            <TouchableOpacity
+            <SimplePressable
               style={[
                 styles.modalButton,
                 { backgroundColor: theme.colors.primary },
@@ -263,7 +263,7 @@ export const SchoolYearBadge: React.FC<SchoolYearBadgeProps> = ({
               onPress={() => setShowInfoModal(false)}
             >
               <Text style={styles.modalButtonText}>Got it</Text>
-            </TouchableOpacity>
+            </SimplePressable>
           </View>
         </Pressable>
       </Modal>
@@ -344,3 +344,4 @@ const styles = StyleSheet.create({
 });
 
 export default SchoolYearBadge;
+

@@ -1,4 +1,5 @@
 import OptimizedImage from "@/components/common/OptimizedImage";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { DiningSpot } from "@/services/restaurantService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { CampusService } from "@/types";
@@ -13,7 +14,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
 
@@ -30,6 +30,7 @@ interface OverviewTabProps {
   useBottomSheet?: boolean; // Whether this is used in BottomSheet context
   imageHeight?: Animated.AnimatedInterpolation<number>; // Animated height for collapsing effect
   imageOpacity?: Animated.AnimatedInterpolation<number>; // Animated opacity for fade effect
+  scrollEnabled?: boolean;
 }
 
 // Helper to display price range - prioritize actual prices over static ranges
@@ -59,6 +60,7 @@ export default function OverviewTab({
   useBottomSheet = true,
   imageHeight,
   imageOpacity,
+  scrollEnabled = true,
 }: OverviewTabProps) {
   const { theme } = useTheme();
 
@@ -92,53 +94,28 @@ export default function OverviewTab({
       {!isCampusService(spot) && (
         <View style={styles.quickInfoRow}>
           {/* Price Card */}
-          <View
-            style={[
-              styles.quickInfoCard,
-              { backgroundColor: theme.colors.primary + "12" },
-            ]}
-          >
-            <View style={styles.quickInfoIconWrapper}>
-              <MaterialCommunityIcons
-                name="tag-outline"
-                size={18}
-                color={theme.colors.primary}
-              />
-            </View>
+          <View style={styles.quickInfoCard}>
+            <MaterialCommunityIcons
+              name="tag-outline"
+              size={20}
+              color={theme.colors.primary}
+            />
             <Text
-              style={[styles.quickInfoValue, { color: theme.colors.primary }]}
+              style={[styles.quickInfoValue, { color: theme.colors.text }]}
             >
               {getPriceRangeDisplay(spot)}
-            </Text>
-            <Text
-              style={[
-                styles.quickInfoLabel,
-                { color: theme.colors.textSecondary },
-              ]}
-            >
-              Price Range
             </Text>
           </View>
 
           {/* Rating Card */}
           {spot.average_rating !== undefined && spot.average_rating > 0 && (
-            <View
-              style={[styles.quickInfoCard, { backgroundColor: "#FFC10712" }]}
-            >
-              <View style={styles.quickInfoIconWrapper}>
-                <Ionicons name="star" size={16} color="#FFC107" />
-              </View>
-              <Text style={[styles.quickInfoValue, { color: "#E6A800" }]}>
+            <View style={styles.quickInfoCard}>
+              <Ionicons name="star" size={18} color="#FFC107" />
+              <Text style={[styles.quickInfoValue, { color: theme.colors.text }]}>
                 {spot.average_rating.toFixed(1)}
               </Text>
-              <Text
-                style={[
-                  styles.quickInfoLabel,
-                  { color: theme.colors.textSecondary },
-                ]}
-              >
-                {spot.total_reviews || 0}{" "}
-                {spot.total_reviews === 1 ? "review" : "reviews"}
+              <Text style={[styles.quickInfoLabel, { color: theme.colors.textSecondary, marginTop: 2 }]}>
+                ({spot.total_reviews || 0})
               </Text>
             </View>
           )}
@@ -159,13 +136,13 @@ export default function OverviewTab({
                 <View
                   style={[
                     styles.sectionIconWrapper,
-                    { backgroundColor: theme.colors.warning + "18" },
+                    { backgroundColor: theme.colors.primary + "12" },
                   ]}
                 >
                   <Ionicons
                     name="restaurant"
                     size={18}
-                    color={theme.colors.warning}
+                    color={theme.colors.primary}
                   />
                 </View>
                 <Text
@@ -178,17 +155,9 @@ export default function OverviewTab({
                 {categories.map((category, index) => (
                   <View
                     key={index}
-                    style={[
-                      styles.categoryChip,
-                      { backgroundColor: theme.colors.primary + "15" },
-                    ]}
+                    style={styles.categoryChip}
                   >
-                    <Text
-                      style={[
-                        styles.categoryChipText,
-                        { color: theme.colors.primary },
-                      ]}
-                    >
+                    <Text style={[styles.categoryChipText, { color: theme.colors.text }]}>
                       {category}
                     </Text>
                   </View>
@@ -212,13 +181,13 @@ export default function OverviewTab({
                 <View
                   style={[
                     styles.sectionIconWrapper,
-                    { backgroundColor: theme.colors.warning + "18" },
+                    { backgroundColor: theme.colors.primary + "12" },
                   ]}
                 >
                   <Ionicons
                     name="briefcase"
                     size={18}
-                    color={theme.colors.warning}
+                    color={theme.colors.primary}
                   />
                 </View>
                 <Text
@@ -229,17 +198,11 @@ export default function OverviewTab({
               </View>
               <View style={styles.categoryChipsContainer}>
                 {categories.map((category, index) => (
-                  <View
-                    key={index}
-                    style={[
-                      styles.categoryChip,
-                      { backgroundColor: theme.colors.primary + "15" },
-                    ]}
-                  >
+                  <View key={index} style={styles.categoryChip}>
                     <Text
                       style={[
                         styles.categoryChipText,
-                        { color: theme.colors.primary },
+                        { color: theme.colors.text },
                       ]}
                     >
                       {category
@@ -279,7 +242,7 @@ export default function OverviewTab({
             </Text>
           </View>
           <Text
-            style={[styles.description, { color: theme.colors.textSecondary }]}
+            style={[styles.description, { color: theme.colors.text }]}
           >
             {spot.description}
           </Text>
@@ -297,7 +260,7 @@ export default function OverviewTab({
       >
         {/* Address Row */}
         {spot.address && (
-          <TouchableOpacity
+          <SimplePressable
             style={styles.infoRow}
             onPress={() => {
               const query = encodeURIComponent(
@@ -309,8 +272,7 @@ export default function OverviewTab({
               });
               if (url) Linking.openURL(url).catch(() => {});
             }}
-            activeOpacity={0.7}
-          >
+            >
             <View
               style={[styles.infoIconWrapper, { backgroundColor: "#FF572218" }]}
             >
@@ -337,16 +299,15 @@ export default function OverviewTab({
               size={20}
               color={theme.colors.textSecondary}
             />
-          </TouchableOpacity>
+          </SimplePressable>
         )}
 
         {/* Phone Row */}
         {spot.phone && (
-          <TouchableOpacity
+          <SimplePressable
             style={styles.infoRow}
             onPress={() => Linking.openURL(`tel:${spot.phone}`).catch(() => {})}
-            activeOpacity={0.7}
-          >
+            >
             <View
               style={[
                 styles.infoIconWrapper,
@@ -373,12 +334,12 @@ export default function OverviewTab({
               size={20}
               color={theme.colors.textSecondary}
             />
-          </TouchableOpacity>
+          </SimplePressable>
         )}
 
         {/* Website Row */}
         {spot.website && (
-          <TouchableOpacity
+          <SimplePressable
             style={styles.infoRow}
             onPress={() => {
               const url = spot.website?.startsWith("http")
@@ -388,8 +349,7 @@ export default function OverviewTab({
                 logger.error("[OverviewTab] Failed to open URL:", err),
               );
             }}
-            activeOpacity={0.7}
-          >
+            >
             <View
               style={[
                 styles.infoIconWrapper,
@@ -419,7 +379,7 @@ export default function OverviewTab({
               size={20}
               color={theme.colors.textSecondary}
             />
-          </TouchableOpacity>
+          </SimplePressable>
         )}
 
         {/* Hours Row */}
@@ -447,14 +407,15 @@ export default function OverviewTab({
         )}
       </View>
 
-      {/* Foodpanda Button */}
-      {spot.foodpanda_url && (
-        <TouchableOpacity
+      {/* Foodpanda Button - Only for dining spots */}
+      {!isCampusService(spot) && (spot as DiningSpot).foodpanda_url && (
+        <SimplePressable
           style={styles.foodpandaButton}
           onPress={() => {
-            const cleaned = spot.foodpanda_url?.startsWith("http")
-              ? spot.foodpanda_url
-              : `https://${spot.foodpanda_url}`;
+            const url = (spot as DiningSpot).foodpanda_url;
+            const cleaned = url?.startsWith("http")
+              ? url
+              : `https://${url}`;
             if (cleaned) {
               Linking.openURL(cleaned).catch((err) =>
                 logger.error(
@@ -464,12 +425,11 @@ export default function OverviewTab({
               );
             }
           }}
-          activeOpacity={0.8}
-        >
+          >
           <Ionicons name="fast-food" size={20} color="#fff" />
           <Text style={styles.foodpandaButtonText}>Order on Foodpanda</Text>
           <Ionicons name="open-outline" size={18} color="#fff" />
-        </TouchableOpacity>
+        </SimplePressable>
       )}
     </View>
   );
@@ -480,6 +440,11 @@ export default function OverviewTab({
   }
 
   // Outside BottomSheet, wrap in ScrollView
+  // Outside BottomSheet, wrap in ScrollView based on scrollEnabled
+  if (scrollEnabled === false) {
+    return <View style={styles.scrollContent}>{content}</View>;
+  }
+
   return (
     <ScrollView
       showsVerticalScrollIndicator={false}
@@ -492,87 +457,126 @@ export default function OverviewTab({
 
 const styles = StyleSheet.create({
   scrollContent: {
-    paddingBottom: 100,
+    paddingBottom: 120,
+    backgroundColor: '#FAFAFA', // Light bg
   },
   imageContainer: {
     position: "relative",
-    marginBottom: 16,
-    borderRadius: 16,
+    marginBottom: 20, // Increased margin
+    borderRadius: 0, // Edge to edge or ... let's keep it safe? No, let's keep radius but maybe less? 
+    // Actually, in bottom sheet it's usually edge-to-edge if at top, but here it's inside content.
+    // Let's keep radius but add shadow.
+    marginHorizontal: 20, // Add margin if we want it to look like a card inside
+    marginTop: 20,
     overflow: "hidden",
-    height: 160,
+    height: 180,
+    // Shadow
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 4,
+    backgroundColor: 'white',
   },
   image: {
     width: "100%",
     height: "100%",
-    borderRadius: 16,
+    borderRadius: 0, // Container handles radius
   },
   imageGradient: {
     position: "absolute",
     bottom: 0,
     left: 0,
     right: 0,
-    height: 50,
+    height: 60,
   },
-  // Quick Info Cards - Compact
+  // Quick Info Cards - Premium
   quickInfoRow: {
     flexDirection: "row",
-    gap: 10,
-    marginBottom: 20,
+    gap: 12,
+    marginBottom: 24,
+    paddingHorizontal: 20,
   },
   quickInfoCard: {
     flex: 1,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 12,
+    flexDirection: 'row',
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+    borderRadius: 16,
     alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: 'white',
+    gap: 8,
+    // Premium Shadow like About card
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 3,
   },
   quickInfoIconWrapper: {
-    marginBottom: 4,
+    marginBottom: 8,
+    width: 40,
+    height: 40,
+    borderRadius: 20, // Circle
+    backgroundColor: '#F3F4F6', // Light gray default, overridden inline
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   quickInfoValue: {
     fontSize: 16,
     fontWeight: "700",
-    letterSpacing: -0.2,
-    marginBottom: 2,
+    letterSpacing: -0.3,
   },
   quickInfoLabel: {
-    fontSize: 10,
-    fontWeight: "500",
+    fontSize: 11,
+    fontWeight: "600",
     textTransform: "uppercase",
-    letterSpacing: 0.4,
+    letterSpacing: 0.5,
   },
   // Sections
   section: {
-    marginBottom: 24,
+    marginBottom: 32,
   },
   sectionHeader: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: 12,
-    gap: 10,
+    marginBottom: 16,
+    gap: 12,
+    paddingHorizontal: 20,
   },
   sectionIconWrapper: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
   },
   sectionTitle: {
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: "700",
-    letterSpacing: 0.2,
+    letterSpacing: -0.3,
   },
   categoryChipsContainer: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 8,
-    marginLeft: 46,
+    gap: 10,
+    paddingHorizontal: 20, // Align with content
+    marginLeft: 0, // Reset indentation
   },
   categoryChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 12, // Slightly less rounded for a "card" feel
+    backgroundColor: 'white',
+    borderWidth: 1,
+    borderColor: '#E5E7EB', // Subtle border
+    // Minimal shadow
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.03,
+    shadowRadius: 2,
+    elevation: 1,
   },
   categoryChipText: {
     fontSize: 13,
@@ -580,31 +584,50 @@ const styles = StyleSheet.create({
   },
   // Description Card
   descriptionCard: {
-    padding: 16,
+    padding: 20,
     borderRadius: 16,
-    marginBottom: 20,
+    marginBottom: 24,
+    marginHorizontal: 20,
+    backgroundColor: 'white',
+    // Shadow
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 2,
   },
   description: {
     fontSize: 15,
     lineHeight: 24,
-    marginLeft: 46,
+    marginLeft: 0, // Reset
+    marginTop: 8,
   },
-  // Info Card - No border for consistent look
+  // Info Card
   infoCard: {
     borderRadius: 16,
-    marginBottom: 20,
+    marginBottom: 24,
+    marginHorizontal: 20,
     overflow: "hidden",
+    backgroundColor: 'white',
+    // Shadow
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 2,
   },
   infoRow: {
     flexDirection: "row",
     alignItems: "center",
-    padding: 14,
-    gap: 12,
+    padding: 16,
+    gap: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#f0f0f0',
   },
   infoIconWrapper: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -612,15 +635,16 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   infoLabel: {
-    fontSize: 12,
-    fontWeight: "500",
+    fontSize: 11,
+    fontWeight: "600",
     marginBottom: 2,
     textTransform: "uppercase",
-    letterSpacing: 0.3,
+    letterSpacing: 0.5,
   },
   infoValue: {
     fontSize: 15,
-    fontWeight: "500",
+    fontWeight: "600",
+    color: '#333',
   },
   // Foodpanda Button
   foodpandaButton: {
@@ -628,20 +652,23 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#D70F64",
-    paddingVertical: 16,
+    paddingVertical: 18,
     paddingHorizontal: 24,
-    borderRadius: 14,
+    borderRadius: 100, // Pill
     gap: 10,
-    marginBottom: 20,
+    marginBottom: 32,
+    marginHorizontal: 20,
     shadowColor: "#D70F64",
-    shadowOffset: { width: 0, height: 4 },
+    shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 5,
+    shadowRadius: 12,
+    elevation: 6,
   },
   foodpandaButtonText: {
     color: "#fff",
     fontSize: 16,
     fontWeight: "700",
+    letterSpacing: 0.3,
   },
 });
+

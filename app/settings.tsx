@@ -51,9 +51,9 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
-  View,
+    View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -462,13 +462,13 @@ export default function SettingsScreen() {
       {AlertComponent}
       {/* Header */}
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
-        <TouchableOpacity
+        <SimplePressable
           onPress={() => router.back()}
           style={styles.backButton}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
           <Ionicons name="arrow-back" size={24} color={colors.text} />
-        </TouchableOpacity>
+        </SimplePressable>
         <ThemedText variant="h3" weight="bold">
           Settings
         </ThemedText>
@@ -537,7 +537,7 @@ export default function SettingsScreen() {
           </ThemedText>
           <ThemedCard variant="default" style={styles.card}>
             {/* Offline Maps */}
-            <TouchableOpacity
+            <SimplePressable
               style={styles.settingRow}
               onPress={() => setShowOfflineMapsModal(true)}
             >
@@ -568,7 +568,7 @@ export default function SettingsScreen() {
                 size={20}
                 color={colors.textSecondary}
               />
-            </TouchableOpacity>
+            </SimplePressable>
 
             {/* Map Style Selector */}
             <View
@@ -625,7 +625,7 @@ export default function SettingsScreen() {
                   },
                   { key: "dark" as const, label: "Dark", icon: "moon-outline" },
                 ].map((style) => (
-                  <TouchableOpacity
+                  <SimplePressable
                     key={style.key}
                     style={[
                       styles.mapStyleOption,
@@ -656,7 +656,7 @@ export default function SettingsScreen() {
                     >
                       {style.label}
                     </ThemedText>
-                  </TouchableOpacity>
+                  </SimplePressable>
                 ))}
               </View>
             </View>
@@ -755,7 +755,7 @@ export default function SettingsScreen() {
             SECURITY
           </ThemedText>
           <ThemedCard variant="default" style={styles.card}>
-            <TouchableOpacity
+            <SimplePressable
               style={styles.settingRow}
               onPress={handleChangePassword}
             >
@@ -786,7 +786,7 @@ export default function SettingsScreen() {
                 size={20}
                 color={colors.textSecondary}
               />
-            </TouchableOpacity>
+            </SimplePressable>
           </ThemedCard>
         </Animated.View>
 
@@ -805,7 +805,7 @@ export default function SettingsScreen() {
               COLLABORATION
             </ThemedText>
             <ThemedCard variant="default" style={styles.card}>
-              <TouchableOpacity
+              <SimplePressable
                 style={styles.settingRow}
                 onPress={() => setJoinModalVisible(true)}
               >
@@ -836,7 +836,7 @@ export default function SettingsScreen() {
                   size={20}
                   color={colors.textSecondary}
                 />
-              </TouchableOpacity>
+              </SimplePressable>
 
               {collaborations.length > 0 && (
                 <>
@@ -881,7 +881,7 @@ export default function SettingsScreen() {
                             </ThemedText>
                           </View>
                         </View>
-                        <TouchableOpacity
+                        <SimplePressable
                           onPress={() => handleLeaveCollaboration(collab)}
                           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                         >
@@ -890,7 +890,7 @@ export default function SettingsScreen() {
                             size={20}
                             color={colors.error}
                           />
-                        </TouchableOpacity>
+                        </SimplePressable>
                       </View>
                     </React.Fragment>
                   ))}
@@ -914,7 +914,7 @@ export default function SettingsScreen() {
             SUPPORT
           </ThemedText>
           <ThemedCard variant="default" style={styles.card}>
-            <TouchableOpacity
+            <SimplePressable
               style={styles.settingRow}
               onPress={handleHelpSupport}
             >
@@ -945,13 +945,13 @@ export default function SettingsScreen() {
                 size={20}
                 color={colors.textSecondary}
               />
-            </TouchableOpacity>
+            </SimplePressable>
 
             <View
               style={[styles.divider, { backgroundColor: colors.border }]}
             />
 
-            <TouchableOpacity style={styles.settingRow} onPress={handleAbout}>
+            <SimplePressable style={styles.settingRow} onPress={handleAbout}>
               <View style={styles.settingLeft}>
                 <View
                   style={[
@@ -979,7 +979,7 @@ export default function SettingsScreen() {
                 size={20}
                 color={colors.textSecondary}
               />
-            </TouchableOpacity>
+            </SimplePressable>
           </ThemedCard>
         </Animated.View>
 
@@ -997,7 +997,7 @@ export default function SettingsScreen() {
             LEGAL
           </ThemedText>
           <ThemedCard variant="default" style={styles.card}>
-            <TouchableOpacity
+            <SimplePressable
               style={styles.settingRow}
               onPress={handlePrivacyPolicy}
             >
@@ -1028,13 +1028,13 @@ export default function SettingsScreen() {
                 size={20}
                 color={colors.textSecondary}
               />
-            </TouchableOpacity>
+            </SimplePressable>
 
             <View
               style={[styles.divider, { backgroundColor: colors.border }]}
             />
 
-            <TouchableOpacity
+            <SimplePressable
               style={styles.settingRow}
               onPress={handleTermsOfService}
             >
@@ -1065,7 +1065,7 @@ export default function SettingsScreen() {
                 size={20}
                 color={colors.textSecondary}
               />
-            </TouchableOpacity>
+            </SimplePressable>
           </ThemedCard>
         </Animated.View>
 
@@ -1083,7 +1083,7 @@ export default function SettingsScreen() {
             DANGER ZONE
           </ThemedText>
           <ThemedCard variant="default" style={styles.card}>
-            <TouchableOpacity
+            <SimplePressable
               style={styles.settingRow}
               onPress={handleDeleteAccount}
             >
@@ -1118,7 +1118,7 @@ export default function SettingsScreen() {
                 size={20}
                 color={colors.textSecondary}
               />
-            </TouchableOpacity>
+            </SimplePressable>
           </ThemedCard>
         </Animated.View>
 
@@ -1167,12 +1167,12 @@ export default function SettingsScreen() {
             <ThemedText variant="h3" weight="bold">
               Offline Maps
             </ThemedText>
-            <TouchableOpacity
+            <SimplePressable
               onPress={() => setShowOfflineMapsModal(false)}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
               <Ionicons name="close" size={24} color={colors.text} />
-            </TouchableOpacity>
+            </SimplePressable>
           </View>
           <View style={{ flex: 1, padding: 16 }}>
             <OfflineMapSettings />
@@ -1203,7 +1203,7 @@ export default function SettingsScreen() {
               <ThemedText variant="h3" weight="bold">
                 Join a Store
               </ThemedText>
-              <TouchableOpacity
+              <SimplePressable
                 onPress={() => {
                   setJoinModalVisible(false);
                   resetInviteForm();
@@ -1211,7 +1211,7 @@ export default function SettingsScreen() {
                 disabled={isJoining}
               >
                 <Ionicons name="close" size={28} color={colors.text} />
-              </TouchableOpacity>
+              </SimplePressable>
             </View>
 
             <View style={styles.modalContent}>
@@ -1263,7 +1263,7 @@ export default function SettingsScreen() {
                 />
               </View>
 
-              <TouchableOpacity
+              <SimplePressable
                 style={[
                   styles.joinButton,
                   { backgroundColor: isJoining ? "#BDBDBD" : colors.primary },
@@ -1274,9 +1274,9 @@ export default function SettingsScreen() {
                 <Text style={styles.deleteButtonText}>
                   {isJoining ? "Joining..." : "Join Store"}
                 </Text>
-              </TouchableOpacity>
+              </SimplePressable>
 
-              <TouchableOpacity
+              <SimplePressable
                 style={[styles.cancelButton, { borderColor: colors.border }]}
                 onPress={() => {
                   setJoinModalVisible(false);
@@ -1287,7 +1287,7 @@ export default function SettingsScreen() {
                 <ThemedText variant="body" weight="medium" color="secondary">
                   Cancel
                 </ThemedText>
-              </TouchableOpacity>
+              </SimplePressable>
             </View>
           </SafeAreaView>
         </KeyboardAvoidingView>
@@ -1316,7 +1316,7 @@ export default function SettingsScreen() {
               <ThemedText variant="h3" weight="bold">
                 Confirm Deletion
               </ThemedText>
-              <TouchableOpacity
+              <SimplePressable
                 onPress={() => {
                   setDeleteModalVisible(false);
                   resetDeleteForm();
@@ -1324,7 +1324,7 @@ export default function SettingsScreen() {
                 disabled={isDeleting}
               >
                 <Ionicons name="close" size={28} color={colors.text} />
-              </TouchableOpacity>
+              </SimplePressable>
             </View>
 
             <View style={styles.modalContent}>
@@ -1368,7 +1368,7 @@ export default function SettingsScreen() {
                 />
               </View>
 
-              <TouchableOpacity
+              <SimplePressable
                 style={[
                   styles.deleteButton,
                   { backgroundColor: isDeleting ? "#BDBDBD" : "#D32F2F" },
@@ -1379,9 +1379,9 @@ export default function SettingsScreen() {
                 <Text style={styles.deleteButtonText}>
                   {isDeleting ? "Deleting Account..." : "Delete My Account"}
                 </Text>
-              </TouchableOpacity>
+              </SimplePressable>
 
-              <TouchableOpacity
+              <SimplePressable
                 style={[styles.cancelButton, { borderColor: colors.border }]}
                 onPress={() => {
                   setDeleteModalVisible(false);
@@ -1392,7 +1392,7 @@ export default function SettingsScreen() {
                 <ThemedText variant="body" weight="medium" color="secondary">
                   Cancel
                 </ThemedText>
-              </TouchableOpacity>
+              </SimplePressable>
             </View>
           </SafeAreaView>
         </KeyboardAvoidingView>
@@ -1421,14 +1421,14 @@ export default function SettingsScreen() {
               <ThemedText variant="h3" weight="bold">
                 Help & Support
               </ThemedText>
-              <TouchableOpacity
+              <SimplePressable
                 onPress={() => {
                   setHelpModalVisible(false);
                   resetSupportForm();
                 }}
               >
                 <Ionicons name="close" size={28} color={colors.text} />
-              </TouchableOpacity>
+              </SimplePressable>
             </View>
 
             <ScrollView
@@ -1461,7 +1461,7 @@ export default function SettingsScreen() {
                   What can we help you with?
                 </ThemedText>
                 <View style={styles.supportTypeContainer}>
-                  <TouchableOpacity
+                  <SimplePressable
                     style={[
                       styles.supportTypeButton,
                       {
@@ -1493,9 +1493,9 @@ export default function SettingsScreen() {
                     >
                       Bug
                     </Text>
-                  </TouchableOpacity>
+                  </SimplePressable>
 
-                  <TouchableOpacity
+                  <SimplePressable
                     style={[
                       styles.supportTypeButton,
                       {
@@ -1533,9 +1533,9 @@ export default function SettingsScreen() {
                     >
                       Feedback
                     </Text>
-                  </TouchableOpacity>
+                  </SimplePressable>
 
-                  <TouchableOpacity
+                  <SimplePressable
                     style={[
                       styles.supportTypeButton,
                       {
@@ -1573,7 +1573,7 @@ export default function SettingsScreen() {
                     >
                       Question
                     </Text>
-                  </TouchableOpacity>
+                  </SimplePressable>
                 </View>
               </View>
 
@@ -1634,7 +1634,7 @@ export default function SettingsScreen() {
                 />
               </View>
 
-              <TouchableOpacity
+              <SimplePressable
                 style={[styles.joinButton, { backgroundColor: colors.primary }]}
                 onPress={handleSupportSubmit(onSubmitSupport)}
               >
@@ -1645,9 +1645,9 @@ export default function SettingsScreen() {
                   style={{ marginRight: 8 }}
                 />
                 <Text style={styles.deleteButtonText}>Send</Text>
-              </TouchableOpacity>
+              </SimplePressable>
 
-              <TouchableOpacity
+              <SimplePressable
                 style={[
                   styles.cancelButton,
                   { borderColor: colors.border, marginBottom: 40 },
@@ -1660,7 +1660,7 @@ export default function SettingsScreen() {
                 <ThemedText variant="body" weight="medium" color="secondary">
                   Cancel
                 </ThemedText>
-              </TouchableOpacity>
+              </SimplePressable>
             </ScrollView>
           </SafeAreaView>
         </KeyboardAvoidingView>
@@ -1873,3 +1873,4 @@ const styles = StyleSheet.create({
     borderColor: "transparent",
   },
 });
+

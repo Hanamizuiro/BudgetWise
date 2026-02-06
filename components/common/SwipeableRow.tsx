@@ -15,10 +15,10 @@ import {
     StyleProp,
     StyleSheet,
     Text,
-    TouchableOpacity,
-    View,
+        View,
     ViewStyle,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
     runOnJS,
@@ -191,15 +191,14 @@ export default function SwipeableRow({
   }, [translateX]);
 
   const renderAction = (action: SwipeAction, index: number) => (
-    <TouchableOpacity
+    <SimplePressable
       key={index}
       style={[
         styles.actionButton,
         { width: actionWidth, backgroundColor: action.backgroundColor },
       ]}
       onPress={() => handleActionPress(action)}
-      activeOpacity={0.8}
-    >
+      >
       <Ionicons
         name={action.icon}
         size={24}
@@ -210,7 +209,7 @@ export default function SwipeableRow({
           {action.label}
         </Text>
       )}
-    </TouchableOpacity>
+    </SimplePressable>
   );
 
   return (
@@ -238,9 +237,9 @@ export default function SwipeableRow({
             animatedRowStyle,
           ]}
         >
-          <TouchableOpacity activeOpacity={1} onPress={closeSwipe}>
+          <SimplePressable onPress={closeSwipe}>
             {children}
-          </TouchableOpacity>
+          </SimplePressable>
         </Animated.View>
       </GestureDetector>
     </View>
@@ -326,3 +325,4 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
 });
+

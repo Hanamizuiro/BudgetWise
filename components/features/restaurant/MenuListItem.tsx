@@ -15,12 +15,12 @@ import { menuItemLabel } from "@/utils/accessibility";
 import { Ionicons } from "@expo/vector-icons";
 import React, { memo, useCallback } from "react";
 import {
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    ScrollView,
+    StyleSheet,
+    Text,
+        View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 interface MenuListItemProps {
   item: MenuItem;
@@ -132,7 +132,7 @@ const MenuListItem = memo<MenuListItemProps>(
                 {variants.map((variant) => {
                   const isSelected = variant.id === selectedVariantId;
                   return (
-                    <TouchableOpacity
+                    <SimplePressable
                       key={variant.id}
                       style={[
                         styles.variantChip,
@@ -170,7 +170,7 @@ const MenuListItem = memo<MenuListItemProps>(
                       >
                         ₱{variant.price.toFixed(0)}
                       </Text>
-                    </TouchableOpacity>
+                    </SimplePressable>
                   );
                 })}
               </ScrollView>
@@ -190,13 +190,13 @@ const MenuListItem = memo<MenuListItemProps>(
           <View style={styles.detailsRow}>
             {/* Calories */}
             {item.calories != null && item.calories > 0 && (
-              <TouchableOpacity
+              <SimplePressable
                 onPress={handleNutritionPress}
                 style={styles.calorieButton}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
                 <CalorieDisplay calories={item.calories} compact />
-              </TouchableOpacity>
+              </SimplePressable>
             )}
 
             {/* Spice Level */}
@@ -270,20 +270,27 @@ MenuListItem.displayName = "MenuListItem";
 const styles = StyleSheet.create({
   container: {
     marginHorizontal: 16,
-    marginBottom: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    overflow: "hidden",
+    marginBottom: 16,
+    borderRadius: 16,
+    backgroundColor: 'white', // Will be overridden by theme.colors.surface
+    // Premium Card Shadow
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
+    borderWidth: 0, // Remove border
   },
   highlighted: {
-    borderWidth: 2,
+    borderColor: 'transparent', // Highlight handled by background or subtle border
+    borderWidth: 2, // Only for highlighted state
   },
   image: {
     width: "100%",
-    height: 120,
+    height: 180, // Taller image for better visual impact
   },
   content: {
-    padding: 12,
+    padding: 16,
   },
   headerRow: {
     flexDirection: "row",
@@ -293,89 +300,104 @@ const styles = StyleSheet.create({
   },
   nameContainer: {
     flex: 1,
-    marginRight: 12,
+    marginRight: 16,
   },
   name: {
-    fontSize: 16,
-    fontWeight: "600",
+    fontSize: 18, // Larger title
+    fontWeight: "700", // Bolder
+    lineHeight: 24,
+    marginBottom: 4,
   },
   unavailableBadge: {
     alignSelf: "flex-start",
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    marginTop: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 100, // Pill shape
+    marginTop: 6,
   },
   unavailableText: {
-    fontSize: 10,
+    fontSize: 11,
     color: "#fff",
-    fontWeight: "600",
+    fontWeight: "700",
+    letterSpacing: 0.5,
   },
   price: {
     fontSize: 18,
     fontWeight: "700",
+    letterSpacing: -0.5,
   },
   variantsContainer: {
-    marginBottom: 8,
-    marginHorizontal: -4,
+    marginBottom: 12,
+    marginHorizontal: -16, // Bleed to edge for scroll
   },
   variantsContent: {
-    paddingHorizontal: 4,
+    paddingHorizontal: 16,
     gap: 8,
   },
   variantChip: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 100, // Pill shape
     borderWidth: 1,
     gap: 6,
   },
   variantText: {
-    fontSize: 12,
-    fontWeight: "500",
+    fontSize: 13,
+    fontWeight: "600",
   },
   variantPrice: {
-    fontSize: 12,
-    fontWeight: "600",
+    fontSize: 13,
+    fontWeight: "700",
   },
   detailsRow: {
     flexDirection: "row",
     alignItems: "center",
     flexWrap: "wrap",
-    gap: 8,
-    marginTop: 8,
+    gap: 10,
+    marginTop: 12,
   },
   calorieButton: {
     flexDirection: "row",
     alignItems: "center",
+    backgroundColor: 'transparent',
   },
   spiceIndicator: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 2,
+    gap: 4,
+    backgroundColor: '#FFEBEE', // Very light red background
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
   },
   spiceText: {
     fontSize: 12,
+    fontWeight: '600',
+    color: '#D32F2F',
   },
   dietaryTags: {
     flexDirection: "row",
-    gap: 4,
+    gap: 6,
   },
   dietaryTag: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 100,
     borderWidth: 1,
   },
   dietaryTagText: {
-    fontSize: 10,
-    fontWeight: "500",
+    fontSize: 11,
+    fontWeight: "600",
   },
   allergenContainer: {
-    marginTop: 8,
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(0,0,0,0.05)', // Very subtle divider
   },
 });
 
 export default MenuListItem;
+

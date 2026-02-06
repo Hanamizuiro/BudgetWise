@@ -17,9 +17,9 @@ import {
     Image,
     StyleSheet,
     Text,
-    TouchableOpacity,
-    View,
+        View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import Animated, {
     useAnimatedStyle,
     useSharedValue,
@@ -82,13 +82,13 @@ export default function ImageUploadProgress({
             <ActivityIndicator size="small" color="#FFFFFF" />
             <Text style={styles.statusText}>{progress}%</Text>
             {onCancel && (
-              <TouchableOpacity
+              <SimplePressable
                 style={styles.cancelButton}
                 onPress={onCancel}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
                 <Ionicons name="close-circle" size={20} color="#FFFFFF" />
-              </TouchableOpacity>
+              </SimplePressable>
             )}
           </View>
         );
@@ -108,13 +108,13 @@ export default function ImageUploadProgress({
               {errorMessage || "Upload failed"}
             </Text>
             {onRetry && (
-              <TouchableOpacity
+              <SimplePressable
                 style={styles.retryButton}
                 onPress={onRetry}
               >
                 <Ionicons name="refresh" size={16} color="#FFFFFF" />
                 <Text style={styles.retryText}>Retry</Text>
-              </TouchableOpacity>
+              </SimplePressable>
             )}
           </View>
         );
@@ -328,3 +328,4 @@ const styles = StyleSheet.create({
     gap: 8,
   },
 });
+

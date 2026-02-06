@@ -6,13 +6,13 @@ import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import {
     ActivityIndicator,
-    TouchableOpacity,
-    TouchableOpacityProps,
+        SimplePressableProps,
     ViewStyle,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { ThemedText } from "./ThemedText";
 
-interface ThemedButtonProps extends TouchableOpacityProps {
+interface ThemedButtonProps extends SimplePressableProps {
   children: React.ReactNode;
   variant?: "primary" | "secondary" | "outline" | "ghost";
   size?: "small" | "medium" | "large";
@@ -113,7 +113,7 @@ export function ThemedButton({
   };
 
   return (
-    <TouchableOpacity
+    <SimplePressable
       style={[
         {
           flexDirection: "row",
@@ -128,7 +128,6 @@ export function ThemedButton({
         style,
       ]}
       disabled={disabled || loading}
-      activeOpacity={0.7}
       {...props}
     >
       {loading ? (
@@ -146,8 +145,9 @@ export function ThemedButton({
           {renderRightIcon()}
         </>
       )}
-    </TouchableOpacity>
+    </SimplePressable>
   );
 }
 
 export default ThemedButton;
+

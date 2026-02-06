@@ -2,7 +2,8 @@ import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { PriceHistoryRecord } from "@/services/priceHistoryService";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useMemo, useState } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 interface PriceHistoryChartsProps {
   priceHistory: PriceHistoryRecord[];
@@ -296,7 +297,7 @@ export default function PriceHistoryCharts({
     <View style={styles.container}>
       {/* Chart Type Toggle */}
       <View style={styles.toggleContainer}>
-        <TouchableOpacity
+        <SimplePressable
           style={[
             styles.toggleButton,
             chartType === "line" && { backgroundColor: theme.colors.primary },
@@ -316,8 +317,8 @@ export default function PriceHistoryCharts({
           >
             Trend
           </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
+        </SimplePressable>
+        <SimplePressable
           style={[
             styles.toggleButton,
             chartType === "bar" && { backgroundColor: theme.colors.primary },
@@ -337,7 +338,7 @@ export default function PriceHistoryCharts({
           >
             Changes
           </Text>
-        </TouchableOpacity>
+        </SimplePressable>
       </View>
 
       {/* Item Selector for Line Chart */}
@@ -353,7 +354,7 @@ export default function PriceHistoryCharts({
           </Text>
           <View style={styles.itemChips}>
             {items.slice(0, 5).map((item, idx) => (
-              <TouchableOpacity
+              <SimplePressable
                 key={item}
                 style={[
                   styles.itemChip,
@@ -380,7 +381,7 @@ export default function PriceHistoryCharts({
                 >
                   {item.length > 12 ? item.substring(0, 12) + "..." : item}
                 </Text>
-              </TouchableOpacity>
+              </SimplePressable>
             ))}
           </View>
         </View>
@@ -630,3 +631,4 @@ const simpleChartStyles = StyleSheet.create({
     borderRadius: 3,
   },
 });
+

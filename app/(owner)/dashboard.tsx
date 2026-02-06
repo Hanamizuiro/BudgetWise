@@ -56,9 +56,9 @@ import {
   StyleSheet,
   Switch,
   Text,
-  TouchableOpacity,
-  View,
+    View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 type RestaurantStats = {
@@ -313,7 +313,13 @@ export default function OwnerDashboardScreen() {
                 message: `"${selectedRestaurant?.name}" has been permanently deleted`,
                 type: "success",
               });
-              router.back();
+              setSelectedRestaurant(null);
+              setRestaurantStats(null);
+              setPriceHistory([]);
+              setMenuStability([]);
+              setCollaborators([]);
+              setInviteCode(null);
+              await loadRestaurants();
             } else {
               haptics.error();
               showToast({
@@ -1256,12 +1262,12 @@ export default function OwnerDashboardScreen() {
       >
         {AlertComponent}
         <View style={[styles.header, { borderBottomColor: colors.border }]}>
-          <TouchableOpacity
+          <SimplePressable
             onPress={() => router.back()}
             style={styles.backButton}
           >
             <Ionicons name="arrow-back" size={24} color={colors.text} />
-          </TouchableOpacity>
+          </SimplePressable>
           <View style={{ flex: 1, alignItems: "center" }}>
             <ThemedText variant="h3" weight="bold">
               Select Restaurant
@@ -1278,7 +1284,7 @@ export default function OwnerDashboardScreen() {
             Select a restaurant to manage as admin
           </ThemedText>
           {restaurants.map((restaurant) => (
-            <TouchableOpacity
+            <SimplePressable
               key={restaurant.id}
               style={[
                 styles.restaurantCard,
@@ -1302,7 +1308,7 @@ export default function OwnerDashboardScreen() {
                 size={20}
                 color={colors.textSecondary}
               />
-            </TouchableOpacity>
+            </SimplePressable>
           ))}
         </ScrollView>
       </SafeAreaView>
@@ -1338,13 +1344,13 @@ export default function OwnerDashboardScreen() {
             You don't have any approved eateries yet. Submit an eatery to get
             started!
           </ThemedText>
-          <TouchableOpacity
+          <SimplePressable
             style={[styles.submitButton, { backgroundColor: colors.primary }]}
             onPress={() => safePush("/submit-spot")}
           >
             <Ionicons name="add-circle-outline" size={24} color="white" />
             <Text style={styles.submitButtonText}>Submit Eatery</Text>
-          </TouchableOpacity>
+          </SimplePressable>
         </View>
       </SafeAreaView>
     );
@@ -1401,15 +1407,15 @@ export default function OwnerDashboardScreen() {
               </View>
               {/* Admin mode: show change button, Owner mode: show swap if multiple */}
               {isAdminMode ? (
-                <TouchableOpacity onPress={() => setSelectedRestaurant(null)}>
+                <SimplePressable onPress={() => setSelectedRestaurant(null)}>
                   <Ionicons
                     name="swap-horizontal"
                     size={24}
                     color={colors.primary}
                   />
-                </TouchableOpacity>
+                </SimplePressable>
               ) : restaurants.length > 1 ? (
-                <TouchableOpacity
+                <SimplePressable
                   onPress={() => {
                     const currentIndex = restaurants.findIndex(
                       (r) => r.id === selectedRestaurant?.id,
@@ -1423,7 +1429,7 @@ export default function OwnerDashboardScreen() {
                     size={24}
                     color={colors.primary}
                   />
-                </TouchableOpacity>
+                </SimplePressable>
               ) : null}
             </View>
           </View>
@@ -1493,7 +1499,7 @@ export default function OwnerDashboardScreen() {
 
         {/* Quick Actions */}
         <View style={styles.actionsGrid}>
-          <TouchableOpacity
+          <SimplePressable
             style={[styles.actionCard, { backgroundColor: colors.surface }]}
             onPress={() => {
               const restaurantId = getRestaurantId(selectedRestaurant);
@@ -1528,9 +1534,9 @@ export default function OwnerDashboardScreen() {
             >
               Tap to record sales
             </ThemedText>
-          </TouchableOpacity>
+          </SimplePressable>
 
-          <TouchableOpacity
+          <SimplePressable
             style={[styles.actionCard, { backgroundColor: colors.surface }]}
             onPress={() => {
               const restaurantId = getRestaurantId(selectedRestaurant);
@@ -1565,9 +1571,9 @@ export default function OwnerDashboardScreen() {
             >
               History & PDF export
             </ThemedText>
-          </TouchableOpacity>
+          </SimplePressable>
 
-          <TouchableOpacity
+          <SimplePressable
             style={[styles.actionCard, { backgroundColor: colors.surface }]}
             onPress={() =>
               safePush("/admin/menu-management?ownerOnly=true" as any)
@@ -1595,9 +1601,9 @@ export default function OwnerDashboardScreen() {
             >
               Edit items & prices
             </ThemedText>
-          </TouchableOpacity>
+          </SimplePressable>
 
-          <TouchableOpacity
+          <SimplePressable
             style={[styles.actionCard, { backgroundColor: colors.surface }]}
             onPress={handleViewPriceHistory}
           >
@@ -1623,9 +1629,9 @@ export default function OwnerDashboardScreen() {
             >
               View & export changes
             </ThemedText>
-          </TouchableOpacity>
+          </SimplePressable>
 
-          <TouchableOpacity
+          <SimplePressable
             style={[styles.actionCard, { backgroundColor: colors.surface }]}
             onPress={() => safePush("/(owner)/edit-restaurant" as any)}
           >
@@ -1651,11 +1657,11 @@ export default function OwnerDashboardScreen() {
             >
               Store details
             </ThemedText>
-          </TouchableOpacity>
+          </SimplePressable>
 
           {/* Delete Store Button - Only for owners (not admin mode) */}
           {!isAdminMode && (
-            <TouchableOpacity
+            <SimplePressable
               style={[styles.actionCard, { backgroundColor: colors.surface }]}
               onPress={handleDeleteStore}
             >
@@ -1681,7 +1687,7 @@ export default function OwnerDashboardScreen() {
               >
                 Remove permanently
               </ThemedText>
-            </TouchableOpacity>
+            </SimplePressable>
           )}
         </View>
 
@@ -1696,7 +1702,7 @@ export default function OwnerDashboardScreen() {
               >
                 Team Members
               </ThemedText>
-              <TouchableOpacity
+              <SimplePressable
                 style={[
                   styles.inviteButton,
                   { backgroundColor: colors.primary },
@@ -1712,7 +1718,7 @@ export default function OwnerDashboardScreen() {
                     <Text style={styles.inviteButtonText}>Invite</Text>
                   </>
                 )}
-              </TouchableOpacity>
+              </SimplePressable>
             </View>
 
             {inviteCode && (
@@ -1776,7 +1782,7 @@ export default function OwnerDashboardScreen() {
                     {inviteCode}
                   </ThemedText>
                 </View>
-                <TouchableOpacity
+                <SimplePressable
                   onPress={() => {
                     // Copy to clipboard would go here
                     haptics.light();
@@ -1797,7 +1803,7 @@ export default function OwnerDashboardScreen() {
                     size={24}
                     color={colors.primary}
                   />
-                </TouchableOpacity>
+                </SimplePressable>
               </View>
             )}
 
@@ -1849,12 +1855,12 @@ export default function OwnerDashboardScreen() {
                         </ThemedText>
                       )}
                     </View>
-                    <TouchableOpacity
+                    <SimplePressable
                       onPress={() => handleRemoveCollaborator(collab)}
                       style={styles.removeCollaboratorBtn}
                     >
                       <Ionicons name="close-circle" size={24} color="#F44336" />
-                    </TouchableOpacity>
+                    </SimplePressable>
                   </View>
                 ))}
               </View>
@@ -1935,13 +1941,13 @@ export default function OwnerDashboardScreen() {
           <ThemedText variant="h4" weight="bold">
             Price History
           </ThemedText>
-          <TouchableOpacity
+          <SimplePressable
             onPress={handleExportPriceHistory}
             style={[styles.exportButton, { backgroundColor: colors.primary }]}
           >
             <Ionicons name="share-outline" size={20} color="white" />
             <Text style={styles.exportButtonText}>Export</Text>
-          </TouchableOpacity>
+          </SimplePressable>
         </View>
 
         <BottomSheetScrollView style={styles.sheetContent}>
@@ -2294,3 +2300,4 @@ const styles = StyleSheet.create({
     padding: 4,
   },
 });
+

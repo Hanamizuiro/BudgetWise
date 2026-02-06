@@ -1,4 +1,4 @@
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import {
   createServiceItem,
   deleteServiceItem,
@@ -6,6 +6,7 @@ import {
   ServiceItem,
   updateServiceItem,
 } from "@/services/adminService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useState } from "react";
@@ -20,7 +21,6 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from "react-native";
 
@@ -29,6 +29,7 @@ interface ServiceItemsTabProps {
   useBottomSheet?: boolean;
   isAdmin?: boolean;
   highlightedItemId?: string;
+  scrollEnabled?: boolean;
 }
 
 type ItemFormData = {
@@ -52,6 +53,7 @@ export default function ServiceItemsTab({
   useBottomSheet = true,
   isAdmin = false,
   highlightedItemId,
+  scrollEnabled = true,
 }: ServiceItemsTabProps) {
   const { theme } = useTheme();
   const [items, setItems] = useState<ServiceItem[]>([]);
@@ -172,7 +174,7 @@ export default function ServiceItemsTab({
 
     try {
       const itemData = {
-        dining_spot_id: diningSpotId,
+        campus_service_id: diningSpotId,
         name: formData.name.trim(),
         description: formData.description.trim() || null,
         price: formData.price ? parseFloat(formData.price) : null,
@@ -268,7 +270,7 @@ export default function ServiceItemsTab({
           <Text style={[styles.headerTitle, { color: theme.colors.text }]}>
             Items & Services
           </Text>
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.addButton,
               { backgroundColor: theme.colors.primary },
@@ -284,7 +286,7 @@ export default function ServiceItemsTab({
             >
               Add Item
             </Text>
-          </TouchableOpacity>
+          </SimplePressable>
         </View>
       )}
 
@@ -344,7 +346,7 @@ export default function ServiceItemsTab({
                   const isHighlighted = highlightedItem === item.id;
 
                   return (
-                    <TouchableOpacity
+                    <SimplePressable
                       key={item.id}
                       ref={(ref) => {
                         if (ref) {
@@ -413,7 +415,7 @@ export default function ServiceItemsTab({
                         <Text
                           style={[
                             styles.itemDescription,
-                            { color: theme.colors.textSecondary },
+                            { color: theme.colors.text, opacity: 0.8 }, // Darker than textSecondary
                           ]}
                           numberOfLines={3}
                         >
@@ -423,7 +425,7 @@ export default function ServiceItemsTab({
 
                       {isAdmin && (
                         <View style={styles.itemActions}>
-                          <TouchableOpacity
+                          <SimplePressable
                             onPress={() => toggleAvailability(item)}
                             style={styles.actionBtn}
                           >
@@ -436,8 +438,8 @@ export default function ServiceItemsTab({
                               size={18}
                               color={theme.colors.textSecondary}
                             />
-                          </TouchableOpacity>
-                          <TouchableOpacity
+                          </SimplePressable>
+                          <SimplePressable
                             onPress={() => handleDelete(item)}
                             style={styles.actionBtn}
                           >
@@ -446,10 +448,10 @@ export default function ServiceItemsTab({
                               size={18}
                               color={theme.colors.error}
                             />
-                          </TouchableOpacity>
+                          </SimplePressable>
                         </View>
                       )}
-                    </TouchableOpacity>
+                    </SimplePressable>
                   );
                 })}
               </View>
@@ -481,15 +483,15 @@ export default function ServiceItemsTab({
               },
             ]}
           >
-            <TouchableOpacity onPress={closeModal}>
+            <SimplePressable onPress={closeModal}>
               <Text style={{ color: theme.colors.primary, fontSize: 16 }}>
                 Cancel
               </Text>
-            </TouchableOpacity>
+            </SimplePressable>
             <Text style={[styles.modalTitle, { color: theme.colors.text }]}>
               {editingItem ? "Edit Item" : "Add Item"}
             </Text>
-            <TouchableOpacity onPress={handleSave} disabled={isSaving}>
+            <SimplePressable onPress={handleSave} disabled={isSaving}>
               {isSaving ? (
                 <ActivityIndicator size="small" color={theme.colors.primary} />
               ) : (
@@ -503,7 +505,7 @@ export default function ServiceItemsTab({
                   Save
                 </Text>
               )}
-            </TouchableOpacity>
+            </SimplePressable>
           </View>
 
           <ScrollView style={styles.modalContent}>
@@ -612,7 +614,7 @@ export default function ServiceItemsTab({
                 <Text style={[styles.label, { color: theme.colors.text }]}>
                   Available
                 </Text>
-                <TouchableOpacity
+                <SimplePressable
                   style={[
                     styles.toggleButton,
                     {
@@ -636,7 +638,7 @@ export default function ServiceItemsTab({
                   >
                     {formData.is_available ? "Yes" : "No"}
                   </Text>
-                </TouchableOpacity>
+                </SimplePressable>
               </View>
             </View>
           </ScrollView>
@@ -657,6 +659,10 @@ export default function ServiceItemsTab({
     );
   }
 
+  if (scrollEnabled === false) {
+    return <View style={styles.scrollContent}>{content}</View>;
+  }
+
   return (
     <ScrollView
       style={{ flex: 1 }}
@@ -670,32 +676,41 @@ export default function ServiceItemsTab({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: '#FAFAFA',
   },
   scrollContent: {
-    paddingVertical: 8,
+    paddingVertical: 16,
     paddingBottom: 120,
   },
   headerRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 16,
+    marginBottom: 20,
+    paddingHorizontal: 20,
   },
   headerTitle: {
-    fontSize: 18,
-    fontWeight: "600",
+    fontSize: 22, // Larger
+    fontWeight: "800",
+    letterSpacing: -0.5,
   },
   addButton: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    gap: 4,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 100, // Pill
+    gap: 6,
+    // Add Shadow
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
   },
   addButtonText: {
     fontSize: 14,
-    fontWeight: "600",
+    fontWeight: "700",
   },
   loadingContainer: {
     flex: 1,
@@ -710,47 +725,69 @@ const styles = StyleSheet.create({
     paddingVertical: 48,
   },
   emptyText: {
-    fontSize: 16,
+    fontSize: 18,
+    fontWeight: '700',
     marginTop: 12,
   },
   emptyHint: {
     fontSize: 14,
-    marginTop: 4,
+    marginTop: 6,
+    opacity: 0.6,
   },
   noticeCard: {
     flexDirection: "row",
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    marginBottom: 20,
+    padding: 16,
+    borderRadius: 16,
+    backgroundColor: 'white', // Will be overridden
+    marginBottom: 24,
+    marginHorizontal: 16,
     gap: 12,
     alignItems: "flex-start",
+    // Shadow
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    elevation: 3,
+    borderWidth: 0,
   },
   noticeText: {
     flex: 1,
     fontSize: 14,
     lineHeight: 20,
+    fontWeight: '500',
   },
   itemsList: {
     paddingTop: 8,
   },
   categorySection: {
-    marginBottom: 24,
+    marginBottom: 32,
   },
   categoryHeader: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    marginBottom: 12,
+    gap: 10,
+    marginBottom: 16,
+    paddingHorizontal: 20,
   },
   categoryName: {
     fontSize: 20,
     fontWeight: "700",
+    letterSpacing: -0.3,
   },
   itemCard: {
     padding: 16,
-    borderRadius: 12,
-    marginBottom: 12,
+    borderRadius: 16,
+    marginBottom: 16,
+    marginHorizontal: 16,
+    backgroundColor: 'white',
+    // Premium Shadow
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 3,
+    borderWidth: 0,
   },
   itemHeader: {
     flexDirection: "row",
@@ -766,35 +803,42 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   itemName: {
-    fontSize: 16,
-    fontWeight: "600",
+    fontSize: 17,
+    fontWeight: "700",
     flex: 1,
   },
   itemDescription: {
     fontSize: 14,
     lineHeight: 20,
+    marginBottom: 8,
   },
   unavailableBadge: {
     alignSelf: "flex-start",
     paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 4,
+    paddingVertical: 4,
+    borderRadius: 100, // Pill
   },
   unavailableText: {
     fontSize: 11,
-    fontWeight: "600",
+    fontWeight: "700",
   },
   itemPrice: {
     fontSize: 18,
     fontWeight: "700",
+    letterSpacing: -0.5,
   },
   itemActions: {
     flexDirection: "row",
     marginTop: 12,
-    gap: 8,
+    gap: 12,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(0,0,0,0.05)',
   },
   actionBtn: {
-    padding: 4,
+    padding: 8,
+    backgroundColor: '#F3F4F6',
+    borderRadius: 100,
   },
   // Modal styles
   modalContainer: {

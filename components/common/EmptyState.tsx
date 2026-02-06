@@ -2,7 +2,8 @@ import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
-import { StyleSheet, TouchableOpacity, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 export interface EmptyStateProps {
   /** Icon name from Ionicons */
@@ -77,7 +78,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
       )}
 
       {action && (
-        <TouchableOpacity
+        <SimplePressable
           style={[styles.actionButton, { backgroundColor: colors.primary }]}
           onPress={action.onPress}
           accessibilityRole="button"
@@ -93,7 +94,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
           >
             {action.label}
           </ThemedText>
-        </TouchableOpacity>
+        </SimplePressable>
       )}
     </View>
   );
@@ -135,3 +136,4 @@ const styles = StyleSheet.create({
 });
 
 export default EmptyState;
+

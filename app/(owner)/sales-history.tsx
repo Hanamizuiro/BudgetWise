@@ -45,9 +45,9 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
-  View,
+    View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 // Date helpers using centralized date utilities
@@ -555,7 +555,7 @@ export default function SalesHistoryScreen() {
     const isToday = item.date === new Date().toISOString().split("T")[0];
 
     return (
-      <TouchableOpacity
+      <SimplePressable
         style={[
           styles.dayCard,
           {
@@ -653,7 +653,7 @@ export default function SalesHistoryScreen() {
             </ThemedText>
           </View>
         </View>
-      </TouchableOpacity>
+      </SimplePressable>
     );
   };
 
@@ -678,12 +678,12 @@ export default function SalesHistoryScreen() {
 
       {/* Header */}
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
-        <TouchableOpacity
+        <SimplePressable
           onPress={() => router.back()}
           style={styles.backButton}
         >
           <Ionicons name="arrow-back" size={24} color={colors.text} />
-        </TouchableOpacity>
+        </SimplePressable>
         <View style={styles.headerContent}>
           <ThemedText variant="h4" weight="bold">
             Sales History
@@ -692,18 +692,18 @@ export default function SalesHistoryScreen() {
             {restaurant?.name}
           </ThemedText>
         </View>
-        <TouchableOpacity
+        <SimplePressable
           onPress={() => safePush("/(owner)/sales-logger" as any)}
           style={[styles.logButton, { backgroundColor: colors.primary }]}
         >
           <Ionicons name="add" size={20} color="white" />
-        </TouchableOpacity>
+        </SimplePressable>
       </View>
 
       {/* Date range selector */}
       <View style={styles.dateRangeRow}>
         {([7, 14, 30] as const).map((days) => (
-          <TouchableOpacity
+          <SimplePressable
             key={days}
             style={[
               styles.dateRangeOption,
@@ -723,7 +723,7 @@ export default function SalesHistoryScreen() {
             >
               {days} days
             </Text>
-          </TouchableOpacity>
+          </SimplePressable>
         ))}
       </View>
 
@@ -792,12 +792,12 @@ export default function SalesHistoryScreen() {
               No sales recorded yet.{"\n"}Start logging sales to see your
               history!
             </ThemedText>
-            <TouchableOpacity
+            <SimplePressable
               style={[styles.startButton, { backgroundColor: colors.primary }]}
               onPress={() => safePush("/(owner)/sales-logger" as any)}
             >
               <Text style={styles.startButtonText}>Log First Sale</Text>
-            </TouchableOpacity>
+            </SimplePressable>
           </View>
         }
         {...FLATLIST_CONFIG}
@@ -819,7 +819,7 @@ export default function SalesHistoryScreen() {
               )}
             </View>
             <View style={styles.detailActions}>
-              <TouchableOpacity
+              <SimplePressable
                 style={[
                   styles.exportButton,
                   { backgroundColor: colors.primary },
@@ -839,8 +839,8 @@ export default function SalesHistoryScreen() {
                     <Text style={styles.exportButtonText}>PDF</Text>
                   </>
                 )}
-              </TouchableOpacity>
-              <TouchableOpacity
+              </SimplePressable>
+              <SimplePressable
                 style={styles.closeButton}
                 onPress={() => {
                   setSelectedDate(null);
@@ -848,7 +848,7 @@ export default function SalesHistoryScreen() {
                 }}
               >
                 <Ionicons name="close" size={24} color={colors.text} />
-              </TouchableOpacity>
+              </SimplePressable>
             </View>
           </View>
 
@@ -983,7 +983,7 @@ export default function SalesHistoryScreen() {
                             )}
                           </View>
                         </View>
-                        <TouchableOpacity
+                        <SimplePressable
                           style={styles.deleteTransactionButton}
                           onPress={() => handleDeleteTransaction(transaction)}
                           disabled={isDeleting}
@@ -1000,7 +1000,7 @@ export default function SalesHistoryScreen() {
                               color={colors.error}
                             />
                           )}
-                        </TouchableOpacity>
+                        </SimplePressable>
                       </View>
                     );
                   })}
@@ -1190,3 +1190,4 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
       alignSelf: "flex-start",
     },
   });
+

@@ -99,6 +99,39 @@ export function useMapNavigation(
   const lastSpeedRef = useRef(0);
   const lastRerouteTimeRef = useRef(0);
 
+  // Refs to store navigation state for use in location callback (prevents useEffect dependency issues)
+  const isNavigatingRef = useRef(isNavigating);
+  const routeStepsRef = useRef(routeSteps);
+  const currentStepIndexRef = useRef(currentStepIndex);
+  const fullRouteGeometryRef = useRef(fullRouteGeometry);
+  const navigationDestinationRef = useRef(navigationDestination);
+  const isReroutingRef = useRef(isRerouting);
+
+  // Keep refs in sync with state
+  useEffect(() => {
+    isNavigatingRef.current = isNavigating;
+  }, [isNavigating]);
+
+  useEffect(() => {
+    routeStepsRef.current = routeSteps;
+  }, [routeSteps]);
+
+  useEffect(() => {
+    currentStepIndexRef.current = currentStepIndex;
+  }, [currentStepIndex]);
+
+  useEffect(() => {
+    fullRouteGeometryRef.current = fullRouteGeometry;
+  }, [fullRouteGeometry]);
+
+  useEffect(() => {
+    navigationDestinationRef.current = navigationDestination;
+  }, [navigationDestination]);
+
+  useEffect(() => {
+    isReroutingRef.current = isRerouting;
+  }, [isRerouting]);
+
   /**
    * Calculate distance between two coordinates using geolib
    */
@@ -340,9 +373,9 @@ export function useMapNavigation(
             setUserLocation(smoothedLocation);
             userLocationRef.current = smoothedLocation;
 
-            // Check navigation step advancement
-            if (isNavigating && routeSteps.length > 0 && currentStepIndex < routeSteps.length) {
-              const currentStep = routeSteps[currentStepIndex];
+            // Check navigation step advancement using refs
+            if (isNavigatingRef.current && routeStepsRef.current.length > 0 && currentStepIndexRef.current < routeStepsRef.current.length) {
+              const currentStep = routeStepsRef.current[currentStepIndexRef.current];
               const stepLocation = currentStep?.maneuver?.location;
 
               if (stepLocation) {
@@ -355,17 +388,17 @@ export function useMapNavigation(
 
                 if (
                   distanceToManeuver < NAVIGATION.STEP_ADVANCE_THRESHOLD &&
-                  currentStepIndex < routeSteps.length - 1
+                  currentStepIndexRef.current < routeStepsRef.current.length - 1
                 ) {
-                  logger.log("[Navigation] Advancing to next step:", currentStepIndex + 1);
+                  logger.log("[Navigation] Advancing to next step:", currentStepIndexRef.current + 1);
                   setCurrentStepIndex((prev) => prev + 1);
                 }
               }
 
               // Check for route deviation and trigger reroute
-              if (fullRouteGeometry) {
+              if (fullRouteGeometryRef.current) {
                 const { remainingDistance, distanceFromRoute: deviation } = getTrimmedRoute(
-                  fullRouteGeometry,
+                  fullRouteGeometryRef.current,
                   smoothedLocation.latitude,
                   smoothedLocation.longitude
                 );
@@ -376,15 +409,15 @@ export function useMapNavigation(
                 if (
                   deviation > REROUTE_THRESHOLD &&
                   now - lastRerouteTimeRef.current > REROUTE_COOLDOWN &&
-                  navigationDestination &&
-                  !isRerouting
+                  navigationDestinationRef.current &&
+                  !isReroutingRef.current
                 ) {
                   logger.log(`[Navigation] User deviated ${deviation.toFixed(0)}m, triggering reroute`);
                   lastRerouteTimeRef.current = now;
                   setIsRerouting(true);
                 }
 
-                updateRouteProgress(fullRouteGeometry, null, remainingDistance, deviation);
+                updateRouteProgress(fullRouteGeometryRef.current, null, remainingDistance, deviation);
               }
             }
           }
@@ -403,12 +436,6 @@ export function useMapNavigation(
       subscriber?.remove();
     };
   }, [
-    isNavigating,
-    routeSteps,
-    currentStepIndex,
-    fullRouteGeometry,
-    navigationDestination,
-    isRerouting,
     smoothLocation,
     calculateDistance,
     getTrimmedRoute,

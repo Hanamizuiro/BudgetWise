@@ -6,9 +6,10 @@
  */
 
 import OptimizedImage from "@/components/common/OptimizedImage";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import {
-  SpotRecommendation,
-  SpotRecommendationSection,
+    SpotRecommendation,
+    SpotRecommendationSection,
 } from "@/services/menuRecommendationsService";
 import { DiningSpot, formatPriceRange } from "@/services/restaurantService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
@@ -17,11 +18,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { memo, useCallback, useMemo } from "react";
 import {
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    ScrollView,
+    StyleSheet,
+    Text,
+    View,
 } from "react-native";
 
 // ============================================================================
@@ -31,6 +32,10 @@ import {
 interface SpotRecommendationSectionProps {
   section: SpotRecommendationSection;
   onSpotPress: (spot: DiningSpot) => void;
+  isExpanded?: boolean;
+  isLoadingExpanded?: boolean;
+  expandedData?: SpotRecommendation[];
+  onToggleExpand?: (sectionTitle: string) => void;
 }
 
 interface SpotRecommendationCardProps {
@@ -57,20 +62,16 @@ const ICON_MAP: Record<string, keyof typeof Ionicons.glyphMap> = {
 // ============================================================================
 
 const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
-  // Coffee & Drinks
   coffee: ["#6F4E37", "#D4A574"],
   drinks: ["#4A90A4", "#7BC7D4"],
   "coffee & snacks": ["#8B7355", "#C4A77D"],
-  // Filipino
   filipino: ["#FF6B35", "#F7C59F"],
   siomai: ["#E85D04", "#FAA307"],
   "street food": ["#D62828", "#F77F00"],
-  // Asian
   chinese: ["#C41E3A", "#FF6B6B"],
   japanese: ["#DC143C", "#FFB7B2"],
   korean: ["#E63946", "#FF9A8B"],
   noodles: ["#D84315", "#FF8A65"],
-  // Others
   bakery: ["#DEB887", "#F5DEB3"],
   chicken: ["#CD853F", "#DEB887"],
   snacks: ["#9C6644", "#D4A373"],
@@ -78,39 +79,25 @@ const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
   default: ["#4CAF50", "#81C784"],
 };
 
-/**
- * Get gradient colors based on food category
- */
 function getCategoryGradient(category?: string | null): [string, string] {
   if (!category) return CATEGORY_GRADIENTS.default;
-
   const lowerCategory = category.toLowerCase();
-
-  // Check for exact match first
   if (CATEGORY_GRADIENTS[lowerCategory]) {
     return CATEGORY_GRADIENTS[lowerCategory];
   }
-
-  // Check for partial matches
   for (const [key, gradient] of Object.entries(CATEGORY_GRADIENTS)) {
     if (lowerCategory.includes(key) || key.includes(lowerCategory)) {
       return gradient;
     }
   }
-
   return CATEGORY_GRADIENTS.default;
 }
 
-/**
- * Get appropriate icon for food category
- */
 function getCategoryIcon(
   category?: string | null,
 ): keyof typeof Ionicons.glyphMap {
   if (!category) return "restaurant-outline";
-
   const lowerCategory = category.toLowerCase();
-
   if (lowerCategory.includes("coffee") || lowerCategory.includes("drinks")) {
     return "cafe-outline";
   }
@@ -126,7 +113,6 @@ function getCategoryIcon(
   if (lowerCategory.includes("chicken")) {
     return "restaurant-outline";
   }
-
   return "restaurant-outline";
 }
 
@@ -145,7 +131,6 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
     onPress(spot);
   }, [onPress, spot]);
 
-  // Safety check
   if (!spot || !spot.id) {
     return null;
   }
@@ -154,7 +139,6 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
   const displayReason = reason || "Recommended for you";
   const hasImage = isValidImageUrl(spot.image_url);
 
-  // Get gradient colors and icon based on food category
   const gradientColors = useMemo(
     () => getCategoryGradient(spot.food_category),
     [spot.food_category],
@@ -165,14 +149,15 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
   );
 
   return (
-    <TouchableOpacity
-      style={[styles.card, { backgroundColor: theme.colors.surface }]}
+    <SimplePressable
+      style={[
+          styles.card,
+          { backgroundColor: theme.colors.surface }
+      ]}
       onPress={handlePress}
-      activeOpacity={0.7}
       accessibilityRole="button"
       accessibilityLabel={`${spotName}. ${displayReason}. ${spot.average_rating ? `Rating ${spot.average_rating.toFixed(1)} stars` : ""}`}
     >
-      {/* Image */}
       <View style={styles.imageContainer}>
         {hasImage ? (
           <OptimizedImage
@@ -196,7 +181,6 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
             <View style={styles.iconCircle}>
               <Ionicons name={categoryIcon} size={28} color="#FFFFFF" />
             </View>
-            {/* Decorative elements */}
             <View style={styles.decorativePattern}>
               <View style={[styles.patternDot, styles.dotTopLeft]} />
               <View style={[styles.patternDot, styles.dotBottomRight]} />
@@ -204,7 +188,6 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
           </LinearGradient>
         )}
 
-        {/* Rating badge */}
         {spot.average_rating && spot.average_rating > 0 ? (
           <View style={styles.ratingBadge}>
             <Ionicons name="star" size={10} color="#FFD700" />
@@ -214,7 +197,6 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
           </View>
         ) : null}
 
-        {/* Food category badge */}
         {spot.food_category ? (
           <View
             style={[
@@ -229,7 +211,6 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
         ) : null}
       </View>
 
-      {/* Content */}
       <View style={styles.cardContent}>
         <Text
           style={[styles.name, { color: theme.colors.text }]}
@@ -245,7 +226,6 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
           {displayReason}
         </Text>
 
-        {/* Price Range */}
         <View style={styles.priceRow}>
           <Ionicons
             name="wallet-outline"
@@ -257,7 +237,39 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
           </Text>
         </View>
       </View>
-    </TouchableOpacity>
+    </SimplePressable>
+  );
+});
+
+// ============================================================================
+// See All Card
+// ============================================================================
+
+interface SeeAllCardProps {
+  onPress: () => void;
+  count: number;
+}
+
+const SeeAllCard = memo(function SeeAllCard({ onPress, count }: SeeAllCardProps) {
+  const { theme } = useTheme();
+
+  return (
+    <SimplePressable
+      style={[styles.seeAllCard, { backgroundColor: theme.colors.surface }]}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`See all ${count} spots`}
+    >
+      <View style={[styles.seeAllIconCircle, { backgroundColor: theme.colors.primary + "15" }]}>
+        <Ionicons name="arrow-forward" size={24} color={theme.colors.primary} />
+      </View>
+      <Text style={[styles.seeAllText, { color: theme.colors.text }]}>
+        See All
+      </Text>
+      <Text style={[styles.seeAllCount, { color: theme.colors.textSecondary }]}>
+        {count}+ spots
+      </Text>
+    </SimplePressable>
   );
 });
 
@@ -268,17 +280,39 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
 function SpotRecommendationSectionComponent({
   section,
   onSpotPress,
+  isExpanded,
+  isLoadingExpanded,
+  expandedData,
+  onToggleExpand,
 }: SpotRecommendationSectionProps) {
   const { theme } = useTheme();
   const iconName = ICON_MAP[section.icon] || "restaurant-outline";
+  const scrollViewRef = React.useRef<ScrollView>(null);
+  const prevIsExpanded = React.useRef(isExpanded);
+
+  const handleToggle = useCallback(() => {
+    if (onToggleExpand) {
+      onToggleExpand(section.title);
+    }
+  }, [onToggleExpand, section.title]);
+
+  // Scroll to start when collapsing
+  React.useEffect(() => {
+     if (prevIsExpanded.current && !isExpanded) {
+         scrollViewRef.current?.scrollTo({ x: 0, animated: true });
+     }
+     prevIsExpanded.current = isExpanded;
+  }, [isExpanded]);
 
   if (!section.recommendations || section.recommendations.length === 0) {
     return null;
   }
 
+  const dataToShow = isExpanded && expandedData ? expandedData : section.recommendations;
+  const showSeeAllCard = !isExpanded && section.recommendations.length >= 5;
+
   return (
     <View style={styles.section}>
-      {/* Section Header */}
       <View style={styles.sectionHeader}>
         <View style={styles.titleRow}>
           <Ionicons
@@ -287,7 +321,7 @@ function SpotRecommendationSectionComponent({
             color={theme.colors.primary}
             style={styles.sectionIcon}
           />
-          <View>
+          <View style={{ flex: 1 }}>
             <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>
               {section.title}
             </Text>
@@ -303,21 +337,48 @@ function SpotRecommendationSectionComponent({
         </View>
       </View>
 
-      {/* Horizontal Scroll */}
+      {/* Content - Always Horizontal Scroll */}
       <ScrollView
+        ref={scrollViewRef}
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
         decelerationRate="fast"
         snapToInterval={168}
       >
-        {section.recommendations.map((rec, index) => (
+        {/* Items */}
+        {dataToShow.map((rec, index) => (
           <SpotRecommendationCard
             key={rec.spot?.id || `spot-rec-${index}`}
             recommendation={rec}
             onPress={onSpotPress}
           />
         ))}
+
+        {/* Loading Indicator if expanding */}
+        {isExpanded && isLoadingExpanded && (
+            <View style={styles.loadingCard}>
+                <ActivityIndicator size="small" color={theme.colors.primary} />
+            </View>
+        )}
+
+        {/* See All Card (if collapsed) */}
+        {!isExpanded && showSeeAllCard && onToggleExpand && (
+          <SeeAllCard onPress={handleToggle} count={section.recommendations.length} />
+        )}
+
+        {/* Show Less Card (if expanded and done loading) */}
+        {isExpanded && !isLoadingExpanded && onToggleExpand && (
+            <SimplePressable
+                style={[styles.seeAllCard, { backgroundColor: theme.colors.surface }]}
+                onPress={handleToggle}
+            >
+                <View style={[styles.seeAllIconCircle, { backgroundColor: theme.colors.surfaceVariant }]}>
+                    <Ionicons name="chevron-back" size={24} color={theme.colors.textSecondary} />
+                </View>
+                <Text style={[styles.seeAllText, { color: theme.colors.text }]}>Show Less</Text>
+            </SimplePressable>
+        )}
       </ScrollView>
     </View>
   );
@@ -329,11 +390,11 @@ function SpotRecommendationSectionComponent({
 
 const styles = StyleSheet.create({
   section: {
-    marginBottom: 24,
+    marginBottom: 32,
   },
   sectionHeader: {
-    paddingHorizontal: 20,
-    marginBottom: 12,
+    paddingHorizontal: 24,
+    marginBottom: 16,
   },
   titleRow: {
     flexDirection: "row",
@@ -341,36 +402,46 @@ const styles = StyleSheet.create({
   },
   sectionIcon: {
     marginRight: 10,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-  },
-  sectionSubtitle: {
-    fontSize: 12,
     marginTop: 2,
   },
+  sectionTitle: {
+    fontSize: 20,
+    fontWeight: "800",
+    letterSpacing: -0.5,
+  },
+  sectionSubtitle: {
+    fontSize: 13,
+    marginTop: 2,
+    fontWeight: "500",
+  },
   scrollContent: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 24,
     paddingVertical: 8,
-    gap: 12,
-    paddingRight: 32,
+    gap: 16,
+    paddingRight: 40,
+  },
+  loadingCard: {
+    width: 160,
+    height: 180,
+    marginRight: 12,
+    borderRadius: 20,
+    justifyContent: "center",
+    alignItems: "center",
   },
   card: {
-    width: 156,
-    borderRadius: 12,
+    width: 170,
+    borderRadius: 20,
     overflow: "hidden",
-    borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.06)",
+    borderWidth: 0,
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
+    shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    shadowRadius: 10,
+    elevation: 4,
   },
   imageContainer: {
     width: "100%",
-    height: 100,
+    height: 110,
     position: "relative",
   },
   image: {
@@ -384,14 +455,18 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   iconCircle: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     backgroundColor: "rgba(255, 255, 255, 0.25)",
     justifyContent: "center",
     alignItems: "center",
-    borderWidth: 2,
-    borderColor: "rgba(255, 255, 255, 0.3)",
+    borderWidth: 1.5,
+    borderColor: "rgba(255, 255, 255, 0.4)",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
   },
   decorativePattern: {
     position: "absolute",
@@ -400,71 +475,110 @@ const styles = StyleSheet.create({
   },
   patternDot: {
     position: "absolute",
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     backgroundColor: "rgba(255, 255, 255, 0.1)",
   },
   dotTopLeft: {
-    top: -10,
-    left: -10,
+    top: -15,
+    left: -15,
   },
   dotBottomRight: {
-    bottom: -10,
-    right: -10,
+    bottom: -15,
+    right: -15,
   },
   ratingBadge: {
     position: "absolute",
-    bottom: 6,
-    right: 6,
+    bottom: 8,
+    right: 8,
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "rgba(0, 0, 0, 0.75)",
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 8,
-    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 100,
+    gap: 4,
   },
   ratingText: {
     color: "#fff",
-    fontSize: 11,
-    fontWeight: "600",
+    fontSize: 12,
+    fontWeight: "700",
   },
   categoryBadge: {
     position: "absolute",
-    top: 6,
-    left: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 8,
-    maxWidth: 100,
+    top: 8,
+    left: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 100,
+    maxWidth: 110,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 3,
   },
   categoryText: {
     color: "#fff",
-    fontSize: 10,
-    fontWeight: "600",
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 0.3,
   },
   cardContent: {
-    padding: 10,
+    padding: 14,
   },
   name: {
-    fontSize: 13,
-    fontWeight: "600",
-    lineHeight: 16,
+    fontSize: 15,
+    fontWeight: "700",
+    lineHeight: 20,
     marginBottom: 4,
   },
   reason: {
-    fontSize: 10,
-    lineHeight: 13,
-    marginBottom: 6,
+    fontSize: 11,
+    lineHeight: 15,
+    marginBottom: 8,
+    opacity: 0.8,
   },
   priceRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 6,
   },
   price: {
-    fontSize: 11,
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  // See All Card styles
+  seeAllCard: {
+    width: 120,
+    borderRadius: 20,
+    overflow: "hidden",
+    borderWidth: 0,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 4,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 16,
+    minHeight: 180,
+  },
+  seeAllIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 12,
+  },
+  seeAllText: {
+    fontSize: 15,
+    fontWeight: "700",
+    marginBottom: 4,
+  },
+  seeAllCount: {
+    fontSize: 12,
     fontWeight: "500",
   },
 });

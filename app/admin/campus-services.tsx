@@ -34,9 +34,9 @@ import {
   Switch,
   Text,
   TextInput,
-  TouchableOpacity,
-  View,
+    View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type FormData = {
@@ -498,12 +498,12 @@ export default function CampusServicesScreen() {
           },
         ]}
       >
-        <TouchableOpacity
+        <SimplePressable
           onPress={() => router.back()}
           style={styles.backButton}
         >
           <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-        </TouchableOpacity>
+        </SimplePressable>
         <View style={styles.headerContent}>
           <ThemedText variant="h2" style={styles.headerTitle}>
             Campus Services
@@ -515,9 +515,9 @@ export default function CampusServicesScreen() {
             Manage Non-Food Spots
           </ThemedText>
         </View>
-        <TouchableOpacity onPress={openAddModal} style={styles.addButton}>
+        <SimplePressable onPress={openAddModal} style={styles.addButton}>
           <Ionicons name="add" size={24} color={theme.colors.primary} />
-        </TouchableOpacity>
+        </SimplePressable>
       </View>
 
       {/* Services List */}
@@ -546,7 +546,7 @@ export default function CampusServicesScreen() {
             >
               No campus services yet
             </ThemedText>
-            <TouchableOpacity
+            <SimplePressable
               style={[
                 styles.emptyButton,
                 { backgroundColor: theme.colors.primary },
@@ -561,11 +561,11 @@ export default function CampusServicesScreen() {
               >
                 Add First Service
               </Text>
-            </TouchableOpacity>
+            </SimplePressable>
           </View>
         ) : (
           services.map((service) => (
-            <TouchableOpacity
+            <SimplePressable
               key={service.id}
               style={[
                 styles.serviceCard,
@@ -668,7 +668,7 @@ export default function CampusServicesScreen() {
                       </Text>
                     </View>
                   )}
-                  <TouchableOpacity
+                  <SimplePressable
                     onPress={() => handleDelete(service)}
                     style={styles.deleteButton}
                   >
@@ -677,13 +677,13 @@ export default function CampusServicesScreen() {
                       size={20}
                       color={theme.colors.error}
                     />
-                  </TouchableOpacity>
+                  </SimplePressable>
                 </View>
               </View>
 
               {/* Manage Items Section */}
               {service.has_items && (
-                <TouchableOpacity
+                <SimplePressable
                   onPress={() =>
                     router.push(
                       `/admin/service-items?spotId=${service.id}&spotName=${encodeURIComponent(service.name)}`,
@@ -717,9 +717,9 @@ export default function CampusServicesScreen() {
                     size={20}
                     color={theme.colors.textInverse}
                   />
-                </TouchableOpacity>
+                </SimplePressable>
               )}
-            </TouchableOpacity>
+            </SimplePressable>
           ))
         )}
 
@@ -752,15 +752,15 @@ export default function CampusServicesScreen() {
               },
             ]}
           >
-            <TouchableOpacity onPress={closeModal}>
+            <SimplePressable onPress={closeModal}>
               <Text style={{ color: theme.colors.primary, fontSize: 16 }}>
                 Cancel
               </Text>
-            </TouchableOpacity>
+            </SimplePressable>
             <ThemedText variant="h3">
               {editingService ? "Edit Service" : "Add Service"}
             </ThemedText>
-            <TouchableOpacity onPress={handleSave} disabled={isSaving}>
+            <SimplePressable onPress={handleSave} disabled={isSaving}>
               {isSaving ? (
                 <ActivityIndicator size="small" color={theme.colors.primary} />
               ) : (
@@ -774,7 +774,7 @@ export default function CampusServicesScreen() {
                   Save
                 </Text>
               )}
-            </TouchableOpacity>
+            </SimplePressable>
           </View>
 
           {/* Modal Form */}
@@ -821,7 +821,7 @@ export default function CampusServicesScreen() {
                   const isSelected =
                     formData.service_categories.includes(category);
                   return (
-                    <TouchableOpacity
+                    <SimplePressable
                       key={category}
                       style={[
                         styles.categoryChipSelect,
@@ -874,7 +874,7 @@ export default function CampusServicesScreen() {
                           color={theme.colors.textInverse}
                         />
                       )}
-                    </TouchableOpacity>
+                    </SimplePressable>
                   );
                 })}
               </View>
@@ -1076,7 +1076,7 @@ export default function CampusServicesScreen() {
                     style={styles.imagePreview}
                     resizeMode="cover"
                   />
-                  <TouchableOpacity
+                  <SimplePressable
                     style={styles.removeImageButton}
                     onPress={removeImage}
                   >
@@ -1085,13 +1085,13 @@ export default function CampusServicesScreen() {
                       size={28}
                       color={theme.colors.error}
                     />
-                  </TouchableOpacity>
+                  </SimplePressable>
                 </View>
               )}
 
               {/* Upload/URL Options */}
               <View style={styles.imageOptionsRow}>
-                <TouchableOpacity
+                <SimplePressable
                   style={[
                     styles.imageOptionButton,
                     { backgroundColor: theme.colors.primary },
@@ -1121,7 +1121,7 @@ export default function CampusServicesScreen() {
                       </Text>
                     </>
                   )}
-                </TouchableOpacity>
+                </SimplePressable>
               </View>
 
               {/* Or enter URL */}
@@ -1524,3 +1524,4 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
 });
+

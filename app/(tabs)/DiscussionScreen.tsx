@@ -9,9 +9,9 @@ import {
     StyleSheet,
     Text,
     TextInput,
-    TouchableOpacity,
-    View,
+        View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 interface DiscussionPost {
   id: string;
@@ -81,7 +81,7 @@ export default function DiscussionScreen() {
   // The "Coming Soon" overlay currently covers this screen
 
   const renderPost = ({ item }: { item: DiscussionPost }) => (
-    <TouchableOpacity
+    <SimplePressable
       style={[
         styles.postCard,
         {
@@ -89,8 +89,7 @@ export default function DiscussionScreen() {
           borderColor: theme.colors.border,
         },
       ]}
-      activeOpacity={0.7}
-    >
+      >
       <View style={styles.postHeader}>
         <View style={styles.authorInfo}>
           {item.author.avatar ? (
@@ -177,7 +176,7 @@ export default function DiscussionScreen() {
           </Text>
         </View>
       </View>
-    </TouchableOpacity>
+    </SimplePressable>
   );
 
   return (
@@ -197,9 +196,9 @@ export default function DiscussionScreen() {
         <Text style={[styles.headerTitle, { color: theme.colors.text }]}>
           Community
         </Text>
-        <TouchableOpacity style={styles.newPostButton}>
+        <SimplePressable style={styles.newPostButton}>
           <Ionicons name="add-circle" size={32} color={theme.colors.primary} />
-        </TouchableOpacity>
+        </SimplePressable>
       </View>
 
       {/* Search Bar */}
@@ -237,7 +236,7 @@ export default function DiscussionScreen() {
         {CATEGORIES.map((category) => {
           const isSelected = selectedCategory === category;
           return (
-            <TouchableOpacity
+            <SimplePressable
               key={category}
               style={[
                 styles.categoryChip,
@@ -251,8 +250,7 @@ export default function DiscussionScreen() {
                 },
               ]}
               onPress={() => setSelectedCategory(category)}
-              activeOpacity={0.7}
-            >
+              >
               <Text
                 style={[
                   styles.categoryChipText,
@@ -262,7 +260,7 @@ export default function DiscussionScreen() {
               >
                 {category}
               </Text>
-            </TouchableOpacity>
+            </SimplePressable>
           );
         })}
       </ScrollView>
@@ -541,3 +539,4 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
       lineHeight: 20,
     },
   });
+

@@ -25,9 +25,9 @@ import {
     StyleSheet,
     Text,
     TextInput,
-    TouchableOpacity,
-    View,
+        View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 export default function EditRestaurantScreen() {
   const { theme } = useTheme();
@@ -299,9 +299,9 @@ export default function EditRestaurantScreen() {
           ]}
         >
           <ThemedText variant="title">Edit Information</ThemedText>
-          <TouchableOpacity onPress={() => router.back()}>
+          <SimplePressable onPress={() => router.back()}>
             <Ionicons name="close" size={28} color={theme.colors.text} />
-          </TouchableOpacity>
+          </SimplePressable>
         </View>
         <View style={styles.emptyContainer}>
           <Ionicons
@@ -335,9 +335,9 @@ export default function EditRestaurantScreen() {
         ]}
       >
         <ThemedText variant="title">Edit Information</ThemedText>
-        <TouchableOpacity onPress={() => router.back()}>
+        <SimplePressable onPress={() => router.back()}>
           <Ionicons name="close" size={28} color={theme.colors.text} />
-        </TouchableOpacity>
+        </SimplePressable>
       </View>
 
       {/* Form - matching submit-spot structure */}
@@ -623,7 +623,7 @@ export default function EditRestaurantScreen() {
                 style={styles.imagePreview}
                 resizeMode="cover"
               />
-              <TouchableOpacity
+              <SimplePressable
                 style={styles.removeImageButton}
                 onPress={removeImage}
               >
@@ -632,12 +632,12 @@ export default function EditRestaurantScreen() {
                   size={28}
                   color={theme.colors.error}
                 />
-              </TouchableOpacity>
+              </SimplePressable>
             </View>
           )}
 
           {/* Upload Button */}
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.uploadButton,
               { backgroundColor: theme.colors.primary },
@@ -664,7 +664,7 @@ export default function EditRestaurantScreen() {
                 </Text>
               </>
             )}
-          </TouchableOpacity>
+          </SimplePressable>
 
           {/* Or enter URL */}
           <Text style={[styles.orText, { color: theme.colors.textSecondary }]}>
@@ -698,7 +698,7 @@ export default function EditRestaurantScreen() {
           </ThemedText>
         </View>
 
-        <TouchableOpacity
+        <SimplePressable
           style={[styles.saveButton, { backgroundColor: theme.colors.primary }]}
           onPress={handleSave}
           disabled={isSaving}
@@ -708,7 +708,7 @@ export default function EditRestaurantScreen() {
           ) : (
             <Text style={styles.saveButtonText}>Update Restaurant</Text>
           )}
-        </TouchableOpacity>
+        </SimplePressable>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -846,3 +846,4 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
       textAlign: "center",
     },
   });
+

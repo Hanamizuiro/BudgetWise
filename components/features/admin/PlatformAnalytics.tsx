@@ -20,9 +20,9 @@ import {
     ScrollView,
     StyleSheet,
     Text,
-    TouchableOpacity,
-    View,
+        View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { CartesianChart, Line } from "victory-native";
 
 const screenWidth = Dimensions.get("window").width;
@@ -169,7 +169,7 @@ export default function PlatformAnalytics() {
       {/* Date Range Selector */}
       <View style={styles.dateRangeContainer}>
         {DATE_RANGE_OPTIONS.map((option) => (
-          <TouchableOpacity
+          <SimplePressable
             key={option.value}
             style={[
               styles.dateRangeButton,
@@ -194,7 +194,7 @@ export default function PlatformAnalytics() {
             >
               {option.label}
             </Text>
-          </TouchableOpacity>
+          </SimplePressable>
         ))}
       </View>
 
@@ -662,3 +662,4 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
 });
+

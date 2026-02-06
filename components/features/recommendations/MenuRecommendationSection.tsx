@@ -5,20 +5,21 @@
  * Text-based card design for clean, minimal aesthetic
  */
 
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import {
-  MenuRecommendation,
-  MenuRecommendationSection,
+    MenuRecommendation,
+    MenuRecommendationSection,
 } from "@/services/menuRecommendationsService";
 import { MenuItem } from "@/services/menuService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React, { memo, useCallback } from "react";
 import {
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    ScrollView,
+    StyleSheet,
+    Text,
+    View,
 } from "react-native";
 
 // ============================================================================
@@ -28,6 +29,10 @@ import {
 interface MenuRecommendationSectionProps {
   section: MenuRecommendationSection;
   onItemPress: (item: MenuItem, spotId: string, spotName: string) => void;
+  isExpanded?: boolean;
+  isLoadingExpanded?: boolean;
+  expandedData?: MenuRecommendation[];
+  onToggleExpand?: (sectionTitle: string) => void;
 }
 
 interface MenuRecommendationCardProps {
@@ -74,10 +79,12 @@ const MenuRecommendationCard = memo(function MenuRecommendationCard({
   const displayReason = reason || "Recommended for you";
 
   return (
-    <TouchableOpacity
-      style={[styles.card, { backgroundColor: theme.colors.surface }]}
+    <SimplePressable
+      style={[
+        styles.card, 
+        { backgroundColor: theme.colors.surface }
+      ]}
       onPress={handlePress}
-      activeOpacity={0.7}
       accessibilityRole="button"
       accessibilityLabel={`${itemName} from ${spotName}. ${displayReason}. Price: ${item.price} pesos`}
     >
@@ -131,7 +138,39 @@ const MenuRecommendationCard = memo(function MenuRecommendationCard({
           ₱{item.price}
         </Text>
       </View>
-    </TouchableOpacity>
+    </SimplePressable>
+  );
+});
+
+// ============================================================================
+// See All Card - Shown at the end of the scroll
+// ============================================================================
+
+interface SeeAllCardProps {
+  onPress: () => void;
+  count: number;
+}
+
+const SeeAllCard = memo(function SeeAllCard({ onPress, count }: SeeAllCardProps) {
+  const { theme } = useTheme();
+
+  return (
+    <SimplePressable
+      style={[styles.seeAllCard, { backgroundColor: theme.colors.surface }]}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`See all ${count} items`}
+    >
+      <View style={[styles.seeAllIconCircle, { backgroundColor: theme.colors.primary + "15" }]}>
+        <Ionicons name="arrow-forward" size={24} color={theme.colors.primary} />
+      </View>
+      <Text style={[styles.seeAllText, { color: theme.colors.text }]}>
+        See All
+      </Text>
+      <Text style={[styles.seeAllCount, { color: theme.colors.textSecondary }]}>
+        {count}+ items
+      </Text>
+    </SimplePressable>
   );
 });
 
@@ -142,13 +181,38 @@ const MenuRecommendationCard = memo(function MenuRecommendationCard({
 function MenuRecommendationSectionComponent({
   section,
   onItemPress,
+  isExpanded,
+  isLoadingExpanded,
+  expandedData,
+  onToggleExpand,
 }: MenuRecommendationSectionProps) {
   const { theme } = useTheme();
   const iconName = ICON_MAP[section.icon] || "sparkles";
+  const scrollViewRef = React.useRef<ScrollView>(null);
+  const prevIsExpanded = React.useRef(isExpanded);
+
+  const handleToggle = useCallback(() => {
+    if (onToggleExpand) {
+      onToggleExpand(section.title);
+    }
+  }, [onToggleExpand, section.title]);
+
+  // Scroll to start when collapsing
+  React.useEffect(() => {
+    if (prevIsExpanded.current && !isExpanded) {
+        // Collapsing
+        scrollViewRef.current?.scrollTo({ x: 0, animated: true });
+    }
+    prevIsExpanded.current = isExpanded;
+  }, [isExpanded]);
 
   if (!section.recommendations || section.recommendations.length === 0) {
     return null;
   }
+
+  // Decide what data to show: expandedData if expanded, otherwise initial section data
+  const dataToShow = isExpanded && expandedData ? expandedData : section.recommendations;
+  const showSeeAllCard = !isExpanded && section.recommendations.length >= 6;
 
   return (
     <View style={styles.section}>
@@ -161,7 +225,7 @@ function MenuRecommendationSectionComponent({
             color={theme.colors.primary}
             style={styles.sectionIcon}
           />
-          <View>
+          <View style={{ flex: 1 }}>
             <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>
               {section.title}
             </Text>
@@ -177,21 +241,48 @@ function MenuRecommendationSectionComponent({
         </View>
       </View>
 
-      {/* Horizontal Scroll */}
+      {/* Content - Always Horizontal Scroll */}
       <ScrollView
+        ref={scrollViewRef}
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
         decelerationRate="fast"
         snapToInterval={172}
       >
-        {section.recommendations.map((rec, index) => (
+        {/* Items */}
+        {dataToShow.map((rec, index) => (
           <MenuRecommendationCard
             key={rec.item?.id || `menu-rec-${index}`}
             recommendation={rec}
             onPress={onItemPress}
           />
         ))}
+
+        {/* Loading Indicator at end if expanding */}
+        {isExpanded && isLoadingExpanded && (
+            <View style={styles.loadingCard}>
+                <ActivityIndicator size="small" color={theme.colors.primary} />
+            </View>
+        )}
+
+        {/* See All Card (if collapsed) */}
+        {!isExpanded && showSeeAllCard && onToggleExpand && (
+          <SeeAllCard onPress={handleToggle} count={section.recommendations.length} />
+        )}
+
+        {/* Show Less Card (if expanded and done loading) */}
+        {isExpanded && !isLoadingExpanded && onToggleExpand && (
+            <SimplePressable
+                style={[styles.seeAllCard, { backgroundColor: theme.colors.surface }]}
+                onPress={handleToggle}
+            >
+                <View style={[styles.seeAllIconCircle, { backgroundColor: theme.colors.surfaceVariant }]}>
+                    <Ionicons name="chevron-back" size={24} color={theme.colors.textSecondary} />
+                </View>
+                <Text style={[styles.seeAllText, { color: theme.colors.text }]}>Show Less</Text>
+            </SimplePressable>
+        )}
       </ScrollView>
     </View>
   );
@@ -203,11 +294,11 @@ function MenuRecommendationSectionComponent({
 
 const styles = StyleSheet.create({
   section: {
-    marginBottom: 24,
+    marginBottom: 32,
   },
   sectionHeader: {
-    paddingHorizontal: 20,
-    marginBottom: 12,
+    paddingHorizontal: 24,
+    marginBottom: 16,
   },
   titleRow: {
     flexDirection: "row",
@@ -215,87 +306,141 @@ const styles = StyleSheet.create({
   },
   sectionIcon: {
     marginRight: 10,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-  },
-  sectionSubtitle: {
-    fontSize: 12,
     marginTop: 2,
   },
+  sectionTitle: {
+    fontSize: 20,
+    fontWeight: "800",
+    letterSpacing: -0.5,
+  },
+  sectionSubtitle: {
+    fontSize: 13,
+    marginTop: 2,
+    fontWeight: "500",
+  },
   scrollContent: {
-    paddingHorizontal: 20,
-    gap: 12,
+    paddingHorizontal: 24,
+    gap: 16,
     paddingVertical: 8,
-    paddingRight: 32, // Extra padding at end for last card visibility
+    paddingRight: 40,
   },
   card: {
-    width: 160,
-    minHeight: 140,
-    padding: 14,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.06)",
+    width: 170,
+    minHeight: 150,
+    padding: 16,
+    borderRadius: 20,
+    borderWidth: 0,
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
+    shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
+    shadowRadius: 10,
+    elevation: 4,
     position: "relative",
+    justifyContent: "space-between",
   },
   popularBadge: {
     position: "absolute",
-    top: 10,
-    right: 10,
+    top: 12,
+    right: 12,
+    backgroundColor: "#FF4500",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FF6B35",
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-    borderRadius: 10,
-    gap: 2,
+    gap: 4,
+    zIndex: 1,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 3,
+    elevation: 3,
   },
   popularText: {
     color: "#fff",
-    fontSize: 9,
+    fontSize: 10,
     fontWeight: "700",
+    textTransform: "uppercase",
+  },
+  loadingCard: {
+    width: 160,
+    height: 160,
+    marginRight: 12,
+    borderRadius: 20,
+    justifyContent: "center",
+    alignItems: "center",
   },
   itemName: {
-    fontSize: 15,
-    fontWeight: "700",
-    lineHeight: 20,
+    fontSize: 16,
+    fontWeight: "800",
+    lineHeight: 22,
     marginBottom: 8,
-    marginRight: 40, // Space for popular badge
+    marginRight: 20,
   },
   storeRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    marginBottom: 6,
+    gap: 6,
+    marginBottom: 8,
   },
   storeName: {
     fontSize: 12,
-    fontWeight: "500",
+    fontWeight: "600",
     flex: 1,
+    opacity: 0.9,
   },
   reason: {
     fontSize: 11,
-    lineHeight: 14,
-    marginBottom: 10,
+    lineHeight: 15,
+    marginBottom: 12,
+    fontStyle: "italic",
+    opacity: 0.8,
   },
   priceContainer: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 6,
     marginTop: "auto",
-    paddingTop: 8,
-    borderTopWidth: 1,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: "rgba(0,0,0,0.06)",
   },
   price: {
-    fontSize: 16,
+    fontSize: 17,
+    fontWeight: "800",
+    letterSpacing: -0.5,
+  },
+  // See All Card styles
+  seeAllCard: {
+    width: 120,
+    minHeight: 150,
+    padding: 16,
+    borderRadius: 20,
+    borderWidth: 0,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 4,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  seeAllIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 12,
+  },
+  seeAllText: {
+    fontSize: 15,
     fontWeight: "700",
+    marginBottom: 4,
+  },
+  seeAllCount: {
+    fontSize: 12,
+    fontWeight: "500",
   },
 });
 

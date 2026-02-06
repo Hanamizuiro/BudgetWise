@@ -2,7 +2,8 @@ import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { buttonA11yProps } from "@/utils/accessibility";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useMemo } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 interface NavigationPanelProps {
   currentInstruction?: string;
@@ -14,6 +15,7 @@ interface NavigationPanelProps {
   maneuverType?: string;
   maneuverModifier?: string;
   nextInstruction?: string;
+  nextInstructionDistance?: number;
   isRerouting?: boolean;
   destinationName?: string;
 }
@@ -111,6 +113,7 @@ function NavigationPanel({
   maneuverType,
   maneuverModifier,
   nextInstruction,
+  nextInstructionDistance,
   isRerouting = false,
   destinationName,
 }: NavigationPanelProps) {
@@ -170,7 +173,7 @@ function NavigationPanel({
       {/* Top Header - ETA bar like Google Maps */}
       <View style={styles.topBar}>
         {/* Close Button */}
-        <TouchableOpacity
+        <SimplePressable
           style={styles.closeButton}
           onPress={onEndNavigation}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -180,7 +183,7 @@ function NavigationPanel({
           )}
         >
           <Ionicons name="close" size={24} color="#424242" />
-        </TouchableOpacity>
+        </SimplePressable>
 
         {/* ETA Info */}
         <View style={styles.etaContainer}>
@@ -195,7 +198,7 @@ function NavigationPanel({
         </View>
 
         {/* Menu Button */}
-        <TouchableOpacity
+        <SimplePressable
           style={styles.menuButton}
           onPress={onMenuPress}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -205,18 +208,22 @@ function NavigationPanel({
           )}
         >
           <Ionicons name="ellipsis-horizontal" size={24} color="#424242" />
-        </TouchableOpacity>
+        </SimplePressable>
       </View>
 
-      {/* Then Badge - Next Maneuver Preview */}
+      {/* Next Instruction Badge - Shows upcoming maneuver */}
       {nextInstruction && (
         <View style={styles.thenBadge}>
-          <Text style={styles.thenLabel}>Then</Text>
           <Ionicons
             name={getNextManeuverIcon(nextInstruction)}
             size={18}
             color="#FFFFFF"
           />
+          <Text style={styles.thenLabel} numberOfLines={1}>
+            {nextInstructionDistance != null && nextInstructionDistance > 0
+              ? `${nextInstructionDistance < 1000 ? `${Math.round(nextInstructionDistance)} m` : `${(nextInstructionDistance / 1000).toFixed(1)} km`}`
+              : nextInstruction}
+          </Text>
         </View>
       )}
     </View>
@@ -330,3 +337,4 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
 });
+

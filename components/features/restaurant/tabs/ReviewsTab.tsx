@@ -3,6 +3,7 @@ import OptimizedImage from "@/components/common/OptimizedImage";
 import ReviewSortSelector from "@/components/features/reviews/ReviewSortSelector";
 import ReviewVoteButtons from "@/components/features/reviews/ReviewVoteButtons";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
@@ -29,7 +30,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
 
@@ -38,6 +38,7 @@ interface ReviewsTabProps {
   onWriteReview: (existingReview?: ReviewWithProfile) => void;
   useBottomSheet?: boolean; // Whether this is used in BottomSheet context
   refreshTrigger?: number; // Used to trigger refresh when reviews are updated
+  scrollEnabled?: boolean;
 }
 
 export default function ReviewsTab({
@@ -45,6 +46,7 @@ export default function ReviewsTab({
   onWriteReview,
   useBottomSheet = true,
   refreshTrigger,
+  scrollEnabled = true,
 }: ReviewsTabProps) {
   const { user } = useAuth();
   const { theme } = useTheme();
@@ -166,7 +168,7 @@ export default function ReviewsTab({
     });
   };
 
-  const renderStars = (rating: number) => {
+  const renderStars = useCallback((rating: number) => {
     return (
       <View style={styles.starsContainer}>
         {[1, 2, 3, 4, 5].map((star) => (
@@ -179,7 +181,7 @@ export default function ReviewsTab({
         ))}
       </View>
     );
-  };
+  }, []);
 
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
@@ -190,7 +192,7 @@ export default function ReviewsTab({
     });
   };
 
-  const renderReview = ({ item }: { item: ReviewWithProfile }) => {
+  const renderReview = useCallback(({ item }: { item: ReviewWithProfile }) => {
     const isUserReview = user?.id === item.user_id;
 
     return (
@@ -245,7 +247,7 @@ export default function ReviewsTab({
 
           {isUserReview && (
             <View style={styles.reviewActions}>
-              <TouchableOpacity
+              <SimplePressable
                 onPress={() => onWriteReview(item)}
                 style={styles.actionIcon}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -255,14 +257,14 @@ export default function ReviewsTab({
                   size={20}
                   color={theme.colors.primary}
                 />
-              </TouchableOpacity>
-              <TouchableOpacity
+              </SimplePressable>
+              <SimplePressable
                 onPress={() => handleDeleteReview(item.id)}
                 style={styles.actionIcon}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
                 <Ionicons name="trash-outline" size={20} color="#EF5350" />
-              </TouchableOpacity>
+              </SimplePressable>
             </View>
           )}
         </View>
@@ -328,7 +330,7 @@ export default function ReviewsTab({
         )}
       </View>
     );
-  };
+  }, [user, theme, onWriteReview, handleDeleteReview, renderStars]);
 
   const renderEmpty = () => (
     <EmptyState
@@ -349,15 +351,14 @@ export default function ReviewsTab({
 
   const renderHeader = () => (
     <>
-      {user && !userReview && (
-        <TouchableOpacity
+      {user && !userReview && reviews.length > 0 && (
+        <SimplePressable
           style={[
             styles.writeReviewButton,
             { backgroundColor: theme.colors.primary },
           ]}
           onPress={() => onWriteReview()}
-          activeOpacity={0.8}
-        >
+          >
           <Ionicons
             name="create-outline"
             size={20}
@@ -371,7 +372,7 @@ export default function ReviewsTab({
           >
             Write a Review
           </Text>
-        </TouchableOpacity>
+        </SimplePressable>
       )}
 
       {userReview && (
@@ -457,6 +458,7 @@ export default function ReviewsTab({
             tintColor={theme.colors.primary}
           />
         }
+        scrollEnabled={scrollEnabled}
         {...FLASHLIST_CONFIG}
       />
     </>
@@ -467,6 +469,7 @@ const styles = StyleSheet.create({
   container: {
     padding: 16,
     paddingBottom: 120,
+    backgroundColor: '#FAFAFA', // Light bg
   },
   loadingContainer: {
     flex: 1,
@@ -481,17 +484,25 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingVertical: 14,
     paddingHorizontal: 24,
-    borderRadius: 12,
-    marginBottom: 20,
+    borderRadius: 100, // Pill
+    marginBottom: 24,
+    // Add shadow
+    shadowColor: "#000", // Will be overridden by dynamic style but good default
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2, // Stronger for primary button
+    shadowRadius: 8,
+    elevation: 4,
   },
   writeReviewText: {
     fontSize: 16,
-    fontWeight: "600",
+    fontWeight: "700",
+    letterSpacing: 0.3,
   },
   sectionTitle: {
-    fontSize: 18,
-    fontWeight: "600",
+    fontSize: 20,
+    fontWeight: "800",
     marginBottom: 16,
+    letterSpacing: -0.5,
   },
   reviewsHeader: {
     flexDirection: "row",
@@ -501,13 +512,21 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
-    marginVertical: 20,
+    marginVertical: 24,
+    opacity: 0.1, // Softer divider
   },
   reviewCard: {
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 12,
-    borderWidth: 1,
+    padding: 20,
+    borderRadius: 16,
+    marginBottom: 16,
+    backgroundColor: 'white',
+    borderWidth: 0, // Remove border
+    // Premium Shadow
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 3,
   },
   reviewHeader: {
     flexDirection: "row",
@@ -521,9 +540,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     marginRight: 12,
   },
   avatarPlaceholder: {
@@ -535,18 +554,21 @@ const styles = StyleSheet.create({
   },
   userName: {
     fontSize: 16,
-    fontWeight: "600",
-    marginBottom: 4,
+    fontWeight: "700",
+    marginBottom: 2,
   },
   reviewDate: {
     fontSize: 12,
+    fontWeight: "500",
   },
   reviewActions: {
     flexDirection: "row",
-    gap: 12,
+    gap: 8,
   },
   actionIcon: {
-    padding: 4,
+    padding: 6,
+    backgroundColor: '#F3F4F6',
+    borderRadius: 100,
   },
   ratingRow: {
     flexDirection: "row",
@@ -556,33 +578,36 @@ const styles = StyleSheet.create({
   },
   starsContainer: {
     flexDirection: "row",
-    gap: 4,
+    gap: 2,
   },
   visitDate: {
     fontSize: 12,
     fontStyle: "italic",
+    opacity: 0.8,
   },
   reviewTitle: {
-    fontSize: 16,
-    fontWeight: "600",
+    fontSize: 17,
+    fontWeight: "700",
     marginBottom: 8,
+    color: '#000',
   },
   reviewComment: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 15,
+    lineHeight: 22,
+    color: '#333',
   },
   photoGallery: {
-    marginTop: 12,
-    marginHorizontal: -16,
+    marginTop: 16,
+    marginHorizontal: -20, // Bleed to edge
   },
   photoGalleryContent: {
-    paddingHorizontal: 16,
-    gap: 8,
+    paddingHorizontal: 20,
+    gap: 10,
   },
   reviewPhoto: {
-    width: 120,
-    height: 90,
-    borderRadius: 8,
+    width: 140,
+    height: 100,
+    borderRadius: 12,
     backgroundColor: "#f0f0f0",
   },
   emptyContainer: {
@@ -592,12 +617,15 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 20,
-    fontWeight: "600",
+    fontWeight: "700",
     marginTop: 16,
     marginBottom: 8,
   },
   emptyText: {
-    fontSize: 14,
+    fontSize: 15,
     textAlign: "center",
+    lineHeight: 22,
+    maxWidth: 260,
   },
 });
+

@@ -28,9 +28,9 @@ import {
     StyleSheet,
     Text,
     TextInput,
-    TouchableOpacity,
-    View,
+        View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 type FilterType = "all" | "pending" | "in_progress" | "resolved" | "closed";
@@ -209,12 +209,12 @@ export default function SupportMessagesScreen() {
 
       {/* Header */}
       <View style={[styles.header, { borderBottomColor: theme.colors.border }]}>
-        <TouchableOpacity
+        <SimplePressable
           onPress={() => router.back()}
           style={styles.backButton}
         >
           <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-        </TouchableOpacity>
+        </SimplePressable>
         <View style={styles.headerContent}>
           <ThemedText variant="h4" weight="bold">
             Support Messages
@@ -242,7 +242,7 @@ export default function SupportMessagesScreen() {
             "closed",
           ] as FilterType[]
         ).map((filterOption) => (
-          <TouchableOpacity
+          <SimplePressable
             key={filterOption}
             style={[
               styles.filterTab,
@@ -271,7 +271,7 @@ export default function SupportMessagesScreen() {
                   : filterOption.charAt(0).toUpperCase() +
                     filterOption.slice(1)}
             </Text>
-          </TouchableOpacity>
+          </SimplePressable>
         ))}
       </ScrollView>
 
@@ -304,7 +304,7 @@ export default function SupportMessagesScreen() {
           </View>
         ) : (
           messages.map((message) => (
-            <TouchableOpacity
+            <SimplePressable
               key={message.id}
               style={[
                 styles.messageCard,
@@ -380,7 +380,7 @@ export default function SupportMessagesScreen() {
                   {formatDate(message.created_at)}
                 </ThemedText>
               </View>
-            </TouchableOpacity>
+            </SimplePressable>
           ))
         )}
       </ScrollView>
@@ -409,9 +409,9 @@ export default function SupportMessagesScreen() {
                 { borderBottomColor: theme.colors.border },
               ]}
             >
-              <TouchableOpacity onPress={() => setSelectedMessage(null)}>
+              <SimplePressable onPress={() => setSelectedMessage(null)}>
                 <Ionicons name="close" size={24} color={theme.colors.text} />
-              </TouchableOpacity>
+              </SimplePressable>
               <ThemedText variant="h4" weight="bold">
                 Message Details
               </ThemedText>
@@ -609,7 +609,7 @@ export default function SupportMessagesScreen() {
                     {(
                       ["pending", "in_progress", "resolved", "closed"] as const
                     ).map((status) => (
-                      <TouchableOpacity
+                      <SimplePressable
                         key={status}
                         style={[
                           styles.statusButton,
@@ -646,7 +646,7 @@ export default function SupportMessagesScreen() {
                             {STATUS_LABELS[status]}
                           </Text>
                         )}
-                      </TouchableOpacity>
+                      </SimplePressable>
                     ))}
                   </View>
                 </View>
@@ -781,3 +781,4 @@ const styles = StyleSheet.create({
   },
   statusButtonText: { fontSize: 13, fontWeight: "600" },
 });
+

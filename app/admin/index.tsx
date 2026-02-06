@@ -19,9 +19,9 @@ import {
     ScrollView,
     StyleSheet,
     Text,
-    TouchableOpacity,
-    View,
+        View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 const IMPLEMENTED_ADMIN_ROUTES = new Set<AppRoute>([
   "/admin/dining-spots",
@@ -166,12 +166,12 @@ export default function AdminDashboardScreen() {
           },
         ]}
       >
-        <TouchableOpacity
+        <SimplePressable
           onPress={() => router.back()}
           style={styles.backButton}
         >
           <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-        </TouchableOpacity>
+        </SimplePressable>
         <View style={styles.headerContent}>
           <ThemedText variant="h2" style={styles.headerTitle}>
             Admin Dashboard
@@ -280,7 +280,7 @@ export default function AdminDashboardScreen() {
             Pending Actions
           </ThemedText>
 
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.actionCard,
               { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
@@ -340,9 +340,9 @@ export default function AdminDashboardScreen() {
                 color={theme.colors.textSecondary}
               />
             </View>
-          </TouchableOpacity>
+          </SimplePressable>
 
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.actionCard,
               { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
@@ -398,7 +398,7 @@ export default function AdminDashboardScreen() {
                 color={theme.colors.textSecondary}
               />
             </View>
-          </TouchableOpacity>
+          </SimplePressable>
         </View>
 
         {/* Content Moderation */}
@@ -407,7 +407,7 @@ export default function AdminDashboardScreen() {
             Content Moderation
           </ThemedText>
 
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.actionCard,
               { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
@@ -448,7 +448,7 @@ export default function AdminDashboardScreen() {
               size={20}
               color={theme.colors.textSecondary}
             />
-          </TouchableOpacity>
+          </SimplePressable>
 
           {/* Review Images Toggle */}
           <View
@@ -489,7 +489,7 @@ export default function AdminDashboardScreen() {
           </View>
 
           {/* Support Messages */}
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.actionCard,
               { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
@@ -526,7 +526,7 @@ export default function AdminDashboardScreen() {
               size={20}
               color={theme.colors.textSecondary}
             />
-          </TouchableOpacity>
+          </SimplePressable>
         </View>
 
         {/* Management Tools */}
@@ -535,7 +535,7 @@ export default function AdminDashboardScreen() {
             Management Tools
           </ThemedText>
 
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.actionCard,
               { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
@@ -576,9 +576,9 @@ export default function AdminDashboardScreen() {
               size={20}
               color={theme.colors.textSecondary}
             />
-          </TouchableOpacity>
+          </SimplePressable>
 
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.actionCard,
               { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
@@ -615,9 +615,9 @@ export default function AdminDashboardScreen() {
               size={20}
               color={theme.colors.textSecondary}
             />
-          </TouchableOpacity>
+          </SimplePressable>
 
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.actionCard,
               { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
@@ -658,9 +658,9 @@ export default function AdminDashboardScreen() {
               size={20}
               color={theme.colors.textSecondary}
             />
-          </TouchableOpacity>
+          </SimplePressable>
 
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.actionCard,
               { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
@@ -697,9 +697,9 @@ export default function AdminDashboardScreen() {
               size={20}
               color={theme.colors.textSecondary}
             />
-          </TouchableOpacity>
+          </SimplePressable>
 
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.actionCard,
               { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
@@ -740,7 +740,7 @@ export default function AdminDashboardScreen() {
               size={20}
               color={theme.colors.textSecondary}
             />
-          </TouchableOpacity>
+          </SimplePressable>
         </View>
 
         {/* Analytics & Services Section */}
@@ -749,7 +749,7 @@ export default function AdminDashboardScreen() {
             Analytics & Services
           </ThemedText>
 
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.actionCard,
               { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
@@ -790,9 +790,9 @@ export default function AdminDashboardScreen() {
               size={20}
               color={theme.colors.textSecondary}
             />
-          </TouchableOpacity>
+          </SimplePressable>
 
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.actionCard,
               { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
@@ -833,7 +833,7 @@ export default function AdminDashboardScreen() {
               size={20}
               color={theme.colors.textSecondary}
             />
-          </TouchableOpacity>
+          </SimplePressable>
         </View>
 
         {/* Quick Stats */}
@@ -1047,3 +1047,4 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
   },
 });
+

@@ -3,17 +3,18 @@ import { CalorieDisplay } from "@/components/features/restaurant/CalorieDisplay"
 import { NutritionalInfoModal } from "@/components/features/restaurant/NutritionalInfoModal";
 import PriceSparkline from "@/components/features/restaurant/PriceSparkline";
 import { SmartFoodDescription } from "@/components/features/restaurant/SmartFoodDescription";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import {
-    getRestaurantMenuOffline,
-    MenuCategoryWithItems,
-    MenuItem,
-    MenuItemVariant,
+  getRestaurantMenuOffline,
+  MenuCategoryWithItems,
+  MenuItem,
+  MenuItemVariant,
 } from "@/services/menuService";
 import {
-    subscribeToMenuCategoriesChanges,
-    subscribeToMenuItemsChanges,
-    subscribeToMenuItemVariantsChanges,
-    unsubscribeChannel,
+  subscribeToMenuCategoriesChanges,
+  subscribeToMenuItemsChanges,
+  subscribeToMenuItemVariantsChanges,
+  unsubscribeChannel,
 } from "@/services/realtimeSync";
 import { supabase } from "@/services/supabase";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
@@ -25,25 +26,26 @@ import { FlashList } from "@shopify/flash-list";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-    ActivityIndicator,
-    findNodeHandle,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  findNodeHandle,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 
 interface MenuTabProps {
   restaurantId: string;
   useBottomSheet?: boolean; // Whether this is used in BottomSheet context
   highlightedItemId?: string; // Menu item to highlight and scroll to
+  scrollEnabled?: boolean;
 }
 
 export default function MenuTab({
   restaurantId,
   useBottomSheet = true,
   highlightedItemId,
+  scrollEnabled = true,
 }: MenuTabProps) {
   const { theme } = useTheme();
   const [menuCategories, setMenuCategories] = useState<MenuCategoryWithItems[]>(
@@ -356,14 +358,9 @@ export default function MenuTab({
             accessibilityRole="text"
             style={[
               styles.menuItem,
-              {
-                backgroundColor: isHighlighted
-                  ? theme.colors.primary + "10"
-                  : theme.colors.surface,
-                borderColor: isHighlighted
-                  ? theme.colors.primary
-                  : theme.colors.border,
-                borderWidth: isHighlighted ? 2 : 1,
+              isHighlighted && {
+                borderColor: theme.colors.primary,
+                borderWidth: 2,
               },
             ]}
           >
@@ -413,14 +410,6 @@ export default function MenuTab({
             {/* Variant Selector */}
             {hasVariants && (
               <View style={styles.variantSelector}>
-                <Text
-                  style={[
-                    styles.variantLabel,
-                    { color: theme.colors.textSecondary },
-                  ]}
-                >
-                  Select Size:
-                </Text>
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
@@ -429,7 +418,7 @@ export default function MenuTab({
                   {variants.map((variant) => {
                     const isSelected = selectedVariants[item.id] === variant.id;
                     return (
-                      <TouchableOpacity
+                      <SimplePressable
                         key={variant.id}
                         style={[
                           styles.variantOption,
@@ -474,7 +463,7 @@ export default function MenuTab({
                         >
                           ₱{variant.price.toFixed(0)}
                         </Text>
-                      </TouchableOpacity>
+                      </SimplePressable>
                     );
                   })}
                 </ScrollView>
@@ -554,7 +543,7 @@ export default function MenuTab({
               item.calories > 0) ||
               (item.allergens && item.allergens.length > 0) ||
               (item.dietary_tags && item.dietary_tags.length > 0)) && (
-              <TouchableOpacity
+              <SimplePressable
                 style={[
                   styles.viewDetailsButton,
                   { borderColor: theme.colors.primary },
@@ -577,7 +566,7 @@ export default function MenuTab({
                 >
                   View Nutritional Info
                 </Text>
-              </TouchableOpacity>
+              </SimplePressable>
             )}
           </View>
         );
@@ -603,12 +592,21 @@ export default function MenuTab({
   if (useBottomSheet) {
     return (
       <>
-        <ScrollView showsVerticalScrollIndicator={false}>
-          {renderHeader()}
-          {menuCategories.map((category) => (
-            <View key={category.id}>{renderCategory({ item: category })}</View>
-          ))}
-        </ScrollView>
+        {scrollEnabled ? (
+          <ScrollView showsVerticalScrollIndicator={false}>
+            {renderHeader()}
+            {menuCategories.map((category) => (
+              <View key={category.id}>{renderCategory({ item: category })}</View>
+            ))}
+          </ScrollView>
+        ) : (
+          <View style={styles.scrollContent}>
+            {renderHeader()}
+            {menuCategories.map((category) => (
+              <View key={category.id}>{renderCategory({ item: category })}</View>
+            ))}
+          </View>
+        )}
         <NutritionalInfoModal
           item={selectedMenuItem}
           isVisible={isNutritionalModalVisible}
@@ -623,15 +621,24 @@ export default function MenuTab({
 
   return (
     <>
-      <FlashList
-        data={menuCategories}
-        keyExtractor={(item: MenuCategoryWithItems) => item.id}
-        renderItem={renderCategory}
-        ListHeaderComponent={renderHeader}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-        {...FLASHLIST_CONFIG}
-      />
+      {scrollEnabled ? (
+        <FlashList
+          data={menuCategories}
+          keyExtractor={(item: MenuCategoryWithItems) => item.id}
+          renderItem={renderCategory}
+          ListHeaderComponent={renderHeader}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          {...FLASHLIST_CONFIG}
+        />
+      ) : (
+        <View style={styles.scrollContent}>
+            {renderHeader()}
+            {menuCategories.map((category) => (
+              <View key={category.id}>{renderCategory({ item: category })}</View>
+            ))}
+        </View>
+      )}
       <NutritionalInfoModal
         item={selectedMenuItem}
         isVisible={isNutritionalModalVisible}
@@ -647,9 +654,11 @@ export default function MenuTab({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: '#FAFAFA', // Light background
   },
   scrollContent: {
-    padding: 16,
+    paddingVertical: 20,
+    paddingHorizontal: 0, // Let items handle margins
     paddingBottom: 120,
   },
   verificationHeader: {
@@ -668,41 +677,62 @@ const styles = StyleSheet.create({
   },
   noticeCard: {
     flexDirection: "row",
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    marginBottom: 20,
+    padding: 16,
+    borderRadius: 16,
+    backgroundColor: 'white',
+    borderWidth: 0,
+    marginBottom: 24,
+    marginHorizontal: 16,
     gap: 12,
     alignItems: "flex-start",
+    // Premium Shadow
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 3,
   },
   noticeText: {
     flex: 1,
     fontSize: 14,
     lineHeight: 20,
+    fontWeight: '500',
+    color: '#444',
   },
   categorySection: {
-    marginBottom: 24,
+    marginBottom: 32, // More space between sections
   },
   categoryHeader: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    marginBottom: 12,
+    marginBottom: 16,
+    paddingHorizontal: 16,
   },
   categoryName: {
-    fontSize: 20,
-    fontWeight: "700",
+    fontSize: 24, // Larger with editorial feel
+    fontWeight: "800",
+    color: '#1a1a1a',
+    letterSpacing: -0.5,
   },
   categoryDescription: {
-    fontSize: 14,
-    marginBottom: 12,
-    lineHeight: 20,
+    fontSize: 15,
+    marginBottom: 16,
+    lineHeight: 22,
+    paddingHorizontal: 16,
+    color: '#666',
   },
   menuItem: {
     padding: 16,
-    borderRadius: 12,
-    marginBottom: 12,
-    borderWidth: 1,
+    borderRadius: 16,
+    marginBottom: 16,
+    backgroundColor: 'white',
+    marginHorizontal: 20,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 3,
   },
   itemHeader: {
     flexDirection: "row",
@@ -791,14 +821,16 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 6,
     marginTop: 12,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    borderWidth: 1,
+    paddingVertical: 10, // Larger touch target
+    paddingHorizontal: 16,
+    borderRadius: 100, // Pill
+    backgroundColor: '#F5F5F5',
+    borderWidth: 0,
   },
   viewDetailsText: {
     fontSize: 13,
-    fontWeight: "600",
+    fontWeight: "700",
+    color: '#333',
   },
   variantSelector: {
     marginTop: 12,
@@ -834,3 +866,4 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
 });
+

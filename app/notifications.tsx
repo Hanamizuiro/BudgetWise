@@ -25,9 +25,9 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
-  TouchableOpacity,
-  View,
+    View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -117,7 +117,7 @@ export default function NotificationsScreen() {
 
     return (
       <Animated.View entering={FadeInDown.delay(index * 50).springify()}>
-        <TouchableOpacity
+        <SimplePressable
           style={[
             styles.notificationItem,
             {
@@ -128,7 +128,6 @@ export default function NotificationsScreen() {
             },
           ]}
           onPress={() => handleNotificationPress(item)}
-          activeOpacity={0.7}
           accessibilityLabel={`Price ${isPriceDrop ? "drop" : "increase"} notification for ${item.menuItemName} at ${item.restaurantName}. ${isPriceDrop ? "Decreased" : "Increased"} by ${Math.abs(item.changePercent).toFixed(0)} percent. ${item.isRead ? "Read" : "Unread"}`}
           accessibilityRole="button"
         >
@@ -235,7 +234,7 @@ export default function NotificationsScreen() {
               {formatTimeAgo(item.createdAt)}
             </Text>
           </View>
-        </TouchableOpacity>
+        </SimplePressable>
       </Animated.View>
     );
   };
@@ -273,21 +272,21 @@ export default function NotificationsScreen() {
     >
       {/* Header */}
       <View style={[styles.header, { borderBottomColor: theme.colors.border }]}>
-        <TouchableOpacity
+        <SimplePressable
           style={styles.backButton}
           onPress={() => router.back()}
           accessibilityLabel="Go back"
           accessibilityRole="button"
         >
           <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-        </TouchableOpacity>
+        </SimplePressable>
 
         <Text style={[styles.headerTitle, { color: theme.colors.text }]}>
           Notifications
         </Text>
 
         {unreadCount > 0 ? (
-          <TouchableOpacity
+          <SimplePressable
             style={styles.markAllButton}
             onPress={handleMarkAllRead}
             accessibilityLabel="Mark all notifications as read"
@@ -296,7 +295,7 @@ export default function NotificationsScreen() {
             <Text style={[styles.markAllText, { color: theme.colors.primary }]}>
               Mark all read
             </Text>
-          </TouchableOpacity>
+          </SimplePressable>
         ) : (
           <View style={styles.backButton} />
         )}
@@ -485,3 +484,4 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
 });
+

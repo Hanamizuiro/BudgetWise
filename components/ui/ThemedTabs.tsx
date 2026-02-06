@@ -9,10 +9,10 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
-  View,
+    View,
   ViewStyle,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -183,7 +183,7 @@ export function ThemedTabs({
     const textColor = getTabTextColor(isActive, !!tab.disabled);
 
     return (
-      <TouchableOpacity
+      <SimplePressable
         key={tab.value}
         onPress={() => !tab.disabled && onValueChange(tab.value)}
         onLayout={(e) => handleTabLayout(tab.value, e)}
@@ -196,8 +196,7 @@ export function ThemedTabs({
             flex: fullWidth ? 1 : undefined,
           },
         ]}
-        activeOpacity={0.7}
-      >
+        >
         {tab.icon && (
           <Ionicons
             name={tab.icon}
@@ -246,7 +245,7 @@ export function ThemedTabs({
             </Text>
           </View>
         )}
-      </TouchableOpacity>
+      </SimplePressable>
     );
   };
 
@@ -346,3 +345,4 @@ const styles = StyleSheet.create({
 });
 
 export default ThemedTabs;
+

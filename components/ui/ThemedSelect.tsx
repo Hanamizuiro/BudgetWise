@@ -1,20 +1,20 @@
 // ThemedSelect - Dropdown/Picker component with bottom sheet presentation
 // Optimized for mobile UX with smooth animations
 
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import BottomSheet, {
-  BottomSheetBackdrop,
-  BottomSheetFlatList,
+    BottomSheetBackdrop,
+    BottomSheetFlatList,
 } from "@gorhom/bottom-sheet";
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
 import {
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-  ViewStyle,
+    StyleSheet,
+    Text,
+    TextInput,
+    View,
+    ViewStyle,
 } from "react-native";
 import Animated, { FadeIn, FadeInDown, FadeOut } from "react-native-reanimated";
 
@@ -64,6 +64,7 @@ export function ThemedSelect({
   const { theme } = useTheme();
   const bottomSheetRef = useRef<BottomSheet>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const deferredSearchQuery = useDeferredValue(searchQuery); // Defer for smooth typing
   const [isOpen, setIsOpen] = useState(false);
 
   // Calculate snap points based on options count
@@ -77,16 +78,16 @@ export function ThemedSelect({
     return [calculatedHeight];
   }, [options.length, searchable, maxHeight]);
 
-  // Filter options based on search
+  // Filter options based on search (uses deferred value for responsive UI)
   const filteredOptions = useMemo(() => {
-    if (!searchQuery.trim()) return options;
-    const query = searchQuery.toLowerCase();
+    if (!deferredSearchQuery.trim()) return options;
+    const query = deferredSearchQuery.toLowerCase();
     return options.filter(
       (opt) =>
         opt.label.toLowerCase().includes(query) ||
         opt.description?.toLowerCase().includes(query),
     );
-  }, [options, searchQuery]);
+  }, [options, deferredSearchQuery]);
 
   // Get display value
   const displayValue = useMemo(() => {
@@ -158,7 +159,7 @@ export function ThemedSelect({
       const selected = isSelected(item.value);
       return (
         <Animated.View entering={FadeInDown.delay(index * 30).springify()}>
-          <TouchableOpacity
+          <SimplePressable
             onPress={() => handleSelect(item.value)}
             disabled={item.disabled}
             style={[
@@ -170,8 +171,7 @@ export function ThemedSelect({
                 opacity: item.disabled ? 0.5 : 1,
               },
             ]}
-            activeOpacity={0.7}
-          >
+            >
             {item.icon && (
               <Ionicons
                 name={item.icon}
@@ -219,7 +219,7 @@ export function ThemedSelect({
                 />
               </Animated.View>
             )}
-          </TouchableOpacity>
+          </SimplePressable>
         </Animated.View>
       );
     },
@@ -244,7 +244,7 @@ export function ThemedSelect({
       )}
 
       {/* Trigger Button */}
-      <TouchableOpacity
+      <SimplePressable
         onPress={openSheet}
         disabled={disabled}
         style={[
@@ -260,8 +260,7 @@ export function ThemedSelect({
             ...theme.shadows.sm,
           },
         ]}
-        activeOpacity={0.7}
-      >
+        >
         <Text
           style={[
             styles.triggerText,
@@ -282,7 +281,7 @@ export function ThemedSelect({
           size={20}
           color={theme.colors.textSecondary}
         />
-      </TouchableOpacity>
+      </SimplePressable>
 
       {/* Error Message */}
       {error && (
@@ -337,7 +336,7 @@ export function ThemedSelect({
             {label || "Select"}
           </Text>
           {multiple && Array.isArray(value) && value.length > 0 && (
-            <TouchableOpacity
+            <SimplePressable
               onPress={() => onValueChange([])}
               style={styles.clearButton}
             >
@@ -352,7 +351,7 @@ export function ThemedSelect({
               >
                 Clear
               </Text>
-            </TouchableOpacity>
+            </SimplePressable>
           )}
         </View>
 
@@ -387,13 +386,13 @@ export function ThemedSelect({
                 ]}
               />
               {searchQuery.length > 0 && (
-                <TouchableOpacity onPress={() => setSearchQuery("")}>
+                <SimplePressable onPress={() => setSearchQuery("")}>
                   <Ionicons
                     name="close-circle"
                     size={18}
                     color={theme.colors.textTertiary}
                   />
-                </TouchableOpacity>
+                </SimplePressable>
               )}
             </View>
           </View>
@@ -436,14 +435,13 @@ export function ThemedSelect({
               { borderTopColor: theme.colors.border },
             ]}
           >
-            <TouchableOpacity
+            <SimplePressable
               onPress={() => bottomSheetRef.current?.close()}
               style={[
                 styles.doneButton,
                 { backgroundColor: theme.colors.primary },
               ]}
-              activeOpacity={0.8}
-            >
+              >
               <Text
                 style={[
                   styles.doneButtonText,
@@ -455,7 +453,7 @@ export function ThemedSelect({
               >
                 Done
               </Text>
-            </TouchableOpacity>
+            </SimplePressable>
           </View>
         )}
       </BottomSheet>
@@ -579,3 +577,4 @@ const styles = StyleSheet.create({
 });
 
 export default ThemedSelect;
+

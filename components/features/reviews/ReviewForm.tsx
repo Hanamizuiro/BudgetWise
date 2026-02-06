@@ -30,9 +30,9 @@ import {
     StyleSheet,
     Text,
     TextInput,
-    TouchableOpacity,
-    View
+        View
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 interface ReviewFormProps {
   visible: boolean;
@@ -365,7 +365,7 @@ export default function ReviewForm({
     return (
       <View style={styles.starsContainer}>
         {[1, 2, 3, 4, 5].map((star) => (
-          <TouchableOpacity
+          <SimplePressable
             key={star}
             onPress={() => setRating(star)}
             hitSlop={{ top: 10, bottom: 10, left: 5, right: 5 }}
@@ -375,7 +375,7 @@ export default function ReviewForm({
               size={40}
               color={star <= rating ? "#FFC107" : theme.colors.border}
             />
-          </TouchableOpacity>
+          </SimplePressable>
         ))}
       </View>
     );
@@ -396,12 +396,12 @@ export default function ReviewForm({
         <View
           style={[styles.header, { borderBottomColor: theme.colors.border }]}
         >
-          <TouchableOpacity
+          <SimplePressable
             onPress={handleClose}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
             <Ionicons name="close" size={28} color={theme.colors.text} />
-          </TouchableOpacity>
+          </SimplePressable>
           <Text style={[styles.headerTitle, { color: theme.colors.text }]}>
             {existingReview ? "Edit Review" : "Write a Review"}
           </Text>
@@ -530,7 +530,7 @@ export default function ReviewForm({
 
                 {/* Add photo button */}
                 {photos.length < MAX_PHOTOS && (
-                  <TouchableOpacity
+                  <SimplePressable
                     style={[
                       styles.addPhotoButton,
                       {
@@ -563,7 +563,7 @@ export default function ReviewForm({
                         </Text>
                       </>
                     )}
-                  </TouchableOpacity>
+                  </SimplePressable>
                 )}
               </View>
             </View>
@@ -571,7 +571,7 @@ export default function ReviewForm({
         </ScrollView>
 
         <View style={[styles.footer, { borderTopColor: theme.colors.border }]}>
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.submitButton,
               { backgroundColor: theme.colors.primary },
@@ -587,7 +587,7 @@ export default function ReviewForm({
                 {existingReview ? "Update Review" : "Submit Review"}
               </Text>
             )}
-          </TouchableOpacity>
+          </SimplePressable>
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -743,3 +743,4 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
 });
+

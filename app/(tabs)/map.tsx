@@ -61,7 +61,8 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Modal, StyleSheet, Text, View } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 // Initialize Mapbox with error handling, but guard against module load failures so tabs can still register
 const mapboxToken =
@@ -1222,6 +1223,20 @@ const MapScreen: React.FC = () => {
       prevSpot?.id === updatedSpot.id ? updatedSpot : prevSpot,
     );
   }, []);
+
+  useEffect(() => {
+    if (!selectedSpot) return;
+
+    const isDining = selectedSpot.spot_type === "dining";
+    const spotExists = isDining
+      ? diningSpots.some((spot) => spot.id === selectedSpot.id)
+      : campusServices.some((spot) => spot.id === selectedSpot.id);
+
+    if (!spotExists) {
+      sheetRef.current?.close();
+      setSelectedSpot(null);
+    }
+  }, [selectedSpot, diningSpots, campusServices]);
   // Auto-follow user during navigation with smooth camera updates
   useEffect(() => {
     if (!isNavigating) {
@@ -2085,6 +2100,7 @@ const MapScreen: React.FC = () => {
           nextInstruction={
             routeSteps[currentStepIndex + 1]?.maneuver?.instruction
           }
+          nextInstructionDistance={routeSteps[currentStepIndex + 1]?.distance}
           isRerouting={isRerouting}
           destinationName={navigationDestination?.name}
         />
@@ -2202,12 +2218,12 @@ const MapScreen: React.FC = () => {
             <Text style={[styles.modalTitle, { color: theme.colors.text }]}>
               Offline Maps
             </Text>
-            <TouchableOpacity
+            <SimplePressable
               onPress={() => setShowOfflineMapModal(false)}
               style={styles.modalCloseButton}
             >
               <Ionicons name="close" size={24} color={theme.colors.text} />
-            </TouchableOpacity>
+            </SimplePressable>
           </View>
           <OfflineMapSettings />
         </View>
@@ -2418,3 +2434,4 @@ const styles = StyleSheet.create({
 });
 
 export default MapScreen;
+

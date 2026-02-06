@@ -20,10 +20,10 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TouchableOpacity,
-  View,
+    View,
   ViewStyle,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 export type BadgeType = "verified" | "claimed" | "popular" | "new";
 export type BadgeSize = "small" | "medium" | "large";
@@ -166,14 +166,13 @@ export const VerifiedBadge: React.FC<VerifiedBadgeProps> = ({
   return (
     <>
       {showInfo ? (
-        <TouchableOpacity
+        <SimplePressable
           onPress={handlePress}
-          activeOpacity={0.7}
           accessibilityRole="button"
           accessibilityLabel={`${config.label} badge. Tap for more info.`}
         >
           {BadgeContent}
-        </TouchableOpacity>
+        </SimplePressable>
       ) : (
         BadgeContent
       )}
@@ -216,7 +215,7 @@ export const VerifiedBadge: React.FC<VerifiedBadgeProps> = ({
             >
               {config.description}
             </Text>
-            <TouchableOpacity
+            <SimplePressable
               style={[
                 styles.modalButton,
                 { backgroundColor: theme.colors.primary },
@@ -224,7 +223,7 @@ export const VerifiedBadge: React.FC<VerifiedBadgeProps> = ({
               onPress={() => setShowInfoModal(false)}
             >
               <Text style={styles.modalButtonText}>Got it</Text>
-            </TouchableOpacity>
+            </SimplePressable>
           </View>
         </Pressable>
       </Modal>
@@ -414,3 +413,4 @@ const styles = StyleSheet.create({
 });
 
 export default VerifiedBadge;
+

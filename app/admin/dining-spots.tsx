@@ -37,9 +37,9 @@ import {
     Switch,
     Text,
     TextInput,
-    TouchableOpacity,
-    View,
+        View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 export default function DiningSpotsManagementScreen() {
   const { theme } = useTheme();
@@ -642,7 +642,7 @@ export default function DiningSpotsManagementScreen() {
           </View>
 
           <View style={styles.spotActions}>
-            <TouchableOpacity
+            <SimplePressable
               style={[
                 styles.actionButton,
                 { backgroundColor: theme.colors.primary },
@@ -662,8 +662,8 @@ export default function DiningSpotsManagementScreen() {
               >
                 Edit
               </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
+            </SimplePressable>
+            <SimplePressable
               style={[
                 styles.actionButton,
                 { backgroundColor: theme.colors.error },
@@ -683,7 +683,7 @@ export default function DiningSpotsManagementScreen() {
               >
                 Delete
               </Text>
-            </TouchableOpacity>
+            </SimplePressable>
           </View>
         </View>
       </View>
@@ -718,7 +718,7 @@ export default function DiningSpotsManagementScreen() {
           },
         ]}
       >
-        <TouchableOpacity
+        <SimplePressable
           onPress={() => {
             if (router.canGoBack()) {
               router.back();
@@ -729,13 +729,13 @@ export default function DiningSpotsManagementScreen() {
           style={styles.backButton}
         >
           <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-        </TouchableOpacity>
+        </SimplePressable>
         <ThemedText variant="h3" weight="bold">
           Manage Eateries
         </ThemedText>
-        <TouchableOpacity onPress={handleCreate} style={styles.createButton}>
+        <SimplePressable onPress={handleCreate} style={styles.createButton}>
           <Ionicons name="add-circle" size={28} color={theme.colors.primary} />
-        </TouchableOpacity>
+        </SimplePressable>
       </View>
 
       {/* Search Bar */}
@@ -798,9 +798,9 @@ export default function DiningSpotsManagementScreen() {
             <ThemedText variant="title">
               {editingSpot ? "Edit Store" : "Create Store"}
             </ThemedText>
-            <TouchableOpacity onPress={() => setModalVisible(false)}>
+            <SimplePressable onPress={() => setModalVisible(false)}>
               <Ionicons name="close" size={28} color={theme.colors.text} />
-            </TouchableOpacity>
+            </SimplePressable>
           </View>
 
           <ScrollView
@@ -1021,7 +1021,7 @@ export default function DiningSpotsManagementScreen() {
                   style={styles.imagePreview}
                   resizeMode="cover"
                 />
-                <TouchableOpacity
+                <SimplePressable
                   style={styles.removeImageButton}
                   onPress={removeImage}
                 >
@@ -1030,12 +1030,12 @@ export default function DiningSpotsManagementScreen() {
                     size={28}
                     color={theme.colors.error}
                   />
-                </TouchableOpacity>
+                </SimplePressable>
               </View>
             )}
 
             {/* Upload Button */}
-            <TouchableOpacity
+            <SimplePressable
               style={[
                 styles.uploadButton,
                 { backgroundColor: theme.colors.primary },
@@ -1067,7 +1067,7 @@ export default function DiningSpotsManagementScreen() {
                   </Text>
                 </>
               )}
-            </TouchableOpacity>
+            </SimplePressable>
 
             {/* Or enter URL */}
             <Text
@@ -1118,7 +1118,7 @@ export default function DiningSpotsManagementScreen() {
                 style={{ marginVertical: 16 }}
               />
             ) : (
-              <TouchableOpacity
+              <SimplePressable
                 style={[
                   styles.ownerSelector,
                   {
@@ -1152,7 +1152,7 @@ export default function DiningSpotsManagementScreen() {
                   size={20}
                   color={theme.colors.textSecondary}
                 />
-              </TouchableOpacity>
+              </SimplePressable>
             )}
 
             {selectedUserId && (
@@ -1178,7 +1178,7 @@ export default function DiningSpotsManagementScreen() {
               </View>
             )}
 
-            <TouchableOpacity
+            <SimplePressable
               style={[
                 styles.saveButton,
                 { backgroundColor: theme.colors.primary },
@@ -1193,7 +1193,7 @@ export default function DiningSpotsManagementScreen() {
               >
                 {editingSpot ? "Update Store" : "Create Store"}
               </Text>
-            </TouchableOpacity>
+            </SimplePressable>
           </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
@@ -1221,14 +1221,14 @@ export default function DiningSpotsManagementScreen() {
               <ThemedText variant="subtitle" weight="bold">
                 Select Owner
               </ThemedText>
-              <TouchableOpacity onPress={() => setOwnerPickerVisible(false)}>
+              <SimplePressable onPress={() => setOwnerPickerVisible(false)}>
                 <Ionicons name="close" size={24} color={theme.colors.text} />
-              </TouchableOpacity>
+              </SimplePressable>
             </View>
 
             <ScrollView style={styles.ownerPickerList}>
               {/* No owner option */}
-              <TouchableOpacity
+              <SimplePressable
                 style={[
                   styles.ownerPickerItem,
                   {
@@ -1274,11 +1274,11 @@ export default function DiningSpotsManagementScreen() {
                     color={theme.colors.primary}
                   />
                 )}
-              </TouchableOpacity>
+              </SimplePressable>
 
               {/* User options */}
               {availableUsers.map((user) => (
-                <TouchableOpacity
+                <SimplePressable
                   key={user.id}
                   style={[
                     styles.ownerPickerItem,
@@ -1325,7 +1325,7 @@ export default function DiningSpotsManagementScreen() {
                       color={theme.colors.primary}
                     />
                   )}
-                </TouchableOpacity>
+                </SimplePressable>
               ))}
 
               {availableUsers.length === 0 && (
@@ -1640,3 +1640,4 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
 });
+

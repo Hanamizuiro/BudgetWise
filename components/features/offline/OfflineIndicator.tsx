@@ -20,9 +20,9 @@ import {
   Animated,
   StyleSheet,
   Text,
-  TouchableOpacity,
-  View,
+    View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 interface OfflineIndicatorProps {
   /** Show at top or bottom of screen */
@@ -158,7 +158,7 @@ export default function OfflineIndicator({
         { transform: [{ translateY: slideAnim }] },
       ]}
     >
-      <TouchableOpacity
+      <SimplePressable
         style={[
           styles.banner,
           {
@@ -167,7 +167,6 @@ export default function OfflineIndicator({
           },
         ]}
         onPress={handleBannerTap}
-        activeOpacity={0.7}
         accessibilityRole="alert"
         accessibilityLabel={content.text}
       >
@@ -200,7 +199,7 @@ export default function OfflineIndicator({
 
         {/* Retry button when online with pending items */}
         {isOnline && content.canRetry && onRetrySync && (
-          <TouchableOpacity
+          <SimplePressable
             style={[styles.retryButton, { borderColor: content.color }]}
             onPress={handleRetryTap}
             disabled={isRetrying}
@@ -211,7 +210,7 @@ export default function OfflineIndicator({
             ) : (
               <Ionicons name="refresh" size={16} color={content.color} />
             )}
-          </TouchableOpacity>
+          </SimplePressable>
         )}
 
         {/* Expand indicator when details enabled */}
@@ -222,7 +221,7 @@ export default function OfflineIndicator({
             color={content.color}
           />
         )}
-      </TouchableOpacity>
+      </SimplePressable>
     </Animated.View>
   );
 }
@@ -420,3 +419,4 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
 });
+

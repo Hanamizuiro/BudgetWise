@@ -18,9 +18,9 @@ import {
     ActivityIndicator,
     ScrollView,
     StyleSheet,
-    TouchableOpacity,
-    View,
+        View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 
 type FoodCategoryOption = {
@@ -515,12 +515,12 @@ export default function PreferencesScreen() {
           ]}
         >
           {!isFirstTime ? (
-            <TouchableOpacity
+            <SimplePressable
               onPress={() => router.back()}
               style={styles.backButton}
             >
               <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-            </TouchableOpacity>
+            </SimplePressable>
           ) : (
             <View style={styles.backButton} />
           )}
@@ -556,7 +556,7 @@ export default function PreferencesScreen() {
                     .springify()
                     .damping(15)}
                 >
-                  <TouchableOpacity
+                  <SimplePressable
                     style={[
                       styles.chip,
                       {
@@ -570,7 +570,6 @@ export default function PreferencesScreen() {
                       },
                     ]}
                     onPress={() => toggleCategory(category.label)}
-                    activeOpacity={0.7}
                     disabled={saving}
                   >
                     <ThemedText
@@ -593,7 +592,7 @@ export default function PreferencesScreen() {
                         />
                       </Animated.View>
                     )}
-                  </TouchableOpacity>
+                  </SimplePressable>
                 </Animated.View>
               );
             })}
@@ -620,7 +619,7 @@ export default function PreferencesScreen() {
           </ThemedButton>
 
           {isFirstTime && (
-            <TouchableOpacity
+            <SimplePressable
               onPress={skipSetup}
               style={styles.skip}
               disabled={saving}
@@ -628,7 +627,7 @@ export default function PreferencesScreen() {
               <ThemedText variant="body" color="secondary">
                 Skip for now
               </ThemedText>
-            </TouchableOpacity>
+            </SimplePressable>
           )}
         </View>
       </View>
@@ -710,3 +709,4 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
 });
+

@@ -12,7 +12,8 @@ import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import React, { memo, useCallback, useState } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 interface ReviewVoteButtonsProps {
   reviewId: string;
@@ -176,7 +177,7 @@ function ReviewVoteButtons({
 
         <View style={styles.buttonsRow}>
           {/* Helpful Button */}
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.voteButton,
               userVote === "helpful" && {
@@ -185,8 +186,7 @@ function ReviewVoteButtons({
             ]}
             onPress={() => handleVote("helpful")}
             disabled={isVoting || isOwnReview}
-            activeOpacity={0.7}
-          >
+            >
             <Ionicons
               name={userVote === "helpful" ? "thumbs-up" : "thumbs-up-outline"}
               size={16}
@@ -209,10 +209,10 @@ function ReviewVoteButtons({
             >
               {helpfulCount}
             </Text>
-          </TouchableOpacity>
+          </SimplePressable>
 
           {/* Unhelpful Button */}
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.voteButton,
               userVote === "unhelpful" && {
@@ -221,8 +221,7 @@ function ReviewVoteButtons({
             ]}
             onPress={() => handleVote("unhelpful")}
             disabled={isVoting || isOwnReview}
-            activeOpacity={0.7}
-          >
+            >
             <Ionicons
               name={
                 userVote === "unhelpful" ? "thumbs-down" : "thumbs-down-outline"
@@ -247,7 +246,7 @@ function ReviewVoteButtons({
             >
               {unhelpfulCount}
             </Text>
-          </TouchableOpacity>
+          </SimplePressable>
         </View>
       </View>
     </>
@@ -286,3 +285,4 @@ const styles = StyleSheet.create({
 });
 
 export default memo(ReviewVoteButtons);
+

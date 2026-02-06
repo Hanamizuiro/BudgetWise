@@ -19,9 +19,9 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
-  View,
+    View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 // ============================================================================
 // Types
@@ -76,10 +76,9 @@ const RecommendationCard = memo(function RecommendationCard({
   const displayReason = reason || "Recommended for you";
 
   return (
-    <TouchableOpacity
+    <SimplePressable
       style={[styles.card, { backgroundColor: theme.colors.surface }]}
       onPress={handlePress}
-      activeOpacity={0.7}
       accessibilityRole="button"
       accessibilityLabel={`${spotName}. ${displayReason}. ${spot.average_rating ? `Rating ${spot.average_rating.toFixed(1)} stars` : ""}`}
     >
@@ -142,7 +141,7 @@ const RecommendationCard = memo(function RecommendationCard({
           </Text>
         </View>
       </View>
-    </TouchableOpacity>
+    </SimplePressable>
   );
 });
 
@@ -296,3 +295,4 @@ const styles = StyleSheet.create({
 });
 
 export default memo(RecommendationSectionComponent);
+

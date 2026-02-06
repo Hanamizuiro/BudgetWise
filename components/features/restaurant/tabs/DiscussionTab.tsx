@@ -2,7 +2,8 @@ import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from '@expo/vector-icons';
 import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 interface DiscussionTabProps {
     restaurantId: string;
@@ -25,10 +26,10 @@ export default function DiscussionTab({ restaurantId }: DiscussionTabProps) {
                 <Text style={[styles.comingSoonSubtext, { color: theme.colors.textSecondary }]}>Coming Soon!</Text>
             </View>
 
-            <TouchableOpacity style={[styles.fullDiscussionButton, { borderColor: theme.colors.primary }]}>
+            <SimplePressable style={[styles.fullDiscussionButton, { borderColor: theme.colors.primary }]}>
                 <Ionicons name="arrow-forward-circle-outline" size={20} color={theme.colors.primary} />
                 <Text style={[styles.fullDiscussionText, { color: theme.colors.primary }]}>View All Discussions</Text>
-            </TouchableOpacity>
+            </SimplePressable>
         </BottomSheetScrollView>
     );
 }
@@ -81,3 +82,4 @@ const styles = StyleSheet.create({
         color: '#4CAF50',
     },
 });
+

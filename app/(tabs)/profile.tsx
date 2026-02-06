@@ -23,9 +23,9 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  TouchableOpacity,
-  View,
+    View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -219,7 +219,7 @@ export default function ProfileScreen() {
               name={profile?.full_name || user?.email}
               size="xl"
             />
-            <TouchableOpacity
+            <SimplePressable
               style={[
                 styles.cameraButton,
                 theme.shadows.sm,
@@ -231,7 +231,7 @@ export default function ProfileScreen() {
               accessibilityHint="Opens image picker to select a new profile photo"
             >
               <Ionicons name="camera" size={20} color={colors.primary} />
-            </TouchableOpacity>
+            </SimplePressable>
           </View>
 
           {/* Name Section */}
@@ -246,7 +246,7 @@ export default function ProfileScreen() {
                     editable={!isUpdating}
                   />
                 </View>
-                <TouchableOpacity
+                <SimplePressable
                   onPress={handleUpdateName}
                   disabled={isUpdating}
                   style={[
@@ -261,8 +261,8 @@ export default function ProfileScreen() {
                   ) : (
                     <Ionicons name="checkmark" size={20} color="white" />
                   )}
-                </TouchableOpacity>
-                <TouchableOpacity
+                </SimplePressable>
+                <SimplePressable
                   onPress={() => {
                     setIsEditingName(false);
                     setFullName(profile?.full_name || "");
@@ -280,10 +280,10 @@ export default function ProfileScreen() {
                     size={20}
                     color={colors.textSecondary}
                   />
-                </TouchableOpacity>
+                </SimplePressable>
               </View>
             ) : (
-              <TouchableOpacity
+              <SimplePressable
                 onPress={() => setIsEditingName(true)}
                 style={styles.nameButton}
                 accessibilityLabel={`Edit name. Current name: ${profile?.full_name || "User"}`}
@@ -298,7 +298,7 @@ export default function ProfileScreen() {
                   color={colors.primary}
                   style={styles.pencilIcon}
                 />
-              </TouchableOpacity>
+              </SimplePressable>
             )}
             <ThemedText variant="body" color="secondary" style={styles.email}>
               {user?.email}
@@ -377,7 +377,7 @@ export default function ProfileScreen() {
             </ThemedText>
 
             {/* Settings - Most commonly used */}
-            <TouchableOpacity
+            <SimplePressable
               style={styles.actionRow}
               onPress={() => router.push("/settings")}
             >
@@ -406,11 +406,11 @@ export default function ProfileScreen() {
                 size={20}
                 color={colors.textSecondary}
               />
-            </TouchableOpacity>
+            </SimplePressable>
 
             {/* Admin Dashboard Button - Only for admins */}
             {isAdmin && (
-              <TouchableOpacity
+              <SimplePressable
                 style={styles.actionRow}
                 onPress={() => safePush("/admin")}
               >
@@ -439,12 +439,12 @@ export default function ProfileScreen() {
                   size={20}
                   color={colors.textSecondary}
                 />
-              </TouchableOpacity>
+              </SimplePressable>
             )}
 
             {/* Submit Eatery - Only if user doesn't have an approved spot */}
             {!hasApprovedSpot && (
-              <TouchableOpacity
+              <SimplePressable
                 style={styles.actionRow}
                 onPress={() => router.push("/submit-spot")}
               >
@@ -473,12 +473,12 @@ export default function ProfileScreen() {
                   size={20}
                   color={colors.textSecondary}
                 />
-              </TouchableOpacity>
+              </SimplePressable>
             )}
 
             {/* Join a Store - Only if user doesn't have an approved spot */}
             {!hasApprovedSpot && (
-              <TouchableOpacity
+              <SimplePressable
                 style={styles.actionRow}
                 onPress={() => router.push("/(owner)/join-team")}
               >
@@ -507,7 +507,7 @@ export default function ProfileScreen() {
                   size={20}
                   color={colors.textSecondary}
                 />
-              </TouchableOpacity>
+              </SimplePressable>
             )}
           </ThemedCard>
         </Animated.View>
@@ -664,3 +664,4 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
 });
+

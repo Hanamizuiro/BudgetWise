@@ -5,14 +5,15 @@ import { useAuth } from "@/contexts/AuthContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { checkIsAdmin } from "@/services/adminService";
 import {
-    getPendingReports,
-    getReportStats,
-    Report,
-    REPORT_CATEGORIES,
-    ReportStatus,
-    ReportTargetType,
-    updateReportStatus,
+  getPendingReports,
+  getReportStats,
+  Report,
+  REPORT_CATEGORIES,
+  ReportStatus,
+  ReportTargetType,
+  updateReportStatus,
 } from "@/services/reportService";
+import { getDiningSpotById } from "@/services/restaurantService";
 import { adminDeleteReview, hideReview } from "@/services/reviewsService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
@@ -20,20 +21,23 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
     View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 
 type FilterType = "all" | ReportTargetType;
 
@@ -57,6 +61,7 @@ export default function ReportsScreen() {
   const [selectedReport, setSelectedReport] = useState<Report | null>(null);
   const [resolutionNotes, setResolutionNotes] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
+  const [targetStoreName, setTargetStoreName] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     try {
@@ -114,6 +119,34 @@ export default function ReportsScreen() {
       loadData();
     }
   }, [filter, isAdmin, loadData]);
+
+  useEffect(() => {
+    let isActive = true;
+
+    const loadTargetStoreName = async () => {
+      if (selectedReport?.target_type !== "restaurant") {
+        setTargetStoreName(null);
+        return;
+      }
+
+      try {
+        const store = await getDiningSpotById(selectedReport.target_id);
+        if (isActive) {
+          setTargetStoreName(store?.name || "Unknown store");
+        }
+      } catch {
+        if (isActive) {
+          setTargetStoreName("Unknown store");
+        }
+      }
+    };
+
+    loadTargetStoreName();
+
+    return () => {
+      isActive = false;
+    };
+  }, [selectedReport]);
 
   const handleResolve = async (action: "resolve" | "dismiss") => {
     if (!selectedReport) return;
@@ -297,12 +330,12 @@ export default function ReportsScreen() {
           },
         ]}
       >
-        <TouchableOpacity
+        <SimplePressable
           onPress={() => router.back()}
           style={styles.backButton}
         >
           <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-        </TouchableOpacity>
+        </SimplePressable>
         <View style={styles.headerContent}>
           <ThemedText variant="h2" style={styles.headerTitle}>
             Reports
@@ -401,7 +434,7 @@ export default function ReportsScreen() {
                 "menu_item",
               ] as FilterType[]
             ).map((filterOption) => (
-              <TouchableOpacity
+              <SimplePressable
                 key={filterOption}
                 style={[
                   styles.filterChip,
@@ -433,7 +466,7 @@ export default function ReportsScreen() {
                         filterOption.slice(1) +
                         "s"}
                 </Text>
-              </TouchableOpacity>
+              </SimplePressable>
             ))}
           </ScrollView>
         </View>
@@ -470,7 +503,7 @@ export default function ReportsScreen() {
             </View>
           ) : (
             reports.map((report) => (
-              <TouchableOpacity
+              <SimplePressable
                 key={report.id}
                 style={[
                   styles.reportCard,
@@ -564,7 +597,7 @@ export default function ReportsScreen() {
                 >
                   Reported {formatDate(report.created_at)}
                 </Text>
-              </TouchableOpacity>
+              </SimplePressable>
             ))
           )}
         </View>
@@ -575,105 +608,163 @@ export default function ReportsScreen() {
         visible={!!selectedReport}
         animationType="slide"
         presentationStyle="pageSheet"
-        onRequestClose={() => setSelectedReport(null)}
+        onRequestClose={() => {
+          setSelectedReport(null);
+          setTargetStoreName(null);
+        }}
       >
         {selectedReport && (
-          <KeyboardAvoidingView
+          <SafeAreaView
             style={[
               styles.modalContainer,
               { backgroundColor: theme.colors.background },
             ]}
-            behavior={Platform.OS === "ios" ? "padding" : "height"}
+            edges={["top"]}
           >
-            <View
-              style={[
-                styles.modalHeader,
-                { borderBottomColor: theme.colors.border },
-              ]}
+            <KeyboardAvoidingView
+              style={{ flex: 1 }}
+              behavior={Platform.OS === "ios" ? "padding" : "height"}
             >
-              <TouchableOpacity
-                onPress={() => setSelectedReport(null)}
-                style={styles.modalClose}
-              >
-                <Ionicons name="close" size={24} color={theme.colors.text} />
-              </TouchableOpacity>
-              <ThemedText variant="h3">Report Details</ThemedText>
-              <View style={{ width: 40 }} />
-            </View>
-
-            <ScrollView style={styles.modalContent}>
-              {/* Report Info */}
               <View
                 style={[
-                  styles.detailCard,
-                  { backgroundColor: theme.colors.surface },
+                  styles.modalHeader,
+                  { borderBottomColor: theme.colors.border },
                 ]}
               >
-                <View style={styles.detailRow}>
-                  <Text
-                    style={[
-                      styles.detailLabel,
-                      { color: theme.colors.textSecondary },
-                    ]}
-                  >
-                    Type
-                  </Text>
-                  <Text
-                    style={[styles.detailValue, { color: theme.colors.text }]}
-                  >
-                    {selectedReport.target_type.replace("_", " ")}
-                  </Text>
-                </View>
-                <View style={styles.detailRow}>
-                  <Text
-                    style={[
-                      styles.detailLabel,
-                      { color: theme.colors.textSecondary },
-                    ]}
-                  >
-                    Category
-                  </Text>
-                  <Text
-                    style={[styles.detailValue, { color: theme.colors.text }]}
-                  >
-                    {REPORT_CATEGORIES[selectedReport.category].label}
-                  </Text>
-                </View>
-                <View style={styles.detailRow}>
-                  <Text
-                    style={[
-                      styles.detailLabel,
-                      { color: theme.colors.textSecondary },
-                    ]}
-                  >
-                    Target ID
-                  </Text>
-                  <Text
-                    style={[styles.detailValue, { color: theme.colors.text }]}
-                    numberOfLines={1}
-                  >
-                    {selectedReport.target_id.slice(0, 8)}...
-                  </Text>
-                </View>
-                <View style={styles.detailRow}>
-                  <Text
-                    style={[
-                      styles.detailLabel,
-                      { color: theme.colors.textSecondary },
-                    ]}
-                  >
-                    Reported
-                  </Text>
-                  <Text
-                    style={[styles.detailValue, { color: theme.colors.text }]}
-                  >
-                    {formatDate(selectedReport.created_at)}
-                  </Text>
-                </View>
+                <SimplePressable
+                  onPress={() => {
+                    setSelectedReport(null);
+                    setTargetStoreName(null);
+                  }}
+                  style={styles.modalClose}
+                >
+                  <Ionicons name="close" size={24} color={theme.colors.text} />
+                </SimplePressable>
+                <ThemedText variant="h3">Report Details</ThemedText>
+                <View style={{ width: 40 }} />
               </View>
 
-              {/* Description */}
-              {selectedReport.description && (
+              <ScrollView style={styles.modalContent}>
+                {/* Report Info */}
+                <View
+                  style={[
+                    styles.detailCard,
+                    { backgroundColor: theme.colors.surface },
+                  ]}
+                >
+                  <View style={styles.detailRow}>
+                    <Text
+                      style={[
+                        styles.detailLabel,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Type
+                    </Text>
+                    <Text
+                      style={[styles.detailValue, { color: theme.colors.text }]}
+                    >
+                      {selectedReport.target_type.replace("_", " ")}
+                    </Text>
+                  </View>
+                  <View style={styles.detailRow}>
+                    <Text
+                      style={[
+                        styles.detailLabel,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Category
+                    </Text>
+                    <Text
+                      style={[styles.detailValue, { color: theme.colors.text }]}
+                    >
+                      {REPORT_CATEGORIES[selectedReport.category].label}
+                    </Text>
+                  </View>
+                  <View style={styles.detailRow}>
+                    <Text
+                      style={[
+                        styles.detailLabel,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Target ID
+                    </Text>
+                    <Text
+                      style={[styles.detailValue, { color: theme.colors.text }]}
+                      numberOfLines={1}
+                    >
+                      {selectedReport.target_id.slice(0, 8)}...
+                    </Text>
+                  </View>
+                  {/* Show store name for restaurant reports */}
+                  {selectedReport.target_type === "restaurant" && (
+                    <View style={styles.detailRow}>
+                      <Text
+                        style={[
+                          styles.detailLabel,
+                          { color: theme.colors.textSecondary },
+                        ]}
+                      >
+                        Store
+                      </Text>
+                      <Text
+                        style={[
+                          styles.detailValue,
+                          { color: theme.colors.text },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {targetStoreName || "Loading..."}
+                      </Text>
+                    </View>
+                  )}
+                  <View style={styles.detailRow}>
+                    <Text
+                      style={[
+                        styles.detailLabel,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Reported
+                    </Text>
+                    <Text
+                      style={[styles.detailValue, { color: theme.colors.text }]}
+                    >
+                      {formatDate(selectedReport.created_at)}
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Description */}
+                {selectedReport.description && (
+                  <View
+                    style={[
+                      styles.detailCard,
+                      { backgroundColor: theme.colors.surface },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.detailLabel,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Reporter&apos;s Description
+                    </Text>
+                    <Text
+                      style={[
+                        styles.descriptionText,
+                        { color: theme.colors.text },
+                      ]}
+                    >
+                      {selectedReport.description}
+                    </Text>
+                  </View>
+                )}
+
+                {/* Resolution Notes */}
                 <View
                   style={[
                     styles.detailCard,
@@ -686,170 +777,145 @@ export default function ReportsScreen() {
                       { color: theme.colors.textSecondary },
                     ]}
                   >
-                    Reporter&apos;s Description
+                    Resolution Notes (Optional)
                   </Text>
-                  <Text
+                  <TextInput
                     style={[
-                      styles.descriptionText,
-                      { color: theme.colors.text },
+                      styles.notesInput,
+                      {
+                        backgroundColor: theme.colors.background,
+                        color: theme.colors.text,
+                        borderColor: theme.colors.border,
+                      },
                     ]}
-                  >
-                    {selectedReport.description}
-                  </Text>
+                    placeholder="Add notes about how this was resolved..."
+                    placeholderTextColor={theme.colors.textSecondary}
+                    value={resolutionNotes}
+                    onChangeText={setResolutionNotes}
+                    multiline
+                    numberOfLines={3}
+                  />
                 </View>
-              )}
 
-              {/* Resolution Notes */}
+                {/* Actions for Review Reports */}
+                {selectedReport.target_type === "review" && (
+                  <View style={styles.actionSection}>
+                    <ThemedText variant="h4" style={styles.actionTitle}>
+                      Review Actions
+                    </ThemedText>
+                    <View style={styles.actionButtons}>
+                      <SimplePressable
+                        style={[
+                          styles.actionButton,
+                          { backgroundColor: theme.colors.warningBackground },
+                        ]}
+                        onPress={() => handleTakeAction("hide")}
+                        disabled={isProcessing}
+                      >
+                        <Ionicons
+                          name="eye-off"
+                          size={20}
+                          color={theme.colors.warning}
+                        />
+                        <Text
+                          style={[
+                            styles.actionButtonText,
+                            { color: theme.colors.warning },
+                          ]}
+                        >
+                          Hide Review
+                        </Text>
+                      </SimplePressable>
+                      <SimplePressable
+                        style={[
+                          styles.actionButton,
+                          { backgroundColor: theme.colors.errorBackground },
+                        ]}
+                        onPress={() => handleTakeAction("delete")}
+                        disabled={isProcessing}
+                      >
+                        <Ionicons
+                          name="trash"
+                          size={20}
+                          color={theme.colors.error}
+                        />
+                        <Text
+                          style={[
+                            styles.actionButtonText,
+                            { color: theme.colors.error },
+                          ]}
+                        >
+                          Delete Review
+                        </Text>
+                      </SimplePressable>
+                    </View>
+                  </View>
+                )}
+              </ScrollView>
+
+              {/* Bottom Actions */}
               <View
                 style={[
-                  styles.detailCard,
-                  { backgroundColor: theme.colors.surface },
+                  styles.modalFooter,
+                  { borderTopColor: theme.colors.border },
                 ]}
               >
-                <Text
+                <SimplePressable
                   style={[
-                    styles.detailLabel,
-                    { color: theme.colors.textSecondary },
+                    styles.footerButton,
+                    { backgroundColor: theme.colors.successBackground },
                   ]}
+                  onPress={() => handleResolve("resolve")}
+                  disabled={isProcessing}
                 >
-                  Resolution Notes (Optional)
-                </Text>
-                <TextInput
-                  style={[
-                    styles.notesInput,
-                    {
-                      backgroundColor: theme.colors.background,
-                      color: theme.colors.text,
-                      borderColor: theme.colors.border,
-                    },
-                  ]}
-                  placeholder="Add notes about how this was resolved..."
-                  placeholderTextColor={theme.colors.textSecondary}
-                  value={resolutionNotes}
-                  onChangeText={setResolutionNotes}
-                  multiline
-                  numberOfLines={3}
-                />
-              </View>
-
-              {/* Actions for Review Reports */}
-              {selectedReport.target_type === "review" && (
-                <View style={styles.actionSection}>
-                  <ThemedText variant="h4" style={styles.actionTitle}>
-                    Review Actions
-                  </ThemedText>
-                  <View style={styles.actionButtons}>
-                    <TouchableOpacity
-                      style={[
-                        styles.actionButton,
-                        { backgroundColor: theme.colors.warningBackground },
-                      ]}
-                      onPress={() => handleTakeAction("hide")}
-                      disabled={isProcessing}
-                    >
-                      <Ionicons
-                        name="eye-off"
-                        size={20}
-                        color={theme.colors.warning}
-                      />
-                      <Text
-                        style={[
-                          styles.actionButtonText,
-                          { color: theme.colors.warning },
-                        ]}
-                      >
-                        Hide Review
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[
-                        styles.actionButton,
-                        { backgroundColor: theme.colors.errorBackground },
-                      ]}
-                      onPress={() => handleTakeAction("delete")}
-                      disabled={isProcessing}
-                    >
-                      <Ionicons
-                        name="trash"
-                        size={20}
-                        color={theme.colors.error}
-                      />
-                      <Text
-                        style={[
-                          styles.actionButtonText,
-                          { color: theme.colors.error },
-                        ]}
-                      >
-                        Delete Review
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              )}
-            </ScrollView>
-
-            {/* Bottom Actions */}
-            <View
-              style={[
-                styles.modalFooter,
-                { borderTopColor: theme.colors.border },
-              ]}
-            >
-              <TouchableOpacity
-                style={[
-                  styles.footerButton,
-                  { backgroundColor: theme.colors.successBackground },
-                ]}
-                onPress={() => handleResolve("resolve")}
-                disabled={isProcessing}
-              >
-                {isProcessing ? (
-                  <ActivityIndicator
-                    size="small"
-                    color={theme.colors.success}
-                  />
-                ) : (
-                  <>
-                    <Ionicons
-                      name="checkmark-circle"
-                      size={20}
+                  {isProcessing ? (
+                    <ActivityIndicator
+                      size="small"
                       color={theme.colors.success}
                     />
-                    <Text
-                      style={[
-                        styles.footerButtonText,
-                        { color: theme.colors.success },
-                      ]}
-                    >
-                      Mark Resolved
-                    </Text>
-                  </>
-                )}
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[
-                  styles.footerButton,
-                  { backgroundColor: theme.colors.backgroundSecondary },
-                ]}
-                onPress={() => handleResolve("dismiss")}
-                disabled={isProcessing}
-              >
-                <Ionicons
-                  name="close-circle"
-                  size={20}
-                  color={theme.colors.textSecondary}
-                />
-                <Text
+                  ) : (
+                    <>
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={20}
+                        color={theme.colors.success}
+                      />
+                      <Text
+                        style={[
+                          styles.footerButtonText,
+                          { color: theme.colors.success },
+                        ]}
+                      >
+                        Mark Resolved
+                      </Text>
+                    </>
+                  )}
+                </SimplePressable>
+                <SimplePressable
                   style={[
-                    styles.footerButtonText,
-                    { color: theme.colors.textSecondary },
+                    styles.footerButton,
+                    { backgroundColor: theme.colors.backgroundSecondary },
                   ]}
+                  onPress={() => handleResolve("dismiss")}
+                  disabled={isProcessing}
                 >
-                  Dismiss
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </KeyboardAvoidingView>
+                  <Ionicons
+                    name="close-circle"
+                    size={20}
+                    color={theme.colors.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.footerButtonText,
+                      { color: theme.colors.textSecondary },
+                    ]}
+                  >
+                    Dismiss
+                  </Text>
+                </SimplePressable>
+              </View>
+            </KeyboardAvoidingView>
+          </SafeAreaView>
         )}
       </Modal>
     </ScreenLayout>
@@ -1085,3 +1151,4 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
 });
+

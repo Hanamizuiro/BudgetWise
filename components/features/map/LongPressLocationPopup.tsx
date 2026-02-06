@@ -15,9 +15,9 @@ import {
   ActivityIndicator,
   StyleSheet,
   Text,
-  TouchableOpacity,
-  View,
+    View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import Animated, {
   Easing,
   SlideInDown,
@@ -150,12 +150,12 @@ const LongPressLocationPopup: React.FC<LongPressLocationPopupProps> = ({
             Dropped Pin
           </Text>
         </View>
-        <TouchableOpacity
+        <SimplePressable
           onPress={onClose}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
           <Ionicons name="close" size={24} color={theme.colors.textSecondary} />
-        </TouchableOpacity>
+        </SimplePressable>
       </View>
 
       {/* Address section */}
@@ -186,7 +186,7 @@ const LongPressLocationPopup: React.FC<LongPressLocationPopupProps> = ({
         )}
 
         {/* Coordinates */}
-        <TouchableOpacity
+        <SimplePressable
           onPress={handleCopyCoordinates}
           style={styles.coordsContainer}
         >
@@ -200,13 +200,13 @@ const LongPressLocationPopup: React.FC<LongPressLocationPopupProps> = ({
             size={14}
             color={theme.colors.textSecondary}
           />
-        </TouchableOpacity>
+        </SimplePressable>
       </View>
 
       {/* Action buttons */}
       <View style={styles.actions}>
         {onGetDirections && (
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.actionButton,
               { backgroundColor: theme.colors.primary },
@@ -215,11 +215,11 @@ const LongPressLocationPopup: React.FC<LongPressLocationPopupProps> = ({
           >
             <Ionicons name="navigate" size={18} color="#fff" />
             <Text style={styles.actionButtonText}>Directions</Text>
-          </TouchableOpacity>
+          </SimplePressable>
         )}
 
         {onShare && (
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.actionButton,
               styles.secondaryButton,
@@ -237,7 +237,7 @@ const LongPressLocationPopup: React.FC<LongPressLocationPopupProps> = ({
             >
               Share
             </Text>
-          </TouchableOpacity>
+          </SimplePressable>
         )}
       </View>
     </Animated.View>
@@ -328,3 +328,4 @@ const styles = StyleSheet.create({
 });
 
 export default LongPressLocationPopup;
+

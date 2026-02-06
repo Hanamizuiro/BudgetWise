@@ -3,7 +3,8 @@
 
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import React from "react";
-import { TouchableOpacity, View, ViewStyle } from "react-native";
+import { View, ViewStyle } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 interface ThemedCardProps {
   children: React.ReactNode;
@@ -56,9 +57,9 @@ export function ThemedCard({
 
   if (onPress) {
     return (
-      <TouchableOpacity onPress={onPress} activeOpacity={0.7}>
+      <SimplePressable onPress={onPress} >
         {CardContent}
-      </TouchableOpacity>
+      </SimplePressable>
     );
   }
 
@@ -66,3 +67,4 @@ export function ThemedCard({
 }
 
 export default ThemedCard;
+

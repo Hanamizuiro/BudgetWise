@@ -17,7 +17,7 @@ export type {
   Review,
   ReviewSortOption,
   ReviewVote,
-  ReviewWithProfile,
+  ReviewWithProfile
 } from "@/types";
 
 // Network check helper - returns error result if offline
@@ -34,6 +34,17 @@ const checkOnline = (
 };
 
 /**
+ * Helper to ensure cached reviews have profile fields
+ */
+const ensureReviewProfiles = (reviews: Review[]): ReviewWithProfile[] => {
+  return reviews.map(review => ({
+    ...review,
+    user_name: (review as any).user_name || "Anonymous",
+    user_avatar: (review as any).user_avatar || null
+  }));
+};
+
+/**
  * Get all reviews for a restaurant using the view with user info
  * Uses cache-first pattern for offline support
  */
@@ -44,7 +55,7 @@ export const getRestaurantReviews = async (
   if (!isOnline()) {
     logger.log("[Reviews] Offline - returning cached reviews");
     const cached = await getCachedReviewsOffline(restaurantId);
-    return cached || [];
+    return cached ? ensureReviewProfiles(cached) : [];
   }
 
   // Fetch reviews first
@@ -61,10 +72,11 @@ export const getRestaurantReviews = async (
     const cached = await getCachedReviewsOffline(restaurantId);
     if (cached && cached.length > 0) {
       logger.log("[Reviews] Returning cached reviews after error");
-      return cached;
+      return ensureReviewProfiles(cached);
     }
     return [];
   }
+
 
   if (!reviewsData || reviewsData.length === 0) {
     return [];
@@ -501,18 +513,24 @@ export const adminDeleteReview = async (
 
 /**
  * Get all reviews for admin moderation (includes hidden)
+ * Supports both offset-based and cursor-based pagination for better performance on deep pages
+ * 
+ * @param options.cursor - For cursor-based pagination: { created_at, id } of last item
+ * @param options.page - For offset-based pagination (legacy, slower on deep pages)
  */
 export const getAllReviewsForAdmin = async (options?: {
   restaurantId?: string;
   includeHidden?: boolean;
   page?: number;
   pageSize?: number;
-}): Promise<{ data: ReviewWithProfile[]; total: number }> => {
+  cursor?: { created_at: string; id: string }; // Cursor-based pagination (recommended)
+}): Promise<{ data: ReviewWithProfile[]; total: number; nextCursor?: { created_at: string; id: string } }> => {
   const {
     restaurantId,
     includeHidden = true,
     page = 1,
     pageSize = 20,
+    cursor,
   } = options || {};
 
   // Query reviews table directly to get hidden ones too
@@ -532,10 +550,21 @@ export const getAllReviewsForAdmin = async (options?: {
     query = query.or("is_hidden.eq.false,is_hidden.is.null");
   }
 
-  const offset = (page - 1) * pageSize;
-  query = query
-    .order("created_at", { ascending: false })
-    .range(offset, offset + pageSize - 1);
+  // Use cursor-based pagination if cursor provided (O(1) performance)
+  if (cursor) {
+    // Filter for items older than cursor (for descending order)
+    query = query
+      .or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(pageSize);
+  } else {
+    // Fallback to offset-based pagination for backward compatibility
+    const offset = (page - 1) * pageSize;
+    query = query
+      .order("created_at", { ascending: false })
+      .range(offset, offset + pageSize - 1);
+  }
 
   const { data, error, count } = await query;
 
@@ -544,7 +573,11 @@ export const getAllReviewsForAdmin = async (options?: {
     return { data: [], total: 0 };
   }
 
-  return { data: data || [], total: count || 0 };
+  // Calculate next cursor for pagination
+  const lastItem = data && data.length > 0 ? data[data.length - 1] : null;
+  const nextCursor = lastItem ? { created_at: lastItem.created_at, id: lastItem.id } : undefined;
+
+  return { data: data || [], total: count || 0, nextCursor };
 };
 
 /**
@@ -628,8 +661,32 @@ export const voteOnReview = async (
 
   if (error) {
     logger.error("[Reviews] Error voting on review:", error);
+    // Check for common database schema issues
+    if (
+      error.message?.includes("column") &&
+      error.message?.includes("does not exist")
+    ) {
+      return {
+        success: false,
+        error:
+          "Voting feature is temporarily unavailable. Please try again later.",
+      };
+    }
+    if (
+      error.message?.includes("relation") &&
+      error.message?.includes("does not exist")
+    ) {
+      return {
+        success: false,
+        error:
+          "Voting feature is temporarily unavailable. Please try again later.",
+      };
+    }
     return { success: false, error: error.message };
   }
+
+  // Update counts as a fallback in case triggers are missing
+  await updateReviewVoteCounts(reviewId);
 
   // Vote counts are automatically updated by database trigger
   return { success: true };
@@ -662,6 +719,9 @@ export const removeVote = async (
     logger.error("[Reviews] Error removing vote:", error);
     return { success: false, error: error.message };
   }
+
+  // Update counts as a fallback in case triggers are missing
+  await updateReviewVoteCounts(reviewId);
 
   // Vote counts are automatically updated by database trigger
   return { success: true };
@@ -741,7 +801,7 @@ export const getRestaurantReviewsSorted = async (
   if (!isOnline()) {
     logger.log("[Reviews] Offline - returning cached reviews");
     const cached = await getCachedReviewsOffline(restaurantId);
-    return sortReviewsLocally(cached || [], sortBy);
+    return sortReviewsLocally(cached ? ensureReviewProfiles(cached) : [], sortBy);
   }
 
   let query = supabase
@@ -776,8 +836,40 @@ export const getRestaurantReviewsSorted = async (
 
   if (error) {
     logger.error("[Reviews] Error fetching sorted reviews:", error);
+    if (
+      sortBy === "most_helpful" &&
+      error.message?.includes("helpful_count") &&
+      error.message?.includes("does not exist")
+    ) {
+      const fallbackQuery = supabase
+        .from("reviews")
+        .select("*")
+        .eq("dining_spot_id", restaurantId)
+        .eq("is_visible", true)
+        .order("created_at", { ascending: false });
+
+      const { data: fallbackData } = await fallbackQuery;
+      if (fallbackData && fallbackData.length > 0) {
+        const userIds = [...new Set(fallbackData.map((r) => r.user_id))];
+        const { data: profilesData } = await supabase
+          .from("profiles")
+          .select("id, full_name, avatar_url")
+          .in("id", userIds);
+        const profilesMap = new Map((profilesData || []).map((p) => [p.id, p]));
+        const reviews = fallbackData.map((review) => {
+          const profile = profilesMap.get(review.user_id);
+          return {
+            ...review,
+            user_name: profile?.full_name || "Anonymous",
+            user_avatar: profile?.avatar_url || null,
+          };
+        });
+        await cacheReviews(restaurantId, reviews);
+        return addUserVotesToReviews(reviews);
+      }
+    }
     const cached = await getCachedReviewsOffline(restaurantId);
-    return sortReviewsLocally(cached || [], sortBy);
+    return sortReviewsLocally(cached ? ensureReviewProfiles(cached) : [], sortBy);
   }
 
   if (!reviewsData || reviewsData.length === 0) {

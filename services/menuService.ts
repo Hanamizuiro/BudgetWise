@@ -1,8 +1,8 @@
 import { logger } from "@/utils/logger";
 import { isOnline } from "./networkDetector";
 import {
-  getNutritionWithFallback,
-  parseServingSizeToGrams,
+    getNutritionWithFallback,
+    parseServingSizeToGrams,
 } from "./nutritionService";
 import { cacheMenu, clearMenuCache, getCachedMenu } from "./offlineCache";
 import { recordPriceChange } from "./priceHistoryService";
@@ -231,7 +231,7 @@ export async function getRestaurantMenu(
 
     // Extract flat items list for caching
     const allItems = result.flatMap((cat) => cat.items);
-    const categories = result.map(({ items, ...cat }) => cat);
+    const categories = result.map(({ items: _items, ...cat }) => cat);
 
     // Cache for offline use
     await cacheMenu(restaurantId, {
@@ -253,6 +253,60 @@ export async function getRestaurantMenu(
         ),
       }));
     }
+    throw error;
+  }
+}
+
+/**
+ * Fetch all menu categories with ALL items for admin/owner management
+ * Unlike getRestaurantMenu, this does NOT filter out unavailable items
+ * so admins can see and edit items marked as unavailable
+ */
+export async function getRestaurantMenuForAdmin(
+  restaurantId: string,
+): Promise<MenuCategoryWithItems[]> {
+  try {
+    // Fetch categories with ALL items (no is_available filter)
+    const { data: categoriesWithItems, error: fetchError } = await supabase
+      .from("menu_sections")
+      .select(
+        `
+        *,
+        menu_items!menu_items_section_id_fkey (
+          *
+        )
+      `,
+      )
+      .eq("dining_spot_id", restaurantId)
+      .eq("is_active", true)
+      .order("display_order", { ascending: true });
+
+    if (fetchError) throw fetchError;
+
+    if (!categoriesWithItems || categoriesWithItems.length === 0) {
+      return [];
+    }
+
+    // Transform to MenuCategoryWithItems WITHOUT filtering is_available
+    const result: MenuCategoryWithItems[] = categoriesWithItems.map(
+      (category) => ({
+        id: category.id,
+        dining_spot_id: category.dining_spot_id,
+        name: category.name,
+        description: category.description,
+        display_order: category.display_order,
+        is_active: category.is_active,
+        created_at: category.created_at,
+        updated_at: category.updated_at,
+        items: (category.menu_items || []).sort(
+          (a: MenuItem, b: MenuItem) => a.display_order - b.display_order,
+        ),
+      }),
+    );
+
+    return result;
+  } catch (error) {
+    logger.error("[Menu] Error fetching admin restaurant menu:", error);
     throw error;
   }
 }
@@ -318,7 +372,7 @@ export async function getMenuItem(itemId: string): Promise<MenuItem | null> {
 export async function createMenuCategory(
   restaurantId: string,
   name: string,
-  description?: string,
+  description?: string | null,
   displayOrder?: number,
 ): Promise<MenuCategory> {
   try {
@@ -354,7 +408,7 @@ export async function createMenuItem(
   restaurantId: string,
   itemData: {
     name: string;
-    description?: string;
+    description?: string | null;
     price: number;
     image_url?: string;
     allergens?: string[];
@@ -481,7 +535,7 @@ export async function updateMenuCategory(
   categoryId: string,
   updates: {
     name?: string;
-    description?: string;
+    description?: string | null;
     display_order?: number;
     is_active?: boolean;
   },
@@ -779,6 +833,70 @@ export async function deleteMenuItem(itemId: string): Promise<void> {
     logger.log("[Menu] Menu item deleted successfully");
   } catch (error) {
     logger.error("[Menu] Error deleting menu item:", error);
+    throw error;
+  }
+}
+
+/**
+ * Update display orders for multiple categories (for drag-and-drop reordering)
+ * @param orderedCategories - Array of {id, display_order} in new order
+ * @param restaurantId - Restaurant ID for cache invalidation
+ */
+export async function updateCategoryDisplayOrders(
+  orderedCategories: { id: string; display_order: number }[],
+  restaurantId: string,
+): Promise<void> {
+  try {
+    logger.log("[Menu] Updating category display orders:", orderedCategories.length);
+
+    // Use Promise.all for parallel updates
+    await Promise.all(
+      orderedCategories.map(({ id, display_order }) =>
+        supabase
+          .from("menu_sections")
+          .update({ display_order })
+          .eq("id", id)
+      )
+    );
+
+    // Clear menu cache
+    clearMenuCache(restaurantId);
+
+    logger.log("[Menu] Category display orders updated successfully");
+  } catch (error) {
+    logger.error("[Menu] Error updating category display orders:", error);
+    throw error;
+  }
+}
+
+/**
+ * Update display orders for multiple items (for drag-and-drop reordering)
+ * @param orderedItems - Array of {id, display_order} in new order
+ * @param restaurantId - Restaurant ID for cache invalidation
+ */
+export async function updateItemDisplayOrders(
+  orderedItems: { id: string; display_order: number }[],
+  restaurantId: string,
+): Promise<void> {
+  try {
+    logger.log("[Menu] Updating item display orders:", orderedItems.length);
+
+    // Use Promise.all for parallel updates
+    await Promise.all(
+      orderedItems.map(({ id, display_order }) =>
+        supabase
+          .from("menu_items")
+          .update({ display_order })
+          .eq("id", id)
+      )
+    );
+
+    // Clear menu cache
+    clearMenuCache(restaurantId);
+
+    logger.log("[Menu] Item display orders updated successfully");
+  } catch (error) {
+    logger.error("[Menu] Error updating item display orders:", error);
     throw error;
   }
 }

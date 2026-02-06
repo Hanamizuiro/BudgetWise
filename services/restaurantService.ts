@@ -1,17 +1,17 @@
 import {
-  CampusService as CampusServiceType,
-  DiningSpot as DiningSpotType,
-  MenuItemWithSection,
-  SortOption as SortOptionType,
+    CampusService as CampusServiceType,
+    DiningSpot as DiningSpotType,
+    MenuItemWithSection,
+    SortOption as SortOptionType,
 } from "@/types";
 import { logger } from "@/utils/logger";
 import { isOnline } from "./networkDetector";
 import {
-  cacheDiningSpots,
-  cacheRecommendations,
-  getCachedDiningSpots,
-  getCachedRecommendations,
-  updateLastSyncTime,
+    cacheDiningSpots,
+    cacheRecommendations,
+    getCachedDiningSpots,
+    getCachedRecommendations,
+    updateLastSyncTime,
 } from "./offlineCache";
 import { supabase } from "./supabase";
 
@@ -738,7 +738,8 @@ export const searchWithMenuItems = async (
   if (!queryLower) return [];
 
   try {
-    let restaurantQuery = supabase.from("dining_spots").select("*");
+    // Limit to 200 results to prevent unbounded queries (client-side filtering happens after)
+    let restaurantQuery = supabase.from("dining_spots").select("*").limit(200);
     if (maxBudget) {
       restaurantQuery = restaurantQuery.lte("min_price", maxBudget);
     }

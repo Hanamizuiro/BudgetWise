@@ -27,7 +27,8 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 // ============================================================================
 // Types
@@ -225,11 +226,11 @@ export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
                 </View>
               )}
             </View>
-            <TouchableOpacity onPress={handleClearFilters}>
+            <SimplePressable onPress={handleClearFilters}>
               <Text style={[styles.clearText, { color: theme.colors.primary }]}>
                 Clear All
               </Text>
-            </TouchableOpacity>
+            </SimplePressable>
           </View>
 
           {/* Rating Filter */}
@@ -245,7 +246,7 @@ export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
                 const isSelected =
                   (localFilters.minRating || 0) === option.value;
                 return (
-                  <TouchableOpacity
+                  <SimplePressable
                     key={option.value}
                     style={[
                       styles.chip,
@@ -277,7 +278,7 @@ export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
                     >
                       {option.label}
                     </Text>
-                  </TouchableOpacity>
+                  </SimplePressable>
                 );
               })}
             </View>
@@ -297,7 +298,7 @@ export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
                   option.id as DietaryOption,
                 );
                 return (
-                  <TouchableOpacity
+                  <SimplePressable
                     key={option.id}
                     style={[
                       styles.dietaryChip,
@@ -342,7 +343,7 @@ export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
                         color={theme.colors.primary}
                       />
                     )}
-                  </TouchableOpacity>
+                  </SimplePressable>
                 );
               })}
             </View>
@@ -350,7 +351,7 @@ export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
 
           {/* Open Now Toggle */}
           <View style={styles.section}>
-            <TouchableOpacity
+            <SimplePressable
               style={[
                 styles.toggleRow,
                 {
@@ -399,7 +400,7 @@ export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
                   color="#fff"
                 />
               </View>
-            </TouchableOpacity>
+            </SimplePressable>
           </View>
 
           {/* Food Categories */}
@@ -416,7 +417,7 @@ export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
             </View>
             <View style={styles.optionGrid}>
               {CATEGORY_OPTIONS.map((option) => (
-                <TouchableOpacity
+                <SimplePressable
                   key={option.id}
                   style={[
                     styles.categoryChip,
@@ -436,14 +437,14 @@ export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
                   >
                     {option.label}
                   </Text>
-                </TouchableOpacity>
+                </SimplePressable>
               ))}
             </View>
           </View>
 
           {/* Apply Button */}
           <View style={styles.footer}>
-            <TouchableOpacity
+            <SimplePressable
               style={[styles.resetButton, { borderColor: theme.colors.border }]}
               onPress={handleResetAll}
             >
@@ -451,8 +452,8 @@ export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
               <Text style={[styles.resetText, { color: theme.colors.text }]}>
                 Reset
               </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
+            </SimplePressable>
+            <SimplePressable
               style={[
                 styles.applyButton,
                 { backgroundColor: theme.colors.primary },
@@ -463,7 +464,7 @@ export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
                 Apply Filters
                 {activeFilterCount > 0 && ` (${activeFilterCount})`}
               </Text>
-            </TouchableOpacity>
+            </SimplePressable>
           </View>
         </BottomSheetScrollView>
       </BottomSheetModal>
@@ -627,3 +628,4 @@ const styles = StyleSheet.create({
 });
 
 export default FilterSheet;
+

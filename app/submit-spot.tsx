@@ -40,9 +40,9 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
-  View,
+    View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 type Step = "check" | "register" | "form" | "submissions";
@@ -383,12 +383,12 @@ export default function SubmitSpotScreen() {
       {AlertComponent}
 
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
-        <TouchableOpacity
+        <SimplePressable
           onPress={() => router.back()}
           style={styles.backButton}
         >
           <Ionicons name="arrow-back" size={24} color={colors.text} />
-        </TouchableOpacity>
+        </SimplePressable>
         <ThemedText variant="h3" weight="bold">
           Submit Eatery
         </ThemedText>
@@ -500,14 +500,13 @@ export default function SubmitSpotScreen() {
             <>
               {submissions.length === 0 ? (
                 <>
-                  <TouchableOpacity
+                  <SimplePressable
                     style={[
                       styles.newSpotButton,
                       { backgroundColor: colors.primary },
                     ]}
                     onPress={() => setCurrentStep("form")}
-                    activeOpacity={0.8}
-                  >
+                    >
                     <View style={styles.newSpotButtonIcon}>
                       <Ionicons name="add" size={28} color="white" />
                     </View>
@@ -520,7 +519,7 @@ export default function SubmitSpotScreen() {
                       </Text>
                     </View>
                     <Ionicons name="chevron-forward" size={24} color="white" />
-                  </TouchableOpacity>
+                  </SimplePressable>
 
                   <View
                     style={[
@@ -778,12 +777,12 @@ export default function SubmitSpotScreen() {
                   { borderBottomColor: colors.border },
                 ]}
               >
-                <TouchableOpacity
+                <SimplePressable
                   onPress={() => setCurrentStep("submissions")}
                   style={styles.formBackButton}
                 >
                   <Ionicons name="arrow-back" size={24} color={colors.text} />
-                </TouchableOpacity>
+                </SimplePressable>
                 <ThemedText variant="h4" weight="bold">
                   New Eatery
                 </ThemedText>
@@ -1032,7 +1031,7 @@ export default function SubmitSpotScreen() {
                       style={styles.imagePreview}
                       resizeMode="cover"
                     />
-                    <TouchableOpacity
+                    <SimplePressable
                       style={styles.removeImageButton}
                       onPress={removeImage}
                     >
@@ -1041,12 +1040,12 @@ export default function SubmitSpotScreen() {
                         size={28}
                         color={colors.error}
                       />
-                    </TouchableOpacity>
+                    </SimplePressable>
                   </View>
                 )}
 
                 {/* Upload Button */}
-                <TouchableOpacity
+                <SimplePressable
                   style={[
                     styles.uploadButton,
                     { backgroundColor: colors.primary },
@@ -1076,7 +1075,7 @@ export default function SubmitSpotScreen() {
                       </Text>
                     </>
                   )}
-                </TouchableOpacity>
+                </SimplePressable>
                 <ThemedText
                   variant="small"
                   color="secondary"
@@ -1389,3 +1388,4 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
 });
+

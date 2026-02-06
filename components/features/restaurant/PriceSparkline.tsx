@@ -12,7 +12,8 @@ import {
 } from "@/services/priceHistoryService";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useState } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import Svg, { Circle, Path } from "react-native-svg";
 
 interface PriceSparklineProps {
@@ -119,13 +120,12 @@ const PriceSparkline: React.FC<PriceSparklineProps> = ({
 
   const sparklinePath = generateSparklinePath(prices, width, height);
 
-  const Container = onPress ? TouchableOpacity : View;
+  const Container = onPress ? SimplePressable : View;
 
   return (
     <Container
       style={styles.container}
       onPress={onPress}
-      activeOpacity={0.7}
       accessibilityLabel={`Price ${isDown ? "decreased" : isUp ? "increased" : "unchanged"} by ${Math.abs(changePercent).toFixed(1)}%`}
       accessibilityRole="button"
     >
@@ -259,3 +259,4 @@ const styles = StyleSheet.create({
 });
 
 export default PriceSparkline;
+

@@ -7,26 +7,26 @@
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useRef,
-  useState,
+    createContext,
+    useCallback,
+    useContext,
+    useRef,
+    useState,
 } from "react";
 import {
-  Dimensions,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
+    Dimensions,
+    Platform,
+    Pressable,
+    StyleSheet,
+    Text,
+    View,
 } from "react-native";
 import Animated, {
-  SlideInUp,
-  SlideOutUp,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
+    SlideInUp,
+    SlideOutUp,
+    useAnimatedStyle,
+    useSharedValue,
+    withSpring,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -155,7 +155,6 @@ const ToastItemComponent: React.FC<{
                   : theme.colors.text,
               },
             ]}
-            numberOfLines={2}
           >
             {toast.message}
           </Text>

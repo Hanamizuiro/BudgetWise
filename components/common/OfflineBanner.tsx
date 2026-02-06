@@ -11,9 +11,9 @@ import {
     Animated,
     StyleSheet,
     Text,
-    TouchableOpacity,
-    View,
+        View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 interface OfflineBannerProps {
   /** Whether to show a dismiss button */
@@ -118,13 +118,13 @@ export default function OfflineBanner({
         <Text style={styles.text}>{getMessage()}</Text>
       </View>
       {dismissible && !isSyncing && (
-        <TouchableOpacity
+        <SimplePressable
           onPress={() => setIsDismissed(true)}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           style={styles.dismissButton}
         >
           <Ionicons name="close" size={18} color="#FFFFFF" />
-        </TouchableOpacity>
+        </SimplePressable>
       )}
     </Animated.View>
   );
@@ -163,3 +163,4 @@ const styles = StyleSheet.create({
     padding: 4,
   },
 });
+

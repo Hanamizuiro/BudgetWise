@@ -51,6 +51,13 @@ module.exports = defineConfig([
 
       // Accessibility for React Native
       // Note: These help ensure the app is accessible
+
+      // React Native safety: prevent falsy && rendering (causes crashes)
+      // e.g. {count && <Text>...</Text>} crashes if count is 0
+      "react/jsx-no-leaked-render": [
+        "warn",
+        { validStrategies: ["ternary", "coerce"] },
+      ],
     },
   },
 ]);

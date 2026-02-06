@@ -5,10 +5,10 @@ import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import {
-  TouchableOpacity,
-  View,
+    View,
   ViewStyle
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import Animated, {
   FadeIn,
   interpolate,
@@ -228,10 +228,9 @@ export function ThemedSwitch({
   };
 
   return (
-    <TouchableOpacity
+    <SimplePressable
       onPress={handlePress}
       disabled={disabled}
-      activeOpacity={0.8}
       style={{
         flexDirection: "row",
         alignItems: "center",
@@ -276,7 +275,7 @@ export function ThemedSwitch({
           )}
         </View>
       )}
-    </TouchableOpacity>
+    </SimplePressable>
   );
 }
 
@@ -331,10 +330,9 @@ export function ThemedCheckbox({
   };
 
   return (
-    <TouchableOpacity
+    <SimplePressable
       onPress={handlePress}
       disabled={disabled}
-      activeOpacity={0.7}
       style={{
         flexDirection: "row",
         alignItems: "flex-start",
@@ -379,7 +377,7 @@ export function ThemedCheckbox({
           )}
         </View>
       )}
-    </TouchableOpacity>
+    </SimplePressable>
   );
 }
 
@@ -428,10 +426,9 @@ export function ThemedRadio({
   }));
 
   return (
-    <TouchableOpacity
+    <SimplePressable
       onPress={onSelect}
       disabled={disabled}
-      activeOpacity={0.7}
       style={{
         flexDirection: "row",
         alignItems: "flex-start",
@@ -479,7 +476,7 @@ export function ThemedRadio({
           )}
         </View>
       )}
-    </TouchableOpacity>
+    </SimplePressable>
   );
 }
 
@@ -589,7 +586,7 @@ export function ThemedAvatar({
 
   const showFallback = !source || imageError;
 
-  const Container = onPress ? TouchableOpacity : View;
+  const Container = onPress ? SimplePressable : View;
   const containerProps = onPress ? { onPress, activeOpacity: 0.7 } : {};
 
   return (
@@ -806,3 +803,4 @@ export function ThemedSkeleton({
     />
   );
 }
+

@@ -21,9 +21,9 @@ import {
   Dimensions,
   StyleSheet,
   Text,
-  TouchableOpacity,
-  View,
+    View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 const SCREEN_WIDTH = Dimensions.get("window").width;
 const CHART_WIDTH = SCREEN_WIDTH - 80;
@@ -228,7 +228,7 @@ function AnalyticsCharts({ spotId, onRefresh }: AnalyticsChartsProps) {
         </Text>
         <View style={styles.timeRangeSelector}>
           {TIME_RANGES.map((range) => (
-            <TouchableOpacity
+            <SimplePressable
               key={range.value}
               style={[
                 styles.timeRangeButton,
@@ -251,7 +251,7 @@ function AnalyticsCharts({ spotId, onRefresh }: AnalyticsChartsProps) {
               >
                 {range.label}
               </Text>
-            </TouchableOpacity>
+            </SimplePressable>
           ))}
         </View>
       </View>
@@ -477,3 +477,4 @@ const styles = StyleSheet.create({
 });
 
 export default memo(AnalyticsCharts);
+

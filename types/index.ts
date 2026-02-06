@@ -5,36 +5,33 @@
 
 // Re-export database types for Supabase operations
 export type {
-  Database,
-  Enums,
-  FunctionArgs,
-  FunctionReturns,
-  Tables,
-  TablesInsert,
-  TablesUpdate,
+    Database,
+    Enums,
+    FunctionArgs,
+    FunctionReturns,
+    Tables,
+    TablesInsert,
+    TablesUpdate
 } from "./database";
 
 // Re-export Mapbox types
 export type {
-  CameraProps,
-  CameraRef,
-  CircleLayerProps,
-  CircleLayerStyle,
-  DirectionsManeuver,
-  DirectionsRoute,
-  DirectionsStep,
-  ImagesProps,
-  LineLayerProps,
-  LineLayerStyle,
-  MapboxLocation,
-  MapViewProps,
-  MapViewRef,
-  MarkerViewProps,
-  PointAnnotationProps,
-  ShapeSourceProps,
-  SymbolLayerProps,
-  SymbolLayerStyle,
-  UserLocationProps,
+    CameraProps,
+    CameraRef,
+    CircleLayerProps,
+    CircleLayerStyle,
+    DirectionsManeuver,
+    DirectionsRoute,
+    DirectionsStep,
+    ImagesProps,
+    LineLayerProps,
+    LineLayerStyle, MapViewProps,
+    MapViewRef, MapboxLocation, MarkerViewProps,
+    PointAnnotationProps,
+    ShapeSourceProps,
+    SymbolLayerProps,
+    SymbolLayerStyle,
+    UserLocationProps
 } from "./mapbox";
 
 /**
@@ -277,7 +274,12 @@ export type Review = {
   dining_spot_id: string | null;
   campus_service_id: string | null;
   rating: number;
+  title?: string;
   comment: string | null;
+  visit_date?: string;
+  photo_urls?: string[];
+  helpful_count?: number;
+  unhelpful_count?: number;
   is_visible: boolean;
   created_at: string;
   updated_at: string;

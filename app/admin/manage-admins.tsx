@@ -24,9 +24,9 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
-  View,
+    View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function ManageAdminsScreen() {
@@ -285,7 +285,7 @@ export default function ManageAdminsScreen() {
           <View style={styles.actions}>
             {item.is_admin ? (
               <>
-                <TouchableOpacity
+                <SimplePressable
                   style={[
                     styles.actionButton,
                     { backgroundColor: theme.colors.infoBackground },
@@ -297,8 +297,8 @@ export default function ManageAdminsScreen() {
                     size={18}
                     color={theme.colors.info}
                   />
-                </TouchableOpacity>
-                <TouchableOpacity
+                </SimplePressable>
+                <SimplePressable
                   style={[
                     styles.actionButton,
                     { backgroundColor: theme.colors.errorBackground },
@@ -310,10 +310,10 @@ export default function ManageAdminsScreen() {
                     size={18}
                     color={theme.colors.error}
                   />
-                </TouchableOpacity>
+                </SimplePressable>
               </>
             ) : (
-              <TouchableOpacity
+              <SimplePressable
                 style={[
                   styles.promoteButton,
                   { backgroundColor: theme.colors.successBackground },
@@ -333,7 +333,7 @@ export default function ManageAdminsScreen() {
                 >
                   Make Admin
                 </Text>
-              </TouchableOpacity>
+              </SimplePressable>
             )}
           </View>
         )}
@@ -374,12 +374,12 @@ export default function ManageAdminsScreen() {
           },
         ]}
       >
-        <TouchableOpacity
+        <SimplePressable
           onPress={() => router.back()}
           style={styles.backButton}
         >
           <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-        </TouchableOpacity>
+        </SimplePressable>
         <View style={styles.headerContent}>
           <ThemedText variant="h2" style={styles.headerTitle}>
             Manage Admins
@@ -419,13 +419,13 @@ export default function ManageAdminsScreen() {
             onChangeText={setSearchQuery}
           />
           {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchQuery("")}>
+            <SimplePressable onPress={() => setSearchQuery("")}>
               <Ionicons
                 name="close-circle"
                 size={20}
                 color={theme.colors.textSecondary}
               />
-            </TouchableOpacity>
+            </SimplePressable>
           )}
         </View>
       </View>
@@ -531,13 +531,13 @@ export default function ManageAdminsScreen() {
             </View>
 
             <View style={styles.modalActions}>
-              <TouchableOpacity
+              <SimplePressable
                 style={[styles.modalButton, styles.cancelButton]}
                 onPress={() => setModalVisible(false)}
               >
                 <Text style={styles.cancelButtonText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
+              </SimplePressable>
+              <SimplePressable
                 style={[
                   styles.modalButton,
                   styles.confirmButton,
@@ -563,7 +563,7 @@ export default function ManageAdminsScreen() {
                     {selectedUser?.is_admin ? "Update Role" : "Make Admin"}
                   </Text>
                 )}
-              </TouchableOpacity>
+              </SimplePressable>
             </View>
           </View>
         </View>
@@ -779,3 +779,4 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
 });
+

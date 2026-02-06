@@ -20,9 +20,9 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
-  View,
+    View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 interface StoreUpdatesModalProps {
@@ -81,7 +81,7 @@ function UpdateCard({
   const hasImage = isValidImageUrl(update.diningSpotImage);
 
   return (
-    <TouchableOpacity
+    <SimplePressable
       style={[
         styles.updateCard,
         {
@@ -91,8 +91,7 @@ function UpdateCard({
         !update.isRead && styles.unreadCard,
       ]}
       onPress={onPress}
-      activeOpacity={0.7}
-    >
+      >
       <View style={styles.cardContent}>
         {/* Store image or icon */}
         <View style={styles.imageContainer}>
@@ -144,7 +143,7 @@ function UpdateCard({
           <View style={[styles.unreadDot, { backgroundColor: iconColor }]} />
         )}
       </View>
-    </TouchableOpacity>
+    </SimplePressable>
   );
 }
 
@@ -234,7 +233,7 @@ export default function StoreUpdatesModal({
                 </View>
               )}
             </View>
-            <TouchableOpacity
+            <SimplePressable
               onPress={onClose}
               style={styles.closeButton}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -244,7 +243,7 @@ export default function StoreUpdatesModal({
                 size={24}
                 color={theme.colors.textSecondary}
               />
-            </TouchableOpacity>
+            </SimplePressable>
           </View>
 
           {/* Subheader */}
@@ -255,13 +254,13 @@ export default function StoreUpdatesModal({
               Updates from your favorite stores
             </Text>
             {unreadCount > 0 && (
-              <TouchableOpacity onPress={handleMarkAllRead}>
+              <SimplePressable onPress={handleMarkAllRead}>
                 <Text
                   style={[styles.markAllRead, { color: theme.colors.primary }]}
                 >
                   Mark all read
                 </Text>
-              </TouchableOpacity>
+              </SimplePressable>
             )}
           </View>
 
@@ -281,7 +280,7 @@ export default function StoreUpdatesModal({
           </ScrollView>
 
           {/* Dismiss button */}
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.dismissButton,
               { backgroundColor: theme.colors.primary },
@@ -289,7 +288,7 @@ export default function StoreUpdatesModal({
             onPress={onClose}
           >
             <Text style={styles.dismissButtonText}>Got it</Text>
-          </TouchableOpacity>
+          </SimplePressable>
         </View>
       </View>
     </Modal>
@@ -435,3 +434,4 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
 });
+

@@ -34,9 +34,9 @@ import {
     Platform,
     ScrollView,
     StyleSheet,
-    TouchableOpacity,
-    View,
+        View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 
 export default function LoginScreen() {
@@ -375,7 +375,7 @@ export default function LoginScreen() {
                     />
                   }
                   rightIcon={
-                    <TouchableOpacity
+                    <SimplePressable
                       onPress={() => {
                         haptics.light();
                         setShowPassword(!showPassword);
@@ -387,14 +387,14 @@ export default function LoginScreen() {
                         size={20}
                         color={colors.textSecondary}
                       />
-                    </TouchableOpacity>
+                    </SimplePressable>
                   }
                 />
               )}
             />
 
             {/* Forgot Password */}
-            <TouchableOpacity
+            <SimplePressable
               style={styles.forgotPassword}
               onPress={navigateToForgotPassword}
               disabled={isLoading}
@@ -402,7 +402,7 @@ export default function LoginScreen() {
               <ThemedText variant="body" color="primary" weight="semiBold">
                 Forgot Password?
               </ThemedText>
-            </TouchableOpacity>
+            </SimplePressable>
 
             {/* Login Button */}
             <ThemedButton
@@ -464,14 +464,14 @@ export default function LoginScreen() {
               <ThemedText variant="body" color="secondary">
                 Don&apos;t have an account?{" "}
               </ThemedText>
-              <TouchableOpacity
+              <SimplePressable
                 onPress={navigateToRegister}
                 disabled={isLoading}
               >
                 <ThemedText variant="body" color="primary" weight="bold">
                   Sign Up
                 </ThemedText>
-              </TouchableOpacity>
+              </SimplePressable>
             </View>
           </Animated.View>
         </Animated.View>
@@ -535,3 +535,4 @@ const styles = StyleSheet.create({
     marginTop: 24,
   },
 });
+

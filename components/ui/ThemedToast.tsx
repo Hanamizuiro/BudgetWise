@@ -4,7 +4,8 @@
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from '@expo/vector-icons';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import Animated, {
     FadeIn,
     FadeOut,
@@ -175,11 +176,10 @@ function ToastItem({ toast, onDismiss }: ToastItemProps) {
 
             {/* Action Button */}
             {toast.action && (
-                <TouchableOpacity
+                <SimplePressable
                     onPress={toast.action.onPress}
                     style={[styles.actionButton, { borderColor: theme.colors.border }]}
-                    activeOpacity={0.7}
-                >
+                    >
                     <Text
                         style={[
                             styles.actionText,
@@ -188,17 +188,17 @@ function ToastItem({ toast, onDismiss }: ToastItemProps) {
                     >
                         {toast.action.label}
                     </Text>
-                </TouchableOpacity>
+                </SimplePressable>
             )}
 
             {/* Dismiss Button */}
-            <TouchableOpacity
+            <SimplePressable
                 onPress={handleDismiss}
                 style={styles.dismissButton}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
                 <Ionicons name="close" size={18} color={theme.colors.textSecondary} />
-            </TouchableOpacity>
+            </SimplePressable>
 
             {/* Progress Bar */}
             {duration > 0 && (
@@ -362,11 +362,10 @@ export function ThemedToast({
                     )}
                 </View>
                 {action && (
-                    <TouchableOpacity
+                    <SimplePressable
                         onPress={action.onPress}
                         style={[styles.actionButton, { borderColor: theme.colors.border }]}
-                        activeOpacity={0.7}
-                    >
+                        >
                         <Text
                             style={[
                                 styles.actionText,
@@ -375,15 +374,15 @@ export function ThemedToast({
                         >
                             {action.label}
                         </Text>
-                    </TouchableOpacity>
+                    </SimplePressable>
                 )}
-                <TouchableOpacity
+                <SimplePressable
                     onPress={onDismiss}
                     style={styles.dismissButton}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 >
                     <Ionicons name="close" size={18} color={theme.colors.textSecondary} />
-                </TouchableOpacity>
+                </SimplePressable>
             </Animated.View>
         </View>
     );
@@ -460,3 +459,4 @@ const styles = StyleSheet.create({
 });
 
 export default ThemedToast;
+

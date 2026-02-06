@@ -15,9 +15,9 @@ import {
   Alert,
   StyleSheet,
   Text,
-  TouchableOpacity,
-  View,
+    View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -140,7 +140,7 @@ const OfflineMapSettings: React.FC<OfflineMapSettingsProps> = ({
   if (compact) {
     // Compact mode for quick toggle
     return (
-      <TouchableOpacity
+      <SimplePressable
         style={[
           styles.compactContainer,
           {
@@ -165,7 +165,7 @@ const OfflineMapSettings: React.FC<OfflineMapSettingsProps> = ({
         {isDownloading && (
           <ActivityIndicator size="small" color={theme.colors.primary} />
         )}
-      </TouchableOpacity>
+      </SimplePressable>
     );
   }
 
@@ -199,7 +199,7 @@ const OfflineMapSettings: React.FC<OfflineMapSettingsProps> = ({
             </Text>
           </View>
         </View>
-        <TouchableOpacity
+        <SimplePressable
           onPress={refresh}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
@@ -208,7 +208,7 @@ const OfflineMapSettings: React.FC<OfflineMapSettingsProps> = ({
             size={20}
             color={theme.colors.textSecondary}
           />
-        </TouchableOpacity>
+        </SimplePressable>
       </View>
 
       {/* Progress bar during download */}
@@ -251,7 +251,7 @@ const OfflineMapSettings: React.FC<OfflineMapSettingsProps> = ({
       {/* Action buttons */}
       <View style={styles.actions}>
         {!isDownloaded && !isDownloading && downloadState !== "inactive" && (
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.primaryButton,
               { backgroundColor: theme.colors.primary },
@@ -260,11 +260,11 @@ const OfflineMapSettings: React.FC<OfflineMapSettingsProps> = ({
           >
             <Ionicons name="cloud-download" size={18} color="#fff" />
             <Text style={styles.primaryButtonText}>Download</Text>
-          </TouchableOpacity>
+          </SimplePressable>
         )}
 
         {isDownloading && (
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.secondaryButton,
               { borderColor: theme.colors.border },
@@ -277,11 +277,11 @@ const OfflineMapSettings: React.FC<OfflineMapSettingsProps> = ({
             >
               Pause
             </Text>
-          </TouchableOpacity>
+          </SimplePressable>
         )}
 
         {downloadState === "inactive" && !isDownloading && (
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.primaryButton,
               { backgroundColor: theme.colors.primary },
@@ -290,11 +290,11 @@ const OfflineMapSettings: React.FC<OfflineMapSettingsProps> = ({
           >
             <Ionicons name="play" size={18} color="#fff" />
             <Text style={styles.primaryButtonText}>Resume</Text>
-          </TouchableOpacity>
+          </SimplePressable>
         )}
 
         {isDownloaded && (
-          <TouchableOpacity
+          <SimplePressable
             style={[styles.deleteButton, { borderColor: theme.colors.error }]}
             onPress={handleDelete}
             disabled={isDeleting}
@@ -314,7 +314,7 @@ const OfflineMapSettings: React.FC<OfflineMapSettingsProps> = ({
                 </Text>
               </>
             )}
-          </TouchableOpacity>
+          </SimplePressable>
         )}
       </View>
 
@@ -451,3 +451,4 @@ const styles = StyleSheet.create({
 });
 
 export default OfflineMapSettings;
+

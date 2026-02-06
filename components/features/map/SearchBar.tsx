@@ -30,9 +30,9 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
-  View,
+    View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 interface SearchBarProps {
   budget: string;
@@ -645,7 +645,7 @@ export default function SearchBar({
           <ActivityIndicator size="small" color={theme.colors.primary} />
         )}
         {budget.length > 0 && !isSearching && (
-          <TouchableOpacity
+          <SimplePressable
             onPress={handleClearSearch}
             style={styles.clearButton}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -659,11 +659,11 @@ export default function SearchBar({
               size={22}
               color={theme.colors.textSecondary}
             />
-          </TouchableOpacity>
+          </SimplePressable>
         )}
         {/* Filter Button - Only show for food mode */}
         {activeLayerMode !== "services" && onFilterPress && (
-          <TouchableOpacity
+          <SimplePressable
             onPress={onFilterPress}
             style={[
               styles.filterButton,
@@ -703,7 +703,7 @@ export default function SearchBar({
                 <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
               </View>
             )}
-          </TouchableOpacity>
+          </SimplePressable>
         )}
       </View>
 
@@ -722,7 +722,7 @@ export default function SearchBar({
             contentContainerStyle={styles.serviceCategoriesContent}
           >
             {serviceCategories.map((category) => (
-              <TouchableOpacity
+              <SimplePressable
                 key={category.id}
                 style={[
                   styles.serviceCategoryChip,
@@ -732,8 +732,7 @@ export default function SearchBar({
                   },
                 ]}
                 onPress={() => handleServiceCategoryPress(category.label)}
-                activeOpacity={0.7}
-              >
+                >
                 <Ionicons
                   name={category.icon as any}
                   size={14}
@@ -747,7 +746,7 @@ export default function SearchBar({
                 >
                   {category.label}
                 </Text>
-              </TouchableOpacity>
+              </SimplePressable>
             ))}
           </ScrollView>
         )}
@@ -819,24 +818,23 @@ export default function SearchBar({
             >
               Recent Searches
             </Text>
-            <TouchableOpacity onPress={clearHistory}>
+            <SimplePressable onPress={clearHistory}>
               <Text
                 style={[styles.clearButton, { color: theme.colors.primary }]}
               >
                 Clear all
               </Text>
-            </TouchableOpacity>
+            </SimplePressable>
           </View>
           {searchHistory.map((query, index) => (
-            <TouchableOpacity
+            <SimplePressable
               key={`${query}-${index}`}
               style={[
                 styles.suggestionItem,
                 { borderBottomColor: theme.colors.border },
               ]}
               onPress={() => handleHistoryItemPress(query)}
-              activeOpacity={0.7}
-            >
+              >
               <View style={styles.suggestionLeft}>
                 <Ionicons
                   name="time-outline"
@@ -849,7 +847,7 @@ export default function SearchBar({
                   {query}
                 </Text>
               </View>
-              <TouchableOpacity
+              <SimplePressable
                 onPress={(e) => {
                   e.stopPropagation();
                   removeFromHistory(query);
@@ -861,8 +859,8 @@ export default function SearchBar({
                   size={18}
                   color={theme.colors.textSecondary}
                 />
-              </TouchableOpacity>
-            </TouchableOpacity>
+              </SimplePressable>
+            </SimplePressable>
           ))}
         </View>
       )}
@@ -946,7 +944,7 @@ export default function SearchBar({
               if (!item) return null;
 
               return (
-                <TouchableOpacity
+                <SimplePressable
                   key={`${result.type}-${item.id || index}`}
                   style={[
                     styles.suggestionItem,
@@ -959,8 +957,7 @@ export default function SearchBar({
                     },
                   ]}
                   onPress={() => handleSuggestionPress(result)}
-                  activeOpacity={0.7}
-                >
+                  >
                   <View
                     style={[
                       styles.suggestionIcon,
@@ -1115,20 +1112,19 @@ export default function SearchBar({
                     size={18}
                     color={theme.colors.textSecondary}
                   />
-                </TouchableOpacity>
+                </SimplePressable>
               );
             })}
 
             {/* Load More Button */}
             {suggestions.length > displayLimit && (
-              <TouchableOpacity
+              <SimplePressable
                 style={[
                   styles.loadMoreButton,
                   { borderColor: theme.colors.border },
                 ]}
                 onPress={handleLoadMore}
-                activeOpacity={0.7}
-              >
+                >
                 <Ionicons
                   name="chevron-down"
                   size={18}
@@ -1139,7 +1135,7 @@ export default function SearchBar({
                 >
                   Show more ({suggestions.length - displayLimit} remaining)
                 </Text>
-              </TouchableOpacity>
+              </SimplePressable>
             )}
 
             {/* Geocoding Results - Places/Locations */}
@@ -1171,7 +1167,7 @@ export default function SearchBar({
                   </View>
                 </View>
                 {geocodeResults.map((place, index) => (
-                  <TouchableOpacity
+                  <SimplePressable
                     key={`place-${place.id || index}`}
                     style={[
                       styles.suggestionItem,
@@ -1180,8 +1176,7 @@ export default function SearchBar({
                       },
                     ]}
                     onPress={() => handlePlaceSelect(place)}
-                    activeOpacity={0.7}
-                  >
+                    >
                     <View
                       style={[
                         styles.suggestionIcon,
@@ -1225,7 +1220,7 @@ export default function SearchBar({
                       size={18}
                       color={theme.colors.info}
                     />
-                  </TouchableOpacity>
+                  </SimplePressable>
                 ))}
               </>
             )}
@@ -1572,3 +1567,4 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
 });
+

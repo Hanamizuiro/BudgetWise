@@ -27,9 +27,9 @@ import {
     StyleSheet,
     Text,
     TextInput,
-    TouchableOpacity,
-    View,
+        View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function PendingSubmissionsScreen() {
@@ -280,7 +280,7 @@ export default function PendingSubmissionsScreen() {
 
         {/* Action Buttons */}
         <View style={styles.actionButtons}>
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.actionButton,
               { backgroundColor: theme.colors.success },
@@ -301,9 +301,9 @@ export default function PendingSubmissionsScreen() {
             >
               Approve
             </Text>
-          </TouchableOpacity>
+          </SimplePressable>
 
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.actionButton,
               { backgroundColor: theme.colors.error },
@@ -324,7 +324,7 @@ export default function PendingSubmissionsScreen() {
             >
               Reject
             </Text>
-          </TouchableOpacity>
+          </SimplePressable>
         </View>
       </View>
     </View>
@@ -342,12 +342,12 @@ export default function PendingSubmissionsScreen() {
             { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
           ]}
         >
-          <TouchableOpacity
+          <SimplePressable
             onPress={() => router.back()}
             style={styles.backButton}
           >
             <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </TouchableOpacity>
+          </SimplePressable>
           <ThemedText
             variant="subtitle"
             weight="semiBold"
@@ -377,12 +377,12 @@ export default function PendingSubmissionsScreen() {
           { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
         ]}
       >
-        <TouchableOpacity
+        <SimplePressable
           onPress={() => router.back()}
           style={styles.backButton}
         >
           <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-        </TouchableOpacity>
+        </SimplePressable>
         <ThemedText
           variant="subtitle"
           weight="semiBold"
@@ -497,7 +497,7 @@ export default function PendingSubmissionsScreen() {
             />
 
             <View style={styles.modalButtons}>
-              <TouchableOpacity
+              <SimplePressable
                 style={[
                   styles.modalButton,
                   { backgroundColor: theme.colors.background },
@@ -510,9 +510,9 @@ export default function PendingSubmissionsScreen() {
                 >
                   Cancel
                 </Text>
-              </TouchableOpacity>
+              </SimplePressable>
 
-              <TouchableOpacity
+              <SimplePressable
                 style={[
                   styles.modalButton,
                   styles.modalButtonPrimary,
@@ -533,7 +533,7 @@ export default function PendingSubmissionsScreen() {
                     Reject
                   </Text>
                 )}
-              </TouchableOpacity>
+              </SimplePressable>
             </View>
           </View>
         </KeyboardAvoidingView>
@@ -704,3 +704,4 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
 });
+

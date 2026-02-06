@@ -5,12 +5,12 @@ import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
 import { checkIsAdmin } from "@/services/adminService";
 import {
-    adminDeleteReview,
-    adminEditReview,
-    getAllReviewsForAdmin,
-    hideReview,
-    ReviewWithProfile,
-    unhideReview,
+  adminDeleteReview,
+  adminEditReview,
+  getAllReviewsForAdmin,
+  hideReview,
+  ReviewWithProfile,
+  unhideReview,
 } from "@/services/reviewsService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
@@ -18,17 +18,17 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    Modal,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
+  ActivityIndicator,
+  Alert,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
     View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type FilterType = "all" | "visible" | "hidden";
@@ -357,20 +357,17 @@ export default function ReviewModerationScreen() {
           styles.header,
           {
             borderBottomColor: theme.colors.border,
-            paddingTop: insets.top + 16,
           },
         ]}
       >
-        <TouchableOpacity
+        <SimplePressable
           onPress={() => router.back()}
           style={styles.backButton}
         >
           <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-        </TouchableOpacity>
+        </SimplePressable>
         <View style={styles.headerContent}>
-          <ThemedText variant="h2" style={styles.headerTitle}>
-            Review Moderation
-          </ThemedText>
+          <ThemedText variant="h3">Review Moderation</ThemedText>
           <ThemedText
             variant="caption"
             style={{ color: theme.colors.textSecondary }}
@@ -397,7 +394,7 @@ export default function ReviewModerationScreen() {
         <View style={styles.filterContainer}>
           {(["all", "visible", "hidden"] as FilterType[]).map(
             (filterOption) => (
-              <TouchableOpacity
+              <SimplePressable
                 key={filterOption}
                 style={[
                   styles.filterTab,
@@ -431,7 +428,7 @@ export default function ReviewModerationScreen() {
                       ? "Visible"
                       : "Hidden"}
                 </Text>
-              </TouchableOpacity>
+              </SimplePressable>
             ),
           )}
         </View>
@@ -464,7 +461,7 @@ export default function ReviewModerationScreen() {
           </View>
         ) : (
           reviews.map((review) => (
-            <TouchableOpacity
+            <SimplePressable
               key={review.id}
               style={[
                 styles.reviewCard,
@@ -610,7 +607,7 @@ export default function ReviewModerationScreen() {
                   </Text>
                 </View>
               )}
-            </TouchableOpacity>
+            </SimplePressable>
           ))
         )}
       </ScrollView>
@@ -635,9 +632,9 @@ export default function ReviewModerationScreen() {
                 { borderBottomColor: theme.colors.border },
               ]}
             >
-              <TouchableOpacity onPress={closeModal} style={styles.modalClose}>
+              <SimplePressable onPress={closeModal} style={styles.modalClose}>
                 <Ionicons name="close" size={24} color={theme.colors.text} />
-              </TouchableOpacity>
+              </SimplePressable>
               <ThemedText variant="h3">
                 {editMode ? "Edit Review" : "Review Details"}
               </ThemedText>
@@ -863,7 +860,7 @@ export default function ReviewModerationScreen() {
             >
               {editMode ? (
                 <>
-                  <TouchableOpacity
+                  <SimplePressable
                     style={[
                       styles.footerButton,
                       { backgroundColor: theme.colors.backgroundSecondary },
@@ -882,8 +879,8 @@ export default function ReviewModerationScreen() {
                     >
                       Cancel
                     </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
+                  </SimplePressable>
+                  <SimplePressable
                     style={[
                       styles.footerButton,
                       { backgroundColor: theme.colors.infoBackground },
@@ -913,11 +910,11 @@ export default function ReviewModerationScreen() {
                         </Text>
                       </>
                     )}
-                  </TouchableOpacity>
+                  </SimplePressable>
                 </>
               ) : (
                 <>
-                  <TouchableOpacity
+                  <SimplePressable
                     style={[
                       styles.actionIconButton,
                       { backgroundColor: theme.colors.infoBackground },
@@ -930,10 +927,10 @@ export default function ReviewModerationScreen() {
                       size={20}
                       color={theme.colors.info}
                     />
-                  </TouchableOpacity>
+                  </SimplePressable>
 
                   {selectedReview.is_hidden ? (
-                    <TouchableOpacity
+                    <SimplePressable
                       style={[
                         styles.footerButton,
                         {
@@ -966,9 +963,9 @@ export default function ReviewModerationScreen() {
                           </Text>
                         </>
                       )}
-                    </TouchableOpacity>
+                    </SimplePressable>
                   ) : (
-                    <TouchableOpacity
+                    <SimplePressable
                       style={[
                         styles.footerButton,
                         {
@@ -1001,10 +998,10 @@ export default function ReviewModerationScreen() {
                           </Text>
                         </>
                       )}
-                    </TouchableOpacity>
+                    </SimplePressable>
                   )}
 
-                  <TouchableOpacity
+                  <SimplePressable
                     style={[
                       styles.actionIconButton,
                       { backgroundColor: theme.colors.errorBackground },
@@ -1017,7 +1014,7 @@ export default function ReviewModerationScreen() {
                       size={20}
                       color={theme.colors.error}
                     />
-                  </TouchableOpacity>
+                  </SimplePressable>
                 </>
               )}
             </View>
@@ -1275,3 +1272,4 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
 });
+

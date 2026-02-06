@@ -31,9 +31,9 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
-  View,
+    View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 interface ReportModalProps {
@@ -132,9 +132,9 @@ export const ReportModal: React.FC<ReportModalProps> = ({
   const renderSelectState = () => (
     <>
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <TouchableOpacity onPress={handleClose} style={styles.closeButton}>
+        <SimplePressable onPress={handleClose} style={styles.closeButton}>
           <Ionicons name="close" size={24} color={theme.colors.text} />
-        </TouchableOpacity>
+        </SimplePressable>
         <Text style={[styles.title, { color: theme.colors.text }]}>
           Report {getTargetTypeLabel()}
         </Text>
@@ -159,7 +159,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
           const isSelected = selectedCategory === category;
 
           return (
-            <TouchableOpacity
+            <SimplePressable
               key={category}
               style={[
                 styles.categoryOption,
@@ -173,8 +173,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                 },
               ]}
               onPress={() => handleCategorySelect(category)}
-              activeOpacity={0.7}
-            >
+              >
               <View style={styles.categoryContent}>
                 <Text
                   style={[
@@ -200,7 +199,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                   color={theme.colors.primary}
                 />
               )}
-            </TouchableOpacity>
+            </SimplePressable>
           );
         })}
 
@@ -237,16 +236,15 @@ export const ReportModal: React.FC<ReportModalProps> = ({
 
       {selectedCategory && (
         <View style={[styles.footer, { borderTopColor: theme.colors.border }]}>
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.submitButton,
               { backgroundColor: theme.colors.primary },
             ]}
             onPress={handleSubmit}
-            activeOpacity={0.8}
-          >
+            >
             <Text style={styles.submitButtonText}>Submit Report</Text>
-          </TouchableOpacity>
+          </SimplePressable>
         </View>
       )}
     </>
@@ -273,13 +271,12 @@ export const ReportModal: React.FC<ReportModalProps> = ({
         Thank you for helping keep our community safe. Our team will review this
         report.
       </Text>
-      <TouchableOpacity
+      <SimplePressable
         style={[styles.doneButton, { backgroundColor: theme.colors.primary }]}
         onPress={handleClose}
-        activeOpacity={0.8}
-      >
+        >
         <Text style={styles.doneButtonText}>Done</Text>
-      </TouchableOpacity>
+      </SimplePressable>
     </View>
   );
 
@@ -295,24 +292,22 @@ export const ReportModal: React.FC<ReportModalProps> = ({
         {errorMessage}
       </Text>
       <View style={styles.errorButtons}>
-        <TouchableOpacity
+        <SimplePressable
           style={[styles.retryButton, { borderColor: theme.colors.primary }]}
           onPress={() => setModalState("select")}
-          activeOpacity={0.8}
-        >
+          >
           <Text
             style={[styles.retryButtonText, { color: theme.colors.primary }]}
           >
             Try Again
           </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
+        </SimplePressable>
+        <SimplePressable
           style={[styles.doneButton, { backgroundColor: theme.colors.primary }]}
           onPress={handleClose}
-          activeOpacity={0.8}
-        >
+          >
           <Text style={styles.doneButtonText}>Close</Text>
-        </TouchableOpacity>
+        </SimplePressable>
       </View>
     </View>
   );
@@ -480,3 +475,4 @@ const styles = StyleSheet.create({
 });
 
 export default ReportModal;
+

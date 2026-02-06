@@ -51,9 +51,9 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
-  View,
+    View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
@@ -499,7 +499,7 @@ export default function SalesLoggerScreen() {
         {/* Plus/Minus Buttons */}
         <View style={styles.menuItemControls}>
           {quantity > 0 && (
-            <TouchableOpacity
+            <SimplePressable
               style={[
                 styles.controlButton,
                 styles.minusButton,
@@ -509,12 +509,11 @@ export default function SalesLoggerScreen() {
                 },
               ]}
               onPress={() => cartItem && handleRemoveItem(cartItem.id)}
-              activeOpacity={0.7}
-            >
+              >
               <Ionicons name="remove" size={18} color={colors.error} />
-            </TouchableOpacity>
+            </SimplePressable>
           )}
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.controlButton,
               styles.plusButton,
@@ -524,10 +523,9 @@ export default function SalesLoggerScreen() {
               },
             ]}
             onPress={() => handleAddItem(item)}
-            activeOpacity={0.7}
-          >
+            >
             <Ionicons name="add" size={18} color={colors.primary} />
-          </TouchableOpacity>
+          </SimplePressable>
         </View>
       </View>
     );
@@ -557,12 +555,12 @@ export default function SalesLoggerScreen() {
 
       {/* Header */}
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
-        <TouchableOpacity
+        <SimplePressable
           onPress={() => router.back()}
           style={styles.backButton}
         >
           <Ionicons name="arrow-back" size={24} color={colors.text} />
-        </TouchableOpacity>
+        </SimplePressable>
         <View style={styles.headerContent}>
           <ThemedText variant="h4" weight="bold">
             Sales Logger
@@ -587,7 +585,7 @@ export default function SalesLoggerScreen() {
           />
           {/* Pending sales badge */}
           {pendingSalesCount > 0 && (
-            <TouchableOpacity
+            <SimplePressable
               style={[styles.pendingBadge, { backgroundColor: colors.error }]}
               onPress={handleSyncOfflineSales}
               disabled={isSyncing}
@@ -602,14 +600,14 @@ export default function SalesLoggerScreen() {
                   </Text>
                 </>
               )}
-            </TouchableOpacity>
+            </SimplePressable>
           )}
         </View>
       </View>
 
       {/* Today's Summary Strip */}
       {todaySummary && (
-        <TouchableOpacity
+        <SimplePressable
           style={[styles.summaryStrip, { backgroundColor: colors.surface }]}
           onPress={() => {
             const restaurantId = getRestaurantId(restaurant);
@@ -657,7 +655,7 @@ export default function SalesLoggerScreen() {
             size={20}
             color={colors.textSecondary}
           />
-        </TouchableOpacity>
+        </SimplePressable>
       )}
 
       {/* Category Tabs */}
@@ -667,7 +665,7 @@ export default function SalesLoggerScreen() {
         style={styles.categoryTabs}
         contentContainerStyle={styles.categoryTabsContent}
       >
-        <TouchableOpacity
+        <SimplePressable
           style={[
             styles.categoryTab,
             {
@@ -685,9 +683,9 @@ export default function SalesLoggerScreen() {
           >
             All
           </ThemedText>
-        </TouchableOpacity>
+        </SimplePressable>
         {menuCategories.map((category) => (
-          <TouchableOpacity
+          <SimplePressable
             key={category.id}
             style={[
               styles.categoryTab,
@@ -710,7 +708,7 @@ export default function SalesLoggerScreen() {
             >
               {category.name}
             </ThemedText>
-          </TouchableOpacity>
+          </SimplePressable>
         ))}
       </ScrollView>
 
@@ -767,11 +765,11 @@ export default function SalesLoggerScreen() {
             </ThemedText>
           </View>
           {cart.length > 0 && (
-            <TouchableOpacity onPress={handleClearCart}>
+            <SimplePressable onPress={handleClearCart}>
               <ThemedText variant="small" style={{ color: colors.error }}>
                 Clear
               </ThemedText>
-            </TouchableOpacity>
+            </SimplePressable>
           )}
         </View>
 
@@ -793,7 +791,7 @@ export default function SalesLoggerScreen() {
                   },
                 ]}
               >
-                <TouchableOpacity
+                <SimplePressable
                   style={[
                     styles.cartControlBtn,
                     { backgroundColor: colors.error + "15" },
@@ -801,7 +799,7 @@ export default function SalesLoggerScreen() {
                   onPress={() => handleRemoveItem(item.id)}
                 >
                   <Ionicons name="remove" size={14} color={colors.error} />
-                </TouchableOpacity>
+                </SimplePressable>
                 <View style={styles.cartItemInfo}>
                   <Text
                     style={[styles.cartItemName, { color: colors.text }]}
@@ -813,7 +811,7 @@ export default function SalesLoggerScreen() {
                     ×{item.quantity}
                   </Text>
                 </View>
-                <TouchableOpacity
+                <SimplePressable
                   style={[
                     styles.cartControlBtn,
                     { backgroundColor: colors.primary + "15" },
@@ -830,14 +828,14 @@ export default function SalesLoggerScreen() {
                   }}
                 >
                   <Ionicons name="add" size={14} color={colors.primary} />
-                </TouchableOpacity>
+                </SimplePressable>
               </View>
             ))}
           </ScrollView>
         )}
 
         {/* Complete sale button */}
-        <TouchableOpacity
+        <SimplePressable
           style={[
             styles.completeSaleButton,
             {
@@ -877,7 +875,7 @@ export default function SalesLoggerScreen() {
               </ThemedText>
             </>
           )}
-        </TouchableOpacity>
+        </SimplePressable>
       </View>
     </SafeAreaView>
   );
@@ -1095,3 +1093,4 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
       shadowRadius: 3,
     },
   });
+

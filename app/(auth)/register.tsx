@@ -27,9 +27,9 @@ import {
     Platform,
     ScrollView,
     StyleSheet,
-    TouchableOpacity,
-    View,
+        View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 
 export default function RegisterScreen() {
@@ -304,7 +304,7 @@ export default function RegisterScreen() {
                       />
                     }
                     rightIcon={
-                      <TouchableOpacity
+                      <SimplePressable
                         onPress={() => {
                           haptics.light();
                           setShowPassword(!showPassword);
@@ -316,7 +316,7 @@ export default function RegisterScreen() {
                           size={20}
                           color={colors.textSecondary}
                         />
-                      </TouchableOpacity>
+                      </SimplePressable>
                     }
                   />
                 )}
@@ -351,7 +351,7 @@ export default function RegisterScreen() {
                     />
                   }
                   rightIcon={
-                    <TouchableOpacity
+                    <SimplePressable
                       onPress={() => {
                         haptics.light();
                         setShowConfirmPassword(!showConfirmPassword);
@@ -365,7 +365,7 @@ export default function RegisterScreen() {
                         size={20}
                         color={colors.textSecondary}
                       />
-                    </TouchableOpacity>
+                    </SimplePressable>
                   }
                 />
               )}
@@ -409,11 +409,11 @@ export default function RegisterScreen() {
               <ThemedText variant="body" color="secondary">
                 Already have an account?{" "}
               </ThemedText>
-              <TouchableOpacity onPress={navigateToLogin} disabled={isLoading}>
+              <SimplePressable onPress={navigateToLogin} disabled={isLoading}>
                 <ThemedText variant="body" color="primary" weight="bold">
                   Sign In
                 </ThemedText>
-              </TouchableOpacity>
+              </SimplePressable>
             </View>
           </Animated.View>
         </Animated.View>
@@ -479,3 +479,4 @@ const styles = StyleSheet.create({
     marginTop: 24,
   },
 });
+

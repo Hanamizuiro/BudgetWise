@@ -13,10 +13,10 @@ import {
   Modal,
   StyleSheet,
   Text,
-  TouchableOpacity,
-  TouchableWithoutFeedback,
+    TouchableWithoutFeedback,
   View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 interface ReviewSortSelectorProps {
   value: ReviewSortOption;
@@ -52,11 +52,10 @@ function ReviewSortSelector({ value, onChange }: ReviewSortSelectorProps) {
 
   return (
     <>
-      <TouchableOpacity
+      <SimplePressable
         style={[styles.selector, { backgroundColor: theme.colors.surface }]}
         onPress={() => setIsOpen(true)}
-        activeOpacity={0.7}
-      >
+        >
         <Ionicons
           name={currentOption.icon}
           size={16}
@@ -70,7 +69,7 @@ function ReviewSortSelector({ value, onChange }: ReviewSortSelectorProps) {
           size={16}
           color={theme.colors.textSecondary}
         />
-      </TouchableOpacity>
+      </SimplePressable>
 
       <Modal
         visible={isOpen}
@@ -92,7 +91,7 @@ function ReviewSortSelector({ value, onChange }: ReviewSortSelectorProps) {
                 </Text>
 
                 {SORT_OPTIONS.map((option) => (
-                  <TouchableOpacity
+                  <SimplePressable
                     key={option.value}
                     style={[
                       styles.option,
@@ -101,8 +100,7 @@ function ReviewSortSelector({ value, onChange }: ReviewSortSelectorProps) {
                       },
                     ]}
                     onPress={() => handleSelect(option.value)}
-                    activeOpacity={0.7}
-                  >
+                    >
                     <Ionicons
                       name={option.icon}
                       size={20}
@@ -132,7 +130,7 @@ function ReviewSortSelector({ value, onChange }: ReviewSortSelectorProps) {
                         style={styles.checkmark}
                       />
                     )}
-                  </TouchableOpacity>
+                  </SimplePressable>
                 ))}
               </View>
             </TouchableWithoutFeedback>
@@ -203,3 +201,4 @@ const styles = StyleSheet.create({
 });
 
 export default memo(ReviewSortSelector);
+

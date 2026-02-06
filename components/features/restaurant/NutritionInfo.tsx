@@ -19,10 +19,10 @@ import {
     Platform,
     StyleSheet,
     Text,
-    TouchableOpacity,
-    UIManager,
+        UIManager,
     View,
 } from 'react-native';
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 // Enable LayoutAnimation on Android
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -238,11 +238,10 @@ export default function NutritionInfo({
     // Expandable view (default)
     return (
         <View style={[styles.expandableContainer, { borderColor: theme.colors.border }]}>
-            <TouchableOpacity 
+            <SimplePressable 
                 style={styles.expandableHeader}
                 onPress={toggleExpand}
-                activeOpacity={0.7}
-            >
+                >
                 <View style={styles.expandableLeft}>
                     <Ionicons name="flame" size={16} color="#FF5722" />
                     <Text style={[styles.expandableCalories, { color: theme.colors.text }]}>
@@ -267,7 +266,7 @@ export default function NutritionInfo({
                         color={theme.colors.textSecondary} 
                     />
                 </View>
-            </TouchableOpacity>
+            </SimplePressable>
             
             {isExpanded && (
                 <View style={[styles.expandedContent, { borderTopColor: theme.colors.border }]}>
@@ -564,3 +563,4 @@ const styles = StyleSheet.create({
         fontWeight: '600',
     },
 });
+

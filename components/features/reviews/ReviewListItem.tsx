@@ -15,9 +15,9 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
-  View,
+    View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 interface ReviewListItemProps {
   review: ReviewWithProfile;
@@ -129,7 +129,7 @@ const ReviewListItem = memo<ReviewListItemProps>(
           {/* Edit/Delete for own review */}
           {isUserReview && (
             <View style={styles.actions}>
-              <TouchableOpacity
+              <SimplePressable
                 onPress={handleEdit}
                 style={styles.actionButton}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -139,14 +139,14 @@ const ReviewListItem = memo<ReviewListItemProps>(
                   size={18}
                   color={theme.colors.primary}
                 />
-              </TouchableOpacity>
-              <TouchableOpacity
+              </SimplePressable>
+              <SimplePressable
                 onPress={handleDelete}
                 style={styles.actionButton}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
                 <Ionicons name="trash" size={18} color={theme.colors.error} />
-              </TouchableOpacity>
+              </SimplePressable>
             </View>
           )}
         </View>
@@ -318,3 +318,4 @@ const styles = StyleSheet.create({
 });
 
 export default ReviewListItem;
+

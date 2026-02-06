@@ -140,7 +140,12 @@ export default function CustomAlert({
           )}
 
           {/* Buttons */}
-          <View style={styles.buttonsContainer}>
+          <View
+            style={[
+              styles.buttonsContainer,
+              sortedButtons.length > 2 && styles.buttonsContainerVertical,
+            ]}
+          >
             {sortedButtons.map((button, index) => {
               const isDestructive = button.style === "destructive";
               const isCancel = button.style === "cancel";
@@ -150,6 +155,7 @@ export default function CustomAlert({
                   key={index}
                   style={({ pressed }) => [
                     styles.button,
+                    sortedButtons.length > 2 && styles.buttonFullWidth,
                     isCancel && [
                       styles.cancelButton,
                       { borderColor: theme.colors.border },
@@ -174,6 +180,7 @@ export default function CustomAlert({
                         fontWeight: isCancel ? "500" : "600",
                       },
                     ]}
+                    numberOfLines={1}
                   >
                     {button.text}
                   </Text>
@@ -239,6 +246,10 @@ const styles = StyleSheet.create({
     gap: 12,
     width: "100%",
   },
+  buttonsContainerVertical: {
+    flexDirection: "column",
+    gap: 8,
+  },
   button: {
     flex: 1,
     paddingVertical: 14,
@@ -246,6 +257,10 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
+  },
+  buttonFullWidth: {
+    flex: 0,
+    width: "100%",
   },
   singleButton: {
     flex: 1,

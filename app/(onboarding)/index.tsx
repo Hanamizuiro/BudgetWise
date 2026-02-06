@@ -13,9 +13,9 @@ import {
     Dimensions,
     FlatList,
     StyleSheet,
-    TouchableOpacity,
-    View,
+        View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 const { width } = Dimensions.get("window");
 
@@ -96,14 +96,14 @@ export default function OnboardingScreen() {
     >
       {/* Skip button */}
       {!isLastSlide && (
-        <TouchableOpacity style={styles.skipButton} onPress={handleSkip}>
+        <SimplePressable style={styles.skipButton} onPress={handleSkip}>
           <ThemedText
             variant="body"
             style={{ color: theme.colors.textSecondary }}
           >
             Skip
           </ThemedText>
-        </TouchableOpacity>
+        </SimplePressable>
       )}
 
       {/* Slides */}
@@ -200,3 +200,4 @@ const styles = StyleSheet.create({
     height: 56,
   },
 });
+

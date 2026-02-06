@@ -9,9 +9,9 @@ import {
   ActivityIndicator,
   StyleSheet,
   Text,
-  TouchableOpacity,
-  View,
+    View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 interface LocationPickerButtonProps {
   onLocationPicked: (latitude: string, longitude: string) => void;
@@ -219,7 +219,7 @@ export const LocationPickerButton: React.FC<LocationPickerButtonProps> = ({
 
   return (
     <View style={styles.container}>
-      <TouchableOpacity
+      <SimplePressable
         style={[
           styles.button,
           {
@@ -231,8 +231,7 @@ export const LocationPickerButton: React.FC<LocationPickerButtonProps> = ({
         ]}
         onPress={getCurrentLocation}
         disabled={disabled || isGettingLocation}
-        activeOpacity={0.7}
-      >
+        >
         {isGettingLocation ? (
           <>
             <ActivityIndicator color={theme.colors.textInverse} size="small" />
@@ -258,7 +257,7 @@ export const LocationPickerButton: React.FC<LocationPickerButtonProps> = ({
             </Text>
           </>
         )}
-      </TouchableOpacity>
+      </SimplePressable>
 
       {/* Display picked coordinates */}
       {hasCoordinates && !isGettingLocation && (
@@ -398,3 +397,4 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
 });
+

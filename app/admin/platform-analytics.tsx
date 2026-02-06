@@ -10,9 +10,9 @@ import {
     ActivityIndicator,
     StyleSheet,
     Text,
-    TouchableOpacity,
-    View,
+        View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function PlatformAnalyticsScreen() {
@@ -78,12 +78,12 @@ export default function PlatformAnalyticsScreen() {
           },
         ]}
       >
-        <TouchableOpacity
+        <SimplePressable
           onPress={() => router.back()}
           style={styles.backButton}
         >
           <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-        </TouchableOpacity>
+        </SimplePressable>
         <View style={styles.headerContent}>
           <ThemedText variant="h2" style={styles.headerTitle}>
             Platform Analytics
@@ -138,3 +138,4 @@ const styles = StyleSheet.create({
     fontSize: 26,
   },
 });
+

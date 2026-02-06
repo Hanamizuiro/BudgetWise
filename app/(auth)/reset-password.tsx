@@ -15,9 +15,9 @@ import {
     ScrollView,
     StyleSheet,
     TextInput,
-    TouchableOpacity,
-    View,
+        View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function ResetPasswordScreen() {
@@ -270,7 +270,7 @@ export default function ResetPasswordScreen() {
                   autoCapitalize="none"
                   editable={!isLoading}
                 />
-                <TouchableOpacity
+                <SimplePressable
                   onPress={() => setShowCurrentPassword(!showCurrentPassword)}
                 >
                   <Ionicons
@@ -280,7 +280,7 @@ export default function ResetPasswordScreen() {
                     size={20}
                     color={colors.textSecondary}
                   />
-                </TouchableOpacity>
+                </SimplePressable>
               </View>
             </View>
           )}
@@ -311,7 +311,7 @@ export default function ResetPasswordScreen() {
                 autoCapitalize="none"
                 editable={!isLoading}
               />
-              <TouchableOpacity
+              <SimplePressable
                 onPress={() => setShowNewPassword(!showNewPassword)}
               >
                 <Ionicons
@@ -319,7 +319,7 @@ export default function ResetPasswordScreen() {
                   size={20}
                   color={colors.textSecondary}
                 />
-              </TouchableOpacity>
+              </SimplePressable>
             </View>
           </View>
 
@@ -349,7 +349,7 @@ export default function ResetPasswordScreen() {
                 autoCapitalize="none"
                 editable={!isLoading}
               />
-              <TouchableOpacity
+              <SimplePressable
                 onPress={() => setShowConfirmPassword(!showConfirmPassword)}
               >
                 <Ionicons
@@ -357,7 +357,7 @@ export default function ResetPasswordScreen() {
                   size={20}
                   color={colors.textSecondary}
                 />
-              </TouchableOpacity>
+              </SimplePressable>
             </View>
           </View>
 
@@ -432,7 +432,7 @@ export default function ResetPasswordScreen() {
           </View>
 
           {/* Reset Button */}
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.resetButton,
               { backgroundColor: colors.primary },
@@ -462,10 +462,10 @@ export default function ResetPasswordScreen() {
                 </ThemedText>
               </>
             )}
-          </TouchableOpacity>
+          </SimplePressable>
 
           {/* Cancel Button */}
-          <TouchableOpacity
+          <SimplePressable
             style={styles.cancelButton}
             onPress={() => router.back()}
             disabled={isLoading}
@@ -473,7 +473,7 @@ export default function ResetPasswordScreen() {
             <ThemedText variant="body" color="secondary">
               Cancel
             </ThemedText>
-          </TouchableOpacity>
+          </SimplePressable>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -567,3 +567,4 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
 });
+

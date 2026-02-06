@@ -23,9 +23,9 @@ import {
   Switch,
   Text,
   TextInput,
-  TouchableOpacity,
-  View,
+    View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 interface Section {
@@ -333,7 +333,7 @@ export default function ServiceItemsScreen() {
               {items.length} item{items.length !== 1 ? "s" : ""}
             </ThemedText>
           </View>
-          <TouchableOpacity
+          <SimplePressable
             style={[
               styles.addSectionButton,
               { backgroundColor: theme.colors.primary },
@@ -349,7 +349,7 @@ export default function ServiceItemsScreen() {
             >
               Section
             </Text>
-          </TouchableOpacity>
+          </SimplePressable>
         </View>
       </View>
 
@@ -420,7 +420,7 @@ export default function ServiceItemsScreen() {
                     </ThemedText>
                   </View>
                   <View style={styles.sectionActions}>
-                    <TouchableOpacity
+                    <SimplePressable
                       style={styles.iconButton}
                       onPress={() => openAddItemModal(section.name)}
                     >
@@ -429,8 +429,8 @@ export default function ServiceItemsScreen() {
                         size={22}
                         color={theme.colors.primary}
                       />
-                    </TouchableOpacity>
-                    <TouchableOpacity
+                    </SimplePressable>
+                    <SimplePressable
                       style={styles.iconButton}
                       onPress={() => openEditSectionModal(section.name)}
                     >
@@ -439,8 +439,8 @@ export default function ServiceItemsScreen() {
                         size={20}
                         color={theme.colors.primary}
                       />
-                    </TouchableOpacity>
-                    <TouchableOpacity
+                    </SimplePressable>
+                    <SimplePressable
                       style={styles.iconButton}
                       onPress={() => handleDeleteSection(section.name)}
                     >
@@ -449,7 +449,7 @@ export default function ServiceItemsScreen() {
                         size={20}
                         color={theme.colors.error}
                       />
-                    </TouchableOpacity>
+                    </SimplePressable>
                   </View>
                 </View>
 
@@ -467,7 +467,7 @@ export default function ServiceItemsScreen() {
                     >
                       No items in this section
                     </ThemedText>
-                    <TouchableOpacity
+                    <SimplePressable
                       onPress={() => openAddItemModal(section.name)}
                     >
                       <ThemedText
@@ -476,11 +476,11 @@ export default function ServiceItemsScreen() {
                       >
                         + Add item
                       </ThemedText>
-                    </TouchableOpacity>
+                    </SimplePressable>
                   </View>
                 ) : (
                   section.items.map((item) => (
-                    <TouchableOpacity
+                    <SimplePressable
                       key={item.id}
                       style={[
                         styles.itemCard,
@@ -533,7 +533,7 @@ export default function ServiceItemsScreen() {
                           style={{ transform: [{ scale: 0.8 }] }}
                         />
                       </View>
-                    </TouchableOpacity>
+                    </SimplePressable>
                   ))
                 )}
               </View>
@@ -567,15 +567,15 @@ export default function ServiceItemsScreen() {
               },
             ]}
           >
-            <TouchableOpacity onPress={closeSectionModal}>
+            <SimplePressable onPress={closeSectionModal}>
               <ThemedText style={{ color: theme.colors.primary }}>
                 Cancel
               </ThemedText>
-            </TouchableOpacity>
+            </SimplePressable>
             <ThemedText variant="h3">
               {editingSection ? "Edit Section" : "Add Section"}
             </ThemedText>
-            <TouchableOpacity onPress={handleSaveSection} disabled={isSaving}>
+            <SimplePressable onPress={handleSaveSection} disabled={isSaving}>
               {isSaving ? (
                 <ActivityIndicator size="small" color={theme.colors.primary} />
               ) : (
@@ -585,7 +585,7 @@ export default function ServiceItemsScreen() {
                   {editingSection ? "Save" : "Next"}
                 </ThemedText>
               )}
-            </TouchableOpacity>
+            </SimplePressable>
           </View>
 
           <ScrollView style={styles.modalContent}>
@@ -635,15 +635,15 @@ export default function ServiceItemsScreen() {
               },
             ]}
           >
-            <TouchableOpacity onPress={closeItemModal}>
+            <SimplePressable onPress={closeItemModal}>
               <ThemedText style={{ color: theme.colors.primary }}>
                 Cancel
               </ThemedText>
-            </TouchableOpacity>
+            </SimplePressable>
             <ThemedText variant="h3">
               {editingItem ? "Edit Item" : "Add Item"}
             </ThemedText>
-            <TouchableOpacity onPress={handleSaveItem} disabled={isSaving}>
+            <SimplePressable onPress={handleSaveItem} disabled={isSaving}>
               {isSaving ? (
                 <ActivityIndicator size="small" color={theme.colors.primary} />
               ) : (
@@ -653,7 +653,7 @@ export default function ServiceItemsScreen() {
                   Save
                 </ThemedText>
               )}
-            </TouchableOpacity>
+            </SimplePressable>
           </View>
 
           <ScrollView style={styles.modalContent}>
@@ -776,7 +776,7 @@ export default function ServiceItemsScreen() {
 
             {/* Delete button for editing */}
             {editingItem && (
-              <TouchableOpacity
+              <SimplePressable
                 style={styles.deleteItemButton}
                 onPress={() => {
                   closeItemModal();
@@ -793,7 +793,7 @@ export default function ServiceItemsScreen() {
                 >
                   Delete Item
                 </Text>
-              </TouchableOpacity>
+              </SimplePressable>
             )}
 
             <View style={{ height: 50 }} />
@@ -939,3 +939,4 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
 });
+

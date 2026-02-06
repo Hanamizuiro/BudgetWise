@@ -15,9 +15,9 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
     StyleSheet,
-    TouchableOpacity,
-    View,
+        View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 export default function DashboardTabScreen() {
   const { user } = useAuth();
@@ -86,7 +86,7 @@ export default function DashboardTabScreen() {
           You don&apos;t have any assigned stores. Submit your eatery to get
           started!
         </ThemedText>
-        <TouchableOpacity
+        <SimplePressable
           style={[styles.button, { backgroundColor: theme.colors.primary }]}
           onPress={() => router.push("/submit-spot")}
         >
@@ -102,7 +102,7 @@ export default function DashboardTabScreen() {
           >
             Submit Your Eatery
           </ThemedText>
-        </TouchableOpacity>
+        </SimplePressable>
       </View>
     </View>
   );
@@ -165,3 +165,4 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
       color: theme.colors.textInverse,
     },
   });
+

@@ -13,9 +13,9 @@ import {
     RefreshControl,
     StyleSheet,
     Text,
-    TouchableOpacity,
-    View,
+        View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 type AuditLogEntry = {
@@ -284,12 +284,12 @@ export default function AuditLogsScreen() {
             { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
           ]}
         >
-          <TouchableOpacity
+          <SimplePressable
             onPress={() => router.back()}
             style={styles.backButton}
           >
             <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </TouchableOpacity>
+          </SimplePressable>
           <ThemedText variant="title" weight="bold">
             Audit Logs
           </ThemedText>
@@ -314,12 +314,12 @@ export default function AuditLogsScreen() {
           { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
         ]}
       >
-        <TouchableOpacity
+        <SimplePressable
           onPress={() => router.back()}
           style={styles.backButton}
         >
           <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-        </TouchableOpacity>
+        </SimplePressable>
         <ThemedText variant="title" weight="bold">
           Audit Logs
         </ThemedText>
@@ -451,3 +451,4 @@ const styles = StyleSheet.create({
   emptyTitle: { marginTop: 16, marginBottom: 8 },
   emptyText: { fontSize: 16, textAlign: "center" },
 });
+

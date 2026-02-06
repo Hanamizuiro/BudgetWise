@@ -6,9 +6,9 @@ import {
     Appearance,
     StyleSheet,
     Text,
-    TouchableOpacity,
-    View,
+        View,
 } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 interface Props {
   children: ReactNode;
@@ -90,17 +90,16 @@ class ErrorBoundary extends Component<Props, State> {
               Error: {this.state.error.message}
             </Text>
           )}
-          <TouchableOpacity
+          <SimplePressable
             style={[styles.button, { backgroundColor: colors.primary }]}
             onPress={this.handleReset}
-            activeOpacity={0.7}
             accessibilityRole="button"
             accessibilityLabel="Try again to recover from error"
           >
             <Text style={[styles.buttonText, { color: colors.textInverse }]}>
               Try Again
             </Text>
-          </TouchableOpacity>
+          </SimplePressable>
         </View>
       );
     }
@@ -157,3 +156,4 @@ const styles = StyleSheet.create({
 });
 
 export default ErrorBoundary;
+

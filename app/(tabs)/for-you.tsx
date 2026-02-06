@@ -3,19 +3,28 @@ import StoreUpdatesModal from "@/components/features/notifications/StoreUpdatesM
 import MenuRecommendationSectionComponent from "@/components/features/recommendations/MenuRecommendationSection";
 import SpotRecommendationSectionComponent from "@/components/features/recommendations/SpotRecommendationSection";
 import RestaurantDetailScreen from "@/components/features/restaurant/RestaurantDetailScreen";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useAuth } from "@/contexts/AuthContext";
 import { useMenuRecommendations } from "@/hooks/useMenuRecommendations";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useStoreUpdates } from "@/hooks/useStoreUpdates";
+import {
+    getBudgetFriendlyMenuItems,
+    getPopularMenuItems,
+    getPreferenceBasedMenuItems,
+    getPreferenceBasedSpots,
+    getRandomMenuItems,
+    getRandomSpots
+} from "@/services/menuRecommendationsService";
 import { MenuItem } from "@/services/menuService";
 import {
-  hasCompletedPreferences,
-  hasSelectedPreferences,
+    hasCompletedPreferences,
+    hasSelectedPreferences,
 } from "@/services/preferencesService";
 import {
-  subscribeToDiningSpotsChanges,
-  subscribeToReviewsChanges,
-  unsubscribeChannel,
+    subscribeToDiningSpotsChanges,
+    subscribeToReviewsChanges,
+    unsubscribeChannel,
 } from "@/services/realtimeSync";
 import { DiningSpot, getDiningSpotById } from "@/services/restaurantService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
@@ -26,13 +35,12 @@ import { RealtimeChannel } from "@supabase/supabase-js";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Modal,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    Modal,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    View
 } from "react-native";
 
 /**
@@ -53,6 +61,64 @@ const RecommendedScreen: React.FC = () => {
   const isMountedRef = useRef(true);
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
   const hasCheckedPreferences = useRef(false);
+
+  // Section Expansion State
+  const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set());
+  const [sectionFullData, setSectionFullData] = useState<Record<string, any[]>>({});
+  const [loadingSections, setLoadingSections] = useState<Set<string>>(new Set());
+
+  // Function to toggle section expansion
+  const handleToggleSection = useCallback(async (sectionTitle: string, sectionType: "menu" | "spot") => {
+    haptics.light();
+    
+    setExpandedSections((prev) => {
+      const next = new Set(prev);
+      if (next.has(sectionTitle)) {
+        next.delete(sectionTitle);
+      } else {
+        next.add(sectionTitle);
+      }
+      return next;
+    });
+
+    // If expanding and data not present, fetch it
+    const isExpanding = !expandedSections.has(sectionTitle);
+    if (isExpanding && !sectionFullData[sectionTitle]) {
+       setLoadingSections(prev => new Set(prev).add(sectionTitle));
+       try {
+          const limit = 50;
+          let items: any[] = [];
+
+          if (sectionType === "menu") {
+              if (sectionTitle === "For You" && user?.id) {
+                items = await getPreferenceBasedMenuItems(user.id, limit);
+              } else if (sectionTitle === "Popular Picks") {
+                items = await getPopularMenuItems(limit);
+              } else if (sectionTitle === "Budget-Friendly") {
+                items = await getBudgetFriendlyMenuItems(limit);
+              } else {
+                items = await getRandomMenuItems(limit);
+              }
+          } else {
+             if (sectionTitle === "Recommended Spots" && user?.id) {
+                items = await getPreferenceBasedSpots(user.id, limit);
+             } else {
+                items = await getRandomSpots(limit);
+             }
+          }
+          
+          setSectionFullData(prev => ({ ...prev, [sectionTitle]: items }));
+       } catch (error) {
+          logger.error(`[ForYou] Error fetching expanded data for ${sectionTitle}:`, error);
+       } finally {
+          setLoadingSections(prev => {
+              const next = new Set(prev);
+              next.delete(sectionTitle);
+              return next;
+          });
+       }
+    }
+  }, [expandedSections, sectionFullData, user?.id]);
 
   // Use combined menu + spot recommendations hook
   const {
@@ -124,6 +190,17 @@ const RecommendedScreen: React.FC = () => {
   const { isRefreshing: isHapticRefreshing, handleRefresh: onRefresh } =
     usePullToRefresh(handleRefresh);
 
+  // Removed handleScroll pagination logic
+
+  // Reset visible sections when data refreshes
+  useEffect(() => {
+    if (forYouSections.length > 0) {
+      // Logic for grid expansion state reset if needed
+      // For now we keep expanded sections as is or could reset them:
+      // setExpandedSections(new Set()); 
+    }
+  }, [forYouSections]);
+
   useFocusEffect(
     useCallback(() => {
       logger.log("[ForYou] Screen focused, refreshing menu recommendations");
@@ -180,6 +257,8 @@ const RecommendedScreen: React.FC = () => {
     setDetailModalVisible(true);
   }, []);
 
+  // Render Handlers removed - using inline component with new props
+
   // Handle store update press - navigate to the restaurant
   const handleStoreUpdatePress = useCallback(
     async (update: { diningSpotId: string }) => {
@@ -223,7 +302,7 @@ const RecommendedScreen: React.FC = () => {
           : "Sign in to get personalized food spot recommendations"}
       </Text>
       {user ? (
-        <TouchableOpacity
+        <SimplePressable
           style={[
             styles.preferencesButton,
             { backgroundColor: theme.colors.primary },
@@ -231,7 +310,6 @@ const RecommendedScreen: React.FC = () => {
           onPress={() => {
             router.push("/(tabs)/preferences?firstTime=true");
           }}
-          activeOpacity={0.8}
           accessibilityRole="button"
           accessibilityLabel="Set your dining preferences"
         >
@@ -249,7 +327,7 @@ const RecommendedScreen: React.FC = () => {
           >
             Set Preferences
           </Text>
-        </TouchableOpacity>
+        </SimplePressable>
       ) : null}
     </View>
   );
@@ -258,37 +336,50 @@ const RecommendedScreen: React.FC = () => {
     return <ForYouSkeleton />;
   }
 
-  // Render menu sections view
-  const renderForYouSectionsView = () => (
-    <ScrollView
-      style={styles.sectionsContainer}
-      contentContainerStyle={styles.sectionsContent}
-      showsVerticalScrollIndicator={false}
-      refreshControl={
-        <RefreshControl
-          refreshing={isRefreshing || isHapticRefreshing}
-          onRefresh={onRefresh}
-          tintColor={theme.colors.primary}
-          colors={[theme.colors.primary]}
-        />
-      }
-    >
-      {forYouSections.length > 0
-        ? forYouSections
-            .filter((section) => {
-              if (section.type === "menu") {
-                return section.data.recommendations?.length > 0;
-              } else {
-                return section.data.recommendations?.length > 0;
-              }
-            })
-            .map((section, index) => {
+  // Modified to show ALL sections initially (pagination removed)
+  const visibleSections = forYouSections;
+
+  // Render menu sections view with pagination
+  const renderForYouSectionsView = () => {
+    // Filter sections with data
+    const filteredSections = forYouSections.filter(
+      (section) => section.data.recommendations?.length > 0,
+    );
+
+    // Only show visible sections (pagination)
+    const visibleSections = filteredSections; // Pagination removed
+
+    return (
+      <ScrollView
+        style={styles.sectionsContainer}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.sectionsContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={isHapticRefreshing}
+            onRefresh={onRefresh}
+            tintColor={theme.colors.primary}
+            colors={[theme.colors.primary]}
+          />
+        }
+      >
+        {forYouSections.length > 0 ? (
+          <>
+            {visibleSections.map((section, index) => {
+              const isExpanded = expandedSections.has(section.data.title);
+              const isLoading = loadingSections.has(section.data.title);
+              const expandedData = sectionFullData[section.data.title];
+
               if (section.type === "menu") {
                 return (
                   <MenuRecommendationSectionComponent
                     key={`menu-${section.data.title}-${index}`}
                     section={section.data}
                     onItemPress={handleMenuItemPress}
+                    isExpanded={isExpanded}
+                    isLoadingExpanded={isLoading}
+                    expandedData={expandedData}
+                    onToggleExpand={(title) => handleToggleSection(title, "menu")}
                   />
                 );
               } else {
@@ -297,13 +388,21 @@ const RecommendedScreen: React.FC = () => {
                     key={`spot-${section.data.title}-${index}`}
                     section={section.data}
                     onSpotPress={handleSpotPress}
+                    isExpanded={isExpanded}
+                    isLoadingExpanded={isLoading}
+                    expandedData={expandedData}
+                    onToggleExpand={(title) => handleToggleSection(title, "spot")}
                   />
                 );
               }
-            })
-        : renderEmptyState()}
-    </ScrollView>
-  );
+            })}
+          </>
+        ) : (
+          renderEmptyState()
+        )}
+      </ScrollView>
+    );
+  };
 
   return (
     <View
@@ -336,7 +435,7 @@ const RecommendedScreen: React.FC = () => {
             </Text>
           </View>
 
-          <TouchableOpacity
+          <SimplePressable
             onPress={() => {
               router.push("/(tabs)/preferences");
             }}
@@ -355,7 +454,7 @@ const RecommendedScreen: React.FC = () => {
             >
               Edit
             </Text>
-          </TouchableOpacity>
+          </SimplePressable>
         </View>
       ) : null}
 
@@ -396,37 +495,47 @@ const RecommendedScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   header: {
+    paddingHorizontal: 24, // Wider padding
+    paddingTop: 60,
+    paddingBottom: 20,
+    borderBottomWidth: 0, // Remove border
+    // We'll use a subtle shadow instead of a hard border
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 4,
+    zIndex: 10,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    paddingHorizontal: 20,
-    paddingTop: 60,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
     gap: 12,
   },
   headerTitle: {
-    fontSize: 32,
+    fontSize: 34, // Larger, more editorial
     fontWeight: "800",
-    letterSpacing: -0.5,
+    letterSpacing: -1,
+    lineHeight: 40,
   },
   headerSubtitle: {
-    fontSize: 13,
-    marginTop: 4,
-    opacity: 0.7,
+    fontSize: 15,
+    marginTop: 6,
+    opacity: 0.6,
+    letterSpacing: -0.2,
   },
   editButton: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 24,
+    borderRadius: 100, // Pill
     gap: 6,
+    // Add Shadow
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 2,
+    shadowRadius: 6,
+    elevation: 3,
   },
   editButtonText: {
     fontSize: 14,
@@ -436,8 +545,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sectionsContent: {
-    paddingTop: 16,
-    paddingBottom: 40,
+    paddingTop: 24, // More breathing room at top
+    paddingBottom: 100, // Extra padding for tab bar
   },
   emptyContainer: {
     flex: 1,
@@ -447,49 +556,62 @@ const styles = StyleSheet.create({
     paddingTop: 80,
   },
   emptyIconContainer: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
+    width: 120, // Larger
+    height: 120,
+    borderRadius: 60,
     justifyContent: "center",
     alignItems: "center",
-    marginBottom: 16,
+    marginBottom: 24,
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.15,
+    shadowRadius: 20,
+    elevation: 6,
   },
   emptyTitle: {
-    fontSize: 26,
+    fontSize: 28,
     fontWeight: "800",
-    marginTop: 20,
-    marginBottom: 8,
+    marginTop: 0,
+    marginBottom: 12,
     textAlign: "center",
+    letterSpacing: -0.5,
   },
   emptyDescription: {
     fontSize: 16,
     textAlign: "center",
-    marginBottom: 32,
-    lineHeight: 24,
+    marginBottom: 40,
+    lineHeight: 26,
     opacity: 0.7,
   },
   preferencesButton: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 40,
-    paddingVertical: 16,
-    borderRadius: 30,
+    paddingHorizontal: 32,
+    paddingVertical: 18,
+    borderRadius: 100, // Pill
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.25,
+    shadowRadius: 16,
+    elevation: 8,
   },
   preferencesButtonText: {
     fontSize: 17,
     fontWeight: "700",
     letterSpacing: 0.5,
   },
+  loadMoreContainer: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 32,
+    marginBottom: 20,
+  },
+  loadMoreText: {
+    fontSize: 14,
+    fontWeight: "600",
+    opacity: 0.5,
+  },
 });
 
 export default RecommendedScreen;
+

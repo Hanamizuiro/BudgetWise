@@ -17,7 +17,8 @@ import { restaurantCardLabel } from "@/utils/accessibility";
 import { isValidImageUrl } from "@/utils/validation";
 import { Ionicons } from "@expo/vector-icons";
 import React, { memo, useCallback } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 type CardVariant = "default" | "compact" | "favorite";
 
@@ -74,10 +75,9 @@ const RestaurantCard = memo<RestaurantCardProps>(
     );
 
     return (
-      <TouchableOpacity
+      <SimplePressable
         style={[styles.card, { backgroundColor: theme.colors.surface }]}
         onPress={handlePress}
-        activeOpacity={0.7}
         accessibilityRole="button"
         accessibilityLabel={accessibilityText}
       >
@@ -100,13 +100,12 @@ const RestaurantCard = memo<RestaurantCardProps>(
 
           {/* Favorite heart overlay */}
           {variant === "favorite" && onFavoritePress && (
-            <TouchableOpacity
+            <SimplePressable
               style={[
                 styles.favoriteOverlay,
                 { backgroundColor: theme.colors.surface },
               ]}
               onPress={handleFavoritePress}
-              activeOpacity={0.7}
               accessibilityRole="button"
               accessibilityLabel={`Remove ${restaurant.name} from favorites`}
             >
@@ -115,7 +114,7 @@ const RestaurantCard = memo<RestaurantCardProps>(
                 size={20}
                 color={theme.colors.error}
               />
-            </TouchableOpacity>
+            </SimplePressable>
           )}
 
           {firstCategory && (
@@ -195,7 +194,7 @@ const RestaurantCard = memo<RestaurantCardProps>(
             )}
           </View>
         </View>
-      </TouchableOpacity>
+      </SimplePressable>
     );
   },
   // Custom comparison function for memoization
@@ -299,3 +298,4 @@ const styles = StyleSheet.create({
 });
 
 export default RestaurantCard;
+
