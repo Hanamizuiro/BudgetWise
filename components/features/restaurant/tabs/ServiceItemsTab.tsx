@@ -366,7 +366,6 @@ export default function ServiceItemsTab({
                         },
                       ]}
                       onPress={() => isAdmin && openEditModal(item)}
-                      disabled={!isAdmin}
                       activeOpacity={isAdmin ? 0.7 : 1}
                     >
                       <View style={styles.itemHeader}>

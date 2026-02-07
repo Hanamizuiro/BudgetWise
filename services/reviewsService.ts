@@ -37,12 +37,16 @@ const checkOnline = (
  * Helper to ensure cached reviews have profile fields
  */
 const ensureReviewProfiles = (reviews: Review[]): ReviewWithProfile[] => {
-  return reviews.map((review) => ({
-    ...review,
-    user_name:
-      (review as unknown as ReviewWithProfile).user_name || "Anonymous",
-    user_avatar: (review as unknown as ReviewWithProfile).user_avatar || null,
-  }));
+  return reviews.map((review) => {
+    const r = review as unknown as ReviewWithProfile;
+    const avatar = r.user_avatar || r.user_avatar_url || null;
+    return {
+      ...review,
+      user_name: r.user_name || "Anonymous",
+      user_avatar: avatar,
+      user_avatar_url: avatar,
+    };
+  });
 };
 
 /**
@@ -69,32 +73,24 @@ export const getRestaurantReviews = async (
     };
   }
 
-  // Single query with relational join — eliminates N+1 pattern
+  // Use the new database view for joined data — significantly more efficient
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
 
   const {
-    data: reviewsData,
-    error: reviewsError,
+    data,
+    error,
     count,
   } = await supabase
-    .from("reviews")
-    .select(
-      `
-      id, dining_spot_id, campus_service_id, user_id, rating, comment,
-      photo_urls, visit_date, is_visible, is_hidden,
-      helpful_count, unhelpful_count, is_verified, moderation_reason, moderated_at,
-      created_at, updated_at
-      `,
-      { count: "exact" },
-    )
+    .from("reviews_with_profiles")
+    .select("*", { count: "exact" })
     .eq("dining_spot_id", restaurantId)
     .eq("is_visible", true)
     .order("created_at", { ascending: false })
     .range(from, to);
 
-  if (reviewsError) {
-    logger.error("[Reviews] Error fetching reviews:", reviewsError);
+  if (error) {
+    logger.error("[Reviews] Error fetching reviews from view:", error);
     // Try to return cached data on error
     const cached = await getCachedReviewsOffline(restaurantId);
     if (cached && cached.length > 0) {
@@ -108,28 +104,7 @@ export const getRestaurantReviews = async (
     return { data: [], hasMore: false, total: 0 };
   }
 
-  if (!reviewsData || reviewsData.length === 0) {
-    return { data: [], hasMore: false, total: count || 0 };
-  }
-
-  // Fetch profiles separately since foreign key doesn't exist yet
-  const userIds = [...new Set(reviewsData.map((r) => r.user_id))];
-  const { data: profilesData } = await supabase
-    .from("profiles")
-    .select("id, full_name, avatar_url")
-    .in("id", userIds);
-
-  const profileMap = new Map(profilesData?.map((p) => [p.id, p]) || []);
-
-  // Transform to ReviewWithProfile format using fetched profiles
-  const reviews: ReviewWithProfile[] = reviewsData.map((review) => {
-    const profile = profileMap.get(review.user_id);
-    return {
-      ...review,
-      user_name: profile?.full_name || "Anonymous",
-      user_avatar: profile?.avatar_url || null,
-    } as ReviewWithProfile;
-  });
+  const reviews = (data || []) as ReviewWithProfile[];
 
   // Cache the first page for offline use
   if (page === 1 && reviews.length > 0) {
@@ -159,7 +134,7 @@ export const getUserReviewForRestaurant = async (
   const { data, error } = await supabase
     .from("reviews")
     .select(
-      "id, dining_spot_id, campus_service_id, user_id, rating, comment, photo_urls, visit_date, is_visible, is_hidden, helpful_count, unhelpful_count, is_verified, moderation_reason, moderated_at, created_at, updated_at",
+      "id, dining_spot_id, campus_service_id, user_id, rating, comment, photo_urls, visit_date, is_visible, is_hidden, helpful_count, unhelpful_count, is_verified, moderation_reason, moderated_at, created_at, updated_at, title",
     )
     .eq("user_id", user.id)
     .eq("dining_spot_id", restaurantId)
@@ -851,17 +826,10 @@ export const getRestaurantReviewsSorted = async (
     );
   }
 
-  // Fetch reviews without profile join (fallback if FK doesn't exist)
+  // Use the database view for joined data — significantly more efficient
   let query = supabase
-    .from("reviews")
-    .select(
-      `
-      id, dining_spot_id, campus_service_id, user_id, rating, comment,
-      photo_urls, visit_date, is_visible, is_hidden,
-      helpful_count, unhelpful_count, is_verified, moderation_reason, moderated_at,
-      created_at, updated_at
-      `,
-    )
+    .from("reviews_with_profiles")
+    .select("*")
     .eq("dining_spot_id", restaurantId)
     .eq("is_visible", true);
 
@@ -887,52 +855,10 @@ export const getRestaurantReviewsSorted = async (
       break;
   }
 
-  const { data: reviewsData, error } = await query;
+  const { data, error } = await query;
 
   if (error) {
-    logger.error("[Reviews] Error fetching sorted reviews:", error);
-    if (
-      sortBy === "most_helpful" &&
-      error.message?.includes("helpful_count") &&
-      error.message?.includes("does not exist")
-    ) {
-      // Fallback: re-fetch without helpful_count sorting
-      const { data: fallbackData } = await supabase
-        .from("reviews")
-        .select(
-          `
-          id, dining_spot_id, campus_service_id, user_id, rating, comment,
-          photo_urls, visit_date, is_visible, is_hidden,
-          helpful_count, unhelpful_count, is_verified, moderation_reason, moderated_at,
-          created_at, updated_at
-          `,
-        )
-        .eq("dining_spot_id", restaurantId)
-        .eq("is_visible", true)
-        .order("created_at", { ascending: false });
-
-      if (fallbackData && fallbackData.length > 0) {
-        // Fetch profiles separately
-        const userIds = [...new Set(fallbackData.map((r) => r.user_id))];
-        const { data: profilesData } = await supabase
-          .from("profiles")
-          .select("id, full_name, avatar_url")
-          .in("id", userIds);
-
-        const profileMap = new Map(profilesData?.map((p) => [p.id, p]) || []);
-
-        const reviews = fallbackData.map((review) => {
-          const profile = profileMap.get(review.user_id);
-          return {
-            ...review,
-            user_name: profile?.full_name || "Anonymous",
-            user_avatar: profile?.avatar_url || null,
-          } as ReviewWithProfile;
-        });
-        await cacheReviews(restaurantId, reviews);
-        return addUserVotesToReviews(reviews);
-      }
-    }
+    logger.error("[Reviews] Error fetching sorted reviews from view:", error);
     const cached = await getCachedReviewsOffline(restaurantId);
     return sortReviewsLocally(
       cached ? ensureReviewProfiles(cached) : [],
@@ -940,29 +866,7 @@ export const getRestaurantReviewsSorted = async (
     );
   }
 
-  if (!reviewsData || reviewsData.length === 0) {
-    return [];
-  }
-
-  // Fetch profiles separately since foreign key doesn't exist yet
-  const userIds = [...new Set(reviewsData.map((r) => r.user_id))];
-  const { data: profilesData } = await supabase
-    .from("profiles")
-    .select("id, full_name, avatar_url")
-    .in("id", userIds);
-
-  // Create profile lookup map
-  const profileMap = new Map(profilesData?.map((p) => [p.id, p]) || []);
-
-  // Transform to ReviewWithProfile format using fetched profiles
-  const reviews: ReviewWithProfile[] = reviewsData.map((review) => {
-    const profile = profileMap.get(review.user_id);
-    return {
-      ...review,
-      user_name: profile?.full_name || "Anonymous",
-      user_avatar: profile?.avatar_url || null,
-    } as ReviewWithProfile;
-  });
+  const reviews = (data || []) as ReviewWithProfile[];
 
   // Cache the reviews for offline use
   if (reviews.length > 0) {

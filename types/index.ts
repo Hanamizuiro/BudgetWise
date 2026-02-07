@@ -486,7 +486,7 @@ export type DiningSpotWithMenu = DiningSpot & {
 export type ReviewWithProfile = Review & {
   user_name: string | null;
   user_avatar: string | null;
-  user_avatar_url?: string | null; // Alternative field name from some queries
+  user_avatar_url: string | null;
   // User's vote on this review (if they've voted)
   user_vote?: "helpful" | "unhelpful" | null;
 };
@@ -496,7 +496,7 @@ export type ReviewWithProfile = Review & {
  */
 export type RestaurantSubmissionWithOwner = RestaurantSubmission & {
   restaurant_owners?: RestaurantOwner & {
-    profiles?: UserProfile;
+    users_profiles?: UserProfile;
   };
 };
 
