@@ -53,7 +53,6 @@ export interface DiningSpotFeature {
     name: string;
     minPrice: number | null;
     maxPrice: number | null;
-    priceRange: number;
     averageRating: number;
     totalReviews: number;
     foodCategory: string | null;
@@ -102,12 +101,8 @@ export const calculateAffordabilityScore = (
  * Determine price tier (1-4) for color coding
  * 1 = Budget (green), 2 = Moderate (yellow), 3 = Premium (orange), 4 = Expensive (red)
  */
-export const getPriceTier = (
-  minPrice: number | null,
-  priceRange: number,
-): number => {
-  // Use price_range if min_price not available
-  if (minPrice === null) return priceRange || 1;
+export const getPriceTier = (minPrice: number | null): number => {
+  if (minPrice === null) return 1;
 
   if (minPrice <= 50) return 1;
   if (minPrice <= 100) return 2;
@@ -191,12 +186,11 @@ export const convertToGeoJSON = (
         name: spot.name,
         minPrice: spot.min_price,
         maxPrice: spot.max_price,
-        priceRange: spot.price_range,
         averageRating: spot.average_rating,
         totalReviews: spot.total_reviews,
         foodCategory: "food_category" in spot ? spot.food_category : null,
         affordabilityScore: calculateAffordabilityScore(spot.min_price),
-        priceTier: getPriceTier(spot.min_price, spot.price_range),
+        priceTier: getPriceTier(spot.min_price),
         spotType: spot.spot_type || "dining",
         serviceCategory:
           spot.spot_type === "campus_service" && "service_category" in spot

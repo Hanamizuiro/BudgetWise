@@ -263,9 +263,9 @@ export default function ServiceItemsTab({
   );
 
   const content = (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: theme.colors.surface }]}>
       {/* Header with Add Button (Admin only) */}
-      {isAdmin && (
+      {isAdmin ? (
         <View style={styles.headerRow}>
           <Text style={[styles.headerTitle, { color: theme.colors.text }]}>
             Items & Services
@@ -288,7 +288,7 @@ export default function ServiceItemsTab({
             </Text>
           </SimplePressable>
         </View>
-      )}
+      ) : null}
 
       {isLoading ? (
         <View style={styles.loadingContainer}>
@@ -297,7 +297,7 @@ export default function ServiceItemsTab({
       ) : items.length === 0 ? (
         <>
           {renderHeader()}
-          {isAdmin && (
+          {isAdmin ? (
             <View style={styles.emptyState}>
               <Ionicons
                 name="list-outline"
@@ -321,7 +321,7 @@ export default function ServiceItemsTab({
                 Tap "Add Item" to add services or products
               </Text>
             </View>
-          )}
+          ) : null}
         </>
       ) : (
         <>
@@ -363,7 +363,6 @@ export default function ServiceItemsTab({
                             ? theme.colors.primary
                             : theme.colors.border,
                           borderWidth: isHighlighted ? 2 : 1,
-                          opacity: item.is_available ? 1 : 0.6,
                         },
                       ]}
                       onPress={() => isAdmin && openEditModal(item)}
@@ -411,23 +410,26 @@ export default function ServiceItemsTab({
                         )}
                       </View>
 
-                      {item.description && (
+                      {item.description ? (
                         <Text
                           style={[
                             styles.itemDescription,
-                            { color: theme.colors.text, opacity: 0.8 }, // Darker than textSecondary
+                            { color: theme.colors.textSecondary },
                           ]}
                           numberOfLines={3}
                         >
                           {item.description}
                         </Text>
-                      )}
+                      ) : null}
 
-                      {isAdmin && (
+                      {isAdmin ? (
                         <View style={styles.itemActions}>
                           <SimplePressable
                             onPress={() => toggleAvailability(item)}
-                            style={styles.actionBtn}
+                            style={[
+                              styles.actionBtn,
+                              { backgroundColor: theme.colors.surfaceVariant },
+                            ]}
                           >
                             <Ionicons
                               name={
@@ -441,7 +443,10 @@ export default function ServiceItemsTab({
                           </SimplePressable>
                           <SimplePressable
                             onPress={() => handleDelete(item)}
-                            style={styles.actionBtn}
+                            style={[
+                              styles.actionBtn,
+                              { backgroundColor: theme.colors.surfaceVariant },
+                            ]}
                           >
                             <Ionicons
                               name="trash-outline"
@@ -450,7 +455,7 @@ export default function ServiceItemsTab({
                             />
                           </SimplePressable>
                         </View>
-                      )}
+                      ) : null}
                     </SimplePressable>
                   );
                 })}
@@ -676,7 +681,6 @@ export default function ServiceItemsTab({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAFAFA',
   },
   scrollContent: {
     paddingVertical: 16,
@@ -726,7 +730,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: "700",
     marginTop: 12,
   },
   emptyHint: {
@@ -738,7 +742,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     padding: 16,
     borderRadius: 16,
-    backgroundColor: 'white', // Will be overridden
     marginBottom: 24,
     marginHorizontal: 16,
     gap: 12,
@@ -755,7 +758,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     lineHeight: 20,
-    fontWeight: '500',
+    fontWeight: "500",
   },
   itemsList: {
     paddingTop: 8,
@@ -780,7 +783,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     marginBottom: 16,
     marginHorizontal: 16,
-    backgroundColor: 'white',
     // Premium Shadow
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
@@ -833,11 +835,10 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingTop: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(0,0,0,0.05)',
+    borderTopColor: "rgba(0,0,0,0.05)",
   },
   actionBtn: {
     padding: 8,
-    backgroundColor: '#F3F4F6',
     borderRadius: 100,
   },
   // Modal styles

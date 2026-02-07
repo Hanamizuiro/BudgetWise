@@ -35,7 +35,6 @@ export type Database = {
           address: string | null;
           longitude: number;
           latitude: number;
-          price_range: number;
           min_price: number | null;
           max_price: number | null;
           price_range_text: string | null;
@@ -63,7 +62,6 @@ export type Database = {
           address?: string | null;
           longitude: number;
           latitude: number;
-          price_range?: number;
           min_price?: number | null;
           max_price?: number | null;
           price_range_text?: string | null;
@@ -91,7 +89,6 @@ export type Database = {
           address?: string | null;
           longitude?: number;
           latitude?: number;
-          price_range?: number;
           min_price?: number | null;
           max_price?: number | null;
           price_range_text?: string | null;
@@ -130,7 +127,6 @@ export type Database = {
           longitude: number;
           latitude: number;
           service_category: string;
-          price_range: number;
           min_price: number | null;
           max_price: number | null;
           price_range_text: string | null;
@@ -157,7 +153,6 @@ export type Database = {
           longitude: number;
           latitude: number;
           service_category: string;
-          price_range?: number;
           min_price?: number | null;
           max_price?: number | null;
           price_range_text?: string | null;
@@ -184,7 +179,6 @@ export type Database = {
           longitude?: number;
           latitude?: number;
           service_category?: string;
-          price_range?: number;
           min_price?: number | null;
           max_price?: number | null;
           price_range_text?: string | null;

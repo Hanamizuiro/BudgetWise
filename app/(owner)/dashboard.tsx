@@ -56,7 +56,7 @@ import {
   StyleSheet,
   Switch,
   Text,
-    View,
+  View,
 } from "react-native";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -663,8 +663,8 @@ export default function OwnerDashboardScreen() {
       const chartHeight = svgHeight - padding.top - padding.bottom;
 
       // Find global min/max for price scale
-      let allPrices: number[] = [];
-      let allDates: Date[] = [];
+      const allPrices: number[] = [];
+      const allDates: Date[] = [];
       itemsWithHistory.forEach((item) => {
         // Add initial price point
         allPrices.push(item.oldestPrice);
@@ -1384,7 +1384,7 @@ export default function OwnerDashboardScreen() {
         }
       >
         {/* Restaurant Selector - Only show for admin or when owner has multiple restaurants */}
-        {(isAdminMode || restaurants.length > 1) && (
+        {isAdminMode || restaurants.length > 1 ? (
           <View style={[styles.card, { backgroundColor: colors.surface }]}>
             <ThemedText
               variant="body"
@@ -1433,7 +1433,7 @@ export default function OwnerDashboardScreen() {
               ) : null}
             </View>
           </View>
-        )}
+        ) : null}
 
         {/* Visibility Toggle */}
         <View style={[styles.card, { backgroundColor: colors.surface }]}>
@@ -1692,7 +1692,7 @@ export default function OwnerDashboardScreen() {
         </View>
 
         {/* Collaborators Section - Only for owners */}
-        {!isAdminMode && selectedRestaurant && (
+        {!isAdminMode && selectedRestaurant ? (
           <View style={[styles.card, { backgroundColor: colors.surface }]}>
             <View style={styles.collaboratorHeader}>
               <ThemedText
@@ -1721,7 +1721,7 @@ export default function OwnerDashboardScreen() {
               </SimplePressable>
             </View>
 
-            {inviteCode && (
+            {inviteCode ? (
               <View
                 style={[
                   styles.inviteCodeBox,
@@ -1805,7 +1805,7 @@ export default function OwnerDashboardScreen() {
                   />
                 </SimplePressable>
               </View>
-            )}
+            ) : null}
 
             {collaborators.length === 0 ? (
               <View style={styles.emptyCollaborators}>
@@ -1849,11 +1849,11 @@ export default function OwnerDashboardScreen() {
                       <ThemedText variant="body" weight="semiBold">
                         {collab.user_name || "Collaborator"}
                       </ThemedText>
-                      {collab.user_email && (
+                      {collab.user_email ? (
                         <ThemedText variant="small" color="secondary">
                           {collab.user_email}
                         </ThemedText>
-                      )}
+                      ) : null}
                     </View>
                     <SimplePressable
                       onPress={() => handleRemoveCollaborator(collab)}
@@ -1866,21 +1866,21 @@ export default function OwnerDashboardScreen() {
               </View>
             )}
           </View>
-        )}
+        ) : null}
 
         {/* Sales Analytics */}
-        {selectedRestaurant && (
+        {selectedRestaurant ? (
           <View style={[styles.card, { backgroundColor: colors.surface }]}>
             <SalesAnalytics
               diningSpotId={getRestaurantId(selectedRestaurant) || ""}
             />
           </View>
-        )}
+        ) : null}
 
         {/* Analytics Dashboard - Views & Engagement */}
-        {selectedRestaurant && getRestaurantId(selectedRestaurant) && (
+        {selectedRestaurant && getRestaurantId(selectedRestaurant) ? (
           <AnalyticsCharts spotId={getRestaurantId(selectedRestaurant) || ""} />
-        )}
+        ) : null}
 
         {/* Restaurant Stats */}
         <View style={[styles.card, { backgroundColor: colors.surface }]}>
@@ -2050,7 +2050,9 @@ export default function OwnerDashboardScreen() {
                     style={styles.timestamp}
                   >
                     {new Date(record.changed_at).toLocaleString()}
-                    {record.changed_by_email && ` • ${record.changed_by_email}`}
+                    {record.changed_by_email
+                      ? ` • ${record.changed_by_email}`
+                      : null}
                   </ThemedText>
                 </View>
               ))}
@@ -2300,4 +2302,3 @@ const styles = StyleSheet.create({
     padding: 4,
   },
 });
-

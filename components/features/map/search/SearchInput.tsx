@@ -1,3 +1,4 @@
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { buttonA11yProps, searchInputA11yProps } from "@/utils/accessibility";
 import { Ionicons } from "@expo/vector-icons";
@@ -9,7 +10,6 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 interface SearchInputProps {
   value: string;
@@ -21,7 +21,7 @@ interface SearchInputProps {
   keyboardType: "default" | "numeric";
   isSearching: boolean;
   isFocused: boolean;
-  inputRef: React.RefObject<TextInput>;
+  inputRef: React.RefObject<TextInput | null>;
   showFilterButton?: boolean;
   onFilterPress?: () => void;
   activeFilterCount?: number;
@@ -89,10 +89,7 @@ export default function SearchInput({
           onPress={onClear}
           style={styles.clearButton}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          {...buttonA11yProps(
-            "Clear search",
-            "Clears the current search text",
-          )}
+          {...buttonA11yProps("Clear search", "Clears the current search text")}
         >
           <Ionicons
             name="close-circle"

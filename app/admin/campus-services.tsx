@@ -1,6 +1,7 @@
 import { LocationPickerButton } from "@/components/features/submission/LocationPickerButton";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -34,9 +35,8 @@ import {
   Switch,
   Text,
   TextInput,
-    View,
+  View,
 } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type FormData = {
@@ -52,6 +52,7 @@ type FormData = {
   image_url: string;
   is_visible: boolean;
   has_items: boolean; // Enable items/services list feature
+  accepts_gcash: boolean;
 };
 
 const INITIAL_FORM: FormData = {
@@ -67,6 +68,7 @@ const INITIAL_FORM: FormData = {
   image_url: "",
   is_visible: true,
   has_items: false,
+  accepts_gcash: false,
 };
 
 const CATEGORY_ICONS: Record<
@@ -219,6 +221,7 @@ export default function CampusServicesScreen() {
       image_url: service.image_url || "",
       is_visible: service.is_visible,
       has_items: service.has_items ?? false,
+      accepts_gcash: service.accepts_gcash ?? false,
     });
     setLocalImageUri(null);
     setModalVisible(true);
@@ -394,6 +397,7 @@ export default function CampusServicesScreen() {
         image_url: imageUrl,
         is_visible: formData.is_visible,
         has_items: formData.has_items,
+        accepts_gcash: formData.accepts_gcash,
       };
 
       let result;
@@ -1180,6 +1184,35 @@ export default function CampusServicesScreen() {
               </View>
             </View>
 
+            {/* GCash Toggle */}
+            <View style={styles.formGroup}>
+              <View style={styles.toggleRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.label, { color: theme.colors.text }]}>
+                    Accepts GCash
+                  </Text>
+                  <Text
+                    style={[
+                      styles.toggleHint,
+                      { color: theme.colors.textSecondary },
+                    ]}
+                  >
+                    Show GCash badge and payment link
+                  </Text>
+                </View>
+                <Switch
+                  value={formData.accepts_gcash}
+                  onValueChange={(value) =>
+                    setFormData({ ...formData, accepts_gcash: value })
+                  }
+                  trackColor={{
+                    false: theme.colors.border,
+                    true: theme.colors.primary,
+                  }}
+                />
+              </View>
+            </View>
+
             {/* Items List Toggle */}
             <View style={styles.formGroup}>
               <View style={styles.toggleRow}>
@@ -1524,4 +1557,3 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
 });
-

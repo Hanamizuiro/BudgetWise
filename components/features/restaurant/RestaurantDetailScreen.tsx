@@ -302,7 +302,7 @@ export default function RestaurantDetailScreen({
           label: "Overview",
           icon: "information-circle-outline",
         },
-        ...((spot as any).has_items
+        ...(((spot as any).has_items ?? true)
           ? [
               {
                 id: "services" as TabType,
@@ -332,7 +332,9 @@ export default function RestaurantDetailScreen({
         {/* Child 0: Header Content (Scrolls away) */}
         <View>
           {/* Hero Image Header - Animated */}
-          <Animated.View style={[styles.heroContainer, { height: headerHeight }]}>
+          <Animated.View
+            style={[styles.heroContainer, { height: headerHeight }]}
+          >
             <Animated.View
               style={[
                 styles.heroImageWrapper,
@@ -377,7 +379,7 @@ export default function RestaurantDetailScreen({
                 )}
               </View>
               <View style={styles.headerActions}>
-                {spot.foodpanda_url && (
+                {spot.foodpanda_url ? (
                   <SimplePressable
                     style={[
                       styles.actionButton,
@@ -386,22 +388,19 @@ export default function RestaurantDetailScreen({
                     ]}
                     onPress={handleOpenFoodPanda}
                   >
-                    <Ionicons
-                      name="fast-food"
-                      size={20}
-                      color={theme.colors.textInverse}
-                    />
+                    <Ionicons name="fast-food" size={20} color="#fff" />
                   </SimplePressable>
-                )}
+                ) : null}
                 <SimplePressable
-                  style={[
-                    styles.actionButton,
-                  ]}
+                  style={[styles.actionButton]}
                   onPress={handleToggleFavorite}
                   disabled={isTogglingFavorite}
                 >
                   {isTogglingFavorite ? (
-                    <ActivityIndicator size="small" color={theme.colors.primary} />
+                    <ActivityIndicator
+                      size="small"
+                      color={theme.colors.primary}
+                    />
                   ) : (
                     <Ionicons
                       name={favorite ? "heart" : "heart-outline"}
@@ -624,7 +623,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     letterSpacing: -1,
     lineHeight: 38,
-    color: '#000',
+    color: "#000",
     marginBottom: 8,
   },
   verificationBadge: {
@@ -647,7 +646,7 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: 'white',
+    backgroundColor: "white",
     // Premium Shadow
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
@@ -697,7 +696,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     marginHorizontal: 24,
     marginBottom: 16,
-    backgroundColor: '#F3F4F6', // Light gray background
+    backgroundColor: "#F3F4F6", // Light gray background
     borderRadius: 100,
     padding: 4,
   },
@@ -731,7 +730,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingTop: 20,
     backgroundColor: "transparent",
-    alignItems: 'center', // Center the button if needed, or keeping stretch
+    alignItems: "center", // Center the button if needed, or keeping stretch
   },
   floatingLocateButton: {
     flexDirection: "row",

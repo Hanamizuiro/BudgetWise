@@ -6,6 +6,12 @@ import {
 } from "./offlineCache";
 import { supabase } from "./supabase";
 
+// ============================================================================
+// Campus Services Management
+// ============================================================================
+
+import { CampusServiceCategory } from "@/types";
+
 // Network check helper - throws if offline
 const requireOnline = (operation: string) => {
   if (!isOnline()) {
@@ -61,7 +67,6 @@ export type RestaurantSubmission = {
   address: string;
   latitude: number;
   longitude: number;
-  price_range: number;
   food_category: string | null;
   image_url: string | null;
   logo_image: string | null;
@@ -203,11 +208,11 @@ export type DiningSpotWithOwner = {
   address: string | null;
   latitude: number;
   longitude: number;
-  price_range: number | null;
   food_category: string | null;
   image_url: string | null;
   phone: string | null;
   website: string | null;
+  accepts_gcash?: boolean;
   owner_id: string | null;
   is_visible: boolean;
   created_at: string;
@@ -234,11 +239,11 @@ export const getDiningSpotsWithOwners = async (): Promise<
       address,
       latitude,
       longitude,
-      price_range,
       food_category,
       image_url,
       phone,
       website,
+      accepts_gcash,
       owner_id,
       is_visible,
       created_at
@@ -327,13 +332,13 @@ export const getAllOwners = async (): Promise<RestaurantOwner[]> => {
 
 // Get approved owners for assignment dropdown
 export const getApprovedOwnersForAssignment = async (): Promise<
-  Array<{
+  {
     id: string;
     user_id: string;
     business_name: string | null;
     owner_name: string | null;
     email: string | null;
-  }>
+  }[]
 > => {
   const { data, error } = await supabase
     .from("restaurant_owners")
@@ -351,12 +356,12 @@ export const getApprovedOwnersForAssignment = async (): Promise<
 
 // Get all users from users_profiles for owner assignment (Option A)
 export const getAllUsersForOwnerAssignment = async (): Promise<
-  Array<{
+  {
     id: string; // This is the user_id from users_profiles
     full_name: string | null;
     email: string | null;
     restaurant_owner_id: string | null; // If they already have a restaurant_owner record
-  }>
+  }[]
 > => {
   // First get all users_profiles
   const { data: profiles, error: profilesError } = await supabase
@@ -651,7 +656,6 @@ export const approveRestaurantSubmission = async (
         address: submission.address,
         latitude: submission.latitude,
         longitude: submission.longitude,
-        price_range: submission.price_range,
         food_category: submission.food_category,
         image_url: submission.image_url,
         logo_image: submission.logo_image,
@@ -744,7 +748,6 @@ export const createDiningSpot = async (spot: {
   address: string;
   latitude: number;
   longitude: number;
-  price_range: number;
   food_category: string | null;
   image_url: string | null;
   logo_image: string | null;
@@ -752,12 +755,16 @@ export const createDiningSpot = async (spot: {
   website: string | null;
   foodpanda_url: string | null;
   hours: string | null;
+  accepts_gcash?: boolean;
+  is_visible?: boolean;
 }): Promise<string | null> => {
   requireOnline("create dining spot");
 
+  const payload = { is_visible: true, ...spot };
+
   const { data, error } = await supabase
     .from("dining_spots")
-    .insert(spot)
+    .insert(payload)
     .select("id")
     .single();
 
@@ -781,7 +788,6 @@ export const updateDiningSpot = async (
     address: string;
     latitude: number;
     longitude: number;
-    price_range: number;
     food_category: string | null;
     image_url: string | null;
     logo_image: string | null;
@@ -789,6 +795,7 @@ export const updateDiningSpot = async (
     website: string | null;
     foodpanda_url: string | null;
     hours: string | null;
+    accepts_gcash: boolean;
     owner_id: string | null;
   }>,
 ): Promise<boolean> => {
@@ -1368,12 +1375,6 @@ export const getPlatformGrowthData = async (
   }
 };
 
-// ============================================================================
-// Campus Services Management
-// ============================================================================
-
-import { CampusServiceCategory } from "@/types";
-
 export type CampusServiceSpot = {
   id: string;
   name: string;
@@ -1387,6 +1388,7 @@ export type CampusServiceSpot = {
   hours: string | null;
   is_visible: boolean;
   has_items: boolean; // Enable items/services list feature
+  accepts_gcash?: boolean;
   average_rating: number;
   total_reviews: number;
   created_at: string;
@@ -1413,7 +1415,7 @@ export const getCampusServices = async (): Promise<CampusServiceSpot[]> => {
         `
         id, name, description, address, latitude, longitude,
         service_category, image_url, phone, hours, is_visible,
-        has_items, average_rating, total_reviews, created_at
+        has_items, accepts_gcash, average_rating, total_reviews, created_at
       `,
       )
       .order("name", { ascending: true });
@@ -1458,8 +1460,8 @@ export const createCampusService = async (
         hours: service.hours,
         is_visible: service.is_visible,
         has_items: service.has_items,
+        accepts_gcash: service.accepts_gcash ?? false,
         // Default values for required fields
-        price_range: 1,
         average_rating: 0,
         total_reviews: 0,
       })

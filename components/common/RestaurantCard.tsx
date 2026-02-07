@@ -11,6 +11,7 @@
  */
 
 import OptimizedImage from "@/components/common/OptimizedImage";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { DiningSpot, formatPriceRange } from "@/services/restaurantService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { restaurantCardLabel } from "@/utils/accessibility";
@@ -18,7 +19,6 @@ import { isValidImageUrl } from "@/utils/validation";
 import { Ionicons } from "@expo/vector-icons";
 import React, { memo, useCallback } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 type CardVariant = "default" | "compact" | "favorite";
 
@@ -67,10 +67,12 @@ const RestaurantCard = memo<RestaurantCardProps>(
     const firstCategory = categories[0];
     const extraCount = categories.length - 1;
 
+    const priceText = formatPriceRange(restaurant);
+
     const accessibilityText = restaurantCardLabel(
       restaurant.name || "Restaurant",
       restaurant.average_rating ?? undefined,
-      formatPriceRange(restaurant),
+      priceText,
       distance,
     );
 
@@ -99,7 +101,7 @@ const RestaurantCard = memo<RestaurantCardProps>(
           />
 
           {/* Favorite heart overlay */}
-          {variant === "favorite" && onFavoritePress && (
+          {variant === "favorite" && onFavoritePress ? (
             <SimplePressable
               style={[
                 styles.favoriteOverlay,
@@ -115,9 +117,9 @@ const RestaurantCard = memo<RestaurantCardProps>(
                 color={theme.colors.error}
               />
             </SimplePressable>
-          )}
+          ) : null}
 
-          {firstCategory && (
+          {firstCategory ? (
             <View
               style={[
                 styles.categoryBadge,
@@ -134,7 +136,7 @@ const RestaurantCard = memo<RestaurantCardProps>(
                 {extraCount > 0 ? ` +${extraCount}` : ""}
               </Text>
             </View>
-          )}
+          ) : null}
         </View>
 
         <View style={styles.info}>
@@ -145,7 +147,7 @@ const RestaurantCard = memo<RestaurantCardProps>(
             {restaurant.name || "Unknown"}
           </Text>
 
-          {restaurant.address && (
+          {restaurant.address ? (
             <View style={styles.detailRow}>
               <Ionicons
                 name="location-outline"
@@ -162,7 +164,7 @@ const RestaurantCard = memo<RestaurantCardProps>(
                 {restaurant.address}
               </Text>
             </View>
-          )}
+          ) : null}
 
           <View style={styles.metaRow}>
             {restaurant.average_rating !== null &&
@@ -177,21 +179,21 @@ const RestaurantCard = memo<RestaurantCardProps>(
                 </View>
               )}
 
-            {restaurant.price_range && (
+            {priceText !== "Price not set" && (
               <Text
                 style={[styles.priceRange, { color: theme.colors.success }]}
               >
-                {formatPriceRange(restaurant)}
+                {priceText}
               </Text>
             )}
 
-            {showDistance && distance && (
+            {showDistance && distance ? (
               <Text
                 style={[styles.distance, { color: theme.colors.textSecondary }]}
               >
                 {distance}
               </Text>
-            )}
+            ) : null}
           </View>
         </View>
       </SimplePressable>
@@ -298,4 +300,3 @@ const styles = StyleSheet.create({
 });
 
 export default RestaurantCard;
-

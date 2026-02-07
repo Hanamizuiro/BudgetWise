@@ -385,7 +385,7 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
       }
 
       if (data) {
-        // Replace temp with real data
+        // Replace temp with real data and update count
         set((s) => ({
           favorites: s.favorites.map((f) =>
             f.id === tempId
@@ -397,6 +397,7 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
                 }
               : f,
           ),
+          totalCount: s.totalCount + 1, // Increment count after successful add
         }));
       }
 
@@ -442,6 +443,7 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
         (f) => f.dining_spot_id !== spotId && f.campus_service_id !== spotId,
       ),
       favoriteIds: deleteFromSet(s.favoriteIds, spotId),
+      totalCount: Math.max(0, s.totalCount - 1), // Decrement count optimistically
     }));
 
     try {
@@ -456,6 +458,7 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
         set((s) => ({
           favorites: [removedFavorite, ...s.favorites],
           favoriteIds: addToSet(s.favoriteIds, spotId),
+          totalCount: s.totalCount + 1, // Restore count on error
           error: error.message,
         }));
         return false;
@@ -467,6 +470,7 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
       set((s) => ({
         favorites: [removedFavorite, ...s.favorites],
         favoriteIds: addToSet(s.favoriteIds, spotId),
+        totalCount: s.totalCount + 1, // Restore count on error
         error: err instanceof Error ? err.message : "Failed to remove favorite",
       }));
       return false;

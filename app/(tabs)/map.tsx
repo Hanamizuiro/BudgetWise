@@ -11,6 +11,7 @@ import OfflineMapSettings from "@/components/features/map/OfflineMapSettings";
 import SearchBar from "@/components/features/map/SearchBar";
 import RestaurantBottomSheet from "@/components/features/restaurant/RestaurantBottomSheet";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { LOCATION, NAVIGATION, TIMING } from "@/constants/config";
 import { useAuth } from "@/contexts/AuthContext";
 import { useMapFocus } from "@/contexts/MapFocusContext";
@@ -62,7 +63,6 @@ import React, {
   useState,
 } from "react";
 import { Modal, StyleSheet, Text, View } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 // Initialize Mapbox with error handling, but guard against module load failures so tabs can still register
 const mapboxToken =
@@ -463,13 +463,13 @@ const MapScreen: React.FC = () => {
       // Adaptive smoothing factor based on movement and accuracy
       // Higher alpha = more responsive (less smoothing)
       // Lower alpha = more stable (more smoothing)
-      let alpha = 0.3; // Default smoothing
+      let alpha = 0.25; // Default smoothing (more conservative than before)
 
       // If user is moving fast (> 2 m/s walking speed), be more responsive
       if (actualSpeed > 2) {
-        alpha = 0.6;
+        alpha = 0.55;
       } else if (actualSpeed > 1) {
-        alpha = 0.45;
+        alpha = 0.4;
       }
 
       // If GPS accuracy is poor (> 20m), trust new readings less
@@ -480,8 +480,8 @@ const MapScreen: React.FC = () => {
       }
 
       // Minimum movement threshold - ignore micro-movements (GPS noise)
-      // This is the key to preventing jitter when standing still
-      const MIN_MOVEMENT_THRESHOLD = 3; // meters (like Google Maps)
+      // This is the key to preventing jitter when standing still or moving slowly
+      const MIN_MOVEMENT_THRESHOLD = 5; // meters (increased for better stability)
 
       if (distanceMoved < MIN_MOVEMENT_THRESHOLD && actualSpeed < 0.5) {
         // User is essentially stationary - don't update position
@@ -628,8 +628,8 @@ const MapScreen: React.FC = () => {
         subscriber = await Location.watchPositionAsync(
           {
             accuracy: Location.Accuracy.Highest,
-            timeInterval: 1000, // Update every second during navigation
-            distanceInterval: 2,
+            timeInterval: 1500, // Update every 1.5 seconds during navigation to filter noise
+            distanceInterval: 3,
           },
           (loc) => {
             // Guard against state updates after unmount (memory leak prevention)
@@ -1810,14 +1810,14 @@ const MapScreen: React.FC = () => {
           />
 
           {/* Define icons for markers */}
-          {Images && (
+          {Images ? (
             <Images
               images={{
                 "food-icon": require("@/assets/images/mapIcons/foodSpot.png"),
                 "utility-icon": require("@/assets/images/mapIcons/utilitySpot.png"),
               }}
             />
-          )}
+          ) : null}
 
           <LocationPuck
             pulsing={{ isEnabled: true }}
@@ -1826,10 +1826,10 @@ const MapScreen: React.FC = () => {
           />
 
           {/* Walk Radius Isochrone Layer - Shows reachable areas within walking time */}
-          {isMapReady && ShapeSource && FillLayer && LineLayer && (
+          {isMapReady && ShapeSource && FillLayer && LineLayer ? (
             <IsochroneLayer
               userLocation={userLocation}
-              visible={showWalkRadius && !isNavigating}
+              visible={showWalkRadius ? !isNavigating : undefined}
               minutes={[5, 10, 15]}
               profile="walking"
               ShapeSource={ShapeSource}
@@ -1846,10 +1846,10 @@ const MapScreen: React.FC = () => {
                 logger.error("[Map] Isochrone error:", error);
               }}
             />
-          )}
+          ) : null}
 
           {/* Render enhanced walking route with 3D effect */}
-          {isMapReady && routeGeoJSON && routeGeoJSON.geometry && (
+          {isMapReady && routeGeoJSON && routeGeoJSON.geometry ? (
             <ShapeSource
               id="routeSource"
               shape={{
@@ -1880,100 +1880,97 @@ const MapScreen: React.FC = () => {
                 }}
               />
             </ShapeSource>
-          )}
+          ) : null}
 
           {/* Dotted line to destination marker - like Google Maps */}
           {isMapReady &&
-            isNavigating &&
-            navigationDestination &&
-            routeGeoJSON?.geometry?.coordinates && (
-              <ShapeSource
-                id="destinationLineSource"
-                shape={{
-                  type: "Feature",
-                  properties: {},
-                  geometry: {
-                    type: "LineString",
-                    coordinates: [
-                      // Last point of the current route
-                      routeGeoJSON.geometry.coordinates[
-                        routeGeoJSON.geometry.coordinates.length - 1
-                      ] || [
-                        navigationDestination.longitude,
-                        navigationDestination.latitude,
-                      ],
-                      // Destination point
-                      [
-                        navigationDestination.longitude,
-                        navigationDestination.latitude,
-                      ],
+          isNavigating &&
+          navigationDestination &&
+          routeGeoJSON?.geometry?.coordinates ? (
+            <ShapeSource
+              id="destinationLineSource"
+              shape={{
+                type: "Feature",
+                properties: {},
+                geometry: {
+                  type: "LineString",
+                  coordinates: [
+                    // Last point of the current route
+                    routeGeoJSON.geometry.coordinates[
+                      routeGeoJSON.geometry.coordinates.length - 1
+                    ] || [
+                      navigationDestination.longitude,
+                      navigationDestination.latitude,
                     ],
-                  },
+                    // Destination point
+                    [
+                      navigationDestination.longitude,
+                      navigationDestination.latitude,
+                    ],
+                  ],
+                },
+              }}
+            >
+              <LineLayer
+                id="destinationDottedLine"
+                style={{
+                  lineColor: "#E53935", // Red dotted line
+                  lineWidth: 4,
+                  lineDasharray: [2, 4], // Dotted pattern
+                  lineCap: "round",
+                  lineOpacity: 0.8,
                 }}
-              >
-                <LineLayer
-                  id="destinationDottedLine"
-                  style={{
-                    lineColor: "#E53935", // Red dotted line
-                    lineWidth: 4,
-                    lineDasharray: [2, 4], // Dotted pattern
-                    lineCap: "round",
-                    lineOpacity: 0.8,
-                  }}
-                />
-              </ShapeSource>
-            )}
+              />
+            </ShapeSource>
+          ) : null}
 
           {/* Destination marker - Red pin at the destination */}
-          {isMapReady &&
-            isNavigating &&
-            navigationDestination &&
-            MarkerView && (
-              <MarkerView
-                id="destinationMarker"
-                coordinate={[
-                  navigationDestination.longitude,
-                  navigationDestination.latitude,
-                ]}
-                anchor={{ x: 0.5, y: 1 }}
+          {isMapReady && isNavigating && navigationDestination && MarkerView ? (
+            <MarkerView
+              id="destinationMarker"
+              coordinate={[
+                navigationDestination.longitude,
+                navigationDestination.latitude,
+              ]}
+              anchor={{ x: 0.5, y: 1 }}
+            >
+              <View
+                style={styles.destinationMarker}
+                accessible={true}
+                accessibilityLabel="Navigation destination marker"
+                accessibilityRole="image"
               >
-                <View
-                  style={styles.destinationMarker}
-                  accessible={true}
-                  accessibilityLabel="Navigation destination marker"
-                  accessibilityRole="image"
-                >
-                  <Ionicons name="location" size={36} color="#E53935" />
-                </View>
-              </MarkerView>
-            )}
+                <Ionicons name="location" size={36} color="#E53935" />
+              </View>
+            </MarkerView>
+          ) : null}
 
           {/* Dropped pin marker - Shows when user long-presses */}
           {isMapReady &&
-            longPressLocation &&
-            showLongPressPopup &&
-            MarkerView && (
-              <MarkerView
-                id="droppedPinMarker"
-                coordinate={[
-                  longPressLocation.longitude,
-                  longPressLocation.latitude,
-                ]}
-                anchor={{ x: 0.5, y: 1 }}
+          longPressLocation &&
+          showLongPressPopup &&
+          MarkerView ? (
+            <MarkerView
+              id="droppedPinMarker"
+              coordinate={[
+                longPressLocation.longitude,
+                longPressLocation.latitude,
+              ]}
+              anchor={{ x: 0.5, y: 1 }}
+            >
+              <View
+                style={styles.droppedPinMarker}
+                accessible={true}
+                accessibilityLabel="Dropped pin at selected location"
+                accessibilityRole="image"
               >
-                <View
-                  style={styles.droppedPinMarker}
-                  accessible={true}
-                  accessibilityLabel="Dropped pin at selected location"
-                  accessibilityRole="image"
-                >
-                  <Ionicons name="pin" size={32} color={theme.colors.primary} />
-                </View>
-              </MarkerView>
-            )}
+                <Ionicons name="pin" size={32} color={theme.colors.primary} />
+              </View>
+            </MarkerView>
+          ) : null}
 
           {/* Clustered dining spot markers using Mapbox built-in clustering */}
-          {isMapReady && spotsGeoJSON.features.length > 0 && ShapeSource && (
+          {isMapReady && spotsGeoJSON.features.length > 0 && ShapeSource ? (
             <ShapeSource
               ref={diningSpotsSourceRef}
               id="diningSpotsClustered"
@@ -2080,12 +2077,12 @@ const MapScreen: React.FC = () => {
                 }}
               />
             </ShapeSource>
-          )}
+          ) : null}
         </>
       </MapView>
 
       {/* Navigation Panel - Google Maps style with turn-by-turn instructions */}
-      {isNavigating && routeGeoJSON && (
+      {isNavigating && routeGeoJSON ? (
         <NavigationPanel
           currentInstruction={
             routeSteps[currentStepIndex]?.maneuver?.instruction
@@ -2104,7 +2101,7 @@ const MapScreen: React.FC = () => {
           isRerouting={isRerouting}
           destinationName={navigationDestination?.name}
         />
-      )}
+      ) : null}
 
       {/* GPS Accuracy Indicator - Shows signal quality like Google Maps */}
       {gpsAccuracy !== null && !isNavigating && (
@@ -2137,7 +2134,7 @@ const MapScreen: React.FC = () => {
         <SearchBar
           budget={budget}
           onBudgetChange={handleBudgetChange}
-          allSpots={diningSpots}
+          allSpots={allSpots}
           onRestaurantSelect={handleMarkerPress}
           userLocation={userLocation}
           maxBudget={maxBudget}
@@ -2168,7 +2165,7 @@ const MapScreen: React.FC = () => {
         enableContentPanningGesture={true}
         enableHandlePanningGesture={true}
       >
-        {selectedSpot && (
+        {selectedSpot ? (
           <RestaurantBottomSheet
             key={selectedSpot.id}
             spot={selectedSpot}
@@ -2177,7 +2174,7 @@ const MapScreen: React.FC = () => {
             hasRoute={!!routeGeoJSON}
             onSpotUpdate={handleSpotUpdate}
           />
-        )}
+        ) : null}
       </BottomSheet>
 
       {/* Filter Bottom Sheet - Rendered after restaurant sheet so it appears on top */}
@@ -2434,4 +2431,3 @@ const styles = StyleSheet.create({
 });
 
 export default MapScreen;
-

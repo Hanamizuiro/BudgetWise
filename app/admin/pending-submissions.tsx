@@ -1,13 +1,14 @@
 import OptimizedImage from "@/components/common/OptimizedImage";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
-    approveRestaurantSubmission,
-    getPendingSubmissions,
-    rejectRestaurantSubmission,
-    RestaurantSubmission,
+  approveRestaurantSubmission,
+  getPendingSubmissions,
+  rejectRestaurantSubmission,
+  RestaurantSubmission,
 } from "@/services/adminService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
@@ -18,18 +19,17 @@ import { FlashList } from "@shopify/flash-list";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-        View,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function PendingSubmissionsScreen() {
@@ -515,7 +515,6 @@ export default function PendingSubmissionsScreen() {
               <SimplePressable
                 style={[
                   styles.modalButton,
-                  styles.modalButtonPrimary,
                   { backgroundColor: theme.colors.error },
                 ]}
                 onPress={handleRejectConfirm}
@@ -704,4 +703,3 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
 });
-

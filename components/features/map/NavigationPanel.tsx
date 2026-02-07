@@ -1,9 +1,9 @@
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { buttonA11yProps } from "@/utils/accessibility";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 interface NavigationPanelProps {
   currentInstruction?: string;
@@ -221,8 +221,8 @@ function NavigationPanel({
           />
           <Text style={styles.thenLabel} numberOfLines={1}>
             {nextInstructionDistance != null && nextInstructionDistance > 0
-              ? `${nextInstructionDistance < 1000 ? `${Math.round(nextInstructionDistance)} m` : `${(nextInstructionDistance / 1000).toFixed(1)} km`}`
-              : nextInstruction}
+              ? `In ${nextInstructionDistance < 1000 ? `${Math.round(nextInstructionDistance)}m` : `${(nextInstructionDistance / 1000).toFixed(1)}km`}`
+              : `Next: ${nextInstruction}`}
           </Text>
         </View>
       )}
@@ -337,4 +337,3 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
 });
-

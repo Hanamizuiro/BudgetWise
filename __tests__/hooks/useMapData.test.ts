@@ -8,7 +8,7 @@ import { act, renderHook } from "@testing-library/react-native";
 import { useMapData } from "@/hooks/useMapData";
 import { isOnline } from "@/services/networkDetector";
 import { getDiningSpotsOffline } from "@/services/restaurantService";
-import { DiningSpot } from "@/types";
+import { UnifiedSpot } from "@/types";
 
 // Mock dependencies
 jest.mock("@/hooks/useDebounce", () => ({
@@ -62,7 +62,7 @@ jest.mock("@/constants/config", () => ({
 }));
 
 describe("useMapData", () => {
-  const mockSpots: DiningSpot[] = [
+  const mockSpots: UnifiedSpot[] = [
     {
       id: "spot-1",
       name: "Restaurant 1",

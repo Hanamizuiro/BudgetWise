@@ -1,11 +1,14 @@
 import { logger } from "@/utils/logger";
-import { RealtimeChannel } from "@supabase/supabase-js";
+import {
+  RealtimeChannel,
+  RealtimePostgresChangesPayload,
+} from "@supabase/supabase-js";
 import { isOnline } from "./networkDetector";
 import { cacheFavorites, getCachedFavorites, syncQueue } from "./offlineCache";
-import { DiningSpot } from "./restaurantService";
+import { CampusService, DiningSpot } from "./restaurantService";
 import { supabase } from "./supabase";
 
-// Type for favorite record in database (dining spots)
+// Type for favorite record in database (dining spots and campus services)
 export type Favorite = {
   id: string;
   user_id: string;
@@ -13,6 +16,7 @@ export type Favorite = {
   campus_service_id: string | null;
   created_at: string;
   dining_spots?: DiningSpot;
+  campus_services?: CampusService;
 };
 
 // Type for creating a favorite
@@ -88,7 +92,6 @@ export const addFavorite = async (
           description,
           latitude,
           longitude,
-          price_range,
           min_price,
           max_price,
           price_range_text,
@@ -181,7 +184,7 @@ export const removeFavorite = async (
           ? f.dining_spot_id !== spotId
           : f.campus_service_id !== spotId,
       );
-      await cacheFavorites(userId, filtered);
+      await cacheFavorites(userId, filtered as unknown as Favorite[]);
 
       return { error: null };
     } catch (error) {
@@ -220,7 +223,7 @@ export const removeFavorite = async (
         ? f.dining_spot_id !== spotId
         : f.campus_service_id !== spotId,
     );
-    await cacheFavorites(userId, filtered);
+    await cacheFavorites(userId, filtered as unknown as Favorite[]);
 
     return { error: null };
   } catch (error) {
@@ -281,7 +284,6 @@ export const getFavorites = async (
           description,
           latitude,
           longitude,
-          price_range,
           min_price,
           max_price,
           price_range_text,
@@ -297,12 +299,30 @@ export const getFavorites = async (
           hours,
           created_at,
           updated_at
+        ),
+        campus_services (
+          id,
+          name,
+          description,
+          latitude,
+          longitude,
+          service_category,
+          min_price,
+          max_price,
+          price_range_text,
+          average_rating,
+          total_reviews,
+          image_url,
+          logo_image,
+          address,
+          phone,
+          website,
+          hours
         )
       `,
         { count: "exact" },
       )
       .eq("user_id", userId)
-      .not("dining_spot_id", "is", null)
       .order("created_at", { ascending: false })
       .range(from, to);
 
@@ -319,13 +339,24 @@ export const getFavorites = async (
     const totalCount = count || 0;
     const hasMore = to < totalCount - 1;
 
+    // Normalize Supabase response - joined relations may come as arrays
+    const normalizedData: Favorite[] = (data || []).map((item) => {
+      const rawDining = item.dining_spots;
+      const rawCampus = item.campus_services;
+      return {
+        ...item,
+        dining_spots: Array.isArray(rawDining) ? rawDining[0] : rawDining,
+        campus_services: Array.isArray(rawCampus) ? rawCampus[0] : rawCampus,
+      } as Favorite;
+    });
+
     // Cache the results for offline use
     if (page === 1) {
-      await cacheFavorites(userId, data || []);
+      await cacheFavorites(userId, normalizedData);
     } else {
       // Append to existing cache for pagination
       const cached = (await getCachedFavorites(userId)) || [];
-      const combined = [...cached, ...(data || [])];
+      const combined = [...cached, ...normalizedData];
       // Remove duplicates by id
       const unique = combined.filter(
         (item, index, self) =>
@@ -335,7 +366,7 @@ export const getFavorites = async (
     }
 
     return {
-      data: data || [],
+      data: normalizedData,
       error: null,
       hasMore,
       totalCount,
@@ -518,8 +549,6 @@ export const toggleFavorite = async (
     };
   }
 };
-
-import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
 
 /**
  * Subscribe to real-time changes in user's favorites

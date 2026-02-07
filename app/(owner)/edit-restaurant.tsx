@@ -1,12 +1,13 @@
 import { LocationPickerButton } from "@/components/features/submission/LocationPickerButton";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
 import {
-    DiningSpot,
-    getOwnedRestaurants,
-    updateDiningSpot,
+  DiningSpot,
+  getOwnedRestaurants,
+  updateDiningSpot,
 } from "@/services/restaurantService";
 import { supabase } from "@/services/supabase";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
@@ -17,17 +18,17 @@ import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-    ActivityIndicator,
-    Image,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-        View,
+  ActivityIndicator,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 export default function EditRestaurantScreen() {
   const { theme } = useTheme();
@@ -55,6 +56,7 @@ export default function EditRestaurantScreen() {
     image_url: "",
     latitude: "",
     longitude: "",
+    accepts_gcash: false,
   });
 
   const loadRestaurant = useCallback(async () => {
@@ -76,6 +78,7 @@ export default function EditRestaurantScreen() {
           image_url: resto.image_url || "",
           latitude: resto.latitude?.toString() || "",
           longitude: resto.longitude?.toString() || "",
+          accepts_gcash: resto.accepts_gcash || false,
         });
       }
     } catch (error) {
@@ -597,6 +600,35 @@ export default function EditRestaurantScreen() {
             placeholder="e.g., Mon-Sat 7AM-8PM, Sun Closed"
             placeholderTextColor={theme.colors.textSecondary}
           />
+
+          <View
+            style={[
+              styles.toggleRow,
+              { backgroundColor: theme.colors.surface },
+            ]}
+          >
+            <View>
+              <ThemedText variant="body" weight="bold">
+                Accepts GCash
+              </ThemedText>
+              <ThemedText
+                variant="caption"
+                style={{ marginTop: 4, color: theme.colors.textSecondary }}
+              >
+                Show GCash payment badge
+              </ThemedText>
+            </View>
+            <Switch
+              value={formData.accepts_gcash}
+              onValueChange={(value) =>
+                setFormData({ ...formData, accepts_gcash: value })
+              }
+              trackColor={{
+                false: theme.colors.border,
+                true: theme.colors.primary,
+              }}
+            />
+          </View>
         </View>
 
         {/* Store Image Section */}
@@ -616,7 +648,7 @@ export default function EditRestaurantScreen() {
           </View>
 
           {/* Image Preview */}
-          {(localImageUri || formData.image_url) && (
+          {localImageUri || formData.image_url ? (
             <View style={styles.imagePreviewContainer}>
               <Image
                 source={{ uri: localImageUri || formData.image_url }}
@@ -634,7 +666,7 @@ export default function EditRestaurantScreen() {
                 />
               </SimplePressable>
             </View>
-          )}
+          ) : null}
 
           {/* Upload Button */}
           <SimplePressable
@@ -845,5 +877,16 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
       marginBottom: 8,
       textAlign: "center",
     },
+    toggleRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      paddingVertical: 12,
+      paddingHorizontal: 12,
+      marginBottom: 8,
+      marginTop: 12,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
   });
-

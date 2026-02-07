@@ -4,7 +4,7 @@ import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import { Control, Controller, FieldErrors } from "react-hook-form";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, Switch, View } from "react-native";
 
 interface ContactHoursFormProps {
   control: Control<SpotSubmissionFormData>;
@@ -83,6 +83,35 @@ export function ContactHoursForm({
           />
         )}
       />
+
+      <Controller
+        control={control}
+        name="accepts_gcash"
+        render={({ field: { onChange, value } }) => (
+          <View style={styles.toggleRow}>
+            <View>
+              <ThemedText variant="body" weight="bold">
+                Accepts GCash
+              </ThemedText>
+              <ThemedText
+                variant="caption"
+                style={{ marginTop: 4, color: colors.textSecondary }}
+              >
+                Show GCash payment badge
+              </ThemedText>
+            </View>
+            <Switch
+              value={value || false}
+              onValueChange={onChange}
+              disabled={isSaving}
+              trackColor={{
+                false: colors.border,
+                true: colors.primary,
+              }}
+            />
+          </View>
+        )}
+      />
     </View>
   );
 }
@@ -101,5 +130,14 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     justifyContent: "center",
     alignItems: "center",
+  },
+  toggleRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    marginBottom: 8,
+    borderRadius: 8,
   },
 });

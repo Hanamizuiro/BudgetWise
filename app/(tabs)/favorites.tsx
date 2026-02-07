@@ -6,10 +6,15 @@ import OfflineIndicator, {
   OfflineChip,
 } from "@/components/features/offline/OfflineIndicator";
 import RestaurantDetailScreen from "@/components/features/restaurant/RestaurantDetailScreen";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import type { Favorite } from "@/services/favoritesService";
-import { DiningSpot, formatPriceRange } from "@/services/restaurantService";
+import {
+  CampusService,
+  DiningSpot,
+  formatPriceRange,
+} from "@/services/restaurantService";
 import { useNetworkCompat as useNetwork } from "@/stores/networkStore";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
@@ -25,9 +30,8 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
-    View,
+  View,
 } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 const FavoritesScreen: React.FC = () => {
   const {
@@ -79,27 +83,41 @@ const FavoritesScreen: React.FC = () => {
   };
 
   const renderFavoriteCard = ({ item }: { item: Favorite }) => {
+    // Get restaurant data from either dining_spots or campus_services
     const rawRestaurant = item.dining_spots as DiningSpot | DiningSpot[] | null;
     const restaurant = Array.isArray(rawRestaurant)
       ? rawRestaurant[0]
       : rawRestaurant;
 
-    // Safety check: if restaurant data is missing, skip rendering
-    if (!restaurant) {
+    // For campus service favorites, get from campus_services field
+    const rawService = (item as Record<string, unknown>).campus_services as
+      | CampusService
+      | CampusService[]
+      | null;
+    const campusService = Array.isArray(rawService)
+      ? rawService[0]
+      : rawService;
+
+    // Use whichever is available - cast to DiningSpot for shared property access
+    const spot = (restaurant || campusService) as DiningSpot | null;
+
+    // Safety check: if spot data is missing, skip rendering
+    if (!spot) {
       return null;
     }
 
-    // Check if this is a campus service by looking for service_category property
-    const isCampusService = "service_category" in restaurant;
+    // Determine spot type for removal
+    const isCampusService = !restaurant && !!campusService;
     const showPriceBadge = !isCampusService;
-    const showRating = restaurant.average_rating > 0;
+    const showRating = spot.average_rating > 0;
 
     // Swipe actions for removing favorite
+    const spotId = spot.id;
     const rightActions: SwipeAction[] = [
       {
         icon: "trash-outline",
         backgroundColor: theme.colors.error,
-        onPress: () => handleRemoveFavorite(restaurant.id),
+        onPress: () => handleRemoveFavorite(spotId),
       },
     ];
 
@@ -114,21 +132,21 @@ const FavoritesScreen: React.FC = () => {
               ...theme.shadows.md,
             },
           ]}
-          onPress={() => handleCardPress(restaurant)}
+          onPress={() => handleCardPress(spot)}
           accessibilityRole="button"
-          accessibilityLabel={`${restaurant.name}${restaurant.average_rating ? `, rated ${restaurant.average_rating.toFixed(1)} stars` : ""}, saved to favorites`}
-          accessibilityHint="Double tap to view restaurant details. Swipe left to remove."
+          accessibilityLabel={`${spot.name}${spot.average_rating ? `, rated ${spot.average_rating.toFixed(1)} stars` : ""}, saved to favorites`}
+          accessibilityHint="Double tap to view details. Swipe left to remove."
         >
           {/* Image with gradient overlay */}
           <View style={styles.imageContainer}>
             <OptimizedImage
-              source={
-                restaurant.image_url || "https://via.placeholder.com/400x200"
-              }
+              source={spot.image_url || "https://via.placeholder.com/400x200"}
               style={styles.cardImage}
               contentFit="cover"
-              fallbackIcon="restaurant-outline"
-              recyclingKey={restaurant.id}
+              fallbackIcon={
+                isCampusService ? "construct-outline" : "restaurant-outline"
+              }
+              recyclingKey={spot.id}
             />
             {/* Favorite button overlay - tap to remove */}
             <SimplePressable
@@ -139,10 +157,10 @@ const FavoritesScreen: React.FC = () => {
               ]}
               onPress={(e) => {
                 e.stopPropagation();
-                handleRemoveFavorite(restaurant.id);
+                handleRemoveFavorite(spotId);
               }}
               accessibilityRole="button"
-              accessibilityLabel={`Remove ${restaurant.name} from favorites`}
+              accessibilityLabel={`Remove ${spot.name} from favorites`}
             >
               <Ionicons name="heart" size={20} color={theme.colors.error} />
             </SimplePressable>
@@ -154,14 +172,14 @@ const FavoritesScreen: React.FC = () => {
               style={[styles.cardTitle, { color: theme.colors.text }]}
               numberOfLines={1}
             >
-              {restaurant.name}
+              {spot.name}
             </Text>
 
             {/* Info Row */}
-            {(showPriceBadge || showRating) && (
+            {showPriceBadge || showRating ? (
               <View style={styles.infoRow}>
                 {/* Price Badge */}
-                {showPriceBadge && (
+                {showPriceBadge ? (
                   <View
                     style={[
                       styles.priceBadge,
@@ -174,13 +192,13 @@ const FavoritesScreen: React.FC = () => {
                       color={theme.colors.textInverse}
                     />
                     <Text style={styles.priceBadgeText}>
-                      {formatPriceRange(restaurant)}
+                      {formatPriceRange(spot)}
                     </Text>
                   </View>
-                )}
+                ) : null}
 
                 {/* Rating */}
-                {showRating && (
+                {showRating ? (
                   <View style={styles.ratingBadge}>
                     <Ionicons
                       name="star"
@@ -193,7 +211,7 @@ const FavoritesScreen: React.FC = () => {
                         { color: theme.colors.text },
                       ]}
                     >
-                      {restaurant.average_rating.toFixed(1)}
+                      {spot.average_rating.toFixed(1)}
                     </Text>
                     <Text
                       style={[
@@ -201,15 +219,15 @@ const FavoritesScreen: React.FC = () => {
                         { color: theme.colors.textSecondary },
                       ]}
                     >
-                      ({restaurant.total_reviews})
+                      ({spot.total_reviews})
                     </Text>
                   </View>
-                )}
+                ) : null}
               </View>
-            )}
+            ) : null}
 
             {/* Description */}
-            {restaurant.description && (
+            {spot.description ? (
               <Text
                 style={[
                   styles.descriptionText,
@@ -217,15 +235,20 @@ const FavoritesScreen: React.FC = () => {
                 ]}
                 numberOfLines={2}
               >
-                {restaurant.description}
+                {spot.description}
               </Text>
-            )}
+            ) : null}
 
-            {/* Food Category */}
-            {restaurant.food_category && (
+            {/* Food Category or Service Category */}
+            {spot.food_category ||
+            (campusService &&
+              "service_category" in campusService &&
+              campusService.service_category) ? (
               <View style={styles.cuisineRow}>
                 <Ionicons
-                  name="restaurant-outline"
+                  name={
+                    isCampusService ? "construct-outline" : "restaurant-outline"
+                  }
                   size={14}
                   color={theme.colors.textSecondary}
                 />
@@ -235,10 +258,13 @@ const FavoritesScreen: React.FC = () => {
                     { color: theme.colors.textSecondary },
                   ]}
                 >
-                  {restaurant.food_category}
+                  {spot.food_category ||
+                    (campusService && "service_category" in campusService
+                      ? String(campusService.service_category)
+                      : "")}
                 </Text>
               </View>
-            )}
+            ) : null}
           </View>
         </SimplePressable>
       </SwipeableRow>
@@ -320,9 +346,7 @@ const FavoritesScreen: React.FC = () => {
               { color: theme.colors.textSecondary },
             ]}
           >
-            {totalCount > 0
-              ? `${totalCount} saved food spots`
-              : "Saved food spots"}
+            {totalCount > 0 ? `${totalCount} saved spots` : "Saved spots"}
           </Text>
         </View>
         <View
@@ -381,14 +405,14 @@ const FavoritesScreen: React.FC = () => {
         presentationStyle="pageSheet"
         onRequestClose={handleCloseDetail}
       >
-        {selectedRestaurant && (
+        {selectedRestaurant ? (
           <RestaurantDetailScreen
             spot={selectedRestaurant}
             onClose={handleCloseDetail}
             onSpotUpdate={handleSpotUpdate}
             onLocateOnMap={() => navigateToTab("/(tabs)/map")}
           />
-        )}
+        ) : null}
       </Modal>
 
       {/* Offline/Sync Indicator */}
@@ -586,4 +610,3 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
   });
 
 export default FavoritesScreen;
-

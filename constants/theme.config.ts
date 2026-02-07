@@ -32,12 +32,12 @@ export const Colors = {
     background: "#FFFFFF",
     backgroundSecondary: "#F5F5F5",
     backgroundTertiary: "#FAFAFA",
-    surface: "#FFFFFF",
+    surface: "#F5F5F5",
     surfaceVariant: "#F8F8F8",
 
     // Text Colors
     text: "#212121",
-    textSecondary: "#757575",
+    textSecondary: "#3A3A3A",
     textTertiary: "#9E9E9E",
     textDisabled: "#BDBDBD",
     textInverse: "#FFFFFF",
@@ -87,7 +87,7 @@ export const Colors = {
 
     // Text Colors
     text: "#FFFFFF",
-    textSecondary: "#B0B0B0",
+    textSecondary: "#C0C0C0",
     textTertiary: "#808080",
     textDisabled: "#606060",
     textInverse: "#212121",

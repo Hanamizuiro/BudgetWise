@@ -17,7 +17,7 @@ export type {
   Review,
   ReviewSortOption,
   ReviewVote,
-  ReviewWithProfile
+  ReviewWithProfile,
 } from "@/types";
 
 // Network check helper - returns error result if offline
@@ -37,10 +37,11 @@ const checkOnline = (
  * Helper to ensure cached reviews have profile fields
  */
 const ensureReviewProfiles = (reviews: Review[]): ReviewWithProfile[] => {
-  return reviews.map(review => ({
+  return reviews.map((review) => ({
     ...review,
-    user_name: (review as unknown as ReviewWithProfile).user_name || "Anonymous",
-    user_avatar: (review as unknown as ReviewWithProfile).user_avatar || null
+    user_name:
+      (review as unknown as ReviewWithProfile).user_name || "Anonymous",
+    user_avatar: (review as unknown as ReviewWithProfile).user_avatar || null,
   }));
 };
 
@@ -72,14 +73,18 @@ export const getRestaurantReviews = async (
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
 
-  const { data: reviewsData, error: reviewsError, count } = await supabase
+  const {
+    data: reviewsData,
+    error: reviewsError,
+    count,
+  } = await supabase
     .from("reviews")
     .select(
       `
-      id, dining_spot_id, user_id, rating, comment, title,
+      id, dining_spot_id, campus_service_id, user_id, rating, comment,
       photo_urls, visit_date, is_visible, is_hidden,
-      helpful_count, not_helpful_count, created_at, updated_at,
-      profiles!reviews_user_id_fkey ( id, full_name, avatar_url )
+      helpful_count, unhelpful_count, is_verified, moderation_reason, moderated_at,
+      created_at, updated_at
       `,
       { count: "exact" },
     )
@@ -94,7 +99,11 @@ export const getRestaurantReviews = async (
     const cached = await getCachedReviewsOffline(restaurantId);
     if (cached && cached.length > 0) {
       logger.log("[Reviews] Returning cached reviews after error");
-      return { data: ensureReviewProfiles(cached), hasMore: false, total: cached.length };
+      return {
+        data: ensureReviewProfiles(cached),
+        hasMore: false,
+        total: cached.length,
+      };
     }
     return { data: [], hasMore: false, total: 0 };
   }
@@ -103,15 +112,23 @@ export const getRestaurantReviews = async (
     return { data: [], hasMore: false, total: count || 0 };
   }
 
-  // Transform to ReviewWithProfile format using joined profile data
+  // Fetch profiles separately since foreign key doesn't exist yet
+  const userIds = [...new Set(reviewsData.map((r) => r.user_id))];
+  const { data: profilesData } = await supabase
+    .from("profiles")
+    .select("id, full_name, avatar_url")
+    .in("id", userIds);
+
+  const profileMap = new Map(profilesData?.map((p) => [p.id, p]) || []);
+
+  // Transform to ReviewWithProfile format using fetched profiles
   const reviews: ReviewWithProfile[] = reviewsData.map((review) => {
-    const profileData = (review as unknown as { profiles: { full_name?: string; avatar_url?: string } | null }).profiles;
+    const profile = profileMap.get(review.user_id);
     return {
       ...review,
-      profiles: undefined,
-      user_name: profileData?.full_name || "Anonymous",
-      user_avatar: profileData?.avatar_url || null,
-    } as unknown as ReviewWithProfile;
+      user_name: profile?.full_name || "Anonymous",
+      user_avatar: profile?.avatar_url || null,
+    } as ReviewWithProfile;
   });
 
   // Cache the first page for offline use
@@ -141,7 +158,9 @@ export const getUserReviewForRestaurant = async (
 
   const { data, error } = await supabase
     .from("reviews")
-    .select("id, dining_spot_id, campus_service_id, user_id, rating, comment, title, photo_urls, visit_date, is_visible, is_hidden, helpful_count, not_helpful_count, created_at, updated_at")
+    .select(
+      "id, dining_spot_id, campus_service_id, user_id, rating, comment, photo_urls, visit_date, is_visible, is_hidden, helpful_count, unhelpful_count, is_verified, moderation_reason, moderated_at, created_at, updated_at",
+    )
     .eq("user_id", user.id)
     .eq("dining_spot_id", restaurantId)
     .maybeSingle();
@@ -531,7 +550,7 @@ export const adminDeleteReview = async (
 /**
  * Get all reviews for admin moderation (includes hidden)
  * Supports both offset-based and cursor-based pagination for better performance on deep pages
- * 
+ *
  * @param options.cursor - For cursor-based pagination: { created_at, id } of last item
  * @param options.page - For offset-based pagination (legacy, slower on deep pages)
  */
@@ -541,7 +560,11 @@ export const getAllReviewsForAdmin = async (options?: {
   page?: number;
   pageSize?: number;
   cursor?: { created_at: string; id: string }; // Cursor-based pagination (recommended)
-}): Promise<{ data: ReviewWithProfile[]; total: number; nextCursor?: { created_at: string; id: string } }> => {
+}): Promise<{
+  data: ReviewWithProfile[];
+  total: number;
+  nextCursor?: { created_at: string; id: string };
+}> => {
   const {
     restaurantId,
     includeHidden = true,
@@ -571,7 +594,9 @@ export const getAllReviewsForAdmin = async (options?: {
   if (cursor) {
     // Filter for items older than cursor (for descending order)
     query = query
-      .or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`)
+      .or(
+        `created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`,
+      )
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
       .limit(pageSize);
@@ -592,7 +617,9 @@ export const getAllReviewsForAdmin = async (options?: {
 
   // Calculate next cursor for pagination
   const lastItem = data && data.length > 0 ? data[data.length - 1] : null;
-  const nextCursor = lastItem ? { created_at: lastItem.created_at, id: lastItem.id } : undefined;
+  const nextCursor = lastItem
+    ? { created_at: lastItem.created_at, id: lastItem.id }
+    : undefined;
 
   return { data: data || [], total: count || 0, nextCursor };
 };
@@ -818,18 +845,21 @@ export const getRestaurantReviewsSorted = async (
   if (!isOnline()) {
     logger.log("[Reviews] Offline - returning cached reviews");
     const cached = await getCachedReviewsOffline(restaurantId);
-    return sortReviewsLocally(cached ? ensureReviewProfiles(cached) : [], sortBy);
+    return sortReviewsLocally(
+      cached ? ensureReviewProfiles(cached) : [],
+      sortBy,
+    );
   }
 
-  // Use relational join to fetch profile data in a single query (eliminates N+1)
+  // Fetch reviews without profile join (fallback if FK doesn't exist)
   let query = supabase
     .from("reviews")
     .select(
       `
-      id, dining_spot_id, user_id, rating, comment, title,
+      id, dining_spot_id, campus_service_id, user_id, rating, comment,
       photo_urls, visit_date, is_visible, is_hidden,
-      helpful_count, not_helpful_count, created_at, updated_at,
-      profiles!reviews_user_id_fkey ( id, full_name, avatar_url )
+      helpful_count, unhelpful_count, is_verified, moderation_reason, moderated_at,
+      created_at, updated_at
       `,
     )
     .eq("dining_spot_id", restaurantId)
@@ -866,15 +896,15 @@ export const getRestaurantReviewsSorted = async (
       error.message?.includes("helpful_count") &&
       error.message?.includes("does not exist")
     ) {
-      // Fallback: re-fetch without helpful_count sorting, using join
+      // Fallback: re-fetch without helpful_count sorting
       const { data: fallbackData } = await supabase
         .from("reviews")
         .select(
           `
-          id, dining_spot_id, user_id, rating, comment, title,
+          id, dining_spot_id, campus_service_id, user_id, rating, comment,
           photo_urls, visit_date, is_visible, is_hidden,
-          helpful_count, not_helpful_count, created_at, updated_at,
-          profiles!reviews_user_id_fkey ( id, full_name, avatar_url )
+          helpful_count, unhelpful_count, is_verified, moderation_reason, moderated_at,
+          created_at, updated_at
           `,
         )
         .eq("dining_spot_id", restaurantId)
@@ -882,36 +912,56 @@ export const getRestaurantReviewsSorted = async (
         .order("created_at", { ascending: false });
 
       if (fallbackData && fallbackData.length > 0) {
+        // Fetch profiles separately
+        const userIds = [...new Set(fallbackData.map((r) => r.user_id))];
+        const { data: profilesData } = await supabase
+          .from("profiles")
+          .select("id, full_name, avatar_url")
+          .in("id", userIds);
+
+        const profileMap = new Map(profilesData?.map((p) => [p.id, p]) || []);
+
         const reviews = fallbackData.map((review) => {
-          const profileData = (review as unknown as { profiles: { full_name?: string; avatar_url?: string } | null }).profiles;
+          const profile = profileMap.get(review.user_id);
           return {
             ...review,
-            profiles: undefined,
-            user_name: profileData?.full_name || "Anonymous",
-            user_avatar: profileData?.avatar_url || null,
-          } as unknown as ReviewWithProfile;
+            user_name: profile?.full_name || "Anonymous",
+            user_avatar: profile?.avatar_url || null,
+          } as ReviewWithProfile;
         });
         await cacheReviews(restaurantId, reviews);
         return addUserVotesToReviews(reviews);
       }
     }
     const cached = await getCachedReviewsOffline(restaurantId);
-    return sortReviewsLocally(cached ? ensureReviewProfiles(cached) : [], sortBy);
+    return sortReviewsLocally(
+      cached ? ensureReviewProfiles(cached) : [],
+      sortBy,
+    );
   }
 
   if (!reviewsData || reviewsData.length === 0) {
     return [];
   }
 
-  // Transform to ReviewWithProfile format using joined profile data
+  // Fetch profiles separately since foreign key doesn't exist yet
+  const userIds = [...new Set(reviewsData.map((r) => r.user_id))];
+  const { data: profilesData } = await supabase
+    .from("profiles")
+    .select("id, full_name, avatar_url")
+    .in("id", userIds);
+
+  // Create profile lookup map
+  const profileMap = new Map(profilesData?.map((p) => [p.id, p]) || []);
+
+  // Transform to ReviewWithProfile format using fetched profiles
   const reviews: ReviewWithProfile[] = reviewsData.map((review) => {
-    const profileData = (review as unknown as { profiles: { full_name?: string; avatar_url?: string } | null }).profiles;
+    const profile = profileMap.get(review.user_id);
     return {
       ...review,
-      profiles: undefined,
-      user_name: profileData?.full_name || "Anonymous",
-      user_avatar: profileData?.avatar_url || null,
-    } as unknown as ReviewWithProfile;
+      user_name: profile?.full_name || "Anonymous",
+      user_avatar: profile?.avatar_url || null,
+    } as ReviewWithProfile;
   });
 
   // Cache the reviews for offline use

@@ -1,18 +1,19 @@
 // ThemedButton Component
 // Button component with variants, icons, and loading states
 
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import {
-    ActivityIndicator,
-        SimplePressableProps,
-    ViewStyle,
+  ActivityIndicator,
+  PressableProps,
+  StyleProp,
+  ViewStyle,
 } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { ThemedText } from "./ThemedText";
 
-interface ThemedButtonProps extends SimplePressableProps {
+interface ThemedButtonProps extends Omit<PressableProps, "style"> {
   children: React.ReactNode;
   variant?: "primary" | "secondary" | "outline" | "ghost";
   size?: "small" | "medium" | "large";
@@ -22,6 +23,7 @@ interface ThemedButtonProps extends SimplePressableProps {
   rightIcon?: React.ReactNode;
   iconPosition?: "left" | "right";
   fullWidth?: boolean;
+  style?: StyleProp<ViewStyle>;
 }
 
 export function ThemedButton({
@@ -150,4 +152,3 @@ export function ThemedButton({
 }
 
 export default ThemedButton;
-

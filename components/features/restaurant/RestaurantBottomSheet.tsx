@@ -4,6 +4,7 @@ import OverviewTab from "@/components/features/restaurant/tabs/OverviewTab";
 import ReviewsTab from "@/components/features/restaurant/tabs/ReviewsTab";
 import ServiceItemsTab from "@/components/features/restaurant/tabs/ServiceItemsTab";
 import ReviewForm from "@/components/features/reviews/ReviewForm";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import {
   subscribeToDiningSpotsChanges,
@@ -37,9 +38,8 @@ import {
   Linking,
   StyleSheet,
   Text,
-    View,
+  View,
 } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 // Constants for collapsing header
 const IMAGE_MAX_HEIGHT = 180;
@@ -75,12 +75,16 @@ function RestaurantBottomSheet({
   const [reportModalVisible, setReportModalVisible] = useState(false);
   const [spot, setSpot] = useState<InternalSpot>(initialSpot);
   const highlightedMenuItemId =
-    initialSpot && "spot_type" in initialSpot && initialSpot.spot_type === "dining"
+    initialSpot &&
+    "spot_type" in initialSpot &&
+    initialSpot.spot_type === "dining"
       ? (initialSpot as DiningSpotWithHighlight)._highlightedMenuItemId
       : undefined;
 
   const highlightedServiceItemId =
-    initialSpot && "spot_type" in initialSpot && initialSpot.spot_type === "campus_service"
+    initialSpot &&
+    "spot_type" in initialSpot &&
+    initialSpot.spot_type === "campus_service"
       ? (initialSpot as CampusServiceWithHighlight)._highlightedServiceItemId
       : undefined;
 
@@ -296,7 +300,7 @@ function RestaurantBottomSheet({
         "spot_type" in spot
           ? (spot as UnifiedSpot)
           : { ...spot, spot_type: "dining" as const };
-          
+
       await toggleFavorite(unifiedSpot);
       // Silent success - no alert needed
     } catch (error) {
@@ -331,12 +335,13 @@ function RestaurantBottomSheet({
   );
 
   // Filter tabs based on spot type
-  // Campus services: show overview + services tab (if has_items is true)
+  // Campus services: show overview + services tab (if has_items is true) + reviews
   // Dining spots: show all tabs
   const tabs = useMemo(() => {
+    if (!spot) return allTabs;
     const isCampusService = "service_category" in spot;
     if (isCampusService) {
-      const hasItems = Boolean((spot as any).has_items);
+      const hasItems = (spot as any).has_items ?? true;
       return [
         {
           id: "overview" as TabType,
@@ -352,6 +357,11 @@ function RestaurantBottomSheet({
               },
             ]
           : []),
+        {
+          id: "reviews" as TabType,
+          label: "Reviews",
+          icon: "star-outline",
+        },
       ];
     }
 
@@ -361,11 +371,12 @@ function RestaurantBottomSheet({
   // If the current active tab isn't available for this spot (e.g. Services disabled),
   // force-switch back to Overview so the services content can't remain visible.
   useEffect(() => {
+    if (!spot) return;
     const isActiveTabValid = tabs.some((t) => t.id === activeTab);
     if (!isActiveTabValid) {
       setActiveTab("overview");
     }
-  }, [tabs, activeTab]);
+  }, [tabs, activeTab, spot]);
 
   return (
     <>
@@ -408,7 +419,7 @@ function RestaurantBottomSheet({
               ]}
               onPress={handleToggleFavorite}
               disabled={isTogglingFavorite}
-              >
+            >
               {isTogglingFavorite ? (
                 <ActivityIndicator size="small" color={theme.colors.primary} />
               ) : (
@@ -420,7 +431,7 @@ function RestaurantBottomSheet({
               )}
             </SimplePressable>
             {/* Directions Button */}
-            {onGetDirections && spot && (
+            {onGetDirections && spot ? (
               <SimplePressable
                 style={[
                   styles.actionButton,
@@ -437,7 +448,7 @@ function RestaurantBottomSheet({
                   onGetDirections(unifiedSpot);
                 }}
                 disabled={isLoadingDirections || isDirectionsPending}
-                >
+              >
                 {isLoadingDirections || isDirectionsPending ? (
                   <ActivityIndicator
                     size="small"
@@ -451,7 +462,7 @@ function RestaurantBottomSheet({
                   />
                 )}
               </SimplePressable>
-            )}
+            ) : null}
             {/* Report Button */}
             <SimplePressable
               style={[
@@ -459,7 +470,7 @@ function RestaurantBottomSheet({
                 { backgroundColor: theme.colors.background },
               ]}
               onPress={() => setReportModalVisible(true)}
-              >
+            >
               <Ionicons
                 name="flag-outline"
                 size={24}
@@ -467,14 +478,14 @@ function RestaurantBottomSheet({
               />
             </SimplePressable>
             {/* Foodpanda Button */}
-            {"foodpanda_url" in spot && spot.foodpanda_url && (
+            {"foodpanda_url" in spot && spot.foodpanda_url ? (
               <SimplePressable
                 style={[styles.actionButton, styles.foodpandaButton]}
                 onPress={handleOpenFoodPanda}
-                >
+              >
                 <Ionicons name="fast-food" size={22} color="#fff" />
               </SimplePressable>
-            )}
+            ) : null}
           </View>
         </View>
 
@@ -497,7 +508,7 @@ function RestaurantBottomSheet({
                   },
                 ]}
                 onPress={() => setActiveTab(tab.id)}
-                >
+              >
                 <Ionicons
                   name={tab.icon as any}
                   size={18}
@@ -603,7 +614,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     lineHeight: 38,
     letterSpacing: -1,
-    color: '#000',
+    color: "#000",
     marginBottom: 8,
   },
   verificationBadge: {
@@ -637,7 +648,7 @@ const styles = StyleSheet.create({
     borderRadius: 24, // Fully rounded
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: 'white',
+    backgroundColor: "white",
     // Soft, premium shadow
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
@@ -652,7 +663,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     marginBottom: 24,
     marginTop: 8,
-    backgroundColor: '#F3F4F6', // Light gray background for tab pill container
+    backgroundColor: "#F3F4F6", // Light gray background for tab pill container
     borderRadius: 100,
     padding: 4,
     marginHorizontal: 0, // Align with content? No, maybe full width container
@@ -689,4 +700,3 @@ export default memo(RestaurantBottomSheet, (prevProps, nextProps) => {
     prevProps.hasRoute === nextProps.hasRoute
   );
 });
-

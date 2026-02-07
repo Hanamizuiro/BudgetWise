@@ -45,14 +45,7 @@ const getPriceRangeDisplay = (spot: SpotType): string => {
     return `₱${Math.floor(spot.min_price)} - ₱${Math.floor(spot.max_price)}`;
   }
 
-  // Fallback to the old static price range mapping
-  const priceRangeMap: { [key: number]: string } = {
-    1: "₱0-100", // Budget
-    2: "₱101-300", // Moderate
-    3: "₱301-600", // Expensive
-    4: "₱601+", // Premium
-  };
-  return priceRangeMap[spot.price_range] || "Price not set";
+  return "Price not set";
 };
 
 export default function OverviewTab({
@@ -63,6 +56,21 @@ export default function OverviewTab({
   scrollEnabled = true,
 }: OverviewTabProps) {
   const { theme } = useTheme();
+
+  const handleOpenGCash = async () => {
+    const digits = spot.phone ? spot.phone.replace(/\D/g, "") : "";
+    const url = digits ? `gcash://send?phone=${digits}` : "gcash://";
+    try {
+      const canOpen = await Linking.canOpenURL(url);
+      if (canOpen) {
+        await Linking.openURL(url);
+        return;
+      }
+      await Linking.openURL("https://www.gcash.com");
+    } catch (error) {
+      logger.error("[OverviewTab] Failed to open GCash:", error);
+    }
+  };
 
   // For BottomSheet context, just render content without scrolling (parent handles it)
   // For regular context, use ScrollView
@@ -100,9 +108,7 @@ export default function OverviewTab({
               size={20}
               color={theme.colors.primary}
             />
-            <Text
-              style={[styles.quickInfoValue, { color: theme.colors.text }]}
-            >
+            <Text style={[styles.quickInfoValue, { color: theme.colors.text }]}>
               {getPriceRangeDisplay(spot)}
             </Text>
           </View>
@@ -111,10 +117,17 @@ export default function OverviewTab({
           {spot.average_rating !== undefined && spot.average_rating > 0 && (
             <View style={styles.quickInfoCard}>
               <Ionicons name="star" size={18} color="#FFC107" />
-              <Text style={[styles.quickInfoValue, { color: theme.colors.text }]}>
+              <Text
+                style={[styles.quickInfoValue, { color: theme.colors.text }]}
+              >
                 {spot.average_rating.toFixed(1)}
               </Text>
-              <Text style={[styles.quickInfoLabel, { color: theme.colors.textSecondary, marginTop: 2 }]}>
+              <Text
+                style={[
+                  styles.quickInfoLabel,
+                  { color: theme.colors.textSecondary, marginTop: 2 },
+                ]}
+              >
                 ({spot.total_reviews || 0})
               </Text>
             </View>
@@ -153,11 +166,13 @@ export default function OverviewTab({
               </View>
               <View style={styles.categoryChipsContainer}>
                 {categories.map((category, index) => (
-                  <View
-                    key={index}
-                    style={styles.categoryChip}
-                  >
-                    <Text style={[styles.categoryChipText, { color: theme.colors.text }]}>
+                  <View key={index} style={styles.categoryChip}>
+                    <Text
+                      style={[
+                        styles.categoryChipText,
+                        { color: theme.colors.text },
+                      ]}
+                    >
                       {category}
                     </Text>
                   </View>
@@ -241,9 +256,7 @@ export default function OverviewTab({
               About
             </Text>
           </View>
-          <Text
-            style={[styles.description, { color: theme.colors.text }]}
-          >
+          <Text style={[styles.description, { color: theme.colors.text }]}>
             {spot.description}
           </Text>
         </View>
@@ -272,7 +285,7 @@ export default function OverviewTab({
               });
               if (url) Linking.openURL(url).catch(() => {});
             }}
-            >
+          >
             <View
               style={[styles.infoIconWrapper, { backgroundColor: "#FF572218" }]}
             >
@@ -307,7 +320,7 @@ export default function OverviewTab({
           <SimplePressable
             style={styles.infoRow}
             onPress={() => Linking.openURL(`tel:${spot.phone}`).catch(() => {})}
-            >
+          >
             <View
               style={[
                 styles.infoIconWrapper,
@@ -337,6 +350,35 @@ export default function OverviewTab({
           </SimplePressable>
         )}
 
+        {/* GCash Row */}
+        {spot.accepts_gcash && (
+          <SimplePressable style={styles.infoRow} onPress={handleOpenGCash}>
+            <View
+              style={[styles.infoIconWrapper, { backgroundColor: "#00B14F18" }]}
+            >
+              <Ionicons name="wallet-outline" size={18} color="#00B14F" />
+            </View>
+            <View style={styles.infoContent}>
+              <Text
+                style={[
+                  styles.infoLabel,
+                  { color: theme.colors.textSecondary },
+                ]}
+              >
+                GCash
+              </Text>
+              <Text style={[styles.infoValue, { color: theme.colors.primary }]}>
+                {spot.phone ? `Pay via ${spot.phone}` : "Pay via GCash"}
+              </Text>
+            </View>
+            <Ionicons
+              name="open-outline"
+              size={20}
+              color={theme.colors.textSecondary}
+            />
+          </SimplePressable>
+        )}
+
         {/* Website Row */}
         {spot.website && (
           <SimplePressable
@@ -349,7 +391,7 @@ export default function OverviewTab({
                 logger.error("[OverviewTab] Failed to open URL:", err),
               );
             }}
-            >
+          >
             <View
               style={[
                 styles.infoIconWrapper,
@@ -413,9 +455,7 @@ export default function OverviewTab({
           style={styles.foodpandaButton}
           onPress={() => {
             const url = (spot as DiningSpot).foodpanda_url;
-            const cleaned = url?.startsWith("http")
-              ? url
-              : `https://${url}`;
+            const cleaned = url?.startsWith("http") ? url : `https://${url}`;
             if (cleaned) {
               Linking.openURL(cleaned).catch((err) =>
                 logger.error(
@@ -425,7 +465,7 @@ export default function OverviewTab({
               );
             }
           }}
-          >
+        >
           <Ionicons name="fast-food" size={20} color="#fff" />
           <Text style={styles.foodpandaButtonText}>Order on Foodpanda</Text>
           <Ionicons name="open-outline" size={18} color="#fff" />
@@ -458,12 +498,12 @@ export default function OverviewTab({
 const styles = StyleSheet.create({
   scrollContent: {
     paddingBottom: 120,
-    backgroundColor: '#FAFAFA', // Light bg
+    backgroundColor: "#FAFAFA", // Light bg
   },
   imageContainer: {
     position: "relative",
     marginBottom: 20, // Increased margin
-    borderRadius: 0, // Edge to edge or ... let's keep it safe? No, let's keep radius but maybe less? 
+    borderRadius: 0, // Edge to edge or ... let's keep it safe? No, let's keep radius but maybe less?
     // Actually, in bottom sheet it's usually edge-to-edge if at top, but here it's inside content.
     // Let's keep radius but add shadow.
     marginHorizontal: 20, // Add margin if we want it to look like a card inside
@@ -476,7 +516,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 8,
     elevation: 4,
-    backgroundColor: 'white',
+    backgroundColor: "white",
   },
   image: {
     width: "100%",
@@ -499,13 +539,13 @@ const styles = StyleSheet.create({
   },
   quickInfoCard: {
     flex: 1,
-    flexDirection: 'row',
+    flexDirection: "row",
     paddingVertical: 16,
     paddingHorizontal: 16,
     borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: 'white',
+    backgroundColor: "white",
     gap: 8,
     // Premium Shadow like About card
     shadowColor: "#000",
@@ -519,9 +559,9 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20, // Circle
-    backgroundColor: '#F3F4F6', // Light gray default, overridden inline
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: "#F3F4F6", // Light gray default, overridden inline
+    alignItems: "center",
+    justifyContent: "center",
   },
   quickInfoValue: {
     fontSize: 16,
@@ -568,9 +608,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 12, // Slightly less rounded for a "card" feel
-    backgroundColor: 'white',
+    backgroundColor: "white",
     borderWidth: 1,
-    borderColor: '#E5E7EB', // Subtle border
+    borderColor: "#E5E7EB", // Subtle border
     // Minimal shadow
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 1 },
@@ -588,7 +628,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     marginBottom: 24,
     marginHorizontal: 20,
-    backgroundColor: 'white',
+    backgroundColor: "white",
     // Shadow
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
@@ -608,7 +648,7 @@ const styles = StyleSheet.create({
     marginBottom: 24,
     marginHorizontal: 20,
     overflow: "hidden",
-    backgroundColor: 'white',
+    backgroundColor: "white",
     // Shadow
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
@@ -622,7 +662,7 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#f0f0f0',
+    borderBottomColor: "#f0f0f0",
   },
   infoIconWrapper: {
     width: 44,
@@ -644,7 +684,7 @@ const styles = StyleSheet.create({
   infoValue: {
     fontSize: 15,
     fontWeight: "600",
-    color: '#333',
+    color: "#333",
   },
   // Foodpanda Button
   foodpandaButton: {
@@ -671,4 +711,3 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
 });
-

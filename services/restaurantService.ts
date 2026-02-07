@@ -20,22 +20,12 @@ export type DiningSpot = DiningSpotType;
 export type CampusService = CampusServiceType;
 export type SortOption = SortOptionType;
 
-const PRICE_RANGE_FALLBACK: Record<number, string> = {
-  1: "₱0-100",
-  2: "₱101-300",
-  3: "₱301-600",
-  4: "₱601+",
-};
-
 const formatPeso = (value: number) =>
   `₱${Math.round(value).toLocaleString("en-PH")}`;
 
 export const formatPriceRange = (
   spot: Partial<
-    Pick<
-      DiningSpot,
-      "price_range_text" | "min_price" | "max_price" | "price_range"
-    >
+    Pick<DiningSpot, "price_range_text" | "min_price" | "max_price">
   >,
 ): string => {
   const text = spot.price_range_text?.trim();
@@ -48,10 +38,6 @@ export const formatPriceRange = (
     typeof spot.max_price === "number"
   ) {
     return `${formatPeso(spot.min_price)} - ${formatPeso(spot.max_price)}`;
-  }
-
-  if (typeof spot.price_range === "number") {
-    return PRICE_RANGE_FALLBACK[spot.price_range] ?? "Price not set";
   }
 
   return "Price not set";
@@ -134,7 +120,7 @@ export const getTopRatedRestaurants = async (
   const { data, error } = await supabase
     .from("dining_spots")
     .select(
-      "id, name, description, latitude, longitude, address, food_category, image_url, average_rating, total_reviews, price_range, price_range_text, min_price, max_price, is_visible, is_verified, created_at, updated_at",
+      "id, name, description, latitude, longitude, address, food_category, image_url, logo_image, phone, email, website, foodpanda_url, hours, accepts_gcash, average_rating, total_reviews, price_range_text, min_price, max_price, is_visible, has_menu, owner_id, created_at, updated_at",
     )
     .order("average_rating", { ascending: false })
     .order("total_reviews", { ascending: false })
@@ -158,7 +144,7 @@ export const getTopReviewedRestaurants = async (
   const { data, error } = await supabase
     .from("dining_spots")
     .select(
-      "id, name, description, latitude, longitude, address, food_category, image_url, average_rating, total_reviews, price_range, price_range_text, min_price, max_price, is_visible, is_verified, created_at, updated_at",
+      "id, name, description, latitude, longitude, address, food_category, image_url, logo_image, phone, email, website, foodpanda_url, hours, accepts_gcash, average_rating, total_reviews, price_range_text, min_price, max_price, is_visible, has_menu, owner_id, created_at, updated_at",
     )
     .gt("total_reviews", 0) // Only restaurants with at least 1 review
     .order("total_reviews", { ascending: false })
@@ -225,10 +211,10 @@ export const getDiningSpots = async (
   let query = supabase
     .from("dining_spots")
     .select(
-      "id, name, description, latitude, longitude, address, food_category, image_url, average_rating, total_reviews, price_range, price_range_text, min_price, max_price, is_visible, is_verified, created_at, updated_at",
+      "id, name, description, latitude, longitude, address, food_category, image_url, average_rating, total_reviews, price_range_text, min_price, max_price, is_visible, phone, accepts_gcash, created_at, updated_at",
     );
 
-  query = query.eq("is_visible", true);
+  query = query.or("is_visible.eq.true,is_visible.is.null");
 
   if (maxBudget && maxBudget > 0) {
     query = query.lte("min_price", maxBudget);
@@ -281,7 +267,7 @@ export const getDiningSpotById = async (
   const { data, error } = await supabase
     .from("dining_spots")
     .select(
-      "id, name, description, latitude, longitude, address, food_category, image_url, average_rating, total_reviews, price_range, price_range_text, min_price, max_price, is_visible, is_verified, owner_id, operating_hours, phone, website_url, social_media, features, created_at, updated_at",
+      "id, name, description, latitude, longitude, address, food_category, image_url, logo_image, average_rating, total_reviews, price_range_text, min_price, max_price, is_visible, has_menu, owner_id, phone, email, website, foodpanda_url, hours, accepts_gcash, created_at, updated_at",
     )
     .eq("id", id)
     .maybeSingle();
@@ -424,10 +410,13 @@ export const searchDiningSpots = async (
       );
     }
 
-    // Filter by price range
+    // Filter by max price when provided
     if (maxPriceRange) {
       results = results.filter(
-        (spot) => !spot.price_range || spot.price_range <= maxPriceRange,
+        (spot) =>
+          spot.min_price !== null &&
+          spot.min_price !== undefined &&
+          spot.min_price <= maxPriceRange,
       );
     }
 
@@ -441,12 +430,30 @@ export const searchDiningSpots = async (
     return results.slice(0, limit);
   }
 
-  const { data, error } = await supabase.rpc("search_dining_spots", {
-    search_query: searchQuery || null,
-    max_price_range: maxPriceRange || null,
-    min_rating: minRating || null,
-    result_limit: limit,
-  });
+  let query = supabase
+    .from("dining_spots")
+    .select(
+      "id, name, description, latitude, longitude, address, food_category, image_url, logo_image, phone, email, website, foodpanda_url, hours, accepts_gcash, average_rating, total_reviews, price_range_text, min_price, max_price, is_visible, has_menu, owner_id, created_at, updated_at",
+    )
+    .or("is_visible.eq.true,is_visible.is.null")
+    .limit(limit);
+
+  if (searchQuery) {
+    const safeQuery = searchQuery.replace(/[%_]/g, "\\$&");
+    query = query.or(
+      `name.ilike.%${safeQuery}%,description.ilike.%${safeQuery}%,food_category.ilike.%${safeQuery}%,address.ilike.%${safeQuery}%`,
+    );
+  }
+
+  if (maxPriceRange) {
+    query = query.lte("min_price", maxPriceRange).not("min_price", "is", null);
+  }
+
+  if (minRating) {
+    query = query.gte("average_rating", minRating);
+  }
+
+  const { data, error } = await query;
 
   if (error) {
     logger.error("Error searching dining spots:", error);
@@ -456,9 +463,9 @@ export const searchDiningSpots = async (
       logger.log("[Search] Returning cached search after error");
       let results = cached;
       if (searchQuery) {
-        const query = searchQuery.toLowerCase();
+        const queryText = searchQuery.toLowerCase();
         results = results.filter((spot) =>
-          spot.name.toLowerCase().includes(query),
+          spot.name.toLowerCase().includes(queryText),
         );
       }
       return results.slice(0, limit);
@@ -762,7 +769,7 @@ export const searchWithMenuItems = async (
     let restaurantQuery = supabase
       .from("dining_spots")
       .select("*")
-      .eq("is_visible", true)
+      .or("is_visible.eq.true,is_visible.is.null")
       .limit(100);
     if (maxBudget) {
       restaurantQuery = restaurantQuery.lte("min_price", maxBudget);
@@ -1326,8 +1333,8 @@ function applyFiltersToSpots(
   let filtered = [...spots];
 
   // Filter out hidden restaurants (respects "Hidden From Users" toggle)
-  // Only show spots where is_visible is explicitly true
-  filtered = filtered.filter((spot) => spot.is_visible === true);
+  // Treat null/undefined as visible for legacy records
+  filtered = filtered.filter((spot) => spot.is_visible !== false);
   logger.log("[applyFiltersToSpots] After visibility filter:", filtered.length);
 
   // Budget filter - show restaurants where user can afford at least one item
@@ -1385,7 +1392,7 @@ export const getCampusServicesForMap = async (): Promise<CampusService[]> => {
     const { data, error } = await supabase
       .from("campus_services")
       .select(
-        "id, name, description, category, latitude, longitude, address, building, floor, room, phone, email, website_url, operating_hours, image_url, icon, is_visible, created_at, updated_at",
+        "id, name, description, service_category, latitude, longitude, address, phone, email, website, hours, image_url, logo_image, min_price, max_price, price_range_text, accepts_gcash, average_rating, total_reviews, is_visible, has_items, owner_id, created_at, updated_at",
       )
       .eq("is_visible", true)
       .order("name", { ascending: true });

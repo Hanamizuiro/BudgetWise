@@ -175,6 +175,54 @@ export const initializeErrorTracking = (options?: {
   // Initialize Sentry (free tier: 5,000 errors/month)
   if (sentryLoaded && Sentry) {
     try {
+      // Build integrations array safely - some may not be available on all Android versions
+      const integrations = [];
+
+      // Add performance tracing integration
+      try {
+        if (typeof Sentry.reactNativeTracingIntegration === "function") {
+          integrations.push(Sentry.reactNativeTracingIntegration());
+        }
+      } catch (e) {
+        console.warn(
+          "[ErrorTracking] Failed to add performance tracing integration:",
+          e,
+        );
+      }
+
+      // Add mobile replay integration (session replay)
+      try {
+        if (typeof Sentry.mobileReplayIntegration === "function") {
+          integrations.push(
+            Sentry.mobileReplayIntegration({
+              // Mask all text and images for privacy
+              maskAllText: true,
+              maskAllImages: true,
+              maskAllVectors: true,
+            }),
+          );
+        }
+      } catch (e) {
+        console.warn(
+          "[ErrorTracking] Failed to add mobile replay integration:",
+          e,
+        );
+      }
+
+      // Add feedback integration
+      try {
+        if (typeof Sentry.feedbackIntegration === "function") {
+          integrations.push(
+            Sentry.feedbackIntegration({
+              // Allow users to submit feedback after errors
+              colorScheme: "system",
+            }),
+          );
+        }
+      } catch (e) {
+        console.warn("[ErrorTracking] Failed to add feedback integration:", e);
+      }
+
       Sentry.init({
         dsn: SENTRY_DSN,
         // Performance monitoring (free tier includes some transactions)
@@ -233,25 +281,17 @@ export const initializeErrorTracking = (options?: {
           }
           return event;
         },
-        // Integrations - performance tracing, session replay, and user feedback
-        integrations: [
-          Sentry.reactNativeTracingIntegration(),
-          Sentry.mobileReplayIntegration({
-            // Mask all text and images for privacy
-            maskAllText: true,
-            maskAllImages: true,
-            maskAllVectors: true,
-          }),
-          Sentry.feedbackIntegration({
-            // Allow users to submit feedback after errors
-            colorScheme: "system",
-          }),
-        ],
+        // Integrations - add only those that are successfully initialized
+        integrations: integrations.length > 0 ? integrations : undefined,
       });
 
-      console.info("[ErrorTracking] Sentry initialized");
+      console.info(
+        `[ErrorTracking] Sentry initialized with ${integrations.length} integrations`,
+      );
     } catch (error) {
       console.error("[ErrorTracking] Sentry initialization failed:", error);
+      // Continue with app even if Sentry fails - not critical
+      isSentryAvailable = false;
     }
   } else if (!SENTRY_DSN) {
     console.info(

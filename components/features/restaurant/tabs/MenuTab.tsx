@@ -358,6 +358,7 @@ export default function MenuTab({
             accessibilityRole="text"
             style={[
               styles.menuItem,
+              { backgroundColor: theme.colors.surface },
               isHighlighted && {
                 borderColor: theme.colors.primary,
                 borderWidth: 2,
@@ -546,7 +547,10 @@ export default function MenuTab({
               <SimplePressable
                 style={[
                   styles.viewDetailsButton,
-                  { borderColor: theme.colors.primary },
+                  {
+                    borderColor: theme.colors.primary,
+                    backgroundColor: theme.colors.background,
+                  },
                 ]}
                 onPress={() => {
                   setSelectedMenuItem(item);
@@ -591,19 +595,25 @@ export default function MenuTab({
   // Outside BottomSheet, use FlatList
   if (useBottomSheet) {
     return (
-      <>
+      <View
+        style={[styles.container, { backgroundColor: theme.colors.surface }]}
+      >
         {scrollEnabled ? (
           <ScrollView showsVerticalScrollIndicator={false}>
             {renderHeader()}
             {menuCategories.map((category) => (
-              <View key={category.id}>{renderCategory({ item: category })}</View>
+              <View key={category.id}>
+                {renderCategory({ item: category })}
+              </View>
             ))}
           </ScrollView>
         ) : (
           <View style={styles.scrollContent}>
             {renderHeader()}
             {menuCategories.map((category) => (
-              <View key={category.id}>{renderCategory({ item: category })}</View>
+              <View key={category.id}>
+                {renderCategory({ item: category })}
+              </View>
             ))}
           </View>
         )}
@@ -615,7 +625,7 @@ export default function MenuTab({
             setSelectedMenuItem(null);
           }}
         />
-      </>
+      </View>
     );
   }
 
@@ -633,10 +643,10 @@ export default function MenuTab({
         />
       ) : (
         <View style={styles.scrollContent}>
-            {renderHeader()}
-            {menuCategories.map((category) => (
-              <View key={category.id}>{renderCategory({ item: category })}</View>
-            ))}
+          {renderHeader()}
+          {menuCategories.map((category) => (
+            <View key={category.id}>{renderCategory({ item: category })}</View>
+          ))}
         </View>
       )}
       <NutritionalInfoModal
@@ -654,7 +664,6 @@ export default function MenuTab({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAFAFA', // Light background
   },
   scrollContent: {
     paddingVertical: 20,
@@ -679,7 +688,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     padding: 16,
     borderRadius: 16,
-    backgroundColor: 'white',
+    backgroundColor: "white",
     borderWidth: 0,
     marginBottom: 24,
     marginHorizontal: 16,
@@ -696,8 +705,8 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     lineHeight: 20,
-    fontWeight: '500',
-    color: '#444',
+    fontWeight: "500",
+    color: "#444",
   },
   categorySection: {
     marginBottom: 32, // More space between sections
@@ -712,7 +721,7 @@ const styles = StyleSheet.create({
   categoryName: {
     fontSize: 24, // Larger with editorial feel
     fontWeight: "800",
-    color: '#1a1a1a',
+    color: "#1a1a1a",
     letterSpacing: -0.5,
   },
   categoryDescription: {
@@ -720,13 +729,11 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     lineHeight: 22,
     paddingHorizontal: 16,
-    color: '#666',
   },
   menuItem: {
     padding: 16,
     borderRadius: 16,
     marginBottom: 16,
-    backgroundColor: 'white',
     marginHorizontal: 20,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
@@ -824,13 +831,11 @@ const styles = StyleSheet.create({
     paddingVertical: 10, // Larger touch target
     paddingHorizontal: 16,
     borderRadius: 100, // Pill
-    backgroundColor: '#F5F5F5',
-    borderWidth: 0,
+    borderWidth: 1,
   },
   viewDetailsText: {
     fontSize: 13,
     fontWeight: "700",
-    color: '#333',
   },
   variantSelector: {
     marginTop: 12,
@@ -866,4 +871,3 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
 });
-

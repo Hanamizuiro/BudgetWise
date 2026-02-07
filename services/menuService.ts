@@ -41,7 +41,6 @@ export async function updateDiningSpotPriceRange(
 
     let minPrice: number | null = null;
     let maxPrice: number | null = null;
-    let priceRange: number | null = null;
     let priceRangeText: string | null = null;
 
     if (priceData && priceData.length > 0) {
@@ -49,18 +48,6 @@ export async function updateDiningSpotPriceRange(
       const prices = priceData.map((item) => item.price);
       minPrice = Math.min(...prices);
       maxPrice = Math.max(...prices);
-
-      // Determine price range tier based on min price
-      // Tier 1: ₱0-100, Tier 2: ₱101-300, Tier 3: ₱301-600, Tier 4: ₱601+
-      if (minPrice <= 100) {
-        priceRange = 1;
-      } else if (minPrice <= 300) {
-        priceRange = 2;
-      } else if (minPrice <= 600) {
-        priceRange = 3;
-      } else {
-        priceRange = 4;
-      }
 
       // Format price range text
       if (minPrice === maxPrice) {
@@ -72,7 +59,6 @@ export async function updateDiningSpotPriceRange(
       logger.log("[Menu] Calculated price range:", {
         minPrice,
         maxPrice,
-        priceRange,
         priceRangeText,
       });
     } else {
@@ -86,7 +72,6 @@ export async function updateDiningSpotPriceRange(
       .update({
         min_price: minPrice,
         max_price: maxPrice,
-        price_range: priceRange,
         price_range_text: priceRangeText,
       })
       .eq("id", diningSpotId);

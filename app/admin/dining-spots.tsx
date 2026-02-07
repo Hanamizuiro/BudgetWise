@@ -2,16 +2,17 @@ import OptimizedImage from "@/components/common/OptimizedImage";
 import { LocationPickerButton } from "@/components/features/submission/LocationPickerButton";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
-    assignUserAsOwner,
-    createDiningSpot,
-    deleteDiningSpot,
-    DiningSpotWithOwner,
-    getAllUsersForOwnerAssignment,
-    getDiningSpotsWithOwners,
-    updateDiningSpot,
+  assignUserAsOwner,
+  createDiningSpot,
+  deleteDiningSpot,
+  DiningSpotWithOwner,
+  getAllUsersForOwnerAssignment,
+  getDiningSpotsWithOwners,
+  updateDiningSpot,
 } from "@/services/adminService";
 import { toggleDiningSpotVisibility } from "@/services/spotSubmissionService";
 import { supabase } from "@/services/supabase";
@@ -26,20 +27,19 @@ import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Image,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Switch,
-    Text,
-    TextInput,
-        View,
+  ActivityIndicator,
+  Image,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 export default function DiningSpotsManagementScreen() {
   const { theme } = useTheme();
@@ -84,11 +84,11 @@ export default function DiningSpotsManagementScreen() {
     address: "",
     latitude: "",
     longitude: "",
-    price_range: "2",
     food_category: "",
     phone: "",
     website: "",
     image_url: "",
+    accepts_gcash: false,
     owner_id: "",
   });
 
@@ -130,11 +130,11 @@ export default function DiningSpotsManagementScreen() {
       address: "",
       latitude: "",
       longitude: "",
-      price_range: "2",
       food_category: "",
       phone: "",
       website: "",
       image_url: "",
+      accepts_gcash: false,
       owner_id: "",
     });
     setSelectedUserId("");
@@ -150,11 +150,11 @@ export default function DiningSpotsManagementScreen() {
       address: spot.address || "",
       latitude: spot.latitude?.toString() || "",
       longitude: spot.longitude?.toString() || "",
-      price_range: spot.price_range?.toString() || "",
       food_category: spot.food_category || "",
       phone: spot.phone || "",
       website: spot.website || "",
       image_url: spot.image_url || "",
+      accepts_gcash: spot.accepts_gcash ?? false,
       owner_id: spot.owner_id || "",
     });
     setLocalImageUri(null);
@@ -291,10 +291,10 @@ export default function DiningSpotsManagementScreen() {
           address: formData.address,
           latitude: lat,
           longitude: lng,
-          price_range: parseInt(formData.price_range),
           food_category: formData.food_category || null,
           phone: formData.phone || null,
           website: formData.website || null,
+          accepts_gcash: formData.accepts_gcash,
           image_url: finalImageUrl,
         });
 
@@ -352,10 +352,10 @@ export default function DiningSpotsManagementScreen() {
           address: formData.address,
           latitude: lat,
           longitude: lng,
-          price_range: parseInt(formData.price_range),
           food_category: formData.food_category || null,
           phone: formData.phone || null,
           website: formData.website || null,
+          accepts_gcash: formData.accepts_gcash,
           image_url: null,
           logo_image: null,
           foodpanda_url: null,
@@ -502,7 +502,7 @@ export default function DiningSpotsManagementScreen() {
           { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
         ]}
       >
-        {item.image_url && (
+        {item.image_url ? (
           <OptimizedImage
             source={item.image_url}
             style={styles.spotImage}
@@ -510,7 +510,7 @@ export default function DiningSpotsManagementScreen() {
             recyclingKey={`admin-spot-${item.id}`}
             fallbackIcon="restaurant-outline"
           />
-        )}
+        ) : null}
         <View style={styles.spotContent}>
           <View style={styles.spotHeader}>
             <View style={styles.spotHeaderLeft}>
@@ -541,7 +541,7 @@ export default function DiningSpotsManagementScreen() {
               )}
             </View>
           </View>
-          {item.food_category && (
+          {item.food_category ? (
             <Text
               style={[
                 styles.spotCategory,
@@ -550,8 +550,8 @@ export default function DiningSpotsManagementScreen() {
             >
               {item.food_category}
             </Text>
-          )}
-          {item.address && (
+          ) : null}
+          {item.address ? (
             <Text
               style={[
                 styles.spotAddress,
@@ -561,7 +561,7 @@ export default function DiningSpotsManagementScreen() {
             >
               {item.address}
             </Text>
-          )}
+          ) : null}
 
           {/* Owner Info Section */}
           <View
@@ -1009,12 +1009,42 @@ export default function DiningSpotsManagementScreen() {
               keyboardType="url"
             />
 
+            <View style={styles.formGroup}>
+              <View style={styles.toggleRow}>
+                <View>
+                  <Text
+                    style={[styles.toggleLabel, { color: theme.colors.text }]}
+                  >
+                    Accepts GCash
+                  </Text>
+                  <Text
+                    style={[
+                      styles.toggleHint,
+                      { color: theme.colors.textSecondary },
+                    ]}
+                  >
+                    Show GCash badge and payment link
+                  </Text>
+                </View>
+                <Switch
+                  value={formData.accepts_gcash}
+                  onValueChange={(value) =>
+                    setFormData({ ...formData, accepts_gcash: value })
+                  }
+                  trackColor={{
+                    false: theme.colors.border,
+                    true: theme.colors.primary,
+                  }}
+                />
+              </View>
+            </View>
+
             <ThemedText variant="subtitle" style={styles.formLabel}>
               Store Image
             </ThemedText>
 
             {/* Image Preview */}
-            {(localImageUri || formData.image_url) && (
+            {localImageUri || formData.image_url ? (
               <View style={styles.imagePreviewContainer}>
                 <Image
                   source={{ uri: localImageUri || formData.image_url }}
@@ -1032,7 +1062,7 @@ export default function DiningSpotsManagementScreen() {
                   />
                 </SimplePressable>
               </View>
-            )}
+            ) : null}
 
             {/* Upload Button */}
             <SimplePressable
@@ -1155,7 +1185,7 @@ export default function DiningSpotsManagementScreen() {
               </SimplePressable>
             )}
 
-            {selectedUserId && (
+            {selectedUserId ? (
               <View
                 style={[
                   styles.ownerSelectedInfo,
@@ -1176,7 +1206,7 @@ export default function DiningSpotsManagementScreen() {
                   Owner will be assigned when you save
                 </Text>
               </View>
-            )}
+            ) : null}
 
             <SimplePressable
               style={[
@@ -1453,12 +1483,26 @@ const styles = StyleSheet.create({
   },
   formScroll: { flex: 1 },
   formContent: { padding: 20 },
+  formGroup: { marginTop: 16 },
   formLabel: { marginBottom: 8, marginTop: 16 },
   formHelperText: {
     fontSize: 12,
     marginTop: 4,
     marginLeft: 4,
     fontStyle: "italic",
+  },
+  toggleRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  toggleLabel: {
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  toggleHint: {
+    fontSize: 12,
+    marginTop: 2,
   },
   input: {
     borderWidth: 1,
@@ -1640,4 +1684,3 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
 });
-

@@ -182,6 +182,7 @@ export function createMockRestaurant(
     owner_id: "owner-123",
     created_at: "2024-01-01T00:00:00Z",
     updated_at: "2024-01-01T00:00:00Z",
+    spot_type: "dining" as const,
     ...overrides,
   };
 }
@@ -205,6 +206,7 @@ interface MockRestaurant {
   owner_id: string | null;
   created_at: string;
   updated_at: string;
+  spot_type: "dining";
 }
 
 /**

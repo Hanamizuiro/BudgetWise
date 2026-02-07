@@ -8,9 +8,8 @@ import { LocationForm } from "@/components/features/submit-spot/LocationForm";
 import { RegistrationWelcome } from "@/components/features/submit-spot/RegistrationWelcome";
 import { SubmissionsList } from "@/components/features/submit-spot/SubmissionsList";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
-import { ThemedText } from "@/components/ui/ThemedComponents";
-import { useToast } from "@/components/ui/Toast";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   SpotSubmissionFormData,
@@ -32,7 +31,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { Control, SubmitHandler, useForm } from "react-hook-form";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -50,7 +49,7 @@ export default function SubmitSpotScreen() {
   const { user } = useAuth();
   const { theme } = useTheme();
   const colors = theme.colors;
-  const router = useRouter();
+  const _router = useRouter();
   const { showAlert, AlertComponent } = useCustomAlert();
   const { showToast } = useToast();
 
@@ -65,7 +64,7 @@ export default function SubmitSpotScreen() {
 
   // Spot submission form with react-hook-form
   const {
-    control,
+    control: formControl,
     handleSubmit,
     reset,
     setValue,
@@ -83,8 +82,11 @@ export default function SubmitSpotScreen() {
       phone: "",
       website: "",
       hours: "",
+      accepts_gcash: false,
     },
   });
+
+  const control = formControl as unknown as Control<SpotSubmissionFormData>;
 
   const [localImageUri, setLocalImageUri] = useState<string | null>(null);
 
@@ -119,8 +121,8 @@ export default function SubmitSpotScreen() {
     loadData();
   };
 
-  const pickImage = async () => {
-    try issionId: string,
+  const uploadImageToStorage = async (
+    submissionId: string,
   ): Promise<string | null> => {
     if (!localImageUri) return null;
 
@@ -154,7 +156,7 @@ export default function SubmitSpotScreen() {
     }
   };
 
-  const removeImage = () => {
+  const _removeImage = () => {
     setLocalImageUri(null);
   };
 
@@ -187,7 +189,9 @@ export default function SubmitSpotScreen() {
     }
   };
 
-  const handleSubmitSpot = async (data: SpotSubmissionFormData) => {
+  const handleSubmitSpot: SubmitHandler<SpotSubmissionFormData> = async (
+    data,
+  ) => {
     if (!data.latitude || !data.longitude) {
       haptics.warning();
       showAlert({
@@ -201,7 +205,11 @@ export default function SubmitSpotScreen() {
     const lat = parseFloat(data.latitude);
     const lng = parseFloat(data.longitude);
     if (isNaN(lat) || isNaN(lng)) {
-      ha  "The latitude and longitude values don't look right. Use the map pin or enter valid coordinates.",
+      haptics.warning();
+      showAlert({
+        title: "Invalid Coordinates",
+        message:
+          "The latitude and longitude values don't look right. Use the map pin or enter valid coordinates.",
         buttons: [{ text: "OK" }],
       });
       return;
@@ -226,7 +234,6 @@ export default function SubmitSpotScreen() {
       address: data.address,
       latitude: lat,
       longitude: lng,
-      price_range: 2, // Default price range (auto-set)
       food_category: data.foodCategory || null,
       phone: data.phone || null,
       website: data.website || null,
@@ -234,6 +241,7 @@ export default function SubmitSpotScreen() {
       hours: data.hours || null,
       image_url: imageUrl,
       logo_image: null,
+      accepts_gcash: data.accepts_gcash || false,
     };
 
     const result = await submitDiningSpot(submissionData);
@@ -303,396 +311,51 @@ export default function SubmitSpotScreen() {
     >
       {AlertComponent}
 
-      <View style={[styles.header, { borderBottomColor: colors.border }]}>
-        <SimplePressable
-          onPress={() => router.back()}
-          style={styles.backButton}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={styles.flex}
+      >
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={handleRefresh}
+              colors={[colors.primary]}
+              tintColor={colors.primary}
+            />
+          }
         >
-          <Ionicons name="arrow-back" size={24} color={colors.text} />
-                  { backgroundColor: colors.primary + "10" },
-                ]}
-              >
-                <View
-                  style={[
-                    styles.iconCircle,
-                    { backgroundColor: colors.primary },
-                  ]}
-                >
-                  <Ionicons name="storefront" size={40} color="white" />
-                </View>
-              </View>
-              <ThemedText variant="h4" weight="bold" style={styles.statusTitle}>
-                Share Your Store
-              </ThemedText>
-              <ThemedText
-                variant="body"
-                color="secondary"
-                style={styles.statusMessage}
-              >
-                Help fellow students discover amazing food spots around campus!
-                Register to start sharing your eatery.
-              </ThemedText>
-
-              <View style={styles.featureList}>
-                <View style={styles.featureItem}>
-             RegistrationWelcome
+          {currentStep === "register" && (
+            <RegistrationWelcome
               onRegister={handleRegister}
               isSaving={isSaving}
-            /    styles.stepsCard,
-                      { backgroundColor: colors.surface },
-                    ]}
-                  >
-                    <ThemedText
-                      variant="body"
-                      weight="bold"
-                      style={styles.stepsTitle}
-                    >
-                      How it works
-                    </ThemedText>
-                    <View style={styles.stepItem}>
-                      <View
-                        style={[
-                          styles.stepNumber,
-                          { backgroundColor: colors.primary },
-                        ]}
-                      >
-                        <Text style={styles.stepNumberText}>1</Text>
-                      </View>
-                      <View style={styles.stepContent}>
-                        <ThemedText variant="body" weight="semiBold">
-                          Fill out the form
-                        </ThemedText>
-                        <ThemedText variant="small" color="secondary">
-                          Provide your eatery details and location
-                        </ThemedText>
-                      </View>
-                    </View>
-                    <View
-                      style={[
-                        styles.stepDivider,
-                        { backgroundColor: colors.border },
-                      ]}
-                    />
-                    <View style={styles.stepItem}>
-                      <View
-                        style={[
-                          styles.stepNumber,
-                          { backgroundColor: colors.primary },
-                        ]}
-                      >
-                        <Text style={styles.stepNumberText}>2</Text>
-                      </View>
-                      <View style={styles.stepContent}>
-                        <ThemedText variant="body" weight="semiBold">
-                          Admin review
-                        </ThemedText>
-                        <ThemedText variant="small" color="secondary">
-                          Our team verifies your submission
-                        </ThemedText>
-                      </View>
-                    </View>
-                    <View
-                      style={[
-                        styles.stepDivider,
-                        { backgroundColor: colors.border },
-                      ]}
-                    />
-                    <View style={styles.stepItem}>
-                      <View
-                        style={[
-                          styles.stepNumber,
-                          { backgroundColor: colors.primary },
-                        ]}
-                      >
-                        <Text style={styles.stepNumberText}>3</Text>
-                      </View>
-                      <View style={styles.stepContent}>
-                        <ThemedText variant="body" weight="semiBold">
-                          Go live!
-                        </ThemedText>
-                        <ThemedText variant="small" color="secondary">
-                          Your eatery appears on the map
-                        </ThemedText>
-                      </View>
-                    </View>
-                  </View>
+            />
+          )}
 
-                  <View
-                    style={[
-                      styles.emptyCard,
-                      { backgroundColor: colors.surface },
-                    ]}
-                  >
-                    <View
-                 EmptySubmissionsState
+          {currentStep === "submissions" && (
+            <>
+              {submissions.length === 0 ? (
+                <EmptySubmissionsState
                   onSubmitNew={() => setCurrentStep("form")}
                 />
               ) : (
-                <SubmissionsList submissions={submissions}  control={control}
-                  name="address"
-                  render={({ field: { onChange, value } }) => (
-                    <ThemedInput
-                      label="Address *"
-                      placeholder="Complete address of your store"
-                      value={value}
-                      onChangeText={onChange}
-                      multiline
-                      numberOfLines={2}
-                      editable={!isSaving}
-                      error={errors.address?.message}
-                    />
-                  )}
-                />
+                <SubmissionsList submissions={submissions} />
+              )}
 
-                <View style={styles.row}>
-                  <View style={styles.halfWidth}>
-                    <Controller
-                      control={control}
-                      name="latitude"
-                      render={({ field: { onChange, value } }) => (
-                        <ThemedInput
-                          label="Latitude *"
-                          placeholder="14.8578"
-                          value={value}
-                          onChangeText={onChange}
-                          keyboardType="decimal-pad"
-                          editable={!isSaving}
-                          error={errors.latitude?.message}
-                        />
-                      )}
-                    />
-                  </View>
-                  <View style={styles.halfWidth}>
-                    <Controller
-                      control={control}
-                      name="longitude"
-                      render={({ field: { onChange, value } }) => (
-                        <ThemedInput
-                          label="Longitude *"
-                          placeholder="120.8136"
-                          value={value}
-                          onChangeText={onChange}
-                          keyboardType="decimal-pad"
-                          editable={!isSaving}
-                          error={errors.longitude?.message}
-                        />
-                      )}
-                    />
-                  </View>
-                </View>
-
-                <LocationPickerButton
-                  onLocationPicked={(lat, lng) => {
-                    setValue("latitude", lat);
-                    setValue("longitude", lng);
-                  }}
-                  currentLatitude={watch("latitude")}
-                  currentLongitude={watch("longitude")}
-                  disabled={isSaving}
-                />
-              </View>
-
-              {/* Contact Section */}
-              <View style={[styles.formSection, { marginTop: 24 }]}>
-                <View style={styles.sectionHeader}>
-                  <View
-                    style={[
-                      styles.sectionIcon,
-                      { backgroundColor: colors.warningBackground },
-                    ]}
-                  >
-                    <Ionicons name="call" size={18} color={colors.warning} />
-                  </View>
-                  <ThemedText variant="body" weight="bold">
-                    Contact & Hours
-                  </ThemedText>
-                </View>
-
-                <Controller
-                  control={control}
-                  name="phone"
-                  render={({ field: { onChange, value } }) => (
-                    <ThemedInput
-                      label="Phone Number"
-                      placeholder="e.g., 0917-123-4567"
-                      value={value}
-                      onChangeText={onChange}
-                      keyboardType="phone-pad"
-                      editable={!isSaving}
-                      error={errors.phone?.message}
-                    />
-                  )}
-                />
-
-                <Controller
-                  control={control}
-                  name="website"
-                  render={({ field: { onChange, value } }) => (
-                    <ThemedInput
-                      label="Website (Optional)"
-                      placeholder="https://yourstore.com"
-                      value={value}
-                      onChangeText={onChange}
-                      keyboardType="url"
-                      autoCapitalize="none"
-                      editable={!isSaving}
-                      error={errors.website?.message}
-                    />
-                  )}
-                />
-
-                <Controller
-                  control={control}
-                  name="hours"
-                  render={({ field: { onChange, value } }) => (
-                    <ThemedInput
-                      label="Operating Hours"
-                      placeholder="e.g., Mon-Sat 7AM-8PM, Sun Closed"
-                      value={value}
-                      onChangeText={onChange}
-                      editable={!isSaving}
-                      error={errors.hours?.message}
-                    />
-                  )}
-                />
-              </View>
-
-              {/* Image Section */}
-              <View style={[styles.formSection, { marginTop: 24 }]}>
-                <View style={styles.sectionHeader}>
-                  <View
-                    style={[
-                      styles.sectionIcon,
-                      { backgroundColor: colors.backgroundSecondary },
-                    ]}
-                  >
-                    <Ionicons
-                      name="image"
-                      size={18}
-                      color={colors.textSecondary}
-                    />
-                  </View>
-                  <ThemedText variant="body" weight="bold">
-                    Store Image
-                  </ThemedText>
-                </View>
-
-                {/* Image Preview */}
-                {localImageUri && (
-                  <View style={styles.imagePreviewContainer}>
-                    <Image
-                      source={{ uri: localImageUri }}
-                      style={styles.imagePreview}
-                      resizeMode="cover"
-                    />
-                    <SimplePressable
-                      style={styles.removeImageButton}
-                      onPress={removeImage}
-                    >
-                      <Ionicons
-                        name="close-circle"
-                        size={28}
-                        color={colors.error}
-                      />
-                    </SimplePressable>
-                  </View>
-                )}
-
-                {/* Upload Button */}
-                <SimplePressable
-                  style={[
-                    styles.uploadButton,
-                    { backgroundColor: colors.primary },
-                  ]}
-                  onPress={pickImage}
-                  disabled={isUploadingImage || isSaving}
-                >
-                  {isUploadingImage ? (
-                    <ActivityIndicator
-                      size="small"
-                      color={colors.textInverse}
-                    />
-                  ) : (
-                    <>
-                      <Ionicons
-                        name="cloud-upload"
-                        size={20}
-                        color={colors.textInverse}
-                      />
-                      <Text
-                        style={[
-                          styles.uploadButtonText,
-                          { color: colors.textInverse },
-                        ]}
-                      >
-                        {localImageUri ? "Change Image" : "Upload Image"}
-                      </Text>
-                    </>
-                  )}
-                </SimplePressable>
-                <ThemedText
-                  variant="small"
-                  color="secondary"
-                  style={{ textAlign: "center", marginTop: 8 }}
-                >
-                  Add a photo of your store to attract more customers
-                </ThemedText>
-              </View>
-
-              <View
-                style={[
-                  styles.submitInfo,
-                  { backgroundColor: colors.primary + "10" },
-                ]}
+              <SimplePressable
+                style={[styles.addButton, { backgroundColor: colors.primary }]}
+                onPress={() => setCurrentStep("form")}
               >
-                <Ionicons
-                  name="shield-checkmark"
-                  size={20}
-                  color={colors.primary}
-                />
-                <ThemedText
-                  variant="small"
-                  color="secondary"
-                  style={styles.submitInfoText}
-                >
-                  Your submission will be reviewed by our admin team within
-                  24-48 hours.
-                </ThemedText>
-              </View>
-
-              {/* Queue Status Indicator */}
-              <SubmissionQueueStatus />
-
-              <ThemedButton
-                variant="primary"
-                onPress={() => {
-                  // Log form errors for debugging
-                  if (Object.keys(errors).length > 0) {
-                    logger.warn("[SubmitSpot] Form validation errors:", errors);
-                    const firstError = Object.values(errors)[0];
-                    showToast({
-                      message:
-                        firstError?.message ||
-                        "Please fill in all required fields",
-                      type: "error",
-                    });
-                    return;
-                  }
-                  handleSubmit(handleSubmitSpot)();
-                }}
-                disabled={isSaving}
-                loading={isSaving}
-                style={styles.submitButton}
-              >
-                Submit for Approval
-              </ThemedButton>
-            </View>
+                <Ionicons name="add" size={24} color="white" />
+              </SimplePressable>
+            </>
           )}
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
-  );
-}FormHeader onBack={() => setCurrentStep("submissions")} />
+
+          {currentStep === "form" && (
+            <View style={styles.formContainer}>
+              <FormHeader onBack={() => setCurrentStep("submissions")} />
 
               <BasicInfoForm
                 control={control}
@@ -733,7 +396,51 @@ export default function SubmitSpotScreen() {
                     });
                     return;
                   }
-                  handleSubmit(handleSubmitSpot)();
+                  handleSubmit(handleSubmitSpot as any)();
                 }}
                 isSaving={isSaving}
-              /
+              />
+            </View>
+          )}
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  flex: {
+    flex: 1,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  scrollContent: {
+    flexGrow: 1,
+    padding: 16,
+  },
+  formContainer: {
+    flex: 1,
+    gap: 16,
+  },
+  addButton: {
+    position: "absolute",
+    bottom: 24,
+    right: 24,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 4,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+  },
+});

@@ -42,11 +42,28 @@ export type LoginFormData = z.infer<typeof loginSchema>;
  * Common/weak passwords to reject for security
  */
 const COMMON_PASSWORDS = new Set([
-  'password', 'password1', 'password123', '123456', '12345678',
-  '123456789', '1234567890', 'qwerty', 'abc123', 'letmein',
-  'welcome', 'admin', 'iloveyou', 'monkey', 'dragon',
-  'master', 'sunshine', 'princess', 'football', 'baseball',
-  'budgetwise', 'budget123',
+  "password",
+  "password1",
+  "password123",
+  "123456",
+  "12345678",
+  "123456789",
+  "1234567890",
+  "qwerty",
+  "abc123",
+  "letmein",
+  "welcome",
+  "admin",
+  "iloveyou",
+  "monkey",
+  "dragon",
+  "master",
+  "sunshine",
+  "princess",
+  "football",
+  "baseball",
+  "budgetwise",
+  "budget123",
 ]);
 
 /**
@@ -74,14 +91,17 @@ export const registerSchema = z
       .regex(/[a-z]/, "Password must contain at least one lowercase letter")
       .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
       .regex(/[0-9]/, "Password must contain at least one number")
-      .regex(/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]/, "Password must contain at least one special character")
+      .regex(
+        /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]/,
+        "Password must contain at least one special character",
+      )
       .refine(
         (val) => !COMMON_PASSWORDS.has(val.toLowerCase()),
-        "Password is too common. Please choose a more unique password"
+        "Password is too common. Please choose a more unique password",
       )
       .refine(
         (val) => !/(.)\1{2,}/.test(val),
-        "Password should not contain repeated characters (e.g., 'aaa')"
+        "Password should not contain repeated characters (e.g., 'aaa')",
       ),
     confirmPassword: z.string().min(1, "Please confirm your password"),
   })
@@ -118,10 +138,13 @@ export const resetPasswordSchema = z
       .regex(/[a-z]/, "Password must contain at least one lowercase letter")
       .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
       .regex(/[0-9]/, "Password must contain at least one number")
-      .regex(/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]/, "Password must contain at least one special character")
+      .regex(
+        /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]/,
+        "Password must contain at least one special character",
+      )
       .refine(
         (val) => !COMMON_PASSWORDS.has(val.toLowerCase()),
-        "Password is too common. Please choose a more unique password"
+        "Password is too common. Please choose a more unique password",
       ),
     confirmPassword: z.string().min(1, "Please confirm your password"),
   })
@@ -147,10 +170,13 @@ export const changePasswordSchema = z
       .regex(/[a-z]/, "Password must contain at least one lowercase letter")
       .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
       .regex(/[0-9]/, "Password must contain at least one number")
-      .regex(/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]/, "Password must contain at least one special character")
+      .regex(
+        /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]/,
+        "Password must contain at least one special character",
+      )
       .refine(
         (val) => !COMMON_PASSWORDS.has(val.toLowerCase()),
-        "Password is too common. Please choose a more unique password"
+        "Password is too common. Please choose a more unique password",
       ),
     confirmPassword: z.string().min(1, "Please confirm your password"),
   })
@@ -429,6 +455,7 @@ export const spotSubmissionSchema = z.object({
     .string()
     .max(200, "Operating hours description is too long")
     .optional(),
+  accepts_gcash: z.boolean(),
 });
 
 export type SpotSubmissionFormData = z.infer<typeof spotSubmissionSchema>;

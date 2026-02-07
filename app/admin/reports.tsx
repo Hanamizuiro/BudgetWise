@@ -1,6 +1,7 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ScreenLayout } from "@/components/ui/ScreenLayout";
 import { ThemedText } from "@/components/ui/ThemedComponents";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { checkIsAdmin } from "@/services/adminService";
@@ -31,9 +32,8 @@ import {
   StyleSheet,
   Text,
   TextInput,
-    View,
+  View,
 } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 import {
   SafeAreaView,
   useSafeAreaInsets,
@@ -659,21 +659,6 @@ export default function ReportsScreen() {
                         { color: theme.colors.textSecondary },
                       ]}
                     >
-                      Type
-                    </Text>
-                    <Text
-                      style={[styles.detailValue, { color: theme.colors.text }]}
-                    >
-                      {selectedReport.target_type.replace("_", " ")}
-                    </Text>
-                  </View>
-                  <View style={styles.detailRow}>
-                    <Text
-                      style={[
-                        styles.detailLabel,
-                        { color: theme.colors.textSecondary },
-                      ]}
-                    >
                       Category
                     </Text>
                     <Text
@@ -1151,4 +1136,3 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
 });
-

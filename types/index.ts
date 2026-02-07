@@ -5,33 +5,36 @@
 
 // Re-export database types for Supabase operations
 export type {
-    Database,
-    Enums,
-    FunctionArgs,
-    FunctionReturns,
-    Tables,
-    TablesInsert,
-    TablesUpdate
+  Database,
+  Enums,
+  FunctionArgs,
+  FunctionReturns,
+  Tables,
+  TablesInsert,
+  TablesUpdate,
 } from "./database";
 
 // Re-export Mapbox types
 export type {
-    CameraProps,
-    CameraRef,
-    CircleLayerProps,
-    CircleLayerStyle,
-    DirectionsManeuver,
-    DirectionsRoute,
-    DirectionsStep,
-    ImagesProps,
-    LineLayerProps,
-    LineLayerStyle, MapViewProps,
-    MapViewRef, MapboxLocation, MarkerViewProps,
-    PointAnnotationProps,
-    ShapeSourceProps,
-    SymbolLayerProps,
-    SymbolLayerStyle,
-    UserLocationProps
+  CameraProps,
+  CameraRef,
+  CircleLayerProps,
+  CircleLayerStyle,
+  DirectionsManeuver,
+  DirectionsRoute,
+  DirectionsStep,
+  ImagesProps,
+  LineLayerProps,
+  LineLayerStyle,
+  MapViewProps,
+  MapViewRef,
+  MapboxLocation,
+  MarkerViewProps,
+  PointAnnotationProps,
+  ShapeSourceProps,
+  SymbolLayerProps,
+  SymbolLayerStyle,
+  UserLocationProps,
 } from "./mapbox";
 
 /**
@@ -73,9 +76,6 @@ export type DiningSpot = {
   /** Geographic coordinates */
   longitude: number;
   latitude: number;
-
-  /** Price range indicator (1-4 scale: $, $$, $$$, $$$$) */
-  price_range: number;
 
   /** Minimum menu item price (auto-calculated from menu) */
   min_price: number | null;
@@ -156,9 +156,6 @@ export type CampusService = {
 
   /** Service category (printing, photocopy, souvenir, etc.) */
   service_category: string;
-
-  /** Price range indicator */
-  price_range: number;
 
   /** Minimum item price */
   min_price: number | null;
@@ -281,6 +278,10 @@ export type Review = {
   helpful_count?: number;
   unhelpful_count?: number;
   is_visible: boolean;
+  is_hidden?: boolean; // Admin moderation - hidden from public view
+  is_verified?: boolean; // Admin moderation - verified as legitimate
+  moderation_reason?: string | null; // Admin moderation - reason for moderation action
+  moderated_at?: string | null; // Admin moderation - timestamp of moderation
   created_at: string;
   updated_at: string;
   user?: {

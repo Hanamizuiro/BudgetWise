@@ -32,7 +32,6 @@ export type SpotSubmission = {
   address: string;
   latitude: number;
   longitude: number;
-  price_range: number;
   food_category: string | null;
   image_url: string | null;
   logo_image: string | null;
@@ -177,7 +176,6 @@ export const submitDiningSpot = async (data: {
   address: string;
   latitude: number;
   longitude: number;
-  price_range: number;
   food_category: string | null;
   phone: string | null;
   website: string | null;
@@ -390,7 +388,6 @@ export const updateSubmission = async (
     address: string;
     latitude: number;
     longitude: number;
-    price_range: number;
     food_category: string | null;
     phone: string | null;
     website: string | null;

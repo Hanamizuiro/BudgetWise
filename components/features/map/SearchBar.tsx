@@ -11,7 +11,7 @@ import {
   searchWithMenuItems,
 } from "@/services/restaurantService";
 import { useMapLayerStore, useSearchStore } from "@/stores";
-import { UnifiedSpot } from "@/types";
+import type { UnifiedSpot } from "@/types";
 import { logger } from "@/utils/logger";
 import React, {
   useCallback,
@@ -21,16 +21,16 @@ import React, {
   useState,
 } from "react";
 import { Keyboard, TextInput } from "react-native";
-import SearchInput from "./search/SearchInput";
-import ServiceCategoryFilters from "./search/ServiceCategoryFilters";
 import NoResults from "./search/NoResults";
 import SearchHistory from "./search/SearchHistory";
+import SearchInput from "./search/SearchInput";
 import SearchSuggestions from "./search/SearchSuggestions";
+import ServiceCategoryFilters from "./search/ServiceCategoryFilters";
 
 interface SearchBarProps {
   budget: string;
   onBudgetChange: (value: string) => void;
-  allSpots: DiningSpot[]; // All available dining spots for suggestions
+  allSpots: UnifiedSpot[]; // All available spots (dining + campus services) for suggestions
   onRestaurantSelect?: (spot: UnifiedSpot, menuItemId?: string) => void; // Callback when restaurant or service is selected
   userLocation?: { latitude: number; longitude: number }; // User location for distance calculation
   maxBudget?: number; // Maximum budget for filtering
@@ -64,6 +64,7 @@ export default function SearchBar({
   const [isFocused, setIsFocused] = useState(false);
   const [noResults, setNoResults] = useState(false);
   const [displayLimit, setDisplayLimit] = useState(15);
+  const [_hasMoreResults, setHasMoreResults] = useState(false);
 
   // Count active filters for badge
   const activeFilterCount = useMemo(() => {
@@ -111,7 +112,15 @@ export default function SearchBar({
 
       const results: SearchResult[] = [];
 
-      for (const spot of allSpots) {
+      // Filter spots based on active layer mode
+      const spotsToSearch =
+        activeLayerMode === "food"
+          ? allSpots.filter(
+              (spot) => !("service_category" in spot && spot.service_category),
+            )
+          : allSpots;
+
+      for (const spot of spotsToSearch) {
         let relevanceScore = 0;
         const matchReasons: string[] = [];
 
@@ -130,10 +139,12 @@ export default function SearchBar({
           matchReasons.push("Name match");
         }
 
-        // Category matching
-        if (spot.food_category?.toLowerCase().includes(searchTerm)) {
+        // Category matching (only for dining spots)
+        const foodCategory =
+          "food_category" in spot ? spot.food_category : null;
+        if (foodCategory?.toLowerCase().includes(searchTerm)) {
           relevanceScore += 35;
-          matchReasons.push(`${spot.food_category} cuisine`);
+          matchReasons.push(`${foodCategory} cuisine`);
         }
 
         // Address/location matching (lower priority - don't show just location matches)
@@ -165,7 +176,7 @@ export default function SearchBar({
             restaurant: {
               ...spot,
               matchReason: matchReasons.join(" • "),
-            },
+            } as DiningSpot & { matchReason: string },
           });
         }
       }
@@ -175,7 +186,7 @@ export default function SearchBar({
 
       return results.slice(0, 8);
     },
-    [allSpots],
+    [allSpots, activeLayerMode],
   );
 
   /**
@@ -190,7 +201,8 @@ export default function SearchBar({
       const results: SearchResult[] = [];
       // Filter to spots that have service_category (campus services)
       const serviceSpots = allSpots.filter(
-        (spot) => "service_category" in spot && spot.service_category,
+        (spot): spot is UnifiedSpot & { service_category: string } =>
+          "service_category" in spot && !!spot.service_category,
       );
 
       for (const spot of serviceSpots) {
@@ -205,7 +217,7 @@ export default function SearchBar({
         }
 
         // Service category matching (e.g., "printing", "photocopy")
-        const categories = spot.service_category?.toLowerCase() || "";
+        const categories = spot.service_category.toLowerCase();
         if (categories.includes(searchTerm)) {
           relevanceScore += 80;
           matchReasons.push("Service category");
@@ -245,7 +257,7 @@ export default function SearchBar({
             restaurant: {
               ...spot,
               matchReason: matchReasons.join(" • "),
-            },
+            } as DiningSpot & { matchReason: string },
           });
         }
       }
@@ -277,11 +289,25 @@ export default function SearchBar({
         // Services-only mode: keyword search for service spots
         if (activeLayerMode === "services") {
           logger.log("[SearchBar] Services mode search:", trimmedQuery);
-          const results = performServiceSearch(trimmedQuery);
-          setSuggestions(results);
+
+          const serviceItemResults = (
+            await searchWithMenuItems(
+              trimmedQuery,
+              undefined,
+              userLocation,
+              100,
+              50,
+              true,
+            )
+          ).filter((result) => result.type === "service_item");
+
+          const storeResults = performServiceSearch(trimmedQuery);
+          const combinedResults = [...serviceItemResults, ...storeResults];
+
+          setSuggestions(combinedResults);
           setGeocodeResults([]);
-          setShowSuggestions(results.length > 0);
-          setNoResults(results.length === 0);
+          setShowSuggestions(combinedResults.length > 0);
+          setNoResults(combinedResults.length === 0);
           setIsSearching(false);
           return;
         }
@@ -298,9 +324,9 @@ export default function SearchBar({
           const budgetAmount = parseFloat(budgetOnlyMatch![1]);
           logger.log("[SearchBar] Budget-only search:", budgetAmount);
 
-          // Only include services if layer mode is "both" or "services"
-          const includeServices =
-            activeLayerMode === "both" || activeLayerMode === "services";
+          // In food mode (which this block is after services early-return),
+          // don't include services in budget search
+          const includeServices = false;
 
           results = await searchByBudget(
             budgetAmount,
@@ -321,9 +347,8 @@ export default function SearchBar({
             .replace(/[₱]?\d+(?:\.\d{1,2})?/g, "")
             .trim();
 
-          // Only include services if layer mode is "both" or "services"
-          const includeServices =
-            activeLayerMode === "both" || activeLayerMode === "services";
+          // In food mode, don't include services
+          const includeServices = false;
 
           // Use enhanced search with menu items
           results = await searchWithMenuItems(
@@ -377,8 +402,8 @@ export default function SearchBar({
         setNoResults(results.length === 0 && places.length === 0);
         setHasMoreResults(results.length > displayLimit);
         setDisplayLimit(15); // Reset display limit for new search
-      } catch (error) {
-        logFallback to local search on error (use service search in services mode)
+      } catch (_error) {
+        // Fallback to local search on error (use service search in services mode)
         const localResults =
           activeLayerMode === "services"
             ? performServiceSearch(query)
@@ -392,9 +417,10 @@ export default function SearchBar({
         setIsSearching(false);
       }
     },
-      allSpots,
+    [
       userLocation,
       maxBudget,
+      displayLimit,
       performLocalSearch,
       performServiceSearch,
       activeLayerMode,
@@ -449,7 +475,10 @@ export default function SearchBar({
       onRestaurantSelect
     ) {
       // Add spot_type for UnifiedSpot compatibility
-      onRestaurantSelect({ ...result.restaurant, spot_type: "dining" });
+      onRestaurantSelect({
+        ...result.restaurant,
+        spot_type: "dining",
+      } as UnifiedSpot);
     } else if (
       result.type === "menu_item" &&
       result.menuItem &&
@@ -461,10 +490,7 @@ export default function SearchBar({
       );
       if (restaurant) {
         // Pass menu item ID for deep linking with spot_type
-        onRestaurantSelect(
-          { ...restaurant, spot_type: "dining" },
-          result.menuItem.id,
-        );
+        onRestaurantSelect(restaurant, result.menuItem.id);
       }
     } else if (
       result.type === "service_item" &&
@@ -473,14 +499,7 @@ export default function SearchBar({
     ) {
       const spot = allSpots.find((s) => s.id === result.serviceItem!.spotId);
       if (spot) {
-        // Create extended spot with highlighted service item for deep linking
-        // Note: This still passes DiningSpot since allSpots only contains dining spots
-        // Campus service items would need separate handling
-        onRestaurantSelect({
-          ...spot,
-          spot_type: "dining",
-          _highlightedServiceItemId: result.serviceItem.id,
-        });
+        onRestaurantSelect(spot);
       }
     }
 
@@ -492,8 +511,12 @@ export default function SearchBar({
   const handleLoadMore = useCallback(() => {
     setDisplayLimit((prev) => {
       const newLimit = prev + 15;
-      setHasMoreResults(suggesprev + 15);
-  }, [mPress = (query: string) => {
+      setHasMoreResults(suggestions.length > newLimit);
+      return newLimit;
+    });
+  }, [suggestions.length]);
+
+  const handleHistoryItemPress = (query: string) => {
     isSelectingRef.current = true;
     onBudgetChange(query);
     setShowHistory(false);
@@ -501,6 +524,11 @@ export default function SearchBar({
     setTimeout(() => {
       isSelectingRef.current = false;
     }, 100);
+  };
+
+  const handleServiceCategoryPress = (category: string) => {
+    onBudgetChange(category);
+    inputRef.current?.focus();
   };
 
   const handleBudgetChange = (value: string) => {
@@ -551,11 +579,6 @@ export default function SearchBar({
     setShowSuggestions(false);
     setShowHistory(false);
     setNoResults(false);
-  const handlePlaceSelect = async (place: GeocodingFeature) => {
-    isSelectingRef.current = true;
-    setShowSuggestions(false);
-    setShowHistory(false);
-    setNoResults(false);
     Keyboard.dismiss();
 
     if (place.text) {
@@ -575,26 +598,10 @@ export default function SearchBar({
     setTimeout(() => {
       isSelectingRef.current = false;
     }, 100);
-  }
+  };
+
   return (
     <>
-      {/* Search Bar Container */}
-      <View
-        style={[
-          styles.container,
-          {
-            backgroundColor: theme.colors.surface,
-            borderWidth: isFocused ? 2 : 0,
-            borderColor: theme.colors.primary,
-            ...theme.shadows.md,
-          },
-        ]}
-      >
-        <View
-          style={[
-            styles.searchIconContainer,
-            { backgroundColor: theme.colors.primary + "15" },
-          ]}
       <SearchInput
         value={budget}
         onChangeText={handleBudgetChange}
@@ -621,24 +628,24 @@ export default function SearchBar({
           />
         )}
 
-      {noResults && budget.trim().length > 0 && !isSearching && (
+      {noResults && budget.trim().length > 0 && !isSearching ? (
         <NoResults
           query={budget}
           activeLayerMode={activeLayerMode}
           isBudgetSearch={/^[₱]?\d+(?:\.\d{1,2})?$/.test(budget.trim())}
         />
-      )}
+      ) : null}
 
-      {showHistory && searchHistory.length > 0 && (
+      {showHistory && searchHistory.length > 0 ? (
         <SearchHistory
           history={searchHistory}
           onItemPress={handleHistoryItemPress}
           onRemoveItem={removeFromHistory}
           onClearAll={clearHistory}
         />
-      )}
+      ) : null}
 
-      {showSuggestions && suggestions.length > 0 && (
+      {showSuggestions && suggestions.length > 0 ? (
         <SearchSuggestions
           suggestions={suggestions}
           geocodeResults={geocodeResults}
@@ -648,7 +655,7 @@ export default function SearchBar({
           onPlaceSelect={handlePlaceSelect}
           onLoadMore={handleLoadMore}
         />
-      )}
+      ) : null}
     </>
   );
 }

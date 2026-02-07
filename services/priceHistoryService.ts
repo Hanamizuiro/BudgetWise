@@ -38,16 +38,31 @@ export async function getPriceHistory(
   );
 
   try {
-    // Single query: join price history with menu item names
+    // Fetch menu items for the restaurant
+    const { data: menuItems, error: menuError } = await supabase
+      .from("menu_items")
+      .select("id, name")
+      .eq("dining_spot_id", restaurantId);
+
+    if (menuError) {
+      logger.error(
+        "[PriceHistory] Error fetching menu items:",
+        menuError.message,
+        menuError.code,
+        menuError.details,
+      );
+      return [];
+    }
+
+    const menuItemIds = (menuItems || []).map((item) => item.id);
+    if (menuItemIds.length === 0) {
+      return [];
+    }
+
     const { data, error } = await supabase
       .from("menu_item_price_history")
-      .select(
-        `
-        id, menu_item_id, old_price, new_price, changed_at, changed_by,
-        menu_items!inner ( id, name, dining_spot_id )
-        `,
-      )
-      .eq("menu_items.dining_spot_id", restaurantId)
+      .select("id, menu_item_id, old_price, new_price, changed_at, changed_by")
+      .in("menu_item_id", menuItemIds)
       .order("changed_at", { ascending: false })
       .limit(100);
 
@@ -65,10 +80,18 @@ export async function getPriceHistory(
       `[PriceHistory] Found ${data?.length || 0} price history records`,
     );
 
+    const menuItemNameById = (menuItems || []).reduce(
+      (acc, item) => {
+        acc[item.id] = item.name;
+        return acc;
+      },
+      {} as Record<string, string>,
+    );
+
     return (data || []).map((record: any) => ({
       id: record.id,
       menu_item_id: record.menu_item_id,
-      menu_item_name: record.menu_items?.name || "Unknown Item",
+      menu_item_name: menuItemNameById[record.menu_item_id] || "Unknown Item",
       old_price: record.old_price,
       new_price: record.new_price,
       price_change: record.new_price - record.old_price,
@@ -94,15 +117,24 @@ export async function getMenuItemPriceHistory(
   menuItemId: string,
 ): Promise<PriceHistoryRecord[]> {
   try {
-    // Single query: join price history with menu item name to avoid N+1
+    const { data: menuItem, error: menuItemError } = await supabase
+      .from("menu_items")
+      .select("name")
+      .eq("id", menuItemId)
+      .maybeSingle();
+
+    if (menuItemError) {
+      logger.error(
+        "[PriceHistory] Error fetching menu item:",
+        menuItemError.message,
+        menuItemError.code,
+        menuItemError.details,
+      );
+    }
+
     const { data, error } = await supabase
       .from("menu_item_price_history")
-      .select(
-        `
-        id, menu_item_id, old_price, new_price, changed_at, changed_by,
-        menu_items ( name )
-        `,
-      )
+      .select("id, menu_item_id, old_price, new_price, changed_at, changed_by")
       .eq("menu_item_id", menuItemId)
       .order("changed_at", { ascending: false })
       .limit(200);
@@ -115,7 +147,7 @@ export async function getMenuItemPriceHistory(
     return (data || []).map((record: any) => ({
       id: record.id,
       menu_item_id: record.menu_item_id,
-      menu_item_name: record.menu_items?.name || "Unknown Item",
+      menu_item_name: menuItem?.name || "Unknown Item",
       old_price: record.old_price,
       new_price: record.new_price,
       price_change: record.new_price - record.old_price,
