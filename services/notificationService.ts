@@ -25,28 +25,34 @@ export interface NotificationPreferences {
   priceDropOnly: boolean; // Only notify on price drops, not increases
   minPriceChangePercent: number; // Minimum % change to notify (default: 5.0)
   favoriteSpotAlerts: boolean;
+  newMenuAlerts: boolean;
+  newRestaurantAlerts: boolean;
   promotionAlerts: boolean;
   reviewReplies: boolean;
   quietHoursStart: string | null; // Time format: "HH:MM:SS"
   quietHoursEnd: string | null;
 }
 
-export interface PriceChangeNotification {
+export type NotificationType = "price_change" | "new_menu_item" | "new_restaurant" | "promotion" | "review_reply";
+
+export interface UserNotification {
   id: string;
   userId: string;
-  menuItemId: string;
-  menuItemName: string;
   restaurantId: string;
   restaurantName: string;
-  oldPrice: number;
-  newPrice: number;
-  changePercent: number;
-  changeType: "increase" | "decrease";
+  notificationType: NotificationType;
+  menuItemId?: string;
+  menuItemName?: string;
+  oldPrice?: number;
+  newPrice?: number;
+  changePercent?: number;
+  changeType?: "increase" | "decrease";
   isRead: boolean;
   readAt: string | null;
   pushSent: boolean;
   pushSentAt: string | null;
   createdAt: string;
+  metadata?: Record<string, any>;
 }
 
 // ============================================================================
@@ -220,6 +226,8 @@ const DEFAULT_PREFERENCES: NotificationPreferences = {
   priceDropOnly: false,
   minPriceChangePercent: 5.0,
   favoriteSpotAlerts: true,
+  newMenuAlerts: true,
+  newRestaurantAlerts: true,
   promotionAlerts: true,
   reviewReplies: true,
   quietHoursStart: null,
@@ -248,6 +256,8 @@ export async function getNotificationPreferences(
       priceDropOnly: data.price_drop_only ?? false,
       minPriceChangePercent: data.min_price_change_percent ?? 5.0,
       favoriteSpotAlerts: data.favorite_spot_alerts ?? true,
+      newMenuAlerts: data.new_menu_alerts ?? true,
+      newRestaurantAlerts: data.new_restaurant_alerts ?? true,
       promotionAlerts: data.promotion_alerts ?? true,
       reviewReplies: data.review_replies ?? true,
       quietHoursStart: data.quiet_hours_start ?? null,
@@ -276,6 +286,8 @@ export async function updateNotificationPreferences(
           price_drop_only: preferences.priceDropOnly,
           min_price_change_percent: preferences.minPriceChangePercent,
           favorite_spot_alerts: preferences.favoriteSpotAlerts,
+          new_menu_alerts: preferences.newMenuAlerts,
+          new_restaurant_alerts: preferences.newRestaurantAlerts,
           promotion_alerts: preferences.promotionAlerts,
           review_replies: preferences.reviewReplies,
           quiet_hours_start: preferences.quietHoursStart,
@@ -308,12 +320,12 @@ let notificationsTableChecked = false;
 let notificationsTableExists = true;
 
 /**
- * Get unread price change notifications for the user
+ * Get unread notifications for the user
  */
-export async function getPriceChangeNotifications(
+export async function getUserNotifications(
   userId: string,
   limit: number = 50,
-): Promise<PriceChangeNotification[]> {
+): Promise<UserNotification[]> {
   // Skip if we already know the table doesn't exist
   if (notificationsTableChecked && !notificationsTableExists) {
     return [];
@@ -321,15 +333,16 @@ export async function getPriceChangeNotifications(
 
   try {
     const { data, error } = await supabase
-      .from("price_change_notifications")
+      .from("user_notifications")
       .select(
         `
         id,
         user_id,
-        menu_item_id,
-        menu_item_name,
         restaurant_id,
         restaurant_name,
+        notification_type,
+        menu_item_id,
+        menu_item_name,
         old_price,
         new_price,
         change_percent,
@@ -338,7 +351,8 @@ export async function getPriceChangeNotifications(
         read_at,
         push_sent,
         push_sent_at,
-        created_at
+        created_at,
+        metadata
       `,
       )
       .eq("user_id", userId)
@@ -368,10 +382,11 @@ export async function getPriceChangeNotifications(
     return (data || []).map((n) => ({
       id: n.id,
       userId: n.user_id,
-      menuItemId: n.menu_item_id,
-      menuItemName: n.menu_item_name,
       restaurantId: n.restaurant_id,
       restaurantName: n.restaurant_name,
+      notificationType: n.notification_type as NotificationType,
+      menuItemId: n.menu_item_id,
+      menuItemName: n.menu_item_name,
       oldPrice: n.old_price,
       newPrice: n.new_price,
       changePercent: n.change_percent,
@@ -381,6 +396,7 @@ export async function getPriceChangeNotifications(
       pushSent: n.push_sent,
       pushSentAt: n.push_sent_at,
       createdAt: n.created_at,
+      metadata: n.metadata,
     }));
   } catch (error) {
     logger.error("[Notifications] Error fetching notifications:", error);
@@ -396,7 +412,7 @@ export async function markNotificationAsRead(
 ): Promise<void> {
   try {
     await supabase
-      .from("price_change_notifications")
+      .from("user_notifications")
       .update({ is_read: true, read_at: new Date().toISOString() })
       .eq("id", notificationId);
   } catch (error) {
@@ -412,7 +428,7 @@ export async function markAllNotificationsAsRead(
 ): Promise<void> {
   try {
     await supabase
-      .from("price_change_notifications")
+      .from("user_notifications")
       .update({ is_read: true, read_at: new Date().toISOString() })
       .eq("user_id", userId)
       .eq("is_read", false);
@@ -429,7 +445,7 @@ export async function getUnreadNotificationCount(
 ): Promise<number> {
   try {
     const { count, error } = await supabase
-      .from("price_change_notifications")
+      .from("user_notifications")
       .select("id", { count: "exact", head: true })
       .eq("user_id", userId)
       .eq("is_read", false);

@@ -594,3 +594,50 @@ export type RouteStep = {
     location?: [number, number]; // [longitude, latitude]
   };
 };
+
+export interface SearchResult {
+  type: "restaurant" | "menu_item" | "service_item";
+  relevanceScore: number;
+  distance?: number;
+  distanceText?: string;
+  restaurant?: DiningSpot & { matchReason: string };
+  menuItem?: {
+    id: string;
+    name: string;
+    description: string | null;
+    price: number;
+    calories: number | null;
+    is_popular: boolean;
+    restaurantName: string;
+    restaurantId: string;
+    matchReason: string;
+  };
+  serviceItem?: {
+    id: string;
+    name: string;
+    description: string | null;
+    price: number | null;
+    category: string | null;
+    spotName: string;
+    spotId: string;
+    matchReason: string;
+  };
+}
+
+export interface ServiceItemQueryResult {
+  id: string;
+  name: string;
+  description: string | null;
+  price: number;
+  category: string | null;
+  campus_service_id: string;
+  campus_services: {
+    id: string;
+    name: string;
+    latitude: number;
+    longitude: number;
+    average_rating: number;
+    service_category: string;
+    has_items: boolean;
+  };
+}

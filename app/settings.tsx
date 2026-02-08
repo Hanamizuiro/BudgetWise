@@ -14,6 +14,7 @@ import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { APP_INFO } from "@/constants/config";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNotifications } from "@/contexts/NotificationContext";
@@ -206,7 +207,7 @@ export default function SettingsScreen() {
     setIsJoining(true);
     const result = await acceptInvite(data.code);
     setIsJoining(false);
-
+ 
     if (result.success) {
       setJoinModalVisible(false);
       showToast({
@@ -384,20 +385,7 @@ export default function SettingsScreen() {
     >
       {AlertComponent}
       
-      {/* Header */}
-      <View style={[styles.header, { borderBottomColor: colors.border }]}>
-        <SimplePressable
-          onPress={() => router.back()}
-          style={styles.backButton}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
-          <Ionicons name="arrow-back" size={24} color={colors.text} />
-        </SimplePressable>
-        <ThemedText variant="h3" weight="bold">
-          Settings
-        </ThemedText>
-        <View style={{ width: 24 }} />
-      </View>
+      <PageHeader title="Settings" />
 
       <ScrollView
         style={styles.scrollView}
@@ -525,17 +513,6 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-  },
-  backButton: {
-    padding: 4,
   },
   scrollView: {
     flex: 1,

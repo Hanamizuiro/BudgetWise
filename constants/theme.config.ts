@@ -111,8 +111,8 @@ export const Typography = {
     medium: "Inter_500Medium",
     semiBold: "Inter_600SemiBold",
     bold: "Inter_700Bold",
-    heading: "Poppins_600SemiBold",
-    headingBold: "Poppins_700Bold",
+    heading: "PlusJakartaSans_600SemiBold",
+    headingBold: "PlusJakartaSans_700Bold",
   },
 
   // Font Sizes

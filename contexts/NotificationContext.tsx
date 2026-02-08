@@ -9,24 +9,25 @@
  */
 
 import {
-    addNotificationReceivedListener,
-    addNotificationResponseListener,
-    clearBadgeCount,
-    getLastNotificationResponse,
-    getUnreadNotificationCount,
-    registerForPushNotifications,
-    savePushToken,
-    setBadgeCount,
+  addNotificationReceivedListener,
+  addNotificationResponseListener,
+  clearBadgeCount,
+  getLastNotificationResponse,
+  getUserNotifications,
+  registerForPushNotifications,
+  savePushToken,
+  setBadgeCount,
 } from "@/services/notificationService";
+import type { UserNotification } from "@/services/notificationService";
 import { logger } from "@/utils/logger";
 import { useRouter } from "expo-router";
 import React, {
-    createContext,
-    useCallback,
-    useContext,
-    useEffect,
-    useRef,
-    useState,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
 } from "react";
 import { useAuth } from "./AuthContext";
 
@@ -37,6 +38,8 @@ import { useAuth } from "./AuthContext";
 interface NotificationContextValue {
   /** Number of unread notifications */
   unreadCount: number;
+  /** List of fetched notifications */
+  notifications: UserNotification[];
   /** Refresh the unread count from server */
   refreshUnreadCount: () => Promise<void>;
   /** Whether notifications are enabled */
@@ -65,6 +68,7 @@ export function NotificationProvider({
   const { user, session } = useAuth();
   const router = useRouter();
   const [unreadCount, setUnreadCount] = useState(0);
+  const [notifications, setNotifications] = useState<UserNotification[]>([]);
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [pushSupported, setPushSupported] = useState(false);
   const notificationListenerRef = useRef<any>(null);
@@ -77,7 +81,17 @@ export function NotificationProvider({
 
       switch (data.type) {
         case "price_change":
+        case "new_menu_item":
           // Navigate to the restaurant detail
+          if (data.restaurantId) {
+            router.push({
+              pathname: "/(tabs)/map",
+              params: { spotId: data.restaurantId },
+            });
+          }
+          break;
+
+        case "new_restaurant":
           if (data.restaurantId) {
             router.push({
               pathname: "/(tabs)/map",
@@ -111,11 +125,13 @@ export function NotificationProvider({
     if (!user) return;
 
     try {
-      const count = await getUnreadNotificationCount(user.id);
+      const data = await getUserNotifications(user.id);
+      setNotifications(data);
+      const count = data.filter((n) => !n.isRead).length;
       setUnreadCount(count);
       setBadgeCount(count);
     } catch (error) {
-      logger.error("[NotificationContext] Failed to get unread count:", error);
+      logger.error("[NotificationContext] Failed to get notifications:", error);
     }
   }, [user]);
 
@@ -185,6 +201,8 @@ export function NotificationProvider({
 
         // Update unread count
         setUnreadCount((prev) => prev + 1);
+        // Also refresh all notifications to get the new one
+        refreshUnreadCount();
       },
     );
 
@@ -216,12 +234,13 @@ export function NotificationProvider({
         responseListenerRef.current.remove();
       }
     };
-  }, [handleNotificationNavigation]);
+  }, [handleNotificationNavigation, refreshUnreadCount]);
 
   // Fetch unread count when user changes
   useEffect(() => {
     if (!user) {
       setUnreadCount(0);
+      setNotifications([]);
       clearBadgeCount();
       return;
     }
@@ -233,6 +252,7 @@ export function NotificationProvider({
     <NotificationContext.Provider
       value={{
         unreadCount,
+        notifications,
         refreshUnreadCount,
         notificationsEnabled,
         pushSupported,

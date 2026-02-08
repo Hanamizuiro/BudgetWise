@@ -3,7 +3,8 @@ import { SearchResult } from "@/services/restaurantService";
 import { GeocodingFeature } from "@/services/mapboxGeocoding";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
-import { FlatList, StyleSheet, Text, View } from "react-native";
+import { FlashList } from "@shopify/flash-list";
+import { StyleSheet, Text, View } from "react-native";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import SuggestionItem from "./SuggestionItem";
 
@@ -132,9 +133,17 @@ export default function SearchSuggestions({
       style={[
         styles.container,
         {
-          backgroundColor: theme.colors.surface,
-          borderColor: theme.colors.border,
-          ...theme.shadows.lg,
+          backgroundColor:
+            theme.isDark
+              ? "rgba(30, 30, 30, 0.92)"
+              : "rgba(255, 255, 255, 0.95)",
+          borderColor: theme.colors.border + "40",
+          borderWidth: 1,
+          shadowColor: "#000",
+          shadowOffset: { width: 0, height: 10 },
+          shadowOpacity: 0.2,
+          shadowRadius: 20,
+          elevation: 12,
         },
       ]}
     >
@@ -173,7 +182,7 @@ export default function SearchSuggestions({
         </View>
       </View>
 
-      <FlatList
+      <FlashList<SearchResult>
         data={displayedSuggestions}
         renderItem={renderSuggestion}
         keyExtractor={(item, index) => `${item.type}-${item.restaurant?.id || item.menuItem?.id || item.serviceItem?.id || index}`}
@@ -190,7 +199,7 @@ export default function SearchSuggestions({
             {renderLoadMore()}
             {renderGeocodingHeader()}
             {geocodeResults.length > 0 && (
-              <FlatList
+              <FlashList<GeocodingFeature>
                 data={geocodeResults}
                 renderItem={renderPlaceItem}
                 keyExtractor={(item, index) => `place-${item.id || index}`}

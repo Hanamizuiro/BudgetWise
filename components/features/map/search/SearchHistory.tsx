@@ -1,8 +1,10 @@
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
-import { FlatList, StyleSheet, Text, View } from "react-native";
+import { FlashList } from "@shopify/flash-list";
+import { StyleSheet, Text, View } from "react-native";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
+import EmptyState from "@/components/common/EmptyState";
 
 interface SearchHistoryProps {
   history: string[];
@@ -73,11 +75,18 @@ export default function SearchHistory({
           </Text>
         </SimplePressable>
       </View>
-      <FlatList
+      <FlashList
         data={history}
         renderItem={renderHistoryItem}
         keyExtractor={(item, index) => `${item}-${index}`}
         style={styles.list}
+        ListEmptyComponent={
+          <EmptyState
+            icon="search-outline"
+            title="No Recent Searches"
+            description="Your search history will appear here. Start exploring your favorite food spots!"
+          />
+        }
         keyboardShouldPersistTaps="handled"
       />
     </View>

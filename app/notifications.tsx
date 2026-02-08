@@ -1,7 +1,7 @@
 /**
  * Notifications Screen
  *
- * Displays user's notifications including price change alerts.
+ * Displays user's notifications including price change alerts, new restaurants, and new menu items.
  */
 
 import { NotificationItemSkeleton } from "@/components/common/SkeletonLoader";
@@ -9,10 +9,10 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
-  getPriceChangeNotifications,
+  getUserNotifications,
   markAllNotificationsAsRead,
   markNotificationAsRead,
-  PriceChangeNotification,
+  UserNotification,
 } from "@/services/notificationService";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
@@ -25,7 +25,7 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
-    View,
+  View,
 } from "react-native";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
@@ -36,16 +36,14 @@ export default function NotificationsScreen() {
   const { user } = useAuth();
   const router = useRouter();
 
-  const [notifications, setNotifications] = useState<PriceChangeNotification[]>(
-    [],
-  );
+  const [notifications, setNotifications] = useState<UserNotification[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   const loadNotifications = useCallback(async () => {
     if (!user?.id) return;
 
     try {
-      const data = await getPriceChangeNotifications(user.id, 100);
+      const data = await getUserNotifications(user.id, 100);
       setNotifications(data);
     } catch (error) {
       logger.error("[Notifications] Error loading notifications:", error);
@@ -60,33 +58,55 @@ export default function NotificationsScreen() {
     loadNotifications();
   }, [loadNotifications]);
 
-  const handleNotificationPress = async (
-    notification: PriceChangeNotification,
-  ) => {
+  const handleNotificationPress = async (notification: UserNotification) => {
     haptics.light();
 
     // Mark as read if not already
     if (!notification.isRead) {
-      await markNotificationAsRead(notification.id);
-      setNotifications((prev) =>
-        prev.map((n) =>
-          n.id === notification.id ? { ...n, isRead: true } : n,
-        ),
-      );
+      try {
+        await markNotificationAsRead(notification.id);
+        setNotifications((prev) =>
+          prev.map((n) =>
+            n.id === notification.id ? { ...n, isRead: true } : n,
+          ),
+        );
+      } catch (error) {
+        logger.error("[Notifications] Error marking notification as read:", error);
+      }
     }
 
-    // Navigate to restaurant
-    // Note: The actual navigation would depend on your app structure
-    // This is a placeholder that you can modify based on how you open restaurant details
-    router.back();
+    // Navigate to restaurant or specific item
+    if (
+      notification.notificationType === "price_change" ||
+      notification.notificationType === "new_menu_item" ||
+      notification.notificationType === "new_restaurant"
+    ) {
+      if (notification.restaurantId) {
+        router.push({
+          pathname: "/(tabs)/map",
+          params: { spotId: notification.restaurantId },
+        });
+      }
+    } else if (notification.notificationType === "review_reply") {
+      if (notification.restaurantId) {
+        router.push({
+          pathname: "/(tabs)/map",
+          params: { spotId: notification.restaurantId, tab: "reviews" },
+        });
+      }
+    }
   };
 
   const handleMarkAllRead = async () => {
     if (!user?.id) return;
 
-    haptics.medium();
-    await markAllNotificationsAsRead(user.id);
-    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    try {
+      haptics.medium();
+      await markAllNotificationsAsRead(user.id);
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    } catch (error) {
+      logger.error("[Notifications] Error marking all as read:", error);
+    }
   };
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
@@ -110,10 +130,39 @@ export default function NotificationsScreen() {
     item,
     index,
   }: {
-    item: PriceChangeNotification;
+    item: UserNotification;
     index: number;
   }) => {
-    const isPriceDrop = item.changeType === "decrease";
+    const isPriceChange = item.notificationType === "price_change";
+    const isNewMenuItem = item.notificationType === "new_menu_item";
+    const isNewRestaurant = item.notificationType === "new_restaurant";
+    const isPriceDrop = isPriceChange && item.changeType === "decrease";
+
+    let iconName: any = "notifications";
+    let iconColor = theme.colors.primary;
+    let iconBg = theme.colors.primary + "20";
+    let title = item.menuItemName || item.restaurantName;
+    let description = "";
+
+    if (isPriceChange) {
+      iconName = isPriceDrop ? "trending-down" : "trending-up";
+      iconColor = isPriceDrop ? theme.colors.success : theme.colors.error;
+      iconBg = isPriceDrop
+        ? theme.colors.success + "20"
+        : theme.colors.error + "20";
+      description = `at ${item.restaurantName}`;
+    } else if (isNewMenuItem) {
+      iconName = "restaurant";
+      iconColor = theme.colors.warning;
+      iconBg = theme.colors.warning + "20";
+      description = `New item added at ${item.restaurantName}`;
+    } else if (isNewRestaurant) {
+      iconName = "storefront";
+      iconColor = theme.colors.teal;
+      iconBg = theme.colors.teal + "20";
+      title = "New Eatery Open!";
+      description = `${item.restaurantName} is now visible`;
+    }
 
     return (
       <Animated.View entering={FadeInDown.delay(index * 50).springify()}>
@@ -128,7 +177,7 @@ export default function NotificationsScreen() {
             },
           ]}
           onPress={() => handleNotificationPress(item)}
-          accessibilityLabel={`Price ${isPriceDrop ? "drop" : "increase"} notification for ${item.menuItemName} at ${item.restaurantName}. ${isPriceDrop ? "Decreased" : "Increased"} by ${Math.abs(item.changePercent).toFixed(0)} percent. ${item.isRead ? "Read" : "Unread"}`}
+          accessibilityLabel={`${item.notificationType} notification. ${title}. ${description}. ${item.isRead ? "Read" : "Unread"}`}
           accessibilityRole="button"
         >
           {/* Icon */}
@@ -136,17 +185,11 @@ export default function NotificationsScreen() {
             style={[
               styles.iconContainer,
               {
-                backgroundColor: isPriceDrop
-                  ? theme.colors.success + "20"
-                  : theme.colors.error + "20",
+                backgroundColor: iconBg,
               },
             ]}
           >
-            <Ionicons
-              name={isPriceDrop ? "trending-down" : "trending-up"}
-              size={24}
-              color={isPriceDrop ? theme.colors.success : theme.colors.error}
-            />
+            <Ionicons name={iconName} size={24} color={iconColor} />
           </View>
 
           {/* Content */}
@@ -160,7 +203,7 @@ export default function NotificationsScreen() {
                 ]}
                 numberOfLines={1}
               >
-                {item.menuItemName}
+                {title}
               </Text>
               {!item.isRead && (
                 <View
@@ -176,45 +219,24 @@ export default function NotificationsScreen() {
               style={[styles.subtitle, { color: theme.colors.textSecondary }]}
               numberOfLines={1}
             >
-              at {item.restaurantName}
+              {description}
             </Text>
 
-            <View style={styles.priceRow}>
-              <Text
-                style={[styles.oldPrice, { color: theme.colors.textSecondary }]}
-              >
-                ₱{item.oldPrice.toFixed(0)}
-              </Text>
-              <Ionicons
-                name="arrow-forward"
-                size={14}
-                color={theme.colors.textSecondary}
-              />
-              <Text
-                style={[
-                  styles.newPrice,
-                  {
-                    color: isPriceDrop
-                      ? theme.colors.success
-                      : theme.colors.error,
-                  },
-                ]}
-              >
-                ₱{item.newPrice.toFixed(0)}
-              </Text>
-              <View
-                style={[
-                  styles.changeBadge,
-                  {
-                    backgroundColor: isPriceDrop
-                      ? theme.colors.success + "20"
-                      : theme.colors.error + "20",
-                  },
-                ]}
-              >
+            {isPriceChange && item.oldPrice !== undefined && item.newPrice !== undefined && (
+              <View style={styles.priceRow}>
+                <Text
+                  style={[styles.oldPrice, { color: theme.colors.textSecondary }]}
+                >
+                  ₱{item.oldPrice.toFixed(0)}
+                </Text>
+                <Ionicons
+                  name="arrow-forward"
+                  size={14}
+                  color={theme.colors.textSecondary}
+                />
                 <Text
                   style={[
-                    styles.changeText,
+                    styles.newPrice,
                     {
                       color: isPriceDrop
                         ? theme.colors.success
@@ -222,11 +244,34 @@ export default function NotificationsScreen() {
                     },
                   ]}
                 >
-                  {isPriceDrop ? "" : "+"}
-                  {item.changePercent.toFixed(0)}%
+                  ₱{item.newPrice.toFixed(0)}
                 </Text>
+                <View
+                  style={[
+                    styles.changeBadge,
+                    {
+                      backgroundColor: isPriceDrop
+                        ? theme.colors.success + "20"
+                        : theme.colors.error + "20",
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.changeText,
+                      {
+                        color: isPriceDrop
+                          ? theme.colors.success
+                          : theme.colors.error,
+                      },
+                    ]}
+                  >
+                    {isPriceDrop ? "" : "+"}
+                    {item.changePercent?.toFixed(0)}%
+                  </Text>
+                </View>
               </View>
-            </View>
+            )}
 
             <Text
               style={[styles.timestamp, { color: theme.colors.textSecondary }]}
@@ -252,7 +297,7 @@ export default function NotificationsScreen() {
       <Text
         style={[styles.emptySubtitle, { color: theme.colors.textSecondary }]}
       >
-        {"You'll be notified when menu prices change at your favorite spots"}
+        {"You'll be notified when menu prices change or new eatery open!"}
       </Text>
     </Animated.View>
   );
@@ -297,7 +342,7 @@ export default function NotificationsScreen() {
             </Text>
           </SimplePressable>
         ) : (
-          <View style={styles.backButton} />
+          <View style={styles.markAllButton} />
         )}
       </View>
 
@@ -484,4 +529,3 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
 });
-

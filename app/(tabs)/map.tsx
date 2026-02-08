@@ -89,6 +89,8 @@ let FillLayer: any = null;
 let Images: any = null;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let MarkerView: any = null;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let FillExtrusionLayer: any = null;
 let mapboxInitializationError: Error | null = null;
 
 try {
@@ -127,6 +129,7 @@ try {
   FillLayer = MapboxModule?.FillLayer ?? null;
   Images = MapboxModule?.Images ?? null;
   MarkerView = MapboxModule?.MarkerView ?? null;
+  FillExtrusionLayer = MapboxModule?.FillExtrusionLayer ?? null;
 
   logger.log("[Map] Mapbox components availability check:", {
     MapView: !!MapView,
@@ -138,6 +141,7 @@ try {
     SymbolLayer: !!SymbolLayer,
     FillLayer: !!FillLayer,
     Images: !!Images,
+    FillExtrusionLayer: !!FillExtrusionLayer,
   });
 } catch (error) {
   mapboxInitializationError = error as Error;
@@ -187,6 +191,12 @@ const MapScreen: React.FC = () => {
   >(null);
   const [estimatedTimeRemaining, setEstimatedTimeRemaining] =
     useState<number>(0);
+  // State for snapping location to route during navigation
+  const [snappedLocation, setSnappedLocation] = useState<{
+    latitude: number;
+    longitude: number;
+    distance: number;
+  } | null>(null);
   const [totalRouteDuration, setTotalRouteDuration] = useState<number>(0);
   const [totalRouteDistance, setTotalRouteDistance] = useState<number>(0);
   const [isMapReady, setIsMapReady] = useState(false);
@@ -195,7 +205,8 @@ const MapScreen: React.FC = () => {
     "mapbox://styles/mapbox/streets-v12",
   );
   // Layer visibility from store - persisted via MMKV
-  const { showFoodSpots, showCampusServices } = useMapLayerStore();
+  const { showFoodSpots, showCampusServices, show3DBuildings } =
+    useMapLayerStore();
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null); // GPS accuracy in meters
   const [userHeading, setUserHeading] = useState<number | null>(null); // Compass heading
   const [isRerouting, setIsRerouting] = useState(false); // Show rerouting state
@@ -576,6 +587,24 @@ const MapScreen: React.FC = () => {
     },
     [calculateDistance, findClosestPointOnRoute],
   );
+
+  // Update snapped location when user moves during navigation
+  useEffect(() => {
+    if (isNavigating && routeGeoJSON?.geometry?.coordinates) {
+      const result = findClosestPointOnRoute(
+        routeGeoJSON.geometry.coordinates as [number, number][],
+        userLocation.latitude,
+        userLocation.longitude,
+      );
+      setSnappedLocation({
+        latitude: result.closestPoint.lat,
+        longitude: result.closestPoint.lng,
+        distance: result.distanceFromRoute,
+      });
+    } else {
+      setSnappedLocation(null);
+    }
+  }, [userLocation, routeGeoJSON, isNavigating, findClosestPointOnRoute]);
 
   // Focus camera on BSU once the map has finished loading
   // Load map style preference on mount
@@ -1819,11 +1848,30 @@ const MapScreen: React.FC = () => {
             />
           ) : null}
 
+          {/* Location Puck - Native Mapbox component for real-time location */}
+          {/* Hide when navigating if we want to show a custom snapped marker */}
           <LocationPuck
             pulsing={{ isEnabled: true }}
             puckBearingEnabled={true}
             puckBearing="heading"
+            visible={!isNavigating} // Hide when navigating to show snapped marker
           />
+
+          {/* 3D Buildings Layer - Extrudes building footprints */}
+          {isMapReady && show3DBuildings && FillLayer ? (
+            <FillExtrusionLayer
+              id="3d-buildings"
+              sourceID="composite"
+              sourceLayerID="building"
+              filter={["==", "extrude", "true"]}
+              style={{
+                fillExtrusionColor: theme.colors.surface,
+                fillExtrusionHeight: ["get", "height"],
+                fillExtrusionBase: ["get", "min_height"],
+                fillExtrusionOpacity: 0.8,
+              }}
+            />
+          ) : null}
 
           {/* Walk Radius Isochrone Layer - Shows reachable areas within walking time */}
           {isMapReady && ShapeSource && FillLayer && LineLayer ? (
@@ -1852,27 +1900,38 @@ const MapScreen: React.FC = () => {
           {isMapReady && routeGeoJSON && routeGeoJSON.geometry ? (
             <ShapeSource
               id="routeSource"
+              lineMetrics={true}
               shape={{
                 type: "FeatureCollection",
                 features: [routeGeoJSON],
               }}
             >
-              {/* Route outline for better visibility */}
+              {/* Route outline for high-contrast "casing" (like Google Maps) */}
               <LineLayer
                 id="routeOutline"
                 style={{
-                  lineColor: isNavigating ? "#1976D2" : theme.colors.primary,
-                  lineWidth: isNavigating ? 12 : 8,
+                  lineColor: isNavigating ? "#1565C0" : theme.colors.primary, // Darker blue for contrast
+                  lineWidth: isNavigating ? 14 : 10,
                   lineCap: "round",
                   lineJoin: "round",
-                  lineOpacity: 0.6,
+                  lineOpacity: 0.4,
                 }}
               />
-              {/* Main route line */}
+              {/* Main vibrant navigation route with gradient */}
               <LineLayer
                 id="routeLine"
                 style={{
-                  lineColor: isNavigating ? "#2196F3" : theme.colors.primary,
+                  lineGradient: [
+                    "interpolate",
+                    ["linear"],
+                    ["line-progress"],
+                    0,
+                    "#42A5F5", // Start: Lighter blue
+                    0.5,
+                    "#2196F3", // Middle: Brand blue
+                    1,
+                    "#1E88E5", // End: Deeper blue (destination)
+                  ],
                   lineWidth: isNavigating ? 8 : 5,
                   lineCap: "round",
                   lineJoin: "round",
@@ -1941,6 +2000,39 @@ const MapScreen: React.FC = () => {
                 accessibilityRole="image"
               >
                 <Ionicons name="location" size={36} color="#E53935" />
+              </View>
+            </MarkerView>
+          ) : null}
+
+          {/* Snapped Location Puck - for navigation stability (Google Maps style) */}
+          {isMapReady && isNavigating && snappedLocation && MarkerView ? (
+            <MarkerView
+              id="snappedLocation"
+              coordinate={[
+                // Use snapped position if available and close to route (20m threshold)
+                snappedLocation.distance < 0.02 // 0.02km = 20m (calculateDistance returns km)
+                  ? snappedLocation.longitude
+                  : userLocation.longitude,
+                snappedLocation.distance < 0.02
+                  ? snappedLocation.latitude
+                  : userLocation.latitude,
+              ]}
+              anchor={{ x: 0.5, y: 0.5 }}
+              allowOverlap={true}
+            >
+              <View
+                style={[
+                  styles.snappedPuckContainer,
+                  { transform: [{ rotate: `${userHeading || 0}deg` }] },
+                ]}
+              >
+                {/* Visual pulse for "alive" feel */}
+                <View style={styles.puckPulse} />
+                <View style={styles.snappedPuckOuter}>
+                  <View style={styles.snappedPuckInner} />
+                  {/* Direction arrow */}
+                  <View style={styles.puckArrow} />
+                </View>
               </View>
             </MarkerView>
           ) : null}
@@ -2427,6 +2519,55 @@ const styles = StyleSheet.create({
   },
   modalCloseButton: {
     padding: 8,
+  },
+  // Snapped puck for navigation stability
+  snappedPuckContainer: {
+    width: 40,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  snappedPuckOuter: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 3,
+    elevation: 5,
+  },
+  snappedPuckInner: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: "#4285F4", // Google Maps Blue
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
+  },
+  puckArrow: {
+    position: "absolute",
+    top: -6,
+    width: 0,
+    height: 0,
+    borderLeftWidth: 6,
+    borderRightWidth: 6,
+    borderBottomWidth: 10,
+    borderLeftColor: "transparent",
+    borderRightColor: "transparent",
+    borderBottomColor: "#4285F4",
+  },
+  puckPulse: {
+    position: "absolute",
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "rgba(66, 133, 244, 0.2)",
+    borderWidth: 1,
+    borderColor: "rgba(66, 133, 244, 0.4)",
   },
 });
 

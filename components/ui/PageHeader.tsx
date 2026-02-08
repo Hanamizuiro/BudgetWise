@@ -1,0 +1,104 @@
+import { ThemedText } from "@/components/ui/ThemedComponents";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import React from "react";
+import { StyleSheet, View, ViewStyle } from "react-native";
+
+interface PageHeaderProps {
+  title: string;
+  subtitle?: string;
+  showBackButton?: boolean;
+  rightElement?: React.ReactNode;
+  containerStyle?: ViewStyle;
+}
+
+/**
+ * Standardized Page Header Component
+ * Enforces consistent padding and typography across all main screens.
+ * Replaces ad-hoc header implementations in Settings, Admin, and Detail screens.
+ */
+export function PageHeader({
+  title,
+  subtitle,
+  showBackButton = true,
+  rightElement,
+  containerStyle,
+}: PageHeaderProps) {
+  const { theme } = useTheme();
+  const router = useRouter();
+  const colors = theme.colors;
+
+  return (
+    <View style={[
+      styles.header, 
+      { 
+        backgroundColor: colors.surface,
+        borderBottomColor: colors.border 
+      }, 
+      containerStyle
+    ]}>
+      <View style={styles.leftContainer}>
+        {showBackButton && (
+          <SimplePressable
+            onPress={() => router.back()}
+            style={styles.backButton}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <Ionicons name="arrow-back" size={24} color={colors.text} />
+          </SimplePressable>
+        )}
+      </View>
+
+      <View style={styles.headerContent}>
+        <ThemedText variant="h3" weight="bold" style={styles.headerTitle}>
+          {title}
+        </ThemedText>
+        {subtitle && (
+          <ThemedText
+            variant="caption"
+            style={{ color: colors.textSecondary }}
+          >
+            {subtitle}
+          </ThemedText>
+        )}
+      </View>
+
+      <View style={styles.rightContainer}>
+        {rightElement || <View style={{ width: 24 }} />}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 24, // Standardized 24px padding
+    paddingVertical: 20,   // Standardized 20px padding
+    borderBottomWidth: 1,
+  },
+  leftContainer: {
+    width: 40,
+    alignItems: "flex-start",
+  },
+  backButton: {
+    padding: 4,
+  },
+  headerContent: {
+    flex: 1,
+    alignItems: "center",
+  },
+  headerTitle: {
+    textAlign: "center",
+  },
+  rightContainer: {
+    width: 40,
+    alignItems: "flex-end",
+  },
+});
+
+export default PageHeader;

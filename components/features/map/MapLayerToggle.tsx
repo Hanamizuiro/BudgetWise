@@ -15,8 +15,8 @@ import { useMapLayerStore } from "@/stores";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { Ionicons } from "@expo/vector-icons";
-import React, { useCallback } from "react";
-import { Pressable, StyleSheet, View, ViewStyle } from "react-native";
+import React, { useCallback, useRef } from "react";
+import { Animated, Pressable, StyleSheet, View, ViewStyle } from "react-native";
 
 interface MapLayerToggleProps {
   /** Custom container style */
@@ -46,6 +46,25 @@ const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
   disabled = false,
 }) => {
   const { theme } = useTheme();
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+
+  const handlePressIn = useCallback(() => {
+    if (disabled) return;
+    Animated.spring(scaleAnim, {
+      toValue: 0.9,
+      useNativeDriver: true,
+    }).start();
+  }, [disabled, scaleAnim]);
+
+  const handlePressOut = useCallback(() => {
+    if (disabled) return;
+    Animated.spring(scaleAnim, {
+      toValue: 1,
+      friction: 3,
+      tension: 40,
+      useNativeDriver: true,
+    }).start();
+  }, [disabled, scaleAnim]);
 
   const handlePress = useCallback(() => {
     if (disabled) return;
@@ -54,28 +73,32 @@ const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
   }, [disabled, onToggle]);
 
   return (
-    <Pressable
-      onPress={handlePress}
-      style={[
-        styles.toggleButton,
-        {
-          backgroundColor: isOn ? color : theme.colors.surface,
-          borderColor: "#FFFFFF",
-        },
-        disabled && styles.toggleButtonDisabled,
-      ]}
-      accessible
-      accessibilityLabel={`${label} layer`}
-      accessibilityHint={`${isOn ? "Hide" : "Show"} ${label.toLowerCase()} on the map`}
-      accessibilityRole="switch"
-      accessibilityState={{ checked: isOn, disabled }}
-    >
-      <Ionicons
-        name={icon}
-        size={16}
-        color={isOn ? "#fff" : theme.colors.textSecondary}
-      />
-    </Pressable>
+    <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
+      <Pressable
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
+        onPress={handlePress}
+        style={[
+          styles.toggleButton,
+          {
+            backgroundColor: isOn ? color : theme.colors.surface,
+            borderColor: theme.isDark ? "rgba(255,255,255,0.2)" : "rgba(0,0,0,0.05)",
+          },
+          disabled && styles.toggleButtonDisabled,
+        ]}
+        accessible
+        accessibilityLabel={`${label} layer`}
+        accessibilityHint={`${isOn ? "Hide" : "Show"} ${label.toLowerCase()} on the map`}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: isOn, disabled }}
+      >
+        <Ionicons
+          name={icon}
+          size={16}
+          color={isOn ? "#fff" : theme.colors.textSecondary}
+        />
+      </Pressable>
+    </Animated.View>
   );
 };
 
@@ -97,8 +120,10 @@ export const MapLayerToggle: React.FC<MapLayerToggleProps> = ({
   const {
     showFoodSpots,
     showCampusServices,
+    show3DBuildings,
     toggleFoodSpots,
     toggleCampusServices,
+    toggle3DBuildings,
   } = useMapLayerStore();
 
   return (
@@ -117,6 +142,14 @@ export const MapLayerToggle: React.FC<MapLayerToggleProps> = ({
         isOn={showCampusServices}
         onToggle={toggleCampusServices}
         color="#3F51B5"
+        disabled={disabled}
+      />
+      <ToggleSwitch
+        label="3D Buildings"
+        icon="cube"
+        isOn={show3DBuildings}
+        onToggle={toggle3DBuildings}
+        color="#607D8B"
         disabled={disabled}
       />
     </View>

@@ -13,6 +13,7 @@ import { checkIsAdmin } from "@/services/adminService";
 import { pickAndUploadAvatar, updateProfile } from "@/services/profileService";
 import { getOwnedRestaurants } from "@/services/restaurantService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { useNotifications } from "@/contexts/NotificationContext";
 import { logger } from "@/utils/logger";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
@@ -31,6 +32,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function ProfileScreen() {
   const { user, profile, signOut, refreshProfile } = useAuth();
+  const { unreadCount, refreshUnreadCount } = useNotifications();
   const { theme } = useTheme();
   const colors = theme.colors;
   const router = useRouter();
@@ -66,6 +68,7 @@ export default function ProfileScreen() {
   const { isRefreshing, handleRefresh } = usePullToRefresh(async () => {
     await Promise.all([
       refreshProfile(),
+      refreshUnreadCount(),
       checkAdminStatus(),
       checkOwnerStatus(),
     ]);
@@ -83,8 +86,9 @@ export default function ProfileScreen() {
     useCallback(() => {
       if (user) {
         checkOwnerStatus();
+        refreshUnreadCount();
       }
-    }, [user, checkOwnerStatus]),
+    }, [user, checkOwnerStatus, refreshUnreadCount]),
   );
 
   const handleUpdateName = async () => {
@@ -376,6 +380,57 @@ export default function ProfileScreen() {
               Quick Actions
             </ThemedText>
 
+            {/* Notifications */}
+            <SimplePressable
+              style={styles.actionRow}
+              onPress={() => router.push("/notifications")}
+              accessibilityLabel={`Notifications. ${unreadCount} unread`}
+              accessibilityRole="button"
+            >
+              <View
+                style={[
+                  styles.iconCircle,
+                  { backgroundColor: colors.warningBackground },
+                ]}
+              >
+                <Ionicons
+                  name="notifications-outline"
+                  size={20}
+                  color={colors.warning}
+                />
+                {unreadCount > 0 && (
+                  <View
+                    style={[
+                      styles.notificationBadge,
+                      { backgroundColor: colors.error },
+                    ]}
+                  >
+                    <ThemedText
+                      style={[
+                        styles.notificationBadgeText,
+                        { color: "white" },
+                      ]}
+                    >
+                      {unreadCount > 99 ? "99+" : unreadCount}
+                    </ThemedText>
+                  </View>
+                )}
+              </View>
+              <View style={styles.infoContent}>
+                <ThemedText variant="body" weight="medium">
+                  Notifications
+                </ThemedText>
+                <ThemedText variant="small" color="secondary">
+                  Price alerts & updates
+                </ThemedText>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={20}
+                color={colors.textSecondary}
+              />
+            </SimplePressable>
+
             {/* Settings - Most commonly used */}
             <SimplePressable
               style={styles.actionRow}
@@ -637,31 +692,21 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginBottom: 16,
   },
-  notificationButton: {
-    position: "absolute",
-    top: 16,
-    right: 16,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: "center",
-    justifyContent: "center",
-    zIndex: 10,
-  },
   notificationBadge: {
     position: "absolute",
-    top: 0,
-    right: 0,
+    top: -4,
+    right: -4,
     minWidth: 18,
     height: 18,
     borderRadius: 9,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 4,
+    borderWidth: 2,
+    borderColor: "white",
   },
   notificationBadgeText: {
     fontSize: 10,
     fontWeight: "700",
   },
 });
-

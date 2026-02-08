@@ -2,9 +2,9 @@ import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedSwitch, ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
 import {
-    checkIsAdmin,
-    DashboardStats,
-    getDashboardStats,
+  checkIsAdmin,
+  DashboardStats,
+  getDashboardStats,
 } from "@/services/adminService";
 import { getSetting, setSetting } from "@/services/appSettings";
 import { getReportStats } from "@/services/reportService";
@@ -14,14 +14,16 @@ import { Ionicons } from "@expo/vector-icons";
 import { Href, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-        View,
+  ActivityIndicator,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 const IMPLEMENTED_ADMIN_ROUTES = new Set<AppRoute>([
   "/admin/dining-spots",
@@ -152,39 +154,12 @@ export default function AdminDashboardScreen() {
   }
 
   return (
-    <View
+    <SafeAreaView
       style={[styles.container, { backgroundColor: theme.colors.background }]}
+      edges={["top", "left", "right"]}
     >
       {AlertComponent}
-      {/* Header */}
-      <View
-        style={[
-          styles.header,
-          {
-            backgroundColor: theme.colors.surface,
-            borderBottomColor: theme.colors.border,
-          },
-        ]}
-      >
-        <SimplePressable
-          onPress={() => router.back()}
-          style={styles.backButton}
-        >
-          <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-        </SimplePressable>
-        <View style={styles.headerContent}>
-          <ThemedText variant="h2" style={styles.headerTitle}>
-            Admin Dashboard
-          </ThemedText>
-          <ThemedText
-            variant="caption"
-            style={{ color: theme.colors.textSecondary }}
-          >
-            Management & Analytics
-          </ThemedText>
-        </View>
-        <View style={{ width: 40 }} />
-      </View>
+      <PageHeader title="Admin Dashboard" subtitle="Management & Analytics" />
 
       <ScrollView
         style={styles.scrollView}
@@ -912,7 +887,7 @@ export default function AdminDashboardScreen() {
           </View>
         )}
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -928,25 +903,6 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 16,
     fontSize: 16,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingTop: 60,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-  },
-  backButton: {
-    padding: 8,
-  },
-  headerContent: {
-    flex: 1,
-    alignItems: "center",
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: "bold",
   },
   scrollView: {
     flex: 1,
@@ -1047,4 +1003,3 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
   },
 });
-

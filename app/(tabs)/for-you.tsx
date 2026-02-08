@@ -1,3 +1,4 @@
+import EmptyState from "@/components/common/EmptyState";
 import { ForYouSkeleton } from "@/components/common/SkeletonLoader";
 import StoreUpdatesModal from "@/components/features/notifications/StoreUpdatesModal";
 import MenuRecommendationSectionComponent from "@/components/features/recommendations/MenuRecommendationSection";
@@ -278,58 +279,24 @@ const RecommendedScreen: React.FC = () => {
   );
 
   const renderEmptyState = () => (
-    <View style={styles.emptyContainer}>
-      <View
-        style={[
-          styles.emptyIconContainer,
-          { backgroundColor: theme.colors.surface },
-        ]}
-      >
-        <Ionicons
-          name="restaurant-outline"
-          size={48}
-          color={theme.colors.primary}
-        />
-      </View>
-      <Text style={[styles.emptyTitle, { color: theme.colors.text }]}>
-        {user ? "No Recommendations Yet" : "Welcome to BudgetWise"}
-      </Text>
-      <Text
-        style={[styles.emptyDescription, { color: theme.colors.textSecondary }]}
-      >
-        {user
+    <EmptyState
+      icon="restaurant-outline"
+      title={user ? "No Recommendations Yet" : "Welcome to BudgetWise"}
+      description={
+        user
           ? "Complete your preferences to discover personalized food spots just for you"
-          : "Sign in to get personalized food spot recommendations"}
-      </Text>
-      {user ? (
-        <SimplePressable
-          style={[
-            styles.preferencesButton,
-            { backgroundColor: theme.colors.primary },
-          ]}
-          onPress={() => {
-            router.push("/(tabs)/preferences?firstTime=true");
-          }}
-          accessibilityRole="button"
-          accessibilityLabel="Set your dining preferences"
-        >
-          <Ionicons
-            name="options"
-            size={20}
-            color={theme.colors.textInverse}
-            style={{ marginRight: 8 }}
-          />
-          <Text
-            style={[
-              styles.preferencesButtonText,
-              { color: theme.colors.textInverse },
-            ]}
-          >
-            Set Preferences
-          </Text>
-        </SimplePressable>
-      ) : null}
-    </View>
+          : "Sign in to get personalized food spot recommendations"
+      }
+      action={
+        user
+          ? {
+              label: "Set Preferences",
+              onPress: () => router.push("/(tabs)/preferences?firstTime=true"),
+              icon: "options",
+            }
+          : undefined
+      }
+    />
   );
 
   if (isSectionsLoading && forYouSections.length === 0) {

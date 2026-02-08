@@ -19,11 +19,12 @@ import { LinearGradient } from "expo-linear-gradient";
 import React, { memo, useCallback, useMemo } from "react";
 import {
     ActivityIndicator,
-    ScrollView,
     StyleSheet,
     Text,
     View,
 } from "react-native";
+import { FlashList } from "@shopify/flash-list";
+import { FLASHLIST_CONFIG_HORIZONTAL } from "@/utils/performance";
 
 // ============================================================================
 // Types
@@ -287,7 +288,7 @@ function SpotRecommendationSectionComponent({
 }: SpotRecommendationSectionProps) {
   const { theme } = useTheme();
   const iconName = ICON_MAP[section.icon] || "restaurant-outline";
-  const scrollViewRef = React.useRef<ScrollView>(null);
+  const flashListRef = React.useRef<any>(null);
   const prevIsExpanded = React.useRef(isExpanded);
 
   const handleToggle = useCallback(() => {
@@ -299,7 +300,7 @@ function SpotRecommendationSectionComponent({
   // Scroll to start when collapsing
   React.useEffect(() => {
      if (prevIsExpanded.current && !isExpanded) {
-         scrollViewRef.current?.scrollTo({ x: 0, animated: true });
+         flashListRef.current?.scrollToOffset({ offset: 0, animated: true });
      }
      prevIsExpanded.current = isExpanded;
   }, [isExpanded]);
@@ -338,48 +339,49 @@ function SpotRecommendationSectionComponent({
       </View>
 
       {/* Content - Always Horizontal Scroll */}
-      <ScrollView
-        ref={scrollViewRef}
-        horizontal
-        showsHorizontalScrollIndicator={false}
+      <FlashList<SpotRecommendation>
+        ref={flashListRef}
+        data={dataToShow}
+        renderItem={({ item }) => (
+          <SpotRecommendationCard
+            recommendation={item}
+            onPress={onSpotPress}
+          />
+        )}
+        keyExtractor={(item, index) => item.spot?.id || `spot-rec-${index}`}
+        {...FLASHLIST_CONFIG_HORIZONTAL}
         contentContainerStyle={styles.scrollContent}
         decelerationRate="fast"
         snapToInterval={168}
-      >
-        {/* Items */}
-        {dataToShow.map((rec, index) => (
-          <SpotRecommendationCard
-            key={rec.spot?.id || `spot-rec-${index}`}
-            recommendation={rec}
-            onPress={onSpotPress}
-          />
-        ))}
-
-        {/* Loading Indicator if expanding */}
-        {isExpanded && isLoadingExpanded && (
-            <View style={styles.loadingCard}>
-                <ActivityIndicator size="small" color={theme.colors.primary} />
-            </View>
-        )}
-
-        {/* See All Card (if collapsed) */}
-        {!isExpanded && showSeeAllCard && onToggleExpand && (
-          <SeeAllCard onPress={handleToggle} count={section.recommendations.length} />
-        )}
-
-        {/* Show Less Card (if expanded and done loading) */}
-        {isExpanded && !isLoadingExpanded && onToggleExpand && (
-            <SimplePressable
-                style={[styles.seeAllCard, { backgroundColor: theme.colors.surface }]}
-                onPress={handleToggle}
-            >
-                <View style={[styles.seeAllIconCircle, { backgroundColor: theme.colors.surfaceVariant }]}>
-                    <Ionicons name="chevron-back" size={24} color={theme.colors.textSecondary} />
+        ListFooterComponent={
+          <>
+            {/* Loading Indicator if expanding */}
+            {isExpanded && isLoadingExpanded && (
+                <View style={[styles.loadingCard, { backgroundColor: theme.colors.surface }]}>
+                    <ActivityIndicator size="small" color={theme.colors.primary} />
                 </View>
-                <Text style={[styles.seeAllText, { color: theme.colors.text }]}>Show Less</Text>
-            </SimplePressable>
-        )}
-      </ScrollView>
+            )}
+
+            {/* See All Card (if collapsed) */}
+            {!isExpanded && showSeeAllCard && onToggleExpand && (
+              <SeeAllCard onPress={handleToggle} count={section.recommendations.length} />
+            )}
+
+            {/* Show Less Card (if expanded and done loading) */}
+            {isExpanded && !isLoadingExpanded && onToggleExpand && (
+                <SimplePressable
+                    style={[styles.seeAllCard, { backgroundColor: theme.colors.surface }]}
+                    onPress={handleToggle}
+                >
+                    <View style={[styles.seeAllIconCircle, { backgroundColor: theme.colors.surfaceVariant }]}>
+                        <Ionicons name="chevron-back" size={24} color={theme.colors.textSecondary} />
+                    </View>
+                    <Text style={[styles.seeAllText, { color: theme.colors.text }]}>Show Less</Text>
+                </SimplePressable>
+            )}
+          </>
+        }
+      />
     </View>
   );
 }

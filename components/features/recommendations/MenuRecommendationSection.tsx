@@ -16,11 +16,12 @@ import { Ionicons } from "@expo/vector-icons";
 import React, { memo, useCallback } from "react";
 import {
     ActivityIndicator,
-    ScrollView,
     StyleSheet,
     Text,
     View,
 } from "react-native";
+import { FlashList } from "@shopify/flash-list";
+import { FLASHLIST_CONFIG_HORIZONTAL } from "@/utils/performance";
 
 // ============================================================================
 // Types
@@ -188,7 +189,7 @@ function MenuRecommendationSectionComponent({
 }: MenuRecommendationSectionProps) {
   const { theme } = useTheme();
   const iconName = ICON_MAP[section.icon] || "sparkles";
-  const scrollViewRef = React.useRef<ScrollView>(null);
+  const flashListRef = React.useRef<any>(null);
   const prevIsExpanded = React.useRef(isExpanded);
 
   const handleToggle = useCallback(() => {
@@ -201,7 +202,7 @@ function MenuRecommendationSectionComponent({
   React.useEffect(() => {
     if (prevIsExpanded.current && !isExpanded) {
         // Collapsing
-        scrollViewRef.current?.scrollTo({ x: 0, animated: true });
+        flashListRef.current?.scrollToOffset({ offset: 0, animated: true });
     }
     prevIsExpanded.current = isExpanded;
   }, [isExpanded]);
@@ -242,48 +243,49 @@ function MenuRecommendationSectionComponent({
       </View>
 
       {/* Content - Always Horizontal Scroll */}
-      <ScrollView
-        ref={scrollViewRef}
-        horizontal
-        showsHorizontalScrollIndicator={false}
+      <FlashList<MenuRecommendation>
+        ref={flashListRef}
+        data={dataToShow}
+        renderItem={({ item }) => (
+          <MenuRecommendationCard
+            recommendation={item}
+            onPress={onItemPress}
+          />
+        )}
+        keyExtractor={(item, index) => item.item?.id || `menu-rec-${index}`}
+        {...FLASHLIST_CONFIG_HORIZONTAL}
         contentContainerStyle={styles.scrollContent}
         decelerationRate="fast"
         snapToInterval={172}
-      >
-        {/* Items */}
-        {dataToShow.map((rec, index) => (
-          <MenuRecommendationCard
-            key={rec.item?.id || `menu-rec-${index}`}
-            recommendation={rec}
-            onPress={onItemPress}
-          />
-        ))}
-
-        {/* Loading Indicator at end if expanding */}
-        {isExpanded && isLoadingExpanded && (
-            <View style={styles.loadingCard}>
-                <ActivityIndicator size="small" color={theme.colors.primary} />
-            </View>
-        )}
-
-        {/* See All Card (if collapsed) */}
-        {!isExpanded && showSeeAllCard && onToggleExpand && (
-          <SeeAllCard onPress={handleToggle} count={section.recommendations.length} />
-        )}
-
-        {/* Show Less Card (if expanded and done loading) */}
-        {isExpanded && !isLoadingExpanded && onToggleExpand && (
-            <SimplePressable
-                style={[styles.seeAllCard, { backgroundColor: theme.colors.surface }]}
-                onPress={handleToggle}
-            >
-                <View style={[styles.seeAllIconCircle, { backgroundColor: theme.colors.surfaceVariant }]}>
-                    <Ionicons name="chevron-back" size={24} color={theme.colors.textSecondary} />
+        ListFooterComponent={
+          <>
+            {/* Loading Indicator at end if expanding */}
+            {isExpanded && isLoadingExpanded && (
+                <View style={[styles.loadingCard, { backgroundColor: theme.colors.surface }]}>
+                    <ActivityIndicator size="small" color={theme.colors.primary} />
                 </View>
-                <Text style={[styles.seeAllText, { color: theme.colors.text }]}>Show Less</Text>
-            </SimplePressable>
-        )}
-      </ScrollView>
+            )}
+
+            {/* See All Card (if collapsed) */}
+            {!isExpanded && showSeeAllCard && onToggleExpand && (
+              <SeeAllCard onPress={handleToggle} count={section.recommendations.length} />
+            )}
+
+            {/* Show Less Card (if expanded and done loading) */}
+            {isExpanded && !isLoadingExpanded && onToggleExpand && (
+                <SimplePressable
+                    style={[styles.seeAllCard, { backgroundColor: theme.colors.surface }]}
+                    onPress={handleToggle}
+                >
+                    <View style={[styles.seeAllIconCircle, { backgroundColor: theme.colors.surfaceVariant }]}>
+                        <Ionicons name="chevron-back" size={24} color={theme.colors.textSecondary} />
+                    </View>
+                    <Text style={[styles.seeAllText, { color: theme.colors.text }]}>Show Less</Text>
+                </SimplePressable>
+            )}
+          </>
+        }
+      />
     </View>
   );
 }

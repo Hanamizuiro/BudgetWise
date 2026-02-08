@@ -51,10 +51,17 @@ export default function SearchInput({
       style={[
         styles.container,
         {
-          backgroundColor: theme.colors.surface,
-          borderWidth: isFocused ? 2 : 0,
-          borderColor: theme.colors.primary,
-          ...theme.shadows.md,
+          backgroundColor:
+            theme.isDark
+              ? "rgba(30, 30, 30, 0.85)" // Translucent dark
+              : "rgba(255, 255, 255, 0.9)", // Translucent light
+          borderWidth: isFocused ? 2 : 1,
+          borderColor: isFocused ? theme.colors.primary : theme.colors.border + "40",
+          shadowColor: "#000",
+          shadowOffset: { width: 0, height: 4 },
+          shadowOpacity: 0.15,
+          shadowRadius: 12,
+          elevation: 8,
         },
       ]}
     >

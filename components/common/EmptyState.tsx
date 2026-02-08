@@ -4,10 +4,13 @@ import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import { StyleSheet, View } from "react-native";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
+import LottieView from "lottie-react-native";
 
 export interface EmptyStateProps {
-  /** Icon name from Ionicons */
+  /** Icon name from Ionicons (used as fallback or primary) */
   icon?: keyof typeof Ionicons.glyphMap;
+  /** Lottie animation source (if provided, replaces icon) */
+  lottieSource?: string | { uri: string } | any;
   /** Main title text */
   title: string;
   /** Description/subtitle text */
@@ -22,32 +25,23 @@ export interface EmptyStateProps {
   iconSize?: number;
   /** Custom icon color (defaults to theme textSecondary) */
   iconColor?: string;
+  /** Lottie animation style */
+  lottieStyle?: any;
 }
 
 /**
  * Reusable EmptyState component for consistent empty state displays
- *
- * Usage:
- * ```tsx
- * <EmptyState
- *   icon="restaurant-outline"
- *   title="No restaurants found"
- *   description="Try adjusting your filters"
- *   action={{
- *     label: "Reset Filters",
- *     onPress: () => resetFilters(),
- *     icon: "refresh"
- *   }}
- * />
- * ```
+ * Supports both static icons and premium Lottie animations.
  */
 export const EmptyState: React.FC<EmptyStateProps> = ({
   icon = "file-tray-outline",
+  lottieSource,
   title,
   description,
   action,
   iconSize = 80,
   iconColor,
+  lottieStyle,
 }) => {
   const { theme } = useTheme();
   const colors = theme.colors;
@@ -60,11 +54,20 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
           { backgroundColor: colors.surfaceVariant },
         ]}
       >
-        <Ionicons
-          name={icon}
-          size={iconSize}
-          color={iconColor || colors.textSecondary}
-        />
+        {lottieSource ? (
+          <LottieView
+            source={lottieSource}
+            autoPlay
+            loop
+            style={[styles.lottie, lottieStyle]}
+          />
+        ) : (
+          <Ionicons
+            name={icon}
+            size={iconSize}
+            color={iconColor || colors.textSecondary}
+          />
+        )}
       </View>
 
       <ThemedText variant="h4" weight="bold" style={styles.title}>
@@ -102,10 +105,9 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
+    padding: 32,
     alignItems: "center",
     justifyContent: "center",
-    padding: 32,
     minHeight: 300,
   },
   iconContainer: {
@@ -115,6 +117,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 24,
+  },
+  lottie: {
+    width: 140,
+    height: 140,
   },
   title: {
     textAlign: "center",
@@ -136,4 +142,3 @@ const styles = StyleSheet.create({
 });
 
 export default EmptyState;
-

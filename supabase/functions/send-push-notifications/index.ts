@@ -104,7 +104,7 @@ serve(async (req: Request) => {
         data: n.data,
         sound: "default",
         priority: "high",
-        channelId: "price-changes", // Android notification channel
+        channelId: "price-alerts", // Matches notificationService.ts
         ttl: 86400, // 24 hours
       }),
     );

@@ -78,13 +78,71 @@ export default function NotificationsSection({
                 Favorite Spot Updates
               </ThemedText>
               <ThemedText variant="small" color="secondary">
-                Updates from your favorite restaurants
+                General updates from your favorite spots
               </ThemedText>
             </View>
           </View>
           <ThemedSwitch
             value={preferences.favoriteSpotAlerts}
             onValueChange={(v) => onPreferenceChange("favoriteSpotAlerts", v)}
+            disabled={!pushSupported || loading}
+          />
+        </View>
+
+        <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+        {/* New Menu Alerts */}
+        <View style={styles.settingRow}>
+          <View style={styles.settingLeft}>
+            <View
+              style={[
+                styles.iconCircle,
+                { backgroundColor: colors.warningBackground },
+              ]}
+            >
+              <Ionicons name="restaurant" size={20} color={colors.warning} />
+            </View>
+            <View style={styles.settingContent}>
+              <ThemedText variant="body" weight="medium">
+                New Menu Items
+              </ThemedText>
+              <ThemedText variant="small" color="secondary">
+                When your favorite spots add new food
+              </ThemedText>
+            </View>
+          </View>
+          <ThemedSwitch
+            value={preferences.newMenuAlerts}
+            onValueChange={(v) => onPreferenceChange("newMenuAlerts", v)}
+            disabled={!pushSupported || loading}
+          />
+        </View>
+
+        <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+        {/* New Restaurant Alerts */}
+        <View style={styles.settingRow}>
+          <View style={styles.settingLeft}>
+            <View
+              style={[
+                styles.iconCircle,
+                { backgroundColor: colors.infoBackground },
+              ]}
+            >
+              <Ionicons name="storefront" size={20} color={colors.info} />
+            </View>
+            <View style={styles.settingContent}>
+              <ThemedText variant="body" weight="medium">
+                New Eatery Openings
+              </ThemedText>
+              <ThemedText variant="small" color="secondary">
+                Discover new spots matching your taste
+              </ThemedText>
+            </View>
+          </View>
+          <ThemedSwitch
+            value={preferences.newRestaurantAlerts}
+            onValueChange={(v) => onPreferenceChange("newRestaurantAlerts", v)}
             disabled={!pushSupported || loading}
           />
         </View>

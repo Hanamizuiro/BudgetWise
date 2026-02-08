@@ -219,16 +219,14 @@ export const submitSpotSchema = z.object({
     .string()
     .optional()
     .refine(
-      (val) => !val || /^[+]?[\d\s-]{10,}$/.test(val),
+      (val) => !val || /^(?:\+63|0)[2-9]\d{1,2}\d{7}$|^[+]?[\d\s-]{10,}$/.test(val),
       "Please enter a valid phone number",
     ),
   website: z
     .string()
+    .url("Please enter a valid URL (e.g., https://example.com)")
     .optional()
-    .refine(
-      (val) => !val || /^https?:\/\/.+/.test(val),
-      "Please enter a valid URL starting with http:// or https://",
-    ),
+    .or(z.literal("")),
   priceMin: z.number().min(0, "Price must be positive"),
   priceMax: z.number().min(0, "Price must be positive"),
   cuisineType: z.string().min(1, "Please select a cuisine type"),
@@ -281,7 +279,7 @@ export const profileSchema = z.object({
     .string()
     .optional()
     .refine(
-      (val) => !val || /^[+]?[\d\s-]{10,}$/.test(val),
+      (val) => !val || /^(?:\+63|0)[2-9]\d{1,2}\d{7}$|^[+]?[\d\s-]{10,}$/.test(val),
       "Please enter a valid phone number",
     ),
 });
@@ -421,36 +419,21 @@ export const spotSubmissionSchema = z.object({
     .string()
     .min(1, "Address is required")
     .min(10, "Please enter a complete address"),
-  latitude: z
-    .string()
-    .refine(
-      (val) => !val || /^-?([1-8]?[0-9]\.{1}\d+|90\.{1}0+)$/.test(val),
-      "Invalid latitude format",
-    )
-    .optional(),
-  longitude: z
-    .string()
-    .refine(
-      (val) =>
-        !val || /^-?((1[0-7][0-9]|[1-9]?[0-9])\.{1}\d+|180\.{1}0+)$/.test(val),
-      "Invalid longitude format",
-    )
-    .optional(),
+  latitude: z.number().min(-90).max(90).optional(),
+  longitude: z.number().min(-180).max(180).optional(),
   foodCategory: z.string().min(1, "Please select at least one food category"),
   phone: z
     .string()
     .optional()
     .refine(
-      (val) => !val || /^[+]?[\d\s-]{10,}$/.test(val),
+      (val) => !val || /^(?:\+63|0)[2-9]\d{1,2}\d{7}$|^[+]?[\d\s-]{10,}$/.test(val),
       "Please enter a valid phone number",
     ),
   website: z
     .string()
+    .url("Please enter a valid URL (e.g., https://example.com)")
     .optional()
-    .refine(
-      (val) => !val || /^https?:\/\/.+/.test(val),
-      "Please enter a valid URL starting with http:// or https://",
-    ),
+    .or(z.literal("")),
   hours: z
     .string()
     .max(200, "Operating hours description is too long")
