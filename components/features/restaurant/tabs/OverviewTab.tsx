@@ -368,7 +368,7 @@ export default function OverviewTab({
                 GCash
               </Text>
               <Text style={[styles.infoValue, { color: theme.colors.primary }]}>
-                {spot.phone ? `Pay via ${spot.phone}` : "Pay via GCash"}
+                {spot.phone ? `Pay via ${spot.phone}` : "GCash Available"}
               </Text>
             </View>
             <Ionicons

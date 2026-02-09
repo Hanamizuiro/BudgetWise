@@ -180,11 +180,11 @@ export async function getIsochrone(
   }
   url.searchParams.set("access_token", token);
 
-  logger.log("[Isochrone] Fetching isochrone:", {
+  /* logger.log("[Isochrone] Fetching isochrone:", {
     profile: mapboxProfile,
     minutes: validMinutes,
     location: coords,
-  });
+  }); */
 
   try {
     const response = await fetchWithTimeout(url.toString());
@@ -213,10 +213,10 @@ export async function getIsochrone(
       },
     }));
 
-    logger.log("[Isochrone] Success:", {
+    /* logger.log("[Isochrone] Success:", {
       features: data.features.length,
       minutes: validMinutes,
-    });
+    }); */
 
     return {
       success: true,
@@ -268,10 +268,10 @@ export async function getMultipleIsochrones(
   url.searchParams.set("denoise", "1");
   url.searchParams.set("access_token", token);
 
-  logger.log("[Isochrone] Fetching multiple isochrones:", {
+  /* logger.log("[Isochrone] Fetching multiple isochrones:", {
     profile: mapboxProfile,
     minutes: sortedMinutes,
-  });
+  }); */
 
   try {
     const response = await fetchWithTimeout(url.toString());
@@ -300,10 +300,10 @@ export async function getMultipleIsochrones(
       },
     }));
 
-    logger.log("[Isochrone] Success:", {
+    /* logger.log("[Isochrone] Success:", {
       features: data.features.length,
       contours: data.features.map((f) => f.properties.contour),
-    });
+    }); */
 
     return {
       success: true,

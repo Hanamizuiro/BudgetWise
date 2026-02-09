@@ -1,33 +1,31 @@
 /**
- * Menu Recommendation Section Component
+ * Menu Recommendation Component
  *
- * Horizontal scrolling section for MENU ITEM recommendations
- * Text-based card design for clean, minimal aesthetic
+ * Consolidates Card and Section logic for Menu Item recommendations.
  */
 
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import {
-    MenuRecommendation,
-    MenuRecommendationSection,
+  MenuRecommendation,
+  MenuRecommendationSection,
 } from "@/services/menuRecommendationsService";
 import { MenuItem } from "@/services/menuService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
+import { FlashList } from "@shopify/flash-list";
 import React, { memo, useCallback } from "react";
 import {
-    ActivityIndicator,
-    StyleSheet,
-    Text,
-    View,
+  ActivityIndicator,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
-import { FlashList } from "@shopify/flash-list";
-import { FLASHLIST_CONFIG_HORIZONTAL } from "@/utils/performance";
 
 // ============================================================================
 // Types
 // ============================================================================
 
-interface MenuRecommendationSectionProps {
+interface MenuRecommendationProps {
   section: MenuRecommendationSection;
   onItemPress: (item: MenuItem, spotId: string, spotName: string) => void;
   isExpanded?: boolean;
@@ -160,33 +158,33 @@ const SeeAllCard = memo(function SeeAllCard({ onPress, count }: SeeAllCardProps)
       style={[styles.seeAllCard, { backgroundColor: theme.colors.surface }]}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`See all ${count} items`}
+      accessibilityLabel={`See more ${count} items`}
     >
       <View style={[styles.seeAllIconCircle, { backgroundColor: theme.colors.primary + "15" }]}>
         <Ionicons name="arrow-forward" size={24} color={theme.colors.primary} />
       </View>
       <Text style={[styles.seeAllText, { color: theme.colors.text }]}>
-        See All
+        See More
       </Text>
       <Text style={[styles.seeAllCount, { color: theme.colors.textSecondary }]}>
-        {count}+ items
+        +{count - 8} more
       </Text>
     </SimplePressable>
   );
 });
 
 // ============================================================================
-// Menu Recommendation Section
+// Menu Recommendation Main Component
 // ============================================================================
 
-function MenuRecommendationSectionComponent({
+export default function MenuRecommendationComponent({
   section,
   onItemPress,
   isExpanded,
   isLoadingExpanded,
   expandedData,
   onToggleExpand,
-}: MenuRecommendationSectionProps) {
+}: MenuRecommendationProps) {
   const { theme } = useTheme();
   const iconName = ICON_MAP[section.icon] || "sparkles";
   const flashListRef = React.useRef<any>(null);
@@ -201,8 +199,8 @@ function MenuRecommendationSectionComponent({
   // Scroll to start when collapsing
   React.useEffect(() => {
     if (prevIsExpanded.current && !isExpanded) {
-        // Collapsing
-        flashListRef.current?.scrollToOffset({ offset: 0, animated: true });
+        // Collapsing - instant scroll to avoid layout glitches
+        flashListRef.current?.scrollToOffset({ offset: 0, animated: false });
     }
     prevIsExpanded.current = isExpanded;
   }, [isExpanded]);
@@ -211,9 +209,17 @@ function MenuRecommendationSectionComponent({
     return null;
   }
 
-  // Decide what data to show: expandedData if expanded, otherwise initial section data
-  const dataToShow = isExpanded && expandedData ? expandedData : section.recommendations;
-  const showSeeAllCard = !isExpanded && section.recommendations.length >= 6;
+  // Initial limit for Menu is 8
+  const INITIAL_LIMIT = 8;
+  const hasMore = section.recommendations.length > INITIAL_LIMIT;
+
+  // Decide what data to show: expandedData if expanded, otherwise initial section data (limited)
+  const dataToShow = isExpanded 
+    ? (expandedData && expandedData.length > 0 ? expandedData : section.recommendations) 
+    : section.recommendations.slice(0, INITIAL_LIMIT);
+
+  // Only show "See All" if collapsed AND there are more items
+  const showSeeAllCard = !isExpanded && hasMore;
 
   return (
     <View style={styles.section}>
@@ -242,24 +248,29 @@ function MenuRecommendationSectionComponent({
         </View>
       </View>
 
-      {/* Content - Always Horizontal Scroll */}
+      {/* Content */}
       <FlashList<MenuRecommendation>
         ref={flashListRef}
         data={dataToShow}
-        renderItem={({ item }) => (
+        extraData={isExpanded}
+        // @ts-ignore
+        estimatedItemSize={240}
+        renderItem={useCallback(({ item }: { item: MenuRecommendation }) => (
           <MenuRecommendationCard
             recommendation={item}
             onPress={onItemPress}
           />
-        )}
-        keyExtractor={(item, index) => item.item?.id || `menu-rec-${index}`}
-        {...FLASHLIST_CONFIG_HORIZONTAL}
+        ), [onItemPress])}
+        keyExtractor={useCallback((item: MenuRecommendation, index: number) => item.item?.id || `menu-rec-${index}`, [])}
+        horizontal
+        showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
         decelerationRate="fast"
-        snapToInterval={172}
+        snapToInterval={186}
+        ListHeaderComponent={<View style={{ width: 20 }} />}
         ListFooterComponent={
           <>
-            {/* Loading Indicator at end if expanding */}
+            {/* Loading Indicator if expanding */}
             {isExpanded && isLoadingExpanded && (
                 <View style={[styles.loadingCard, { backgroundColor: theme.colors.surface }]}>
                     <ActivityIndicator size="small" color={theme.colors.primary} />
@@ -267,11 +278,11 @@ function MenuRecommendationSectionComponent({
             )}
 
             {/* See All Card (if collapsed) */}
-            {!isExpanded && showSeeAllCard && onToggleExpand && (
+            {!isExpanded && hasMore && onToggleExpand && (
               <SeeAllCard onPress={handleToggle} count={section.recommendations.length} />
             )}
 
-            {/* Show Less Card (if expanded and done loading) */}
+             {/* Show Less Card (if expanded and done loading) */}
             {isExpanded && !isLoadingExpanded && onToggleExpand && (
                 <SimplePressable
                     style={[styles.seeAllCard, { backgroundColor: theme.colors.surface }]}
@@ -283,6 +294,7 @@ function MenuRecommendationSectionComponent({
                     <Text style={[styles.seeAllText, { color: theme.colors.text }]}>Show Less</Text>
                 </SimplePressable>
             )}
+            <View style={{ width: 40 }} />
           </>
         }
       />
@@ -296,11 +308,13 @@ function MenuRecommendationSectionComponent({
 
 const styles = StyleSheet.create({
   section: {
-    marginBottom: 32,
+    marginTop: 0,
+    marginBottom: 16,
+    paddingBottom: 0,
   },
   sectionHeader: {
     paddingHorizontal: 24,
-    marginBottom: 16,
+    marginBottom: 4,
   },
   titleRow: {
     flexDirection: "row",
@@ -321,24 +335,21 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   scrollContent: {
-    paddingHorizontal: 24,
-    gap: 16,
-    paddingVertical: 8,
-    paddingRight: 40,
+    paddingVertical: 4,
   },
   card: {
     width: 170,
-    minHeight: 150,
-    padding: 16,
+    height: 200,
     borderRadius: 20,
+    overflow: "hidden",
     borderWidth: 0,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
+    shadowOpacity: 0.1,
     shadowRadius: 10,
     elevation: 4,
-    position: "relative",
-    justifyContent: "space-between",
+    marginRight: 16,
+    padding: 14,
   },
   popularBadge: {
     position: "absolute",
@@ -366,7 +377,7 @@ const styles = StyleSheet.create({
   },
   loadingCard: {
     width: 160,
-    height: 160,
+    height: 190,
     marginRight: 12,
     borderRadius: 20,
     justifyContent: "center",
@@ -415,9 +426,8 @@ const styles = StyleSheet.create({
   // See All Card styles
   seeAllCard: {
     width: 120,
-    minHeight: 150,
-    padding: 16,
     borderRadius: 20,
+    overflow: "hidden",
     borderWidth: 0,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
@@ -426,6 +436,9 @@ const styles = StyleSheet.create({
     elevation: 4,
     alignItems: "center",
     justifyContent: "center",
+    padding: 16,
+    height: 200,
+    marginRight: 16,
   },
   seeAllIconCircle: {
     width: 56,
@@ -445,5 +458,3 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
 });
-
-export default MenuRecommendationSectionComponent;

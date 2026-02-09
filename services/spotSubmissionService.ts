@@ -183,6 +183,7 @@ export const submitDiningSpot = async (data: {
   hours: string | null;
   image_url: string | null;
   logo_image: string | null;
+  price_range?: number;
 }): Promise<{ success: boolean; error?: string; submissionId?: string }> => {
   // Check network connectivity first
   const offlineError = checkOnline("submit dining spot");
@@ -249,6 +250,7 @@ export const submitDiningSpot = async (data: {
       .from("restaurant_submissions")
       .insert({
         ...data,
+        price_range: data.price_range ?? 1,
         submission_status: "pending",
       })
       .select("id")

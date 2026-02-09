@@ -2,10 +2,10 @@ import ImageUploadProgress, {
     UploadStatus,
 } from "@/components/common/ImageUploadProgress";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
 import { LIMITS } from "@/constants/config";
 import { useAuth } from "@/contexts/AuthContext";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { areReviewImagesAllowed } from "@/services/appSettings";
 import { isOnline } from "@/services/networkDetector";
 import {
@@ -15,6 +15,7 @@ import {
     updateReviewPhotoUrls,
 } from "@/services/reviewsService";
 import { supabase } from "@/services/supabase";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { compressReviewImage } from "@/utils/imageCompression";
 import { logger } from "@/utils/logger";
 import { validateFieldsNoProfanity } from "@/utils/profanityFilter";
@@ -30,9 +31,8 @@ import {
     StyleSheet,
     Text,
     TextInput,
-        View
+    View
 } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 interface ReviewFormProps {
   visible: boolean;
@@ -41,6 +41,7 @@ interface ReviewFormProps {
   existingReview?: Review | null;
   onClose: () => void;
   onSuccess: () => void | Promise<void>;
+  spotType?: "dining" | "campus_service";
 }
 
 export default function ReviewForm({
@@ -50,6 +51,7 @@ export default function ReviewForm({
   existingReview,
   onClose,
   onSuccess,
+  spotType = "dining",
 }: ReviewFormProps) {
   const { user } = useAuth();
   const { theme } = useTheme();
@@ -307,7 +309,8 @@ export default function ReviewForm({
           rating,
           title.trim() || undefined,
           comment.trim() || undefined,
-          visitDate || undefined
+          visitDate || undefined,
+          spotType
         );
 
         if (!result.success) {

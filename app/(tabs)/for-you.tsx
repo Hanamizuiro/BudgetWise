@@ -1,8 +1,8 @@
 import EmptyState from "@/components/common/EmptyState";
 import { ForYouSkeleton } from "@/components/common/SkeletonLoader";
 import StoreUpdatesModal from "@/components/features/notifications/StoreUpdatesModal";
-import MenuRecommendationSectionComponent from "@/components/features/recommendations/MenuRecommendationSection";
-import SpotRecommendationSectionComponent from "@/components/features/recommendations/SpotRecommendationSection";
+import MenuRecommendationSectionComponent from "@/components/features/recommendations/MenuRecommendation";
+import SpotRecommendationSectionComponent from "@/components/features/recommendations/SpotRecommendation";
 import RestaurantDetailScreen from "@/components/features/restaurant/RestaurantDetailScreen";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useAuth } from "@/contexts/AuthContext";
@@ -10,12 +10,13 @@ import { useMenuRecommendations } from "@/hooks/useMenuRecommendations";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useStoreUpdates } from "@/hooks/useStoreUpdates";
 import {
+    ForYouSection,
     getBudgetFriendlyMenuItems,
     getPopularMenuItems,
     getPreferenceBasedMenuItems,
     getPreferenceBasedSpots,
     getRandomMenuItems,
-    getRandomSpots
+    getRandomSpots,
 } from "@/services/menuRecommendationsService";
 import { MenuItem } from "@/services/menuService";
 import {
@@ -32,23 +33,26 @@ import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
+import { FlashList, ListRenderItem } from "@shopify/flash-list";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+    Dimensions,
     Modal,
+    Platform,
     RefreshControl,
-    ScrollView,
     StyleSheet,
     Text,
     View
 } from "react-native";
 
+const { width } = Dimensions.get('window');
+
 /**
  * For You Screen - Personalized Recommendations
  *
- * Shows BOTH menu items AND stores based on user's food preferences
- * Includes sections for: For You (menus), Recommended Spots, Popular, Budget-Friendly, Discover Stores, and Random Menus
+ * Redesigned from scratch for a premium, bold, and modern aesthetic.
  */
 const RecommendedScreen: React.FC = () => {
   const { theme } = useTheme();
@@ -63,79 +67,105 @@ const RecommendedScreen: React.FC = () => {
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
   const hasCheckedPreferences = useRef(false);
 
-  // Section Expansion State
-  const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set());
-  const [sectionFullData, setSectionFullData] = useState<Record<string, any[]>>({});
-  const [loadingSections, setLoadingSections] = useState<Set<string>>(new Set());
+  // Expanded Sections State - kept for compatibility but redesigned
+  const [expandedSections, setExpandedSections] = useState<Set<string>>(
+    new Set(),
+  );
+  const [sectionFullData, setSectionFullData] = useState<Record<string, any[]>>(
+    {},
+  );
+  const [loadingSections, setLoadingSections] = useState<Set<string>>(
+    new Set(),
+  );
 
-  // Function to toggle section expansion
-  const handleToggleSection = useCallback(async (sectionTitle: string, sectionType: "menu" | "spot") => {
-    haptics.light();
-    
-    setExpandedSections((prev) => {
-      const next = new Set(prev);
-      if (next.has(sectionTitle)) {
-        next.delete(sectionTitle);
-      } else {
-        next.add(sectionTitle);
-      }
-      return next;
-    });
+  const handleToggleSection = useCallback(
+    async (sectionTitle: string, sectionType: "menu" | "spot") => {
+      haptics.light();
+      // ... (Existing logic for fetching full data if needed)
+       let isNowExpanding = false;
+      setExpandedSections((prev) => {
+        const next = new Set(prev);
+        if (next.has(sectionTitle)) {
+          next.delete(sectionTitle);
+          isNowExpanding = false;
+        } else {
+          next.add(sectionTitle);
+          isNowExpanding = true;
+        }
+        return next;
+      });
 
-    // If expanding and data not present, fetch it
-    const isExpanding = !expandedSections.has(sectionTitle);
-    if (isExpanding && !sectionFullData[sectionTitle]) {
-       setLoadingSections(prev => new Set(prev).add(sectionTitle));
-       try {
+      if (isNowExpanding && !sectionFullData[sectionTitle]) {
+        setLoadingSections((prev) => {
+            const next = new Set(prev);
+            next.add(sectionTitle);
+            return next;
+        });
+        try {
           const limit = 50;
           let items: any[] = [];
-
-          if (sectionType === "menu") {
-              if (sectionTitle === "For You" && user?.id) {
-                items = await getPreferenceBasedMenuItems(user.id, limit);
-              } else if (sectionTitle === "Popular Picks") {
-                items = await getPopularMenuItems(limit);
-              } else if (sectionTitle === "Budget-Friendly") {
-                items = await getBudgetFriendlyMenuItems(limit);
-              } else {
-                items = await getRandomMenuItems(limit);
-              }
-          } else {
-             if (sectionTitle === "Recommended Spots" && user?.id) {
-                items = await getPreferenceBasedSpots(user.id, limit);
-             } else {
-                items = await getRandomSpots(limit);
-             }
-          }
           
-          setSectionFullData(prev => ({ ...prev, [sectionTitle]: items }));
-       } catch (error) {
-          logger.error(`[ForYou] Error fetching expanded data for ${sectionTitle}:`, error);
-       } finally {
-          setLoadingSections(prev => {
-              const next = new Set(prev);
-              next.delete(sectionTitle);
-              return next;
-          });
-       }
-    }
-  }, [expandedSections, sectionFullData, user?.id]);
+          // ... (Fetch logic same as before)
+           if (sectionType === "menu") {
+            if (sectionTitle === "Recommended Menu" && user?.id) {
+              items = await getPreferenceBasedMenuItems(user.id, limit);
+            } else if (sectionTitle === "Popular Picks") {
+              items = await getPopularMenuItems(limit);
+            } else if (sectionTitle === "Budget-Friendly") {
+              items = await getBudgetFriendlyMenuItems(limit);
+            } else {
+              items = await getRandomMenuItems(limit);
+            }
+          } else {
+            if (sectionTitle === "Recommended Spots" && user?.id) {
+              items = await getPreferenceBasedSpots(user.id, limit);
+              if (!items || items.length === 0) {
+                 // Fallback if preferences yield no results
+                 items = await getRandomSpots(limit);
+              }
+            } else {
+              items = await getRandomSpots(limit);
+            }
+          }
 
-  // Use combined menu + spot recommendations hook
+          setSectionFullData((prev) => ({ ...prev, [sectionTitle]: items }));
+        } catch (error) {
+          logger.error(
+            `[ForYou] Error fetching expanded data for ${sectionTitle}:`,
+            error,
+          );
+        } finally {
+          setLoadingSections((prev) => {
+            const next = new Set(prev);
+            next.delete(sectionTitle);
+            return next;
+          });
+        }
+      }
+    },
+    [sectionFullData, user?.id],
+  );
+
+  const handleToggleMenuSection = useCallback((title: string) => {
+    handleToggleSection(title, "menu");
+  }, [handleToggleSection]);
+
+  const handleToggleSpotSection = useCallback((title: string) => {
+    handleToggleSection(title, "spot");
+  }, [handleToggleSection]);
+
   const {
     sections: forYouSections,
     isLoading: isSectionsLoading,
     refresh: refreshSections,
   } = useMenuRecommendations(user?.id);
 
-  // Store updates hook - shows modal when user opens app with new updates
   const {
     updates: storeUpdates,
     showModal: showUpdatesModal,
     setShowModal: setShowUpdatesModal,
   } = useStoreUpdates(user?.id ?? null);
 
-  // Cleanup on unmount
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
@@ -143,34 +173,21 @@ const RecommendedScreen: React.FC = () => {
     };
   }, []);
 
-  // Check preferences ONCE on mount - Industry standard pattern
   useEffect(() => {
-    // Skip if already checked or no user
     if (!user?.id || hasCheckedPreferences.current) {
       return;
     }
 
     const checkPreferences = async () => {
       try {
-        // Mark as checked immediately (prevents double-check)
         hasCheckedPreferences.current = true;
-
-        logger.log("[ForYou] Checking if user has completed preferences");
-
-        // Single source of truth: check database
         const hasCompletedPrefs = await hasCompletedPreferences(user.id);
         setHasPreferences(hasCompletedPrefs);
 
         if (!hasCompletedPrefs) {
-          logger.log("[ForYou] User needs to complete preferences");
-
-          // Navigate to preferences setup
-          // Use requestAnimationFrame for smooth navigation
-          requestAnimationFrame(() => {
+             requestAnimationFrame(() => {
             router.push("/(tabs)/preferences?firstTime=true");
           });
-        } else {
-          logger.log("[ForYou] User has completed preferences");
         }
       } catch (error) {
         logger.error("[ForYou] Error checking preferences:", error);
@@ -187,36 +204,15 @@ const RecommendedScreen: React.FC = () => {
     setIsRefreshing(false);
   }, [refreshSections, isRefreshing]);
 
-  // Haptic-enabled pull-to-refresh
   const { isRefreshing: isHapticRefreshing, handleRefresh: onRefresh } =
     usePullToRefresh(handleRefresh);
 
-  // Removed handleScroll pagination logic
-
-  // Reset visible sections when data refreshes
-  useEffect(() => {
-    if (forYouSections.length > 0) {
-      // Logic for grid expansion state reset if needed
-      // For now we keep expanded sections as is or could reset them:
-      // setExpandedSections(new Set()); 
-    }
-  }, [forYouSections]);
-
   useFocusEffect(
     useCallback(() => {
-      logger.log("[ForYou] Screen focused, refreshing menu recommendations");
-
-      // Recheck if user has SELECTED preferences (for UI display only)
       if (user?.id) {
         hasSelectedPreferences(user.id).then(setHasPreferences);
       }
-
-      // Refresh recommendations when screen comes into focus
       refreshSections();
-
-      return () => {
-        // Cleanup if needed
-      };
     }, [refreshSections, user?.id]),
   );
 
@@ -233,12 +229,10 @@ const RecommendedScreen: React.FC = () => {
     };
   }, [user, refreshSections]);
 
-  // Handle menu item press - navigate to restaurant detail
   const handleMenuItemPress = useCallback(
     async (item: MenuItem, spotId: string, _spotName: string) => {
       haptics.light();
       try {
-        // Fetch the full restaurant details
         const restaurant = await getDiningSpotById(spotId);
         if (restaurant) {
           setSelectedRestaurant(restaurant);
@@ -251,16 +245,12 @@ const RecommendedScreen: React.FC = () => {
     [],
   );
 
-  // Handle spot press - open restaurant detail
   const handleSpotPress = useCallback((spot: DiningSpot) => {
     haptics.light();
     setSelectedRestaurant(spot);
     setDetailModalVisible(true);
   }, []);
 
-  // Render Handlers removed - using inline component with new props
-
-  // Handle store update press - navigate to the restaurant
   const handleStoreUpdatePress = useCallback(
     async (update: { diningSpotId: string }) => {
       haptics.light();
@@ -278,155 +268,108 @@ const RecommendedScreen: React.FC = () => {
     [setShowUpdatesModal],
   );
 
-  const renderEmptyState = () => (
-    <EmptyState
-      icon="restaurant-outline"
-      title={user ? "No Recommendations Yet" : "Welcome to BudgetWise"}
-      description={
-        user
-          ? "Complete your preferences to discover personalized food spots just for you"
-          : "Sign in to get personalized food spot recommendations"
-      }
-      action={
-        user
-          ? {
-              label: "Set Preferences",
-              onPress: () => router.push("/(tabs)/preferences?firstTime=true"),
-              icon: "options",
-            }
-          : undefined
-      }
-    />
+  // Modern Header Component - Adopted from old-foryou.ts editorial style
+  const StickyHeader = () => (
+    <View style={[styles.header, { backgroundColor: theme.colors.background, borderBottomColor: theme.colors.border }]}>
+        <View style={styles.headerContent}>
+            <View style={{ flex: 1 }}>
+                <Text style={[styles.headerTitle, { color: theme.colors.text }]}>
+                    {hasPreferences ? "For You" : "Discover"}
+                </Text>
+                <Text style={[styles.headerSubtitle, { color: theme.colors.textSecondary }]}>
+                    {hasPreferences ? "Based on your preferences" : "Explore local favorites"}
+                </Text>
+            </View>
+            {user && (
+                <SimplePressable
+                    onPress={() => router.push("/(tabs)/preferences")}
+                    style={[styles.editButton, { backgroundColor: theme.colors.surface }]}
+                >
+                    <Ionicons name="options-outline" size={20} color={theme.colors.primary} />
+                    <Text style={[styles.editButtonText, { color: theme.colors.primary }]}>Edit</Text>
+                </SimplePressable>
+            )}
+        </View>
+    </View>
   );
+
+  const renderSectionItem: ListRenderItem<ForYouSection> = useCallback(({ item, index }) => {
+    const isExpanded = expandedSections.has(item.data.title);
+    const isLoading = loadingSections.has(item.data.title);
+    const expandedData = sectionFullData[item.data.title];
+
+    return item.type === "menu" ? (
+        <MenuRecommendationSectionComponent
+            key={`menu-${item.data.title}`}
+            section={item.data}
+            onItemPress={handleMenuItemPress}
+            isExpanded={isExpanded}
+            isLoadingExpanded={isLoading}
+            expandedData={expandedData}
+            onToggleExpand={handleToggleMenuSection}
+        />
+    ) : (
+        <SpotRecommendationSectionComponent
+            key={`spot-${item.data.title}`}
+            section={item.data}
+            onSpotPress={handleSpotPress}
+            isExpanded={isExpanded}
+            isLoadingExpanded={isLoading}
+            expandedData={expandedData}
+            onToggleExpand={handleToggleSpotSection}
+        />
+    );
+  }, [expandedSections, loadingSections, sectionFullData, handleMenuItemPress, handleToggleMenuSection, handleSpotPress, handleToggleSpotSection]);
+
 
   if (isSectionsLoading && forYouSections.length === 0) {
     return <ForYouSkeleton />;
   }
 
-  // Modified to show ALL sections initially (pagination removed)
-  const visibleSections = forYouSections;
-
-  // Render menu sections view with pagination
-  const renderForYouSectionsView = () => {
-    // Filter sections with data
-    const filteredSections = forYouSections.filter(
-      (section) => section.data.recommendations?.length > 0,
-    );
-
-    // Only show visible sections (pagination)
-    const visibleSections = filteredSections; // Pagination removed
-
-    return (
-      <ScrollView
-        style={styles.sectionsContainer}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.sectionsContent}
-        refreshControl={
-          <RefreshControl
-            refreshing={isHapticRefreshing}
-            onRefresh={onRefresh}
-            tintColor={theme.colors.primary}
-            colors={[theme.colors.primary]}
-          />
-        }
-      >
-        {forYouSections.length > 0 ? (
-          <>
-            {visibleSections.map((section, index) => {
-              const isExpanded = expandedSections.has(section.data.title);
-              const isLoading = loadingSections.has(section.data.title);
-              const expandedData = sectionFullData[section.data.title];
-
-              if (section.type === "menu") {
-                return (
-                  <MenuRecommendationSectionComponent
-                    key={`menu-${section.data.title}-${index}`}
-                    section={section.data}
-                    onItemPress={handleMenuItemPress}
-                    isExpanded={isExpanded}
-                    isLoadingExpanded={isLoading}
-                    expandedData={expandedData}
-                    onToggleExpand={(title) => handleToggleSection(title, "menu")}
-                  />
-                );
-              } else {
-                return (
-                  <SpotRecommendationSectionComponent
-                    key={`spot-${section.data.title}-${index}`}
-                    section={section.data}
-                    onSpotPress={handleSpotPress}
-                    isExpanded={isExpanded}
-                    isLoadingExpanded={isLoading}
-                    expandedData={expandedData}
-                    onToggleExpand={(title) => handleToggleSection(title, "spot")}
-                  />
-                );
-              }
-            })}
-          </>
-        ) : (
-          renderEmptyState()
-        )}
-      </ScrollView>
-    );
-  };
+  // Filter out empty sections
+  const visibleSections = forYouSections.filter(
+      (section) => section.data.recommendations?.length > 0
+  );
 
   return (
-    <View
-      style={[styles.container, { backgroundColor: theme.colors.background }]}
-    >
-      {/* Header with Edit Preferences and View Toggle */}
-      {user ? (
-        <View
-          style={[
-            styles.header,
-            {
-              backgroundColor: theme.colors.background,
-              borderBottomColor: theme.colors.border,
-            },
-          ]}
-        >
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.headerTitle, { color: theme.colors.text }]}>
-              {hasPreferences ? "For You" : "Discover"}
-            </Text>
-            <Text
-              style={[
-                styles.headerSubtitle,
-                { color: theme.colors.textSecondary },
-              ]}
-            >
-              {hasPreferences
-                ? "Based on your preferences"
-                : "Menu items you might like"}
-            </Text>
-          </View>
-
-          <SimplePressable
-            onPress={() => {
-              router.push("/(tabs)/preferences");
-            }}
-            style={[
-              styles.editButton,
-              { backgroundColor: theme.colors.surface },
-            ]}
-          >
-            <Ionicons
-              name="options-outline"
-              size={20}
-              color={theme.colors.primary}
+    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+      <FlashList
+        data={visibleSections}
+        renderItem={renderSectionItem}
+        // @ts-ignore
+        estimatedItemSize={200}
+        contentContainerStyle={styles.listContent}
+        ListHeaderComponent={<StickyHeader />}
+        ListEmptyComponent={
+            <EmptyState
+                icon="restaurant-outline"
+                title={user ? "No Recommendations Yet" : "Welcome to BudgetWise"}
+                description={
+                    user
+                    ? "Complete your preferences to discover personalized food spots just for you"
+                    : "Sign in to get personalized food spot recommendations"
+                }
+                action={
+                    user
+                    ? {
+                        label: "Set Preferences",
+                        onPress: () => router.push("/(tabs)/preferences?firstTime=true"),
+                        icon: "options",
+                        }
+                    : undefined
+                }
             />
-            <Text
-              style={[styles.editButtonText, { color: theme.colors.primary }]}
-            >
-              Edit
-            </Text>
-          </SimplePressable>
-        </View>
-      ) : null}
-
-      {/* For You Sections (Menus + Spots) */}
-      {renderForYouSectionsView()}
+        }
+        refreshControl={
+            <RefreshControl
+                refreshing={isHapticRefreshing}
+                onRefresh={onRefresh}
+                tintColor={theme.colors.primary}
+                colors={[theme.colors.primary]}
+                progressViewOffset={Platform.OS === 'ios' ? 40 : 0}
+            />
+        }
+      />
 
       <Modal
         visible={detailModalVisible}
@@ -445,7 +388,6 @@ const RecommendedScreen: React.FC = () => {
         ) : null}
       </Modal>
 
-      {/* Store Updates Modal - shows when owner updates prices/adds items */}
       {user && (
         <StoreUpdatesModal
           visible={showUpdatesModal}
@@ -460,34 +402,37 @@ const RecommendedScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
+  container: {
+    flex: 1,
+  },
   header: {
-    paddingHorizontal: 24, // Wider padding
-    paddingTop: 60,
-    paddingBottom: 20,
-    borderBottomWidth: 0, // Remove border
-    // We'll use a subtle shadow instead of a hard border
+    paddingHorizontal: 24,
+    paddingTop: Platform.OS === 'ios' ? 70 : 50,
+    paddingBottom: 8,
+    zIndex: 100,
+    borderBottomWidth: 0,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.05,
     shadowRadius: 10,
     elevation: 4,
-    zIndex: 10,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    gap: 12,
+  },
+  headerContent: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'flex-start',
   },
   headerTitle: {
-    fontSize: 34, // Larger, more editorial
+    fontSize: 34,
     fontWeight: "800",
     letterSpacing: -1,
     lineHeight: 40,
   },
   headerSubtitle: {
     fontSize: 15,
-    marginTop: 6,
+    fontWeight: "500",
     opacity: 0.6,
+    marginTop: 6,
     letterSpacing: -0.2,
   },
   editButton: {
@@ -495,9 +440,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 100, // Pill
+    borderRadius: 100,
     gap: 6,
-    // Add Shadow
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
@@ -508,77 +452,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "700",
   },
-  sectionsContainer: {
-    flex: 1,
-  },
-  sectionsContent: {
-    paddingTop: 24, // More breathing room at top
-    paddingBottom: 100, // Extra padding for tab bar
-  },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 40,
-    paddingTop: 80,
-  },
-  emptyIconContainer: {
-    width: 120, // Larger
-    height: 120,
-    borderRadius: 60,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 24,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.15,
-    shadowRadius: 20,
-    elevation: 6,
-  },
-  emptyTitle: {
-    fontSize: 28,
-    fontWeight: "800",
-    marginTop: 0,
-    marginBottom: 12,
-    textAlign: "center",
-    letterSpacing: -0.5,
-  },
-  emptyDescription: {
-    fontSize: 16,
-    textAlign: "center",
-    marginBottom: 40,
-    lineHeight: 26,
-    opacity: 0.7,
-  },
-  preferencesButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 32,
-    paddingVertical: 18,
-    borderRadius: 100, // Pill
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.25,
-    shadowRadius: 16,
-    elevation: 8,
-  },
-  preferencesButtonText: {
-    fontSize: 17,
-    fontWeight: "700",
-    letterSpacing: 0.5,
-  },
-  loadMoreContainer: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 32,
-    marginBottom: 20,
-  },
-  loadMoreText: {
-    fontSize: 14,
-    fontWeight: "600",
-    opacity: 0.5,
+  listContent: {
+    paddingTop: 0,
+    paddingBottom: 100, // Tab bar padding
   },
 });
 
 export default RecommendedScreen;
-

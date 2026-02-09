@@ -3,6 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import { ScrollView, StyleSheet, Text } from "react-native";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { FlashList } from "@shopify/flash-list";
 
 interface ServiceCategory {
   id: string;

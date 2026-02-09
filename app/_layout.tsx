@@ -455,6 +455,13 @@ function RootLayoutNav() {
           }}
         />
         <Stack.Screen
+          name="notifications"
+          options={{
+            presentation: "card",
+            animation: "slide_from_right",
+          }}
+        />
+        <Stack.Screen
           name="submit-spot"
           options={{
             presentation: "card",

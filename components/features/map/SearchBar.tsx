@@ -1,24 +1,24 @@
 import { useSearch } from "@/contexts/SearchContext";
 import {
-  BSU_CENTER,
-  GeocodingFeature,
-  searchPlaces,
+    BSU_CENTER,
+    GeocodingFeature,
+    searchPlaces,
 } from "@/services/mapboxGeocoding";
 import {
-  DiningSpot,
-  searchByBudget,
-  SearchResult,
-  searchWithMenuItems,
+    DiningSpot,
+    searchByBudget,
+    SearchResult,
+    searchWithMenuItems,
 } from "@/services/restaurantService";
 import { useMapLayerStore, useSearchStore } from "@/stores";
 import type { UnifiedSpot } from "@/types";
 import { logger } from "@/utils/logger";
 import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
 } from "react";
 import { Keyboard, TextInput } from "react-native";
 import NoResults from "./search/NoResults";
@@ -40,6 +40,7 @@ interface SearchBarProps {
     longitude: number;
     name: string;
   }) => void; // Callback when a geocoded location is selected
+  onToggleSuggestions?: (visible: boolean) => void; // Callback when suggestions visibility changes
 }
 
 export default function SearchBar({
@@ -51,12 +52,16 @@ export default function SearchBar({
   maxBudget,
   onFilterPress,
   onLocationSelect,
+  onToggleSuggestions,
 }: SearchBarProps) {
   const { searchHistory, addToHistory, removeFromHistory, clearHistory } =
     useSearch();
-  const { activeLayerMode } = useMapLayerStore();
+  const { activeLayerMode, showCampusServices } = useMapLayerStore();
   const { activeFilters } = useSearchStore();
   const [showSuggestions, setShowSuggestions] = useState(false);
+
+
+
   const [showHistory, setShowHistory] = useState(false);
   const [suggestions, setSuggestions] = useState<SearchResult[]>([]);
   const [geocodeResults, setGeocodeResults] = useState<GeocodingFeature[]>([]);
@@ -64,7 +69,13 @@ export default function SearchBar({
   const [isFocused, setIsFocused] = useState(false);
   const [noResults, setNoResults] = useState(false);
   const [displayLimit, setDisplayLimit] = useState(15);
-  const [_hasMoreResults, setHasMoreResults] = useState(false);
+  const [hasMoreResults, setHasMoreResults] = useState(false);
+  const isLoadingMoreRef = useRef(false);
+
+  // Notify parent when any search overlay (suggestions, history, or no results) is visible
+  useEffect(() => {
+    onToggleSuggestions?.(showSuggestions || showHistory || (noResults && budget.trim().length > 0));
+  }, [showSuggestions, showHistory, noResults, budget, onToggleSuggestions]);
 
   // Count active filters for badge
   const activeFilterCount = useMemo(() => {
@@ -116,7 +127,7 @@ export default function SearchBar({
       const spotsToSearch =
         activeLayerMode === "food"
           ? allSpots.filter(
-              (spot) => !("service_category" in spot && spot.service_category),
+              (spot) => spot.spot_type === "dining",
             )
           : allSpots;
 
@@ -270,7 +281,9 @@ export default function SearchBar({
 
   // Enhanced search with debouncing
   const performSearch = useCallback(
-    async (query: string) => {
+    async (query: string, offset: number = 0) => {
+      const isLoadMore = offset > 0;
+      
       if (!query.trim()) {
         setSuggestions([]);
         setGeocodeResults([]);
@@ -280,8 +293,10 @@ export default function SearchBar({
         return;
       }
 
-      setIsSearching(true);
-      setNoResults(false);
+      if (!isLoadMore) {
+        setIsSearching(true);
+        setNoResults(false);
+      }
 
       try {
         const trimmedQuery = query.trim();
@@ -290,6 +305,9 @@ export default function SearchBar({
         if (activeLayerMode === "services") {
           logger.log("[SearchBar] Services mode search:", trimmedQuery);
 
+          // Local search FIRST for services as it's often more accurate for exact names/categories
+          const storeResults = offset === 0 ? performServiceSearch(trimmedQuery) : [];
+          
           const serviceItemResults = (
             await searchWithMenuItems(
               trimmedQuery,
@@ -297,17 +315,23 @@ export default function SearchBar({
               userLocation,
               100,
               50,
-              true,
+              offset,
+              "services",
             )
           ).filter((result) => result.type === "service_item");
+          
+          // Combine: prioritize local store matches then service item matches
+          const combinedResults = offset === 0 ? [...storeResults, ...serviceItemResults] : serviceItemResults;
 
-          const storeResults = performServiceSearch(trimmedQuery);
-          const combinedResults = [...serviceItemResults, ...storeResults];
-
-          setSuggestions(combinedResults);
-          setGeocodeResults([]);
-          setShowSuggestions(combinedResults.length > 0);
-          setNoResults(combinedResults.length === 0);
+          setSuggestions((prev) => isLoadMore ? [...prev, ...combinedResults] : combinedResults);
+          
+          if (offset === 0) {
+             setGeocodeResults([]);
+             setShowSuggestions(combinedResults.length > 0);
+             setNoResults(combinedResults.length === 0);
+          }
+          
+          setHasMoreResults(serviceItemResults.length >= 10);
           setIsSearching(false);
           return;
         }
@@ -322,8 +346,7 @@ export default function SearchBar({
         if (isBudgetOnlySearch) {
           // User entered just a budget amount - search for meals within that budget
           const budgetAmount = parseFloat(budgetOnlyMatch![1]);
-          logger.log("[SearchBar] Budget-only search:", budgetAmount);
-
+          
           // In food mode (which this block is after services early-return),
           // don't include services in budget search
           const includeServices = false;
@@ -332,87 +355,86 @@ export default function SearchBar({
             budgetAmount,
             userLocation,
             50, // More results for budget search
-            includeServices,
+            showCampusServices,
+            offset // Pass offset
           );
         } else {
           // Regular search with optional budget extracted from query
-          // Extract budget from query if it contains numbers (e.g., "chicken 100" -> budget=100)
           const budgetMatch = trimmedQuery.match(/(\d+(?:\.\d{1,2})?)/);
           const searchBudget = budgetMatch
             ? parseFloat(budgetMatch[1])
             : maxBudget;
 
-          // Remove the number from query for text search
           const textQuery = trimmedQuery
             .replace(/[₱]?\d+(?:\.\d{1,2})?/g, "")
             .trim();
 
-          // In food mode, don't include services
-          const includeServices = false;
-
-          // Use enhanced search with menu items
           results = await searchWithMenuItems(
-            textQuery || trimmedQuery, // Use original if no text remains
+            textQuery || trimmedQuery,
             searchBudget,
             userLocation,
-            100, // 100km max distance for much wider search
-            50, // More suggestions
-            includeServices,
+            100,
+            50,
+            offset, // Pass offset
+            activeLayerMode,
           );
 
-          // Also search for places via geocoding (parallel search)
-          // Only search places if query is likely a location (not just food words)
-          const isLikelyLocation =
-            trimmedQuery.length >= 3 &&
-            !/^(food|rice|chicken|pork|beef|fish|siomai|silog|meal|ulam|drinks?|coffee|shake|fries)/i.test(
-              trimmedQuery,
-            );
+          // Only search places on first page
+          if (offset === 0 && !isLoadMore) {
+             const isLikelyLocation =
+               trimmedQuery.length >= 3 &&
+               !/^(food|rice|chicken|pork|beef|fish|siomai|silog|meal|ulam|drinks?|coffee|shake|fries)/i.test(
+                 trimmedQuery,
+               );
 
-          if (isLikelyLocation && onLocationSelect) {
-            try {
-              const geocodeResult = await searchPlaces(
-                trimmedQuery,
-                userLocation || BSU_CENTER,
-              );
-              if (geocodeResult.success && geocodeResult.data.length > 0) {
-                places = geocodeResult.data.slice(0, 3); // Max 3 place results
-                logger.log(
-                  "[SearchBar] Geocoding found:",
-                  places.length,
-                  "places",
-                );
-              }
-            } catch (geoError) {
-              logger.warn("[SearchBar] Geocoding failed:", geoError);
-            }
+             if (isLikelyLocation && onLocationSelect) {
+               try {
+                 const geocodeResult = await searchPlaces(
+                   trimmedQuery,
+                   userLocation || BSU_CENTER,
+                 );
+                 if (geocodeResult.success && geocodeResult.data.length > 0) {
+                   places = geocodeResult.data.slice(0, 3);
+                   setGeocodeResults(places);
+                 } else {
+                   setGeocodeResults([]);
+                 }
+               } catch (geoError) {
+                 logger.warn("[SearchBar] Geocoding failed:", geoError);
+                 setGeocodeResults([]);
+               }
+             }
           }
         }
 
-        // If API search returns no results, try local search as fallback
-        if (results.length === 0 && !isBudgetOnlySearch) {
-          logger.log(
-            "[SearchBar] API returned no results, trying local search",
-          );
-          results = performLocalSearch(query);
+        // Local fallback only on first page and if no API results
+        if (offset === 0 && results.length === 0 && !isBudgetOnlySearch && places.length === 0) {
+           logger.log("[SearchBar] API returned no results, trying local search");
+           results = performLocalSearch(query);
         }
 
-        setSuggestions(results);
-        setGeocodeResults(places);
-        setShowSuggestions(results.length > 0 || places.length > 0);
-        setNoResults(results.length === 0 && places.length === 0);
-        setHasMoreResults(results.length > displayLimit);
-        setDisplayLimit(15); // Reset display limit for new search
+        setSuggestions((prev) => isLoadMore ? [...prev, ...results] : results);
+        
+        if (offset === 0) {
+           setShowSuggestions(results.length > 0 || places.length > 0);
+           setNoResults(results.length === 0 && places.length === 0);
+           setDisplayLimit(15); // Reset display limit
+        }
+        
+        setHasMoreResults(results.length >= 10);
+
       } catch (_error) {
-        // Fallback to local search on error (use service search in services mode)
-        const localResults =
-          activeLayerMode === "services"
-            ? performServiceSearch(query)
-            : performLocalSearch(query);
-        setSuggestions(localResults);
-        setGeocodeResults([]);
-        setShowSuggestions(localResults.length > 0);
-        setNoResults(localResults.length === 0);
-        setHasMoreResults(false);
+        if (!isLoadMore) {
+            const localResults =
+            activeLayerMode === "services"
+                ? performServiceSearch(query)
+                : performLocalSearch(query);
+            setSuggestions(localResults);
+            setGeocodeResults([]);
+            setShowSuggestions(localResults.length > 0);
+            setNoResults(localResults.length === 0);
+            setHasMoreResults(false);
+        }
       } finally {
         setIsSearching(false);
       }
@@ -420,9 +442,6 @@ export default function SearchBar({
     [
       userLocation,
       maxBudget,
-      displayLimit,
-      performLocalSearch,
-      performServiceSearch,
       activeLayerMode,
       onLocationSelect,
     ],
@@ -474,11 +493,17 @@ export default function SearchBar({
       result.restaurant &&
       onRestaurantSelect
     ) {
-      // Add spot_type for UnifiedSpot compatibility
-      onRestaurantSelect({
-        ...result.restaurant,
-        spot_type: "dining",
-      } as UnifiedSpot);
+      // Find the full spot object to ensure we have all required fields for UnifiedSpot
+      const fullSpot = allSpots.find(s => s.id === result.restaurant!.id);
+      if (fullSpot) {
+        onRestaurantSelect(fullSpot);
+      } else {
+        // Fallback for results from API that might not be in allSpots yet
+        onRestaurantSelect({
+          ...result.restaurant,
+          spot_type: "dining",
+        } as UnifiedSpot);
+      }
     } else if (
       result.type === "menu_item" &&
       result.menuItem &&
@@ -489,7 +514,6 @@ export default function SearchBar({
         (spot) => spot.id === result.menuItem!.restaurantId,
       );
       if (restaurant) {
-        // Pass menu item ID for deep linking with spot_type
         onRestaurantSelect(restaurant, result.menuItem.id);
       }
     } else if (
@@ -499,7 +523,11 @@ export default function SearchBar({
     ) {
       const spot = allSpots.find((s) => s.id === result.serviceItem!.spotId);
       if (spot) {
-        onRestaurantSelect(spot);
+        // Pass the highlighted item ID so the map/sheet can show it prominently
+        onRestaurantSelect({
+          ...spot,
+          _highlightedServiceItemId: result.serviceItem.id,
+        } as UnifiedSpot & { _highlightedServiceItemId: string });
       }
     }
 
@@ -508,13 +536,26 @@ export default function SearchBar({
     }, 100);
   };
 
-  const handleLoadMore = useCallback(() => {
-    setDisplayLimit((prev) => {
-      const newLimit = prev + 15;
-      setHasMoreResults(suggestions.length > newLimit);
-      return newLimit;
-    });
-  }, [suggestions.length]);
+  const handleLoadMore = useCallback(async () => {
+    // Prevent multiple simultaneous fetches
+    if (isLoadingMoreRef.current) return;
+    
+    // Don't load if we know there are no more results
+    if (suggestions.length < displayLimit && !hasMoreResults) return;
+
+    isLoadingMoreRef.current = true;
+    const currentCount = suggestions.length;
+    
+    try {
+      await performSearch(budget, currentCount);
+      // Only increase display limit after successful fetch
+      setDisplayLimit((prev) => prev + 15);
+    } catch (error) {
+      logger.error("Error loading more results", error);
+    } finally {
+      isLoadingMoreRef.current = false;
+    }
+  }, [suggestions.length, displayLimit, hasMoreResults, budget, performSearch]);
 
   const handleHistoryItemPress = (query: string) => {
     isSelectingRef.current = true;

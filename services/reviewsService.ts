@@ -1,9 +1,9 @@
 import { LIMITS } from "@/constants/config";
 import {
-  Review,
-  ReviewSortOption,
-  ReviewVote,
-  ReviewWithProfile,
+    Review,
+    ReviewSortOption,
+    ReviewVote,
+    ReviewWithProfile,
 } from "@/types";
 import { logger } from "@/utils/logger";
 import { validateNoProfanity } from "@/utils/profanityFilter";
@@ -14,10 +14,10 @@ import { supabase } from "./supabase";
 
 // Re-export types for backward compatibility
 export type {
-  Review,
-  ReviewSortOption,
-  ReviewVote,
-  ReviewWithProfile,
+    Review,
+    ReviewSortOption,
+    ReviewVote,
+    ReviewWithProfile
 } from "@/types";
 
 // Network check helper - returns error result if offline
@@ -158,6 +158,7 @@ export const createReview = async (
   title?: string,
   comment?: string,
   _visitDate?: string,
+  spotType: "dining" | "campus_service" = "dining",
 ): Promise<{ success: boolean; error?: string; reviewId?: string }> => {
   const offlineError = checkOnline("submit review");
   if (offlineError) return offlineError;
@@ -206,16 +207,31 @@ export const createReview = async (
       })
     : null;
 
+  // Use the correct foreign key column based on spot type
+  const insertData: {
+    user_id: string;
+    rating: number;
+    comment: string | null;
+    dining_spot_id?: string;
+    campus_service_id?: string;
+  } = {
+    user_id: user.id,
+    rating,
+    comment: sanitizedComment,
+  };
+
+  if (spotType === "campus_service") {
+    insertData.campus_service_id = restaurantId;
+  } else {
+    insertData.dining_spot_id = restaurantId;
+  }
+
   const { data, error } = await supabase
     .from("reviews")
-    .insert({
-      user_id: user.id,
-      dining_spot_id: restaurantId,
-      rating,
-      comment: sanitizedComment,
-    })
+    .insert(insertData)
     .select("id")
     .single();
+
 
   if (error) {
     if (error.code === "23505") {
@@ -827,11 +843,13 @@ export const getRestaurantReviewsSorted = async (
   }
 
   // Use the database view for joined data — significantly more efficient
+  // Support both dining spots and campus services by checking both ID columns
   let query = supabase
     .from("reviews_with_profiles")
     .select("*")
-    .eq("dining_spot_id", restaurantId)
+    .or(`dining_spot_id.eq.${restaurantId},campus_service_id.eq.${restaurantId}`)
     .eq("is_visible", true);
+
 
   // Apply sorting
   switch (sortBy) {

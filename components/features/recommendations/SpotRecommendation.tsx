@@ -1,36 +1,34 @@
 /**
- * Spot Recommendation Section Component
+ * Spot Recommendation Component
  *
- * Horizontal scrolling section for DINING SPOT recommendations
- * Used in "For You" tab alongside menu item recommendations
+ * Consolidates Card and Section logic for Dining Spot recommendations.
  */
 
 import OptimizedImage from "@/components/common/OptimizedImage";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import {
-    SpotRecommendation,
-    SpotRecommendationSection,
+  SpotRecommendation,
+  SpotRecommendationSection,
 } from "@/services/menuRecommendationsService";
 import { DiningSpot, formatPriceRange } from "@/services/restaurantService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { isValidImageUrl } from "@/utils/validation";
 import { Ionicons } from "@expo/vector-icons";
+import { FlashList } from "@shopify/flash-list";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { memo, useCallback, useMemo } from "react";
 import {
-    ActivityIndicator,
-    StyleSheet,
-    Text,
-    View,
+  ActivityIndicator,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
-import { FlashList } from "@shopify/flash-list";
-import { FLASHLIST_CONFIG_HORIZONTAL } from "@/utils/performance";
 
 // ============================================================================
 // Types
 // ============================================================================
 
-interface SpotRecommendationSectionProps {
+interface SpotRecommendationProps {
   section: SpotRecommendationSection;
   onSpotPress: (spot: DiningSpot) => void;
   isExpanded?: boolean;
@@ -259,33 +257,33 @@ const SeeAllCard = memo(function SeeAllCard({ onPress, count }: SeeAllCardProps)
       style={[styles.seeAllCard, { backgroundColor: theme.colors.surface }]}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`See all ${count} spots`}
+      accessibilityLabel={`See more ${count} spots`}
     >
       <View style={[styles.seeAllIconCircle, { backgroundColor: theme.colors.primary + "15" }]}>
         <Ionicons name="arrow-forward" size={24} color={theme.colors.primary} />
       </View>
       <Text style={[styles.seeAllText, { color: theme.colors.text }]}>
-        See All
+        See More
       </Text>
       <Text style={[styles.seeAllCount, { color: theme.colors.textSecondary }]}>
-        {count}+ spots
+        +{count - 6} more
       </Text>
     </SimplePressable>
   );
 });
 
 // ============================================================================
-// Spot Recommendation Section
+// Spot Recommendation Main Component
 // ============================================================================
 
-function SpotRecommendationSectionComponent({
+export default function SpotRecommendationComponent({
   section,
   onSpotPress,
   isExpanded,
   isLoadingExpanded,
   expandedData,
   onToggleExpand,
-}: SpotRecommendationSectionProps) {
+}: SpotRecommendationProps) {
   const { theme } = useTheme();
   const iconName = ICON_MAP[section.icon] || "restaurant-outline";
   const flashListRef = React.useRef<any>(null);
@@ -300,7 +298,8 @@ function SpotRecommendationSectionComponent({
   // Scroll to start when collapsing
   React.useEffect(() => {
      if (prevIsExpanded.current && !isExpanded) {
-         flashListRef.current?.scrollToOffset({ offset: 0, animated: true });
+         // Collapsing - instant scroll to avoid layout glitches
+         flashListRef.current?.scrollToOffset({ offset: 0, animated: false });
      }
      prevIsExpanded.current = isExpanded;
   }, [isExpanded]);
@@ -309,11 +308,21 @@ function SpotRecommendationSectionComponent({
     return null;
   }
 
-  const dataToShow = isExpanded && expandedData ? expandedData : section.recommendations;
-  const showSeeAllCard = !isExpanded && section.recommendations.length >= 5;
+  // Initial limit matches the one in for-you (6)
+  const INITIAL_LIMIT = 6;
+  const hasMore = section.recommendations.length > INITIAL_LIMIT;
+
+  // If collapsed, show max 6. If expanded, show everything (or expandedData)
+  const dataToShow = isExpanded 
+    ? (expandedData && expandedData.length > 0 ? expandedData : section.recommendations) 
+    : section.recommendations.slice(0, INITIAL_LIMIT);
+
+  // Only show "See All" if NOT expanded AND we actually have more items than the limit
+  // const showSeeAllCard = !isExpanded && hasMore; // This line is removed
 
   return (
     <View style={styles.section}>
+      {/* Section Header */}
       <View style={styles.sectionHeader}>
         <View style={styles.titleRow}>
           <Ionicons
@@ -342,17 +351,22 @@ function SpotRecommendationSectionComponent({
       <FlashList<SpotRecommendation>
         ref={flashListRef}
         data={dataToShow}
-        renderItem={({ item }) => (
+        extraData={isExpanded}
+        renderItem={useCallback(({ item }: { item: SpotRecommendation }) => (
           <SpotRecommendationCard
             recommendation={item}
             onPress={onSpotPress}
           />
-        )}
-        keyExtractor={(item, index) => item.spot?.id || `spot-rec-${index}`}
-        {...FLASHLIST_CONFIG_HORIZONTAL}
+        ), [onSpotPress])}
+        keyExtractor={useCallback((item: SpotRecommendation, index: number) => item.spot?.id || `spot-rec-${index}`, [])}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        // @ts-ignore
+        estimatedItemSize={240}
         contentContainerStyle={styles.scrollContent}
         decelerationRate="fast"
-        snapToInterval={168}
+        snapToInterval={186}
+        ListHeaderComponent={<View style={{ width: 20 }} />}
         ListFooterComponent={
           <>
             {/* Loading Indicator if expanding */}
@@ -363,7 +377,7 @@ function SpotRecommendationSectionComponent({
             )}
 
             {/* See All Card (if collapsed) */}
-            {!isExpanded && showSeeAllCard && onToggleExpand && (
+            {!isExpanded && hasMore && onToggleExpand && (
               <SeeAllCard onPress={handleToggle} count={section.recommendations.length} />
             )}
 
@@ -379,6 +393,7 @@ function SpotRecommendationSectionComponent({
                     <Text style={[styles.seeAllText, { color: theme.colors.text }]}>Show Less</Text>
                 </SimplePressable>
             )}
+            <View style={{ width: 40 }} />
           </>
         }
       />
@@ -392,11 +407,13 @@ function SpotRecommendationSectionComponent({
 
 const styles = StyleSheet.create({
   section: {
-    marginBottom: 32,
+    marginTop: 0,
+    marginBottom: 16,
+    paddingBottom: 0,
   },
   sectionHeader: {
     paddingHorizontal: 24,
-    marginBottom: 16,
+    marginBottom: 4,
   },
   titleRow: {
     flexDirection: "row",
@@ -417,14 +434,11 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   scrollContent: {
-    paddingHorizontal: 24,
-    paddingVertical: 8,
-    gap: 16,
-    paddingRight: 40,
+    paddingVertical: 4,
   },
   loadingCard: {
     width: 160,
-    height: 180,
+    height: 190,
     marginRight: 12,
     borderRadius: 20,
     justifyContent: "center",
@@ -432,6 +446,7 @@ const styles = StyleSheet.create({
   },
   card: {
     width: 170,
+    height: 220,
     borderRadius: 20,
     overflow: "hidden",
     borderWidth: 0,
@@ -440,6 +455,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 10,
     elevation: 4,
+    marginRight: 16,
   },
   imageContainer: {
     width: "100%",
@@ -564,7 +580,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     padding: 16,
-    minHeight: 180,
+    height: 220,
+    marginRight: 16,
   },
   seeAllIconCircle: {
     width: 56,
@@ -584,5 +601,3 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
 });
-
-export default SpotRecommendationSectionComponent;

@@ -73,7 +73,7 @@ export function BasicInfoForm({
         name="foodCategory"
         render={({ field: { onChange, value } }) => (
           <ThemedInput
-            label="Food Category"
+            label="Food Category *"
             placeholder="e.g., Filipino, Chinese, Japanese, Street Food"
             value={value}
             onChangeText={onChange}

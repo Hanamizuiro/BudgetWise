@@ -10,6 +10,7 @@ import { SubmissionsList } from "@/components/features/submit-spot/SubmissionsLi
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   SpotSubmissionFormData,
@@ -242,6 +243,7 @@ export default function SubmitSpotScreen() {
       image_url: imageUrl,
       logo_image: null,
       accepts_gcash: data.accepts_gcash || false,
+      price_range: 1,
     };
 
     const result = await submitDiningSpot(submissionData);
@@ -310,6 +312,11 @@ export default function SubmitSpotScreen() {
       style={[styles.container, { backgroundColor: colors.background }]}
     >
       {AlertComponent}
+
+      <PageHeader
+        title="Submit a Spot"
+        subtitle="Share a dining spot with the community"
+      />
 
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}

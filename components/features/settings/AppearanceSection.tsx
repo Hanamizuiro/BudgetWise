@@ -1,13 +1,14 @@
 import { ThemedCard, ThemedSwitch, ThemedText } from "@/components/ui/ThemedComponents";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { useThemeCompat, useThemeStore, type ThemeStore } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
 export default function AppearanceSection() {
-  const { theme, toggleTheme, isDark } = useTheme();
-  const colors = theme.colors;
+  const isDark = useThemeStore((state: ThemeStore) => state.isDark);
+  const colors = useThemeStore((state: ThemeStore) => state.theme.colors);
+  const { toggleTheme } = useThemeCompat();
 
   return (
     <Animated.View entering={FadeInDown.delay(100).springify()} style={styles.section}>

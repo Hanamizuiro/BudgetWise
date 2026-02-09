@@ -10,8 +10,8 @@ import { TIMING } from "@/constants/config";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { useMapFocus } from "@/contexts/MapFocusContext";
 import {
-  subscribeToDiningSpotsChanges,
-  unsubscribeChannel,
+    subscribeToDiningSpotsChanges,
+    unsubscribeChannel,
 } from "@/services/realtimeSync";
 import { DiningSpot, getDiningSpotById } from "@/services/restaurantService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
@@ -22,12 +22,12 @@ import { Ionicons } from "@expo/vector-icons";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import React, { useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
-  Animated,
-  Linking,
-  StyleSheet,
-  Text,
-  View,
+    ActivityIndicator,
+    Animated,
+    Linking,
+    StyleSheet,
+    Text,
+    View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -249,8 +249,8 @@ export default function RestaurantDetailScreen({
   };
 
   const handleReviewSuccess = async () => {
-    // Wait a bit for database trigger to complete
-    await new Promise((resolve) => setTimeout(resolve, TIMING.ANIMATION_LONG));
+    // Wait for database to process the review
+    await new Promise((resolve) => setTimeout(resolve, 1200));
 
     // Refresh spot data - only update rating fields to preserve other data
     const updatedSpot = await getDiningSpotById(spot.id);
@@ -273,6 +273,11 @@ export default function RestaurantDetailScreen({
 
     // Trigger reviews list refresh
     setRefreshKey((prev) => prev + 1);
+
+    // Schedule a second refresh to catch any delayed database updates
+    setTimeout(() => {
+      setRefreshKey((prev) => prev + 1);
+    }, 2000);
 
     setEditingReview(null);
     setActiveTab("reviews");
@@ -311,6 +316,7 @@ export default function RestaurantDetailScreen({
               },
             ]
           : []),
+        { id: "reviews" as TabType, label: "Reviews", icon: "star-outline" },
       ]
     : allTabs;
 
@@ -541,6 +547,7 @@ export default function RestaurantDetailScreen({
         restaurantId={spot.id}
         restaurantName={spot.name}
         existingReview={editingReview}
+        spotType={isCampusService ? "campus_service" : "dining"}
         onClose={() => {
           setReviewFormVisible(false);
           setEditingReview(null);

@@ -144,15 +144,8 @@ export const MapLayerToggle: React.FC<MapLayerToggleProps> = ({
         color="#3F51B5"
         disabled={disabled}
       />
-      <ToggleSwitch
-        label="3D Buildings"
-        icon="cube"
-        isOn={show3DBuildings}
-        onToggle={toggle3DBuildings}
-        color="#607D8B"
-        disabled={disabled}
-      />
     </View>
+
   );
 };
 

@@ -2,6 +2,7 @@ import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { FlashList } from "@shopify/flash-list";
 
 interface NoResultsProps {
   query: string;

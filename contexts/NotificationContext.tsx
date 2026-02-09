@@ -8,6 +8,7 @@
  * - Navigation on notification tap
  */
 
+import type { UserNotification } from "@/services/notificationService";
 import {
   addNotificationReceivedListener,
   addNotificationResponseListener,
@@ -18,7 +19,6 @@ import {
   savePushToken,
   setBadgeCount,
 } from "@/services/notificationService";
-import type { UserNotification } from "@/services/notificationService";
 import { logger } from "@/utils/logger";
 import { useRouter } from "expo-router";
 import React, {
@@ -162,7 +162,7 @@ export function NotificationProvider({
             "[NotificationContext] Using in-app notifications only (push not configured)",
           );
         }
-        
+
         // Always refresh unread count - in-app notifications work regardless of push
         await refreshUnreadCount();
       } catch (error: any) {

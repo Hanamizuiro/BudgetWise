@@ -20,16 +20,22 @@ export interface MenuRecommendation {
   item: MenuItem;
   spotName: string;
   spotId: string;
-  spotImage?: string | null; // Fallback image from the spot
-  reason: string;
+  spotImage?: string | null;
+  reason?: string;
   score: number;
 }
 
 export interface SpotRecommendation {
   spot: DiningSpot;
-  reason: string;
+  reason?: string;
   score: number;
 }
+
+/**
+ * Generic Recommendation and RecommendationSection types for UI usage
+ */
+export type Recommendation = SpotRecommendation;
+export type RecommendationSection = SpotRecommendationSection;
 
 export interface MenuRecommendationSection {
   title: string;
@@ -72,12 +78,14 @@ function calculateMenuScore(
   item: MenuItem,
   factors: {
     categoryMatch?: boolean;
+    sectionMatch?: boolean;
     priceMatch?: boolean;
     isPopular?: boolean;
   },
 ): number {
   let score = 50;
 
+  if (factors.sectionMatch) score += 50; // High priority for section match
   if (factors.categoryMatch) score += 30;
   if (factors.priceMatch) score += 20;
   if (factors.isPopular) score += 15;
@@ -98,6 +106,7 @@ async function fetchAllMenuItems(): Promise<
     spot_name: string;
     spot_id: string;
     spot_image?: string | null;
+    spot_category?: string;
   })[]
 > {
   try {
@@ -109,25 +118,43 @@ async function fetchAllMenuItems(): Promise<
         dining_spots!inner (
           id,
           name,
-          image_url
+          image_url,
+          food_category
+        ),
+        menu_sections (
+          name
         )
       `,
       )
       .eq("is_available", true)
-      .limit(500);
+      .limit(2000);
 
     if (error) {
       logger.error("[MenuRecommendations] Error fetching menu items:", error);
       return [];
     }
 
-    return (data || []).map((item) => ({
-      ...item,
-      spot_name: (item.dining_spots as { name: string })?.name || "Unknown",
-      spot_id: (item.dining_spots as { id: string })?.id || item.dining_spot_id,
-      spot_image:
-        (item.dining_spots as { image_url: string | null })?.image_url || null,
-    }));
+    return (data || []).map((item) => {
+      // Supabase returns relations as objects if many-to-one, but check array just in case
+      let sectionName = "";
+      if (item.menu_sections) {
+        if (Array.isArray(item.menu_sections)) {
+          sectionName = (item.menu_sections[0] as any)?.name || "";
+        } else {
+          sectionName = (item.menu_sections as any)?.name || "";
+        }
+      }
+
+      return {
+        ...item,
+        spot_name: (item.dining_spots as { name: string })?.name || "Unknown",
+        spot_id: (item.dining_spots as { id: string })?.id || item.dining_spot_id,
+        spot_image:
+          (item.dining_spots as { image_url: string | null })?.image_url || null,
+        spot_category: (item.dining_spots as { food_category: string })?.food_category || "",
+        section_name: sectionName,
+      };
+    });
   } catch (error) {
     logger.error("[MenuRecommendations] Exception fetching menu items:", error);
     return [];
@@ -139,7 +166,7 @@ async function fetchAllMenuItems(): Promise<
  */
 export async function getPreferenceBasedMenuItems(
   userId: string,
-  limit: number = 10,
+  limit: number = 8,
 ): Promise<MenuRecommendation[]> {
   try {
     const preferences = await loadPreferences(userId);
@@ -151,35 +178,47 @@ export async function getPreferenceBasedMenuItems(
     if (allItems.length === 0) return [];
 
     // Match items based on category preferences
-    const matchedItems = allItems.filter((item) => {
+    const itemMatches = allItems.map((item) => {
       const itemName = item.name?.toLowerCase() || "";
       const itemDesc = item.description?.toLowerCase() || "";
-      const dietaryTags = (item.dietary_tags || []).map((t) => t.toLowerCase());
+      const sectionName = (item as any).section_name || "";
+      const spotCategory = (item as any).spot_category || "";
+      
+      const sectionMatch = categoryMatches(sectionName, preferences);
+      const spotMatch = categoryMatches(spotCategory, preferences);
 
-      return preferences.some((pref) => {
-        const prefLower = pref.toLowerCase();
-        return (
-          itemName.includes(prefLower) ||
-          itemDesc.includes(prefLower) ||
-          dietaryTags.includes(prefLower)
-        );
-      });
+      const matched = sectionMatch.matches || spotMatch.matches;
+      
+      let matchedPreference = sectionMatch.matchedPreference || spotMatch.matchedPreference || "";
+      let matchedField = sectionMatch.matches ? "Menu Section" : "Spot Category";
+
+      return { item, matched, sectionMatch: sectionMatch.matches, matchedPreference, matchedField };
     });
 
+    const filteredItems = itemMatches.filter((m) => m.matched);
+
     // Score and sort
-    const recommendations = matchedItems.map((item) => ({
+    const recommendations = filteredItems.map(({ item, sectionMatch, matchedPreference, matchedField }) => ({
       item,
-      spotName: item.spot_name,
-      spotId: item.spot_id,
-      spotImage: item.spot_image,
-      reason: `Matches your preferences`,
+      spotName: (item as any).spot_name,
+      spotId: (item as any).spot_id,
+      spotImage: (item as any).spot_image,
+      reason: matchedPreference ? `Matches your '${matchedPreference}' interest in ${matchedField}` : "",
       score: calculateMenuScore(item, {
         categoryMatch: true,
+        sectionMatch,
         isPopular: item.is_popular,
       }),
     }));
 
-    return recommendations.sort((a, b) => b.score - a.score).slice(0, limit);
+    // Deduplicate by item ID
+    const uniqueRecommendations = Array.from(
+      new Map(recommendations.map((r) => [r.item.id, r])).values(),
+    );
+
+    return uniqueRecommendations
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit);
   } catch (error) {
     logger.error(
       "[MenuRecommendations] Error getting preference-based items:",
@@ -218,7 +257,7 @@ export async function getBudgetFriendlyMenuItems(
       return [];
     }
 
-    return (data || []).map((item) => ({
+    const recommendations: MenuRecommendation[] = (data || []).map((item) => ({
       item,
       spotName: (item.dining_spots as { name: string })?.name || "Unknown",
       spotId: (item.dining_spots as { id: string })?.id || item.dining_spot_id,
@@ -227,6 +266,12 @@ export async function getBudgetFriendlyMenuItems(
       reason: `₱${item.price} • Great value`,
       score: calculateMenuScore(item, { priceMatch: true }),
     }));
+
+    // Deduplicate by item ID
+    const uniqueMap = new Map<string, MenuRecommendation>();
+    recommendations.forEach((r) => uniqueMap.set(r.item.id, r));
+    return Array.from(uniqueMap.values());
+
   } catch (error) {
     logger.error(
       "[MenuRecommendations] Exception fetching budget items:",
@@ -267,7 +312,7 @@ export async function getPopularMenuItems(
       return [];
     }
 
-    return (data || []).map((item) => ({
+    const recommendations: MenuRecommendation[] = (data || []).map((item) => ({
       item,
       spotName: (item.dining_spots as { name: string })?.name || "Unknown",
       spotId: (item.dining_spots as { id: string })?.id || item.dining_spot_id,
@@ -276,6 +321,12 @@ export async function getPopularMenuItems(
       reason: `Popular at ${(item.dining_spots as { name: string })?.name || "this spot"}`,
       score: calculateMenuScore(item, { isPopular: true }),
     }));
+
+    // Deduplicate by item ID
+    const uniqueMap = new Map<string, MenuRecommendation>();
+    recommendations.forEach((r) => uniqueMap.set(r.item.id, r));
+    return Array.from(uniqueMap.values());
+
   } catch (error) {
     logger.error(
       "[MenuRecommendations] Exception fetching popular items:",
@@ -317,7 +368,7 @@ export async function getRandomMenuItems(
     const shuffled = shuffleArray(data || []);
     const randomItems = shuffled.slice(0, limit);
 
-    return randomItems.map((item) => ({
+    const recommendations: MenuRecommendation[] = randomItems.map((item) => ({
       item,
       spotName: (item.dining_spots as { name: string })?.name || "Unknown",
       spotId: (item.dining_spots as { id: string })?.id || item.dining_spot_id,
@@ -326,6 +377,11 @@ export async function getRandomMenuItems(
       reason: `Try something new!`,
       score: 50,
     }));
+
+    // Deduplicate by item ID
+    const uniqueMap = new Map<string, MenuRecommendation>();
+    recommendations.forEach((r) => uniqueMap.set(r.item.id, r));
+    return Array.from(uniqueMap.values());
   } catch (error) {
     logger.error(
       "[MenuRecommendations] Exception fetching random items:",
@@ -352,6 +408,57 @@ function normalizeCategory(category: string): string[] {
     .filter(Boolean);
   return parts;
 }
+
+/**
+ * Check if a spot's food category matches any user preference
+ * Handles partial matches and common variations
+ */
+function categoryMatches(
+  categoryToCheck: string,
+  preferences: string[],
+): { matches: boolean; matchedPreference?: string } {
+  if (!categoryToCheck) return { matches: false };
+  
+  const categoryLower = categoryToCheck.toLowerCase();
+  
+  for (const pref of preferences) {
+    const prefLower = pref.toLowerCase();
+    
+    // 1. Direct match or strict word boundary
+    const regex = new RegExp(`\\b${prefLower}\\b`, 'i');
+    if (regex.test(categoryToCheck)) {
+      return { matches: true, matchedPreference: pref };
+    }
+
+    // 2. Partial inclusion (safer for things like "Rice Meals" matching "Rice")
+    if (categoryLower.includes(prefLower)) {
+       return { matches: true, matchedPreference: pref };
+    }
+
+    // 3. Reverse inclusion (e.g. "Coffee & Tea" matches "Coffee")
+    if (prefLower.includes(categoryLower)) {
+        return { matches: true, matchedPreference: pref };
+    }
+    
+    // 4. Common variations / Synonyms
+    if (prefLower === 'coffee' && (categoryLower.includes('drink') || categoryLower.includes('beverage') || categoryLower.includes('cafe'))) {
+        return { matches: true, matchedPreference: pref };
+    }
+    if ((prefLower === 'drinks' || prefLower === 'beverages') && (categoryLower.includes('coffee') || categoryLower.includes('juice') || categoryLower.includes('shake'))) {
+        return { matches: true, matchedPreference: pref };
+    }
+     if (prefLower === 'meals' && (categoryLower.includes('rice') || categoryLower.includes('chicken') || categoryLower.includes('pork') || categoryLower.includes('beef'))) {
+        return { matches: true, matchedPreference: pref };
+    }
+  }
+
+  return { matches: false };
+}
+
+/**
+ * Check if a spot's food category matches any user preference
+ * Uses strict matching: the food_category must contain or equal one of the preferences
+ */
 
 /**
  * Check if a spot's food category matches any user preference
@@ -404,14 +511,8 @@ export async function getPreferenceBasedSpots(
   try {
     const preferences = await loadPreferences(userId);
     if (preferences.length === 0) {
-      logger.log("[MenuRecommendations] No preferences found for user");
       return [];
     }
-
-    logger.log(
-      "[MenuRecommendations] User preferences:",
-      preferences.join(", "),
-    );
 
     // Fetch dining spots
     const { data, error } = await supabase
@@ -426,35 +527,52 @@ export async function getPreferenceBasedSpots(
     }
 
     // Strict matching: only match based on food_category field
-    const matchedSpots: { spot: DiningSpot; matchedPref: string }[] = [];
+    const matchedSpots = (data || []).map((spot) => {
+      const foodCategory = spot.food_category?.toLowerCase() || "";
+      const spotName = spot.name?.toLowerCase() || "";
+      
+      let matchedPreference = "";
+      let matchedField = "";
 
-    for (const spot of data || []) {
-      const matchResult = categoryMatchesPreferences(
-        spot.food_category,
-        preferences,
-      );
-      if (matchResult.matches) {
-        matchedSpots.push({
-          spot: spot as DiningSpot,
-          matchedPref: matchResult.matchedPreference || "",
-        });
-      }
-    }
+      const matched = preferences.some((pref) => {
+        const prefLower = pref.toLowerCase();
+        const regex = new RegExp(`\\b${prefLower}\\b`, 'i');
 
-    logger.log(
-      `[MenuRecommendations] Found ${matchedSpots.length} spots matching preferences`,
-    );
+        // 1. Category Match (Primary for spots)
+        if (regex.test(foodCategory)) {
+          matchedPreference = pref;
+          matchedField = "Category";
+          return true;
+        }
+
+        // 2. Name Match (Secondary)
+        if (regex.test(spotName)) {
+           matchedPreference = pref;
+           matchedField = "Store Name";
+           return true; 
+        }
+
+        return false;
+      });
+
+      return { spot: spot as DiningSpot, matched, matchedPreference, matchedField };
+    });
+
+    const filteredSpots = matchedSpots.filter(m => m.matched);
 
     // Score and sort - include matched preference in reason
-    const recommendations = matchedSpots.map(({ spot, matchedPref }) => ({
+    const recommendations = filteredSpots.map(({ spot, matchedPreference, matchedField }) => ({
       spot,
-      reason: matchedPref
-        ? `${matchedPref} • Matches your preferences`
-        : "Matches your preferences",
+      reason: matchedPreference ? `Matches your '${matchedPreference}' interest in ${matchedField}` : "",
       score: 70 + (spot.average_rating || 0) * 5,
     }));
 
-    return recommendations.sort((a, b) => b.score - a.score).slice(0, limit);
+    // Deduplicate by spot ID
+    const uniqueRecommendations = Array.from(
+      new Map(recommendations.map((r) => [r.spot.id, r])).values(),
+    );
+
+    return uniqueRecommendations.sort((a, b) => b.score - a.score).slice(0, limit);
   } catch (error) {
     logger.error(
       "[MenuRecommendations] Error getting preference spots:",
@@ -575,23 +693,39 @@ export async function getAllForYouSections(
   try {
     // 1. "For You" menu items based on preferences
     if (userId) {
-      const preferenceItems = await getPreferenceBasedMenuItems(userId, 8);
+      // Fetch up to 50 items so the "See More" count is more meaningful
+      const preferenceItems = await getPreferenceBasedMenuItems(userId, 50);
       if (preferenceItems.length > 0) {
         sections.push({
           type: "menu",
           data: {
-            title: "For You",
+            title: "Recommended Menu",
             subtitle: "Menu items you'll love",
             icon: "sparkles",
             recommendations: preferenceItems,
           },
         });
+      } else {
+        // Fallback: Use random menu items if no preferences match
+        const randomItems = await getRandomMenuItems(9);
+        if (randomItems.length > 0) {
+             sections.push({
+              type: "menu",
+              data: {
+                title: "Recommended Menu",
+                subtitle: "Menu items you'll love",
+                icon: "sparkles",
+                recommendations: randomItems,
+              },
+            });
+        }
       }
     }
 
     // 2. Stores matching preferences
     if (userId) {
-      const preferenceSpots = await getPreferenceBasedSpots(userId, 6);
+      // Fetch up to 50 spots
+      const preferenceSpots = await getPreferenceBasedSpots(userId, 50); 
       if (preferenceSpots.length > 0) {
         sections.push({
           type: "spot",
@@ -602,6 +736,20 @@ export async function getAllForYouSections(
             recommendations: preferenceSpots,
           },
         });
+      } else {
+        // Fallback: Use random spots if no preferences match
+        const randomSpots = await getRandomSpots(7);
+        if (randomSpots.length > 0) {
+             sections.push({
+              type: "spot",
+              data: {
+                title: "Recommended Spots",
+                subtitle: "Stores matching your taste",
+                icon: "restaurant",
+                recommendations: randomSpots,
+              },
+            });
+        }
       }
     }
 
@@ -634,7 +782,7 @@ export async function getAllForYouSections(
     }
 
     // 5. Discover random stores
-    const randomSpots = await getRandomSpots(6);
+    const randomSpots = await getRandomSpots(7);
     if (randomSpots.length > 0) {
       sections.push({
         type: "spot",
@@ -665,7 +813,8 @@ export async function getAllForYouSections(
   } catch (error) {
     logger.error(
       "[MenuRecommendations] Error getting all for you sections:",
-      error,
+      error instanceof Error ? error.message : JSON.stringify(error) || error,
+      { stack: error instanceof Error ? error.stack : undefined },
     );
     return [];
   }

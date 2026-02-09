@@ -76,48 +76,48 @@ export const useThemeStore = create<ThemeStore>()(
       themeMode: "auto",
       systemColorScheme: getSystemScheme(),
       isHydrated: false,
-
-      // Computed values (recalculated on access)
-      // Note: Prefer using external selectors (selectIsDark, selectTheme) for better reactivity
-      get isDark(): boolean {
-        const { themeMode, systemColorScheme } = get();
-        return themeMode === "auto"
-          ? systemColorScheme === "dark"
-          : themeMode === "dark";
-      },
-
-      get theme(): Theme {
-        // Compute isDark inline to avoid getter-calling-getter issues in Zustand
-        const { themeMode, systemColorScheme } = get();
-        const isDark =
-          themeMode === "auto"
-            ? systemColorScheme === "dark"
-            : themeMode === "dark";
-        return createTheme(isDark);
-      },
+      isDark: getSystemScheme() === "dark",
+      theme: createTheme(getSystemScheme() === "dark"),
 
       // Actions
       setThemeMode: (mode: ThemeMode) => {
         logger.log("[ThemeStore] Setting theme mode:", mode);
-        set({ themeMode: mode });
+        const { systemColorScheme } = get();
+        const isDark =
+          mode === "auto" ? systemColorScheme === "dark" : mode === "dark";
+        set({
+          themeMode: mode,
+          isDark,
+          theme: createTheme(isDark),
+        });
       },
 
       toggleTheme: () => {
-        // Compute isDark directly instead of using the getter
-        // This avoids Zustand getter evaluation issues
         const { themeMode, systemColorScheme } = get();
-        const isDark =
+        const currentIsDark =
           themeMode === "auto"
             ? systemColorScheme === "dark"
             : themeMode === "dark";
-        const newMode = isDark ? "light" : "dark";
+        const newMode = currentIsDark ? "light" : "dark";
+        const newIsDark = !currentIsDark;
+
         logger.log("[ThemeStore] Toggling theme to:", newMode);
-        set({ themeMode: newMode });
+        set({
+          themeMode: newMode,
+          isDark: newIsDark,
+          theme: createTheme(newIsDark),
+        });
       },
 
       updateSystemColorScheme: (scheme: "light" | "dark") => {
         logger.log("[ThemeStore] System color scheme changed:", scheme);
-        set({ systemColorScheme: scheme });
+        const { themeMode } = get();
+        const isDark = themeMode === "auto" ? scheme === "dark" : themeMode === "dark";
+        set({
+          systemColorScheme: scheme,
+          isDark,
+          theme: createTheme(isDark),
+        });
       },
 
       setHydrated: () => {
@@ -131,11 +131,22 @@ export const useThemeStore = create<ThemeStore>()(
         themeMode: state.themeMode,
       }),
       onRehydrateStorage: () => (state) => {
-        state?.setHydrated();
-        logger.log(
-          "[ThemeStore] Hydrated from storage, mode:",
-          state?.themeMode,
-        );
+        if (state) {
+          const { themeMode, systemColorScheme } = state;
+          const isDark =
+            themeMode === "auto" ? systemColorScheme === "dark" : themeMode === "dark";
+          
+          state.isDark = isDark;
+          state.theme = createTheme(isDark);
+          state.setHydrated();
+          
+          logger.log(
+            "[ThemeStore] Hydrated from storage, resolved isDark:",
+            isDark,
+            "mode:",
+            themeMode,
+          );
+        }
       },
     },
   ),

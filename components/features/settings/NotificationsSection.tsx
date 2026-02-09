@@ -56,7 +56,7 @@ export default function NotificationsSection({
           <ThemedSwitch
             value={preferences.priceChangeAlerts}
             onValueChange={(v) => onPreferenceChange("priceChangeAlerts", v)}
-            disabled={!pushSupported || loading}
+            disabled={loading}
           />
         </View>
 
@@ -85,7 +85,7 @@ export default function NotificationsSection({
           <ThemedSwitch
             value={preferences.favoriteSpotAlerts}
             onValueChange={(v) => onPreferenceChange("favoriteSpotAlerts", v)}
-            disabled={!pushSupported || loading}
+            disabled={loading}
           />
         </View>
 
@@ -114,7 +114,7 @@ export default function NotificationsSection({
           <ThemedSwitch
             value={preferences.newMenuAlerts}
             onValueChange={(v) => onPreferenceChange("newMenuAlerts", v)}
-            disabled={!pushSupported || loading}
+            disabled={loading}
           />
         </View>
 
@@ -143,7 +143,7 @@ export default function NotificationsSection({
           <ThemedSwitch
             value={preferences.newRestaurantAlerts}
             onValueChange={(v) => onPreferenceChange("newRestaurantAlerts", v)}
-            disabled={!pushSupported || loading}
+            disabled={loading}
           />
         </View>
       </ThemedCard>

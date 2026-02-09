@@ -11,7 +11,6 @@ DECLARE
   v_dining_spot_id UUID;
   v_min_price NUMERIC;
   v_max_price NUMERIC;
-  v_price_range INTEGER;
   v_price_range_text TEXT;
 BEGIN
   -- Determine which dining_spot_id to update
@@ -39,18 +38,7 @@ BEGIN
   WHERE dining_spot_id = v_dining_spot_id
     AND price > 0;
 
-  -- Determine price range tier based on min price
-  -- Tier 1: ₱0-100, Tier 2: ₱101-300, Tier 3: ₱301-600, Tier 4: ₱601+
-  IF v_min_price IS NOT NULL THEN
-    IF v_min_price <= 100 THEN
-      v_price_range := 1;
-    ELSIF v_min_price <= 300 THEN
-      v_price_range := 2;
-    ELSIF v_min_price <= 600 THEN
-      v_price_range := 3;
-    ELSE
-      v_price_range := 4;
-    END IF;
+    -- (v_price_range tier logic removed as column no longer exists)
 
     -- Format price range text
     IF v_min_price = v_max_price THEN
@@ -60,7 +48,6 @@ BEGIN
     END IF;
   ELSE
     -- No menu items with valid prices - reset to null
-    v_price_range := NULL;
     v_price_range_text := NULL;
   END IF;
 
@@ -69,7 +56,6 @@ BEGIN
   SET 
     min_price = v_min_price,
     max_price = v_max_price,
-    price_range = v_price_range,
     price_range_text = v_price_range_text,
     updated_at = NOW()
   WHERE id = v_dining_spot_id;

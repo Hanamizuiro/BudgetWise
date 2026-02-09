@@ -7,14 +7,14 @@ import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
-  subscribeToReviewsChanges,
-  unsubscribeChannel,
+    subscribeToReviewsChanges,
+    unsubscribeChannel,
 } from "@/services/realtimeSync";
 import {
-  deleteReview,
-  getRestaurantReviewsSorted,
-  ReviewSortOption,
-  ReviewWithProfile,
+    deleteReview,
+    getRestaurantReviewsSorted,
+    ReviewSortOption,
+    ReviewWithProfile,
 } from "@/services/reviewsService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
@@ -25,12 +25,12 @@ import { FlashList } from "@shopify/flash-list";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
+    ActivityIndicator,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    View,
 } from "react-native";
 
 interface ReviewsTabProps {
@@ -112,12 +112,13 @@ export default function ReviewsTab({
         "[ReviewsTab] Review changed, refreshing reviews:",
         payload.eventType,
       );
-      // Only refresh if the change is for this restaurant
+      // Only refresh if the change is for this restaurant (check both dining_spot_id and campus_service_id)
       const reviewData = (payload.new || payload.old) as any;
-      if (reviewData && reviewData.dining_spot_id === restaurantId) {
+      if (reviewData && (reviewData.dining_spot_id === restaurantId || reviewData.campus_service_id === restaurantId)) {
         fetchReviews();
       }
     });
+
 
     realtimeChannelsRef.current = [reviewsChannel];
 

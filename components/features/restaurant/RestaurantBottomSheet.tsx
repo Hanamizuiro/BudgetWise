@@ -7,38 +7,38 @@ import ReviewForm from "@/components/features/reviews/ReviewForm";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import {
-  subscribeToDiningSpotsChanges,
-  subscribeToReviewsChanges,
-  unsubscribeChannel,
+    subscribeToDiningSpotsChanges,
+    subscribeToReviewsChanges,
+    unsubscribeChannel,
 } from "@/services/realtimeSync";
 import { DiningSpot, getDiningSpotById } from "@/services/restaurantService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
-  CampusServiceWithHighlight,
-  DiningSpotWithHighlight,
-  Review,
-  UnifiedSpot,
-  UnifiedSpotWithHighlight,
+    CampusServiceWithHighlight,
+    DiningSpotWithHighlight,
+    Review,
+    UnifiedSpot,
+    UnifiedSpotWithHighlight,
 } from "@/types";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import React, {
-  memo,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
+    memo,
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
 } from "react";
 import {
-  ActivityIndicator,
-  Animated,
-  Linking,
-  StyleSheet,
-  Text,
-  View,
+    ActivityIndicator,
+    Animated,
+    Linking,
+    StyleSheet,
+    Text,
+    View,
 } from "react-native";
 
 // Constants for collapsing header
@@ -395,7 +395,9 @@ function RestaurantBottomSheet({
           <View style={styles.headerLeft}>
             <Text
               style={[styles.name, { color: theme.colors.text }]}
-              numberOfLines={2}
+              numberOfLines={3}
+              adjustsFontSizeToFit
+              minimumFontScale={0.7}
             >
               {spot.name}
             </Text>
@@ -577,7 +579,9 @@ function RestaurantBottomSheet({
           setEditingReview(null);
         }}
         onSuccess={handleReviewSuccess}
+        spotType={"service_category" in spot ? "campus_service" : "dining"}
       />
+
 
       <ReportModal
         visible={reportModalVisible}

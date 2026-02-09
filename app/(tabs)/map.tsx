@@ -1,7 +1,7 @@
+// Cache breaker: Forced re-bundle to resolve deleted component issue
 import FilterSheet, {
   FilterSheetRef,
 } from "@/components/features/map/FilterSheet";
-import IsochroneLayer from "@/components/features/map/IsochroneLayer";
 import LongPressLocationPopup, {
   LongPressLocation,
 } from "@/components/features/map/LongPressLocationPopup";
@@ -32,7 +32,7 @@ import {
   getCampusServicesForMap,
   getDiningSpotsOffline,
 } from "@/services/restaurantService";
-import { useMapLayerStore } from "@/stores";
+import { useMapLayerStore, useSearchStore } from "@/stores";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
   LineStringGeometry,
@@ -47,6 +47,7 @@ import {
   clusterCircleColor,
   clusterCircleRadius,
   convertToGeoJSON,
+  SPIDER_OFFSETS,
 } from "@/utils/mapClustering";
 import { Ionicons } from "@expo/vector-icons";
 import BottomSheet from "@gorhom/bottom-sheet";
@@ -207,6 +208,7 @@ const MapScreen: React.FC = () => {
   // Layer visibility from store - persisted via MMKV
   const { showFoodSpots, showCampusServices, show3DBuildings } =
     useMapLayerStore();
+  const { isSearching } = useSearchStore();
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null); // GPS accuracy in meters
   const [userHeading, setUserHeading] = useState<number | null>(null); // Compass heading
   const [isRerouting, setIsRerouting] = useState(false); // Show rerouting state
@@ -218,12 +220,12 @@ const MapScreen: React.FC = () => {
   const [showLongPressPopup, setShowLongPressPopup] = useState(false); // Show dropped pin popup
 
   // Walk radius (isochrone) visibility toggle
-  const [showWalkRadius, setShowWalkRadius] = useState(false);
   // Offline map settings modal
   const [showOfflineMapModal, setShowOfflineMapModal] = useState(false);
   // Track if filter sheet is open to prevent overlapping with restaurant sheet
   const [isFilterSheetOpen, setIsFilterSheetOpen] = useState(false);
   const isFilterSheetOpenRef = useRef(false); // Ref for immediate access in callbacks
+  const [isSearchOverlayVisible, setIsSearchOverlayVisible] = useState(false);
 
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
   const isMountedRef = useRef(true);
@@ -1542,8 +1544,10 @@ const MapScreen: React.FC = () => {
         setTotalRouteDuration(totalDuration);
         setDistanceToDestination(totalDistance);
         setEstimatedTimeRemaining(totalDuration);
+        // console.log(`[Map] Isochrone loaded: ${data.features.length} contours`);
         setFullRouteGeometry(routeGeometry);
         setRouteGeoJSON(routeFeature);
+        // console.log(`[IsochroneLayer] Loaded ${data.features.length} contours`);
         setNavigationDestination(destinationSpot);
         setIsNavigating(true);
         setDistanceFromRoute(0);
@@ -1873,28 +1877,6 @@ const MapScreen: React.FC = () => {
             />
           ) : null}
 
-          {/* Walk Radius Isochrone Layer - Shows reachable areas within walking time */}
-          {isMapReady && ShapeSource && FillLayer && LineLayer ? (
-            <IsochroneLayer
-              userLocation={userLocation}
-              visible={showWalkRadius ? !isNavigating : undefined}
-              minutes={[5, 10, 15]}
-              profile="walking"
-              ShapeSource={ShapeSource}
-              FillLayer={FillLayer}
-              LineLayer={LineLayer}
-              onLoad={(data) => {
-                logger.log(
-                  "[Map] Isochrone loaded:",
-                  data.features.length,
-                  "contours",
-                );
-              }}
-              onError={(error) => {
-                logger.error("[Map] Isochrone error:", error);
-              }}
-            />
-          ) : null}
 
           {/* Render enhanced walking route with 3D effect */}
           {isMapReady && routeGeoJSON && routeGeoJSON.geometry ? (
@@ -2068,8 +2050,8 @@ const MapScreen: React.FC = () => {
               id="diningSpotsClustered"
               shape={spotsGeoJSON}
               cluster={true}
-              clusterRadius={70}
-              clusterMaxZoomLevel={16}
+              clusterRadius={40}
+              clusterMaxZoomLevel={17.5}
               onPress={(e: {
                 features:
                   | { geometry: unknown; properties: unknown }[]
@@ -2099,7 +2081,7 @@ const MapScreen: React.FC = () => {
                 filter={["has", "point_count"]}
                 style={{
                   textField: ["get", "point_count_abbreviated"],
-                  textSize: 14,
+                  textSize: 8,
                   textColor: "#FFFFFF",
                   textFont: ["DIN Pro Bold", "Arial Unicode MS Bold"],
                   textAllowOverlap: true,
@@ -2107,67 +2089,82 @@ const MapScreen: React.FC = () => {
                 }}
               />
 
-              {/* Individual unclustered point circles - Clean minimal design */}
-              {/* Selection indicator - subtle outer ring for selected marker */}
-              <CircleLayer
-                id="unclusteredPointsOuter"
-                filter={[
-                  "all",
-                  ["!", ["has", "point_count"]],
-                  ["==", ["get", "id"], selectedSpot?.id || ""],
-                ]}
-                style={{
-                  // Subtle glow ring around selected marker
-                  circleColor: [
-                    "case",
-                    ["==", ["get", "spotType"], "campus_service"],
-                    "rgba(63, 81, 181, 0.2)",
-                    "rgba(76, 175, 80, 0.2)",
-                  ],
-                  circleRadius: 16,
-                  circlePitchAlignment: "map",
-                }}
-              />
+                  {/* Use multiple layers for spiderfy since data-driven translate is not supported in Circle/Symbol layers */}
+                  {SPIDER_OFFSETS.map((offset: [number, number], index: number) => [
+                      /* Selection indicator - subtle outer ring */
+                      <CircleLayer
+                        key={`unclusteredPointsOuter-${index}`}
+                        id={`unclusteredPointsOuter-${index}`}
+                        filter={[
+                          "all",
+                          ["!", ["has", "point_count"]],
+                          ["==", ["coalesce", ["get", "overlapIndex"], 0], index],
+                          ["==", ["get", "id"], selectedSpot?.id || ""],
+                        ]}
+                        style={{
+                          circleColor: [
+                            "case",
+                            ["==", ["get", "spotType"], "campus_service"],
+                            "rgba(63, 81, 181, 0.25)",
+                            "rgba(76, 175, 80, 0.25)",
+                          ],
+                          circleRadius: 18,
+                          circleBlur: 0.4,
+                          circlePitchAlignment: "map",
+                          circleTranslate: [offset[0], offset[1]],
+                        }}
+                      />,
 
-              {/* Main marker circles - white fill with colored stroke */}
-              <CircleLayer
-                id="unclusteredPoints"
-                filter={["!", ["has", "point_count"]]}
-                style={{
-                  circleColor: "#FFFFFF",
-                  circleRadius: 10,
-                  circleStrokeWidth: 2,
-                  circleStrokeColor: [
-                    "case",
-                    ["==", ["get", "spotType"], "campus_service"],
-                    "#42A5F5", // Blue for utility
-                    "#4CAF50", // Green for food
-                  ],
-                  circlePitchAlignment: "map",
-                }}
-              />
+                      /* Main marker circles - white fill with colored stroke */
+                      <CircleLayer
+                        key={`unclusteredPoints-${index}`}
+                        id={`unclusteredPoints-${index}`}
+                        filter={[
+                          "all",
+                          ["!", ["has", "point_count"]],
+                          ["==", ["coalesce", ["get", "overlapIndex"], 0], index],
+                        ]}
+                        style={{
+                          circleColor: "#FFFFFF",
+                          circleRadius: 6.5,
+                          circleStrokeWidth: 2.5,
+                          circleStrokeColor: [
+                            "case",
+                            ["==", ["get", "spotType"], "campus_service"],
+                            "#42A5F5",
+                            "#4CAF50",
+                          ],
+                          circlePitchAlignment: "map",
+                          circleTranslate: [offset[0], offset[1]],
+                        }}
+                      />,
 
-              {/* Icons in the center of markers */}
-              <SymbolLayer
-                id="markerIcons"
-                filter={["!", ["has", "point_count"]]}
-                style={{
-                  iconImage: [
-                    "case",
-                    ["==", ["get", "spotType"], "campus_service"],
-                    "utility-icon",
-                    "food-icon",
-                  ],
-                  // Slightly larger so icons remain visible inside the marker circle
-                  iconSize: 0.028,
-                  // Turn off overlapping icons (enable collision detection)
-                  iconAllowOverlap: false,
-                  iconIgnorePlacement: false,
-                  // If icons are optional, Mapbox may drop them aggressively under collisions.
-                  iconOptional: false,
-                  symbolSortKey: ["-", 5, ["get", "averageRating"]],
-                }}
-              />
+                      /* Icons in the center of markers */
+                      <SymbolLayer
+                        key={`markerIcons-${index}`}
+                        id={`markerIcons-${index}`}
+                        filter={[
+                          "all",
+                          ["!", ["has", "point_count"]],
+                          ["==", ["coalesce", ["get", "overlapIndex"], 0], index],
+                        ]}
+                        style={{
+                          iconImage: [
+                            "case",
+                            ["==", ["get", "spotType"], "campus_service"],
+                            "utility-icon",
+                            "food-icon",
+                          ],
+                          iconSize: 0.024,
+                          iconAllowOverlap: true,
+                          iconIgnorePlacement: true,
+                          iconTranslate: [offset[0], offset[1]],
+                          iconOptional: false,
+                          iconPadding: 2,
+                          symbolSortKey: ["-", 5, ["get", "averageRating"]],
+                        }}
+                      />
+                  ])}
             </ShapeSource>
           ) : null}
         </>
@@ -2237,6 +2234,7 @@ const MapScreen: React.FC = () => {
             setIsFilterSheetOpen(true);
             filterSheetRef.current?.open();
           }}
+          onToggleSuggestions={setIsSearchOverlayVisible}
         />
       )}
 
@@ -2286,7 +2284,7 @@ const MapScreen: React.FC = () => {
       />
 
       {/* Layer Toggle Controls - Floating switches for Food/Services visibility */}
-      {!isNavigating && !selectedSpot && (
+      {!isNavigating && !selectedSpot && !isSearchOverlayVisible && (
         <MapLayerToggle disabled={isLoadingRoute} />
       )}
 

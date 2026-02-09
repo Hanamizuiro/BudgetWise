@@ -419,8 +419,22 @@ export const spotSubmissionSchema = z.object({
     .string()
     .min(1, "Address is required")
     .min(10, "Please enter a complete address"),
-  latitude: z.number().min(-90).max(90).optional(),
-  longitude: z.number().min(-180).max(180).optional(),
+  latitude: z
+    .string()
+    .refine(
+      (val) => !val || (!isNaN(parseFloat(val)) && parseFloat(val) >= -90 && parseFloat(val) <= 90),
+      "Latitude must be between -90 and 90",
+    )
+    .optional()
+    .or(z.literal("")),
+  longitude: z
+    .string()
+    .refine(
+      (val) => !val || (!isNaN(parseFloat(val)) && parseFloat(val) >= -180 && parseFloat(val) <= 180),
+      "Longitude must be between -180 and 180",
+    )
+    .optional()
+    .or(z.literal("")),
   foodCategory: z.string().min(1, "Please select at least one food category"),
   phone: z
     .string()

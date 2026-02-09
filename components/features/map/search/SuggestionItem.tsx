@@ -1,9 +1,9 @@
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { SearchResult } from "@/services/restaurantService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 interface SuggestionItemProps {
   result: SearchResult;
@@ -185,7 +185,7 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
-    gap: 2,
+    gap: 1,
   },
   header: {
     flexDirection: "row",
@@ -199,12 +199,13 @@ const styles = StyleSheet.create({
   },
   restaurantName: {
     fontSize: 12,
+    marginTop: -1,
   },
   meta: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    marginTop: 2,
+    marginTop: 1,
   },
   price: {
     fontSize: 14,
@@ -227,5 +228,7 @@ const styles = StyleSheet.create({
   matchReason: {
     fontSize: 11,
     marginTop: 2,
+    fontStyle: "italic",
+    opacity: 0.8,
   },
 });

@@ -78,6 +78,8 @@ export default function SettingsScreen() {
     priceDropOnly: false,
     minPriceChangePercent: 5.0,
     favoriteSpotAlerts: true,
+    newMenuAlerts: true,
+    newRestaurantAlerts: true,
     promotionAlerts: true,
     reviewReplies: true,
     quietHoursStart: null,
