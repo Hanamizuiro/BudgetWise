@@ -160,7 +160,7 @@ export default function NotificationsScreen() {
       iconName = "storefront";
       iconColor = theme.colors.teal;
       iconBg = theme.colors.teal + "20";
-      title = "New Eatery Open!";
+      title = "New Stall Open!";
       description = `${item.restaurantName} is now visible`;
     }
 
@@ -297,7 +297,7 @@ export default function NotificationsScreen() {
       <Text
         style={[styles.emptySubtitle, { color: theme.colors.textSecondary }]}
       >
-        {"You'll be notified when menu prices change or new eatery open!"}
+        {"You'll be notified when menu prices change or new stall open!"}
       </Text>
     </Animated.View>
   );

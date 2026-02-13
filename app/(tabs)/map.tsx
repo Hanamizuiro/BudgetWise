@@ -1,9 +1,8 @@
-// Cache breaker: Forced re-bundle to resolve deleted component issue
 import FilterSheet, {
-  FilterSheetRef,
+    FilterSheetRef,
 } from "@/components/features/map/FilterSheet";
 import LongPressLocationPopup, {
-  LongPressLocation,
+    LongPressLocation,
 } from "@/components/features/map/LongPressLocationPopup";
 import MapLayerToggle from "@/components/features/map/MapLayerToggle";
 import NavigationPanel from "@/components/features/map/NavigationPanel";
@@ -22,32 +21,31 @@ import { pathToGeoJSON } from "@/services/astarPathfinding";
 import { getDirections as getMapboxDirections } from "@/services/mapboxDirections";
 import { isOnline } from "@/services/networkDetector";
 import {
-  subscribeToDiningSpotsChanges,
-  subscribeToReviewsChanges,
-  unsubscribeChannel,
+    subscribeToDiningSpotsChanges,
+    subscribeToReviewsChanges,
+    unsubscribeChannel,
 } from "@/services/realtimeSync";
 import {
-  CampusService,
-  DiningSpot,
-  getCampusServicesForMap,
-  getDiningSpotsOffline,
+    CampusService,
+    DiningSpot,
+    getCampusServicesForMap,
+    getDiningSpotsOffline,
 } from "@/services/restaurantService";
-import { useMapLayerStore, useSearchStore } from "@/stores";
+import { useMapLayerStore } from "@/stores";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
-  LineStringGeometry,
-  RouteFeature,
-  RouteStep,
-  UnifiedSpot,
-  UnifiedSpotWithHighlight,
+    LineStringGeometry,
+    RouteFeature,
+    RouteStep,
+    UnifiedSpot,
+    UnifiedSpotWithHighlight,
 } from "@/types";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import {
-  clusterCircleColor,
-  clusterCircleRadius,
-  convertToGeoJSON,
-  SPIDER_OFFSETS,
+    clusterCircleColor,
+    clusterCircleRadius,
+    convertToGeoJSON,
 } from "@/utils/mapClustering";
 import { Ionicons } from "@expo/vector-icons";
 import BottomSheet from "@gorhom/bottom-sheet";
@@ -57,13 +55,14 @@ import Constants from "expo-constants";
 import * as Location from "expo-location";
 import { getDistance } from "geolib";
 import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
 } from "react";
-import { Modal, StyleSheet, Text, View } from "react-native";
+import { Modal, Animated as RNAnimated, StyleSheet, Text, View } from "react-native";
+import IsochroneLayer from "../../components/features/map/IsochroneLayer";
 
 // Initialize Mapbox with error handling, but guard against module load failures so tabs can still register
 const mapboxToken =
@@ -208,7 +207,6 @@ const MapScreen: React.FC = () => {
   // Layer visibility from store - persisted via MMKV
   const { showFoodSpots, showCampusServices, show3DBuildings } =
     useMapLayerStore();
-  const { isSearching } = useSearchStore();
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null); // GPS accuracy in meters
   const [userHeading, setUserHeading] = useState<number | null>(null); // Compass heading
   const [isRerouting, setIsRerouting] = useState(false); // Show rerouting state
@@ -218,14 +216,15 @@ const MapScreen: React.FC = () => {
   const [longPressLocation, setLongPressLocation] =
     useState<LongPressLocation | null>(null); // Long-press dropped pin
   const [showLongPressPopup, setShowLongPressPopup] = useState(false); // Show dropped pin popup
+  const [mapBearing, setMapBearing] = useState(0); // Current map bearing/heading for compass
 
   // Walk radius (isochrone) visibility toggle
+  const [showWalkRadius, setShowWalkRadius] = useState(false);
   // Offline map settings modal
   const [showOfflineMapModal, setShowOfflineMapModal] = useState(false);
   // Track if filter sheet is open to prevent overlapping with restaurant sheet
   const [isFilterSheetOpen, setIsFilterSheetOpen] = useState(false);
   const isFilterSheetOpenRef = useRef(false); // Ref for immediate access in callbacks
-  const [isSearchOverlayVisible, setIsSearchOverlayVisible] = useState(false);
 
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
   const isMountedRef = useRef(true);
@@ -249,6 +248,7 @@ const MapScreen: React.FC = () => {
   const lastRerouteTimeRef = useRef<number>(0); // Timestamp of last reroute to prevent spam
   const smoothedHeadingRef = useRef<number | null>(null); // Smoothed heading for camera rotation
   const filterSheetRef = useRef<FilterSheetRef>(null); // Filter bottom sheet ref
+  const compassRotation = useRef(new RNAnimated.Value(0)).current; // Compass icon rotation
   const REROUTE_COOLDOWN = 5000; // 5 seconds between reroutes
   const REROUTE_THRESHOLD = 30; // 30 meters deviation triggers reroute (tighter than before)
   const ARRIVAL_THRESHOLD = 15; // 15 meters to consider arrived at destination
@@ -1544,10 +1544,8 @@ const MapScreen: React.FC = () => {
         setTotalRouteDuration(totalDuration);
         setDistanceToDestination(totalDistance);
         setEstimatedTimeRemaining(totalDuration);
-        // console.log(`[Map] Isochrone loaded: ${data.features.length} contours`);
         setFullRouteGeometry(routeGeometry);
         setRouteGeoJSON(routeFeature);
-        // console.log(`[IsochroneLayer] Loaded ${data.features.length} contours`);
         setNavigationDestination(destinationSpot);
         setIsNavigating(true);
         setDistanceFromRoute(0);
@@ -1832,6 +1830,18 @@ const MapScreen: React.FC = () => {
         onDidFinishLoadingMap={() => setIsMapReady(true)}
         onDidFinishRenderingFrameFully={() => setIsMapReady(true)}
         onLongPress={handleMapLongPress}
+        onCameraChanged={(event: { properties: { center: number[]; zoom: number; heading: number; pitch: number } }) => {
+          if (event?.properties?.heading !== undefined) {
+            const bearing = event.properties.heading;
+            setMapBearing(bearing);
+            // Animate compass rotation (negative to counter-rotate)
+            RNAnimated.timing(compassRotation, {
+              toValue: -bearing,
+              duration: 150,
+              useNativeDriver: true,
+            }).start();
+          }
+        }}
       >
         <>
           <Camera
@@ -1877,6 +1887,28 @@ const MapScreen: React.FC = () => {
             />
           ) : null}
 
+          {/* Walk Radius Isochrone Layer - Shows reachable areas within walking time */}
+          {isMapReady && ShapeSource && FillLayer && LineLayer ? (
+            <IsochroneLayer
+              userLocation={userLocation}
+              visible={showWalkRadius ? !isNavigating : undefined}
+              minutes={[5, 10, 15]}
+              profile="walking"
+              ShapeSource={ShapeSource}
+              FillLayer={FillLayer}
+              LineLayer={LineLayer}
+              onLoad={(data: any) => {
+                logger.log(
+                  "[Map] Isochrone loaded:",
+                  data.features.length,
+                  "contours",
+                );
+              }}
+              onError={(error: any) => {
+                logger.error("[Map] Isochrone error:", error);
+              }}
+            />
+          ) : null}
 
           {/* Render enhanced walking route with 3D effect */}
           {isMapReady && routeGeoJSON && routeGeoJSON.geometry ? (
@@ -2050,8 +2082,8 @@ const MapScreen: React.FC = () => {
               id="diningSpotsClustered"
               shape={spotsGeoJSON}
               cluster={true}
-              clusterRadius={40}
-              clusterMaxZoomLevel={17.5}
+              clusterRadius={30}
+              clusterMaxZoomLevel={12}
               onPress={(e: {
                 features:
                   | { geometry: unknown; properties: unknown }[]
@@ -2081,7 +2113,7 @@ const MapScreen: React.FC = () => {
                 filter={["has", "point_count"]}
                 style={{
                   textField: ["get", "point_count_abbreviated"],
-                  textSize: 8,
+                  textSize: 14,
                   textColor: "#FFFFFF",
                   textFont: ["DIN Pro Bold", "Arial Unicode MS Bold"],
                   textAllowOverlap: true,
@@ -2089,82 +2121,68 @@ const MapScreen: React.FC = () => {
                 }}
               />
 
-                  {/* Use multiple layers for spiderfy since data-driven translate is not supported in Circle/Symbol layers */}
-                  {SPIDER_OFFSETS.map((offset: [number, number], index: number) => [
-                      /* Selection indicator - subtle outer ring */
-                      <CircleLayer
-                        key={`unclusteredPointsOuter-${index}`}
-                        id={`unclusteredPointsOuter-${index}`}
-                        filter={[
-                          "all",
-                          ["!", ["has", "point_count"]],
-                          ["==", ["coalesce", ["get", "overlapIndex"], 0], index],
-                          ["==", ["get", "id"], selectedSpot?.id || ""],
-                        ]}
-                        style={{
-                          circleColor: [
-                            "case",
-                            ["==", ["get", "spotType"], "campus_service"],
-                            "rgba(63, 81, 181, 0.25)",
-                            "rgba(76, 175, 80, 0.25)",
-                          ],
-                          circleRadius: 18,
-                          circleBlur: 0.4,
-                          circlePitchAlignment: "map",
-                          circleTranslate: [offset[0], offset[1]],
-                        }}
-                      />,
+              {/* Individual unclustered point circles - Clean minimal design */}
+              {/* Selection indicator - subtle outer ring for selected marker */}
+              <CircleLayer
+                id="unclusteredPointsOuter"
+                filter={[
+                  "all",
+                  ["!", ["has", "point_count"]],
+                  ["==", ["get", "id"], selectedSpot?.id || ""],
+                ]}
+                style={{
+                  // Subtle glow ring around selected marker
+                  circleColor: [
+                    "case",
+                    ["==", ["get", "spotType"], "campus_service"],
+                    "rgba(63, 81, 181, 0.25)",
+                    "rgba(76, 175, 80, 0.25)",
+                  ],
+                  circleRadius: 22,
+                  circleBlur: 0.4,
+                  circlePitchAlignment: "map",
+                }}
+              />
 
-                      /* Main marker circles - white fill with colored stroke */
-                      <CircleLayer
-                        key={`unclusteredPoints-${index}`}
-                        id={`unclusteredPoints-${index}`}
-                        filter={[
-                          "all",
-                          ["!", ["has", "point_count"]],
-                          ["==", ["coalesce", ["get", "overlapIndex"], 0], index],
-                        ]}
-                        style={{
-                          circleColor: "#FFFFFF",
-                          circleRadius: 6.5,
-                          circleStrokeWidth: 2.5,
-                          circleStrokeColor: [
-                            "case",
-                            ["==", ["get", "spotType"], "campus_service"],
-                            "#42A5F5",
-                            "#4CAF50",
-                          ],
-                          circlePitchAlignment: "map",
-                          circleTranslate: [offset[0], offset[1]],
-                        }}
-                      />,
+              {/* Main marker circles - white fill with colored stroke */}
+              <CircleLayer
+                id="unclusteredPoints"
+                filter={["!", ["has", "point_count"]]}
+                style={{
+                  circleColor: "#FFFFFF",
+                  circleRadius: 14,
+                  circleStrokeWidth: 2.5,
+                  circleStrokeColor: [
+                    "case",
+                    ["==", ["get", "spotType"], "campus_service"],
+                    "#42A5F5", // Blue for utility
+                    "#4CAF50", // Green for food
+                  ],
+                  circlePitchAlignment: "map",
+                }}
+              />
 
-                      /* Icons in the center of markers */
-                      <SymbolLayer
-                        key={`markerIcons-${index}`}
-                        id={`markerIcons-${index}`}
-                        filter={[
-                          "all",
-                          ["!", ["has", "point_count"]],
-                          ["==", ["coalesce", ["get", "overlapIndex"], 0], index],
-                        ]}
-                        style={{
-                          iconImage: [
-                            "case",
-                            ["==", ["get", "spotType"], "campus_service"],
-                            "utility-icon",
-                            "food-icon",
-                          ],
-                          iconSize: 0.024,
-                          iconAllowOverlap: true,
-                          iconIgnorePlacement: true,
-                          iconTranslate: [offset[0], offset[1]],
-                          iconOptional: false,
-                          iconPadding: 2,
-                          symbolSortKey: ["-", 5, ["get", "averageRating"]],
-                        }}
-                      />
-                  ])}
+              {/* Icons in the center of markers */}
+              <SymbolLayer
+                id="markerIcons"
+                filter={["!", ["has", "point_count"]]}
+                style={{
+                  iconImage: [
+                    "case",
+                    ["==", ["get", "spotType"], "campus_service"],
+                    "utility-icon",
+                    "food-icon",
+                  ],
+                  // Slightly larger so icons remain visible inside the marker circle
+                  iconSize: 0.032,
+                  // Allow overlapping so all markers are always visible
+                  iconAllowOverlap: true,
+                  iconIgnorePlacement: true,
+                  iconOptional: true,
+                  iconPadding: 2,
+                  symbolSortKey: ["-", 5, ["get", "averageRating"]],
+                }}
+              />
             </ShapeSource>
           ) : null}
         </>
@@ -2234,7 +2252,6 @@ const MapScreen: React.FC = () => {
             setIsFilterSheetOpen(true);
             filterSheetRef.current?.open();
           }}
-          onToggleSuggestions={setIsSearchOverlayVisible}
         />
       )}
 
@@ -2284,8 +2301,40 @@ const MapScreen: React.FC = () => {
       />
 
       {/* Layer Toggle Controls - Floating switches for Food/Services visibility */}
-      {!isNavigating && !selectedSpot && !isSearchOverlayVisible && (
+      {!isNavigating && !selectedSpot && (
         <MapLayerToggle disabled={isLoadingRoute} />
+      )}
+
+      {/* Compass Button - Resets map bearing to North */}
+      {!isNavigating && Math.abs(mapBearing) > 1 && (
+        <SimplePressable
+          style={[styles.compassButton, { backgroundColor: theme.colors.surface }]}
+          onPress={() => {
+            haptics.light();
+            safeSetCamera({
+              heading: 0,
+              animationDuration: 300,
+            });
+          }}
+          accessible
+          accessibilityLabel="Reset map orientation to North"
+          accessibilityHint="Tap to re-orient the map facing North"
+        >
+          <RNAnimated.View
+            style={{
+              transform: [
+                {
+                  rotate: compassRotation.interpolate({
+                    inputRange: [-360, 360],
+                    outputRange: ["-360deg", "360deg"],
+                  }),
+                },
+              ],
+            }}
+          >
+            <Ionicons name="compass-outline" size={22} color={theme.colors.text} />
+          </RNAnimated.View>
+        </SimplePressable>
       )}
 
       {/* Offline Map Settings Modal */}
@@ -2566,6 +2615,24 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(66, 133, 244, 0.2)",
     borderWidth: 1,
     borderColor: "rgba(66, 133, 244, 0.4)",
+  },
+  compassButton: {
+    position: "absolute",
+    top: 170,
+    right: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 5,
+    borderWidth: 1,
+    borderColor: "rgba(0,0,0,0.05)",
+    zIndex: 9999,
   },
 });
 

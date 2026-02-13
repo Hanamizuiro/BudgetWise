@@ -133,7 +133,7 @@ export default function NotificationsSection({
             </View>
             <View style={styles.settingContent}>
               <ThemedText variant="body" weight="medium">
-                New Eatery Openings
+                New Stall Openings
               </ThemedText>
               <ThemedText variant="small" color="secondary">
                 Discover new spots matching your taste

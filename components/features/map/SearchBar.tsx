@@ -316,7 +316,7 @@ export default function SearchBar({
               100,
               50,
               offset,
-              "services",
+              "services"
             )
           ).filter((result) => result.type === "service_item");
           
@@ -336,8 +336,8 @@ export default function SearchBar({
           return;
         }
 
-        // Check if the query is just a budget number (e.g., "100", "50", "₱200")
-        const budgetOnlyMatch = trimmedQuery.match(/^[₱]?(\d+(?:\.\d{1,2})?)$/);
+        // Check if the query is just a budget number (e.g., "100", "50", "₱200", "50 pesos")
+        const budgetOnlyMatch = trimmedQuery.match(/^[₱]?(\d+(?:\.\d{1,2})?)(\s*(pesos?|php))?$/i);
         const isBudgetOnlySearch = budgetOnlyMatch !== null;
 
         let results: SearchResult[] = [];

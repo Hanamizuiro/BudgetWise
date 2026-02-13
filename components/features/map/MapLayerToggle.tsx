@@ -16,7 +16,7 @@ import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useRef } from "react";
-import { Animated, Pressable, StyleSheet, View, ViewStyle } from "react-native";
+import { Animated, Pressable, StyleSheet, Text, View, ViewStyle } from "react-native";
 
 interface MapLayerToggleProps {
   /** Custom container style */
@@ -94,9 +94,17 @@ const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
       >
         <Ionicons
           name={icon}
-          size={16}
+          size={14}
           color={isOn ? "#fff" : theme.colors.textSecondary}
         />
+        <Text
+          style={[
+            styles.toggleLabel,
+            { color: isOn ? "#fff" : theme.colors.textSecondary },
+          ]}
+        >
+          {label}
+        </Text>
       </Pressable>
     </Animated.View>
   );
@@ -160,17 +168,24 @@ const styles = StyleSheet.create({
     zIndex: 10000,
   },
   toggleButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    height: 34,
+    paddingHorizontal: 10,
+    borderRadius: 17,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 4,
     borderWidth: 2,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
     shadowRadius: 4,
     elevation: 5,
+  },
+  toggleLabel: {
+    fontSize: 11,
+    fontWeight: "600",
+    letterSpacing: 0.2,
   },
   toggleButtonDisabled: {
     opacity: 0.5,

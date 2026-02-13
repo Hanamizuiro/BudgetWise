@@ -21,7 +21,7 @@ export function FormHeader({ onBack }: FormHeaderProps) {
         <Ionicons name="arrow-back" size={24} color={colors.text} />
       </SimplePressable>
       <ThemedText variant="h4" weight="bold">
-        New Eatery
+        New Stall
       </ThemedText>
       <View style={{ width: 40 }} />
     </View>

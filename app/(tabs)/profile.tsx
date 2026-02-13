@@ -497,7 +497,7 @@ export default function ProfileScreen() {
               </SimplePressable>
             )}
 
-            {/* Submit Eatery - Only if user doesn't have an approved spot */}
+            {/* Pop-up Stall Application - Only if user doesn't have an approved spot */}
             {!hasApprovedSpot && (
               <SimplePressable
                 style={styles.actionRow}
@@ -517,7 +517,7 @@ export default function ProfileScreen() {
                 </View>
                 <View style={styles.infoContent}>
                   <ThemedText variant="body" weight="medium">
-                    Submit Eatery
+                    Pop-up Stall Application
                   </ThemedText>
                   <ThemedText variant="small" color="secondary">
                     Share your favorite spots

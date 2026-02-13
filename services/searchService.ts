@@ -117,7 +117,22 @@ export const searchByBudget = async (
         return item;
       });
 
-      results.sort((a, b) => (a.distance || 999) - (b.distance || 999));
+      results.sort((a, b) => {
+        // Priority 1: Price closeness to budget (for menu items)
+        // We want exact matches (diff = 0) at the top
+        if (a.menuItem && b.menuItem) {
+          const diffA = Math.abs((a.menuItem.price || 0) - budget);
+          const diffB = Math.abs((b.menuItem.price || 0) - budget);
+          
+          // If price difference is significant (> 1 peso), sort by price proximity
+          if (Math.abs(diffA - diffB) > 1) {
+            return diffA - diffB;
+          }
+        }
+
+        // Priority 2: Distance
+        return (a.distance || 999) - (b.distance || 999);
+      });
     }
 
     return results;
@@ -136,158 +151,84 @@ export const searchWithMenuItems = async (
   userLocation?: { latitude: number; longitude: number },
   _maxDistanceKm: number = 10,
   limit: number = 50,
-  offset: number = 0,
-  layerMode: "food" | "services" | "both" = "food",
+  _offset: number = 0,
+  _activeLayerMode: "food" | "services" | "both" = "food",
 ): Promise<SearchResult[]> => {
-  const includeDining = layerMode === "food" || layerMode === "both";
-  const includeServices = layerMode === "services" || layerMode === "both";
-
   try {
-    // 1. Search for Spots (Dining and/or Campus Services)
-    let spots: any[] = [];
-    
-    if (includeDining) {
-      const { data: diningSpots, error } = await supabase
-        .from("dining_spots")
-        .select("*")
-        .or(`name.ilike.%${query}%,description.ilike.%${query}%,food_category.ilike.%${query}%`)
-        .range(offset, offset + limit - 1);
-      
-      if (error) logger.error("[Search] Dining spots error:", error);
-      if (diningSpots) {
-        spots = [...spots, ...diningSpots.map(s => ({ ...s, spot_type: 'dining' }))];
-      }
+    // Query dining spots directly (the search_dining_spots RPC was removed
+    // because it referenced the dropped price_range column).
+    let spotsQuery = supabase
+      .from("dining_spots")
+      .select("*")
+      .or(
+        `name.ilike.%${query}%,description.ilike.%${query}%,food_category.ilike.%${query}%`,
+      )
+      .limit(limit);
+
+    const { data: spots, error: spotsError } = await spotsQuery;
+
+    if (spotsError) {
+      logger.error("[Search] Spots search error:", spotsError);
     }
 
-    if (includeServices) {
-      const { data: serviceSpots, error } = await supabase
-        .from("campus_services")
-        .select("*")
-        .or(`name.ilike.%${query}%,description.ilike.%${query}%,service_category.ilike.%${query}%`)
-        .range(offset, offset + limit - 1);
-      
-      if (error) logger.error("[Search] Service spots error:", error);
-      if (serviceSpots) {
-        spots = [...spots, ...serviceSpots.map(s => ({ ...s, spot_type: 'campus_service' }))];
-      }
+    // Also search menu items
+    let menuQuery = supabase
+      .from("menu_items")
+      .select(
+        "id, name, description, price, calories, is_popular, dining_spot_id, dining_spots(id, name, latitude, longitude, average_rating, food_category, price_range_text, image_url, logo_image)",
+      )
+      .or(`name.ilike.%${query}%,description.ilike.%${query}%`)
+      .limit(limit);
+
+    if (maxBudget !== undefined) {
+      menuQuery = menuQuery.lte("price", maxBudget);
     }
 
-    // 2. Search for Items (Menu and/or Service Items)
-    let itemsResults: any[] = [];
-    
-    if (includeDining) {
-      let menuQuery = supabase
-        .from("menu_items")
-        .select("id, name, description, price, calories, is_popular, dining_spot_id, dining_spots(id, name, latitude, longitude, average_rating, food_category, price_range_text, image_url, logo_image)")
-        .or(`name.ilike.%${query}%,description.ilike.%${query}%`)
-        .range(offset, offset + limit - 1);
+    const { data: menuItems, error: menuError } = await menuQuery;
 
-      if (maxBudget !== undefined) menuQuery = menuQuery.lte("price", maxBudget);
-
-      const { data, error } = await menuQuery;
-      if (error) logger.error("[Search] Menu search error:", error);
-      if (data) {
-        itemsResults = [...itemsResults, ...data.map(i => ({ ...i, item_type: 'menu' }))];
-      }
-    }
-
-    if (includeServices) {
-      const { data, error } = await supabase
-        .from("service_items")
-        .select("id, name, description, price, category, campus_service_id, campus_services(id, name, latitude, longitude, average_rating, service_category, image_url, logo_image)")
-        .or(`name.ilike.%${query}%,description.ilike.%${query}%,category.ilike.%${query}%`)
-        .range(offset, offset + limit - 1);
-      
-      if (error) logger.error("[Search] Service items error:", error);
-      if (data) {
-        itemsResults = [...itemsResults, ...data.map(i => ({ ...i, item_type: 'service' }))];
-      }
+    if (menuError) {
+      logger.error("[Search] Menu search error:", menuError);
     }
 
     const results: SearchResult[] = [];
-    const queryLower = query.toLowerCase();
 
     // Add spot results
     if (spots) {
       for (const spot of spots) {
-        let score = 0.5;
-        const nameLower = spot.name.toLowerCase();
-
-        if (nameLower === queryLower) score = 2.0;
-        else if (nameLower.startsWith(queryLower)) score = 1.5;
-        else if (nameLower.includes(queryLower)) score = 1.0;
-
         results.push({
-          type: spot.spot_type === "campus_service" ? "service_item" : "restaurant",
-          relevanceScore: score,
-          restaurant: { 
-            ...spot, 
-            matchReason: score >= 1.0 ? "Name match" : "Description match" 
-          } as any,
+          type: "restaurant",
+          relevanceScore: 1,
+          restaurant: { ...spot, matchReason: "Name/description match" },
         });
       }
     }
 
-    // Add item results (menu or service items)
-    if (itemsResults) {
-      for (const item of itemsResults) {
-        const isService = item.item_type === 'service';
-        const spot = isService ? item.campus_services : item.dining_spots;
-        let score = isService ? 0.45 : 0.4;
-        const nameLower = item.name.toLowerCase();
-
-        if (nameLower === queryLower) score = 1.8;
-        else if (nameLower.startsWith(queryLower)) score = 1.4;
-        else if (nameLower.includes(queryLower)) score = 0.9;
-
-        if (isService) {
-          results.push({
-            type: "service_item",
-            relevanceScore: score,
-            serviceItem: {
-              id: item.id,
-              name: item.name,
-              description: item.description,
-              price: item.price,
-              category: item.category,
-              spotName: spot?.name || "",
-              spotId: item.campus_service_id,
-              matchReason: score >= 0.9 ? "Service name match" : "Service description match",
-            },
-            restaurant: spot ? { 
-              ...spot, 
-              spot_type: "campus_service", 
-              matchReason: "Has matching service" 
-            } as any : undefined,
-          });
-        } else {
-          results.push({
-            type: "menu_item",
-            relevanceScore: score,
-            menuItem: {
-              id: item.id,
-              name: item.name,
-              description: item.description,
-              price: item.price,
-              calories: item.calories,
-              is_popular: item.is_popular,
-              restaurantName: spot?.name || "",
-              restaurantId: item.dining_spot_id,
-              matchReason: score >= 0.9 ? "Menu item name match" : "Menu item description match",
-            },
-            restaurant: spot ? { 
-              ...spot, 
-              spot_type: "dining", 
-              matchReason: "Has matching menu item" 
-            } as any : undefined,
-          });
-        }
+    // Add menu item results
+    if (menuItems) {
+      for (const item of menuItems as any[]) {
+        const restaurant = item.dining_spots as any;
+        results.push({
+          type: "menu_item",
+          relevanceScore: 0.8,
+          menuItem: {
+            id: item.id,
+            name: item.name,
+            description: item.description,
+            price: item.price,
+            calories: item.calories,
+            is_popular: item.is_popular,
+            restaurantName: restaurant?.name || "",
+            restaurantId: item.dining_spot_id,
+            matchReason: "Menu item match",
+          },
+          restaurant: restaurant
+            ? { ...restaurant, matchReason: "Has matching menu item" }
+            : undefined,
+        });
       }
     }
 
     // Sort by relevance then distance
-    results.sort((a: SearchResult, b: SearchResult) => b.relevanceScore - a.relevanceScore);
-
     if (userLocation) {
       for (const result of results) {
         if (result.restaurant) {

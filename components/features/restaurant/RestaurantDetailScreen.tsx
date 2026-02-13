@@ -74,10 +74,10 @@ export default function RestaurantDetailScreen({
   // Scroll animation
   const scrollY = useRef(new Animated.Value(0)).current;
 
-  // Animated header height based on scroll
-  const headerHeight = scrollY.interpolate({
+  // Animated header translateY to collapse the hero (native-driver friendly)
+  const headerTranslateY = scrollY.interpolate({
     inputRange: [0, HEADER_SCROLL_DISTANCE],
-    outputRange: [HEADER_MAX_HEIGHT, HEADER_MIN_HEIGHT],
+    outputRange: [0, -HEADER_SCROLL_DISTANCE],
     extrapolate: "clamp",
   });
 
@@ -97,7 +97,7 @@ export default function RestaurantDetailScreen({
 
   const handleScroll = Animated.event(
     [{ nativeEvent: { contentOffset: { y: scrollY } } }],
-    { useNativeDriver: false },
+    { useNativeDriver: true },
   );
 
   // Cleanup on unmount
@@ -316,7 +316,6 @@ export default function RestaurantDetailScreen({
               },
             ]
           : []),
-        { id: "reviews" as TabType, label: "Reviews", icon: "star-outline" },
       ]
     : allTabs;
 
@@ -337,9 +336,14 @@ export default function RestaurantDetailScreen({
       >
         {/* Child 0: Header Content (Scrolls away) */}
         <View>
-          {/* Hero Image Header - Animated */}
+          {/* Hero Image Header - Animated with translateY for native-driver performance */}
           <Animated.View
-            style={[styles.heroContainer, { height: headerHeight }]}
+            style={[
+              styles.heroContainer,
+              {
+                transform: [{ translateY: headerTranslateY }],
+              },
+            ]}
           >
             <Animated.View
               style={[
@@ -547,7 +551,6 @@ export default function RestaurantDetailScreen({
         restaurantId={spot.id}
         restaurantName={spot.name}
         existingReview={editingReview}
-        spotType={isCampusService ? "campus_service" : "dining"}
         onClose={() => {
           setReviewFormVisible(false);
           setEditingReview(null);
@@ -567,6 +570,7 @@ const styles = StyleSheet.create({
   heroContainer: {
     position: "relative",
     width: "100%",
+    height: HEADER_MAX_HEIGHT,
     overflow: "hidden",
   },
   heroImageWrapper: {

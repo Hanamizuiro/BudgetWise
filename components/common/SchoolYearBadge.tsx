@@ -11,19 +11,19 @@
  * - Accessibility support
  */
 
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { SCHOOL_YEAR } from "@/constants/config";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useState } from "react";
 import {
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
+    Modal,
+    Pressable,
+    StyleSheet,
+    Text,
     View,
-  ViewStyle,
+    ViewStyle,
 } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 export type SchoolYearBadgeSize = "small" | "medium" | "large";
 export type SchoolYearBadgeVariant = "compact" | "full" | "icon-only";
@@ -115,7 +115,7 @@ export const SchoolYearBadge: React.FC<SchoolYearBadgeProps> = ({
       ]}
     >
       <Ionicons
-        name="shield-checkmark"
+        name="calendar"
         size={sizeConfig.iconSize}
         color={badgeColor}
       />
@@ -181,7 +181,7 @@ export const SchoolYearBadge: React.FC<SchoolYearBadgeProps> = ({
                 ]}
               >
                 <Ionicons
-                  name="shield-checkmark"
+                  name="calendar"
                   size={32}
                   color={badgeColor}
                 />
@@ -344,4 +344,3 @@ const styles = StyleSheet.create({
 });
 
 export default SchoolYearBadge;
-

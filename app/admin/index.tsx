@@ -287,7 +287,7 @@ export default function AdminDashboardScreen() {
                     { color: theme.colors.textSecondary },
                   ]}
                 >
-                  Review new eatery submissions
+                  Review new stall submissions
                 </Text>
               </View>
             </View>

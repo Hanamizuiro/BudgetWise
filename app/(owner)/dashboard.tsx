@@ -1349,7 +1349,7 @@ export default function OwnerDashboardScreen() {
             onPress={() => safePush("/submit-spot")}
           >
             <Ionicons name="add-circle-outline" size={24} color="white" />
-            <Text style={styles.submitButtonText}>Submit Eatery</Text>
+            <Text style={styles.submitButtonText}>Pop-Up Stall Application</Text>
           </SimplePressable>
         </View>
       </SafeAreaView>
