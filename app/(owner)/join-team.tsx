@@ -115,7 +115,7 @@ export default function JoinTeamScreen() {
                 />
               </Pressable>
               <Text style={[styles.title, { color: theme.colors.text }]}>
-                Join Restaurant Team
+                Join Management
               </Text>
               <View style={styles.placeholder} />
             </View>

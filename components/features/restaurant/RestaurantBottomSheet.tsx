@@ -524,18 +524,18 @@ function RestaurantBottomSheet({
         </View>
 
         {/* Tab Bar */}
-        <View style={styles.tabBar}>
+        <View style={[styles.tabBar, { backgroundColor: theme.colors.surfaceVariant }]}>
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
               <SimplePressable
                 key={tab.id}
-                style={[
-                  styles.tab,
-                  isActive && {
-                    backgroundColor: theme.colors.surface,
-                    shadowColor: "#000",
-                    shadowOffset: { width: 0, height: 2 },
+                  style={[
+                    styles.tab,
+                    isActive && {
+                      backgroundColor: theme.colors.surface,
+                      shadowColor: "#000",
+                      shadowOffset: { width: 0, height: 2 },
                     shadowOpacity: 0.1,
                     shadowRadius: 3,
                     elevation: 3,
@@ -712,10 +712,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     marginBottom: 24,
     marginTop: 8,
-    backgroundColor: "#F3F4F6", // Light gray background for tab pill container
+    // Background color handled in JSX via style prop to use theme
     borderRadius: 100,
     padding: 4,
-    marginHorizontal: 0, // Align with content? No, maybe full width container
+    marginHorizontal: 0, 
   },
   tab: {
     flex: 1,

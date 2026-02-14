@@ -598,7 +598,7 @@ export default function MenuTab({
               )}
             </View>
 
-            {/* View Nutritional Info Button */}
+            {/* View Nutritional Info Link */}
             {((item.calories !== null &&
               item.calories !== undefined &&
               item.calories > 0) ||
@@ -606,13 +606,14 @@ export default function MenuTab({
               (item.dietary_tags && item.dietary_tags.length > 0)) && (
               <SimplePressable
                 style={[
-                  styles.viewDetailsButton,
-                  {
-                    borderColor: theme.colors.primary,
-                    backgroundColor: theme.colors.background,
+                  styles.viewDetailsLink,
+                  { 
+                    borderColor: theme.colors.border,
+                    backgroundColor: theme.colors.surfaceVariant,
                   },
                   item.is_available === false && { opacity: 0.5 },
                 ]}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 onPress={() => {
                   setSelectedMenuItem(item);
                   setIsNutritionalModalVisible(true);
@@ -620,17 +621,17 @@ export default function MenuTab({
                 disabled={item.is_available === false}
               >
                 <Ionicons
-                  name="nutrition"
-                  size={16}
+                  name="information-circle-outline"
+                  size={14}
                   color={theme.colors.primary}
                 />
                 <Text
                   style={[
-                    styles.viewDetailsText,
+                    styles.viewDetailsLinkText,
                     { color: theme.colors.primary },
                   ]}
                 >
-                  View Nutritional Info
+                  Nutritional Info
                 </Text>
               </SimplePressable>
             )}
@@ -895,20 +896,21 @@ const styles = StyleSheet.create({
   allergenContainer: {
     marginTop: 8,
   },
-  viewDetailsButton: {
+  viewDetailsLink: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
     marginTop: 12,
-    paddingVertical: 10, // Larger touch target
+    alignSelf: "center",
+    paddingVertical: 8,
     paddingHorizontal: 16,
-    borderRadius: 100, // Pill
+    borderRadius: 100,
     borderWidth: 1,
   },
-  viewDetailsText: {
-    fontSize: 13,
-    fontWeight: "700",
+  viewDetailsLinkText: {
+    fontSize: 12,
+    fontWeight: "600",
   },
   variantSelector: {
     marginTop: 12,

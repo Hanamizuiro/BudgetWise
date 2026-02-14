@@ -23,7 +23,6 @@ import {
     InviteCodeFormData,
     SupportTicketFormData,
 } from "@/lib/validations";
-import { getMapStyle, setMapStyle } from "@/services/appSettings";
 import {
     deleteUserAccount,
     getCurrentUser,
@@ -41,6 +40,7 @@ import {
 } from "@/services/notificationService";
 import { getOwnerStatus } from "@/services/spotSubmissionService";
 import { submitSupportMessage } from "@/services/supportService";
+import { useAppSettingsStore } from "@/stores";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { safePush } from "@/utils/router";
@@ -70,9 +70,7 @@ export default function SettingsScreen() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [helpModalVisible, setHelpModalVisible] = useState(false);
   const [showOfflineMapsModal, setShowOfflineMapsModal] = useState(false);
-  const [currentMapStyle, setCurrentMapStyle] = useState<
-    "streets" | "satellite" | "satellite-streets" | "light" | "dark"
-  >("streets");
+  const { mapStyle: currentMapStyle, setMapStyle } = useAppSettingsStore();
   const [notifPrefs, setNotifPrefs] = useState<NotificationPreferences>({
     priceChangeAlerts: true,
     priceDropOnly: false,
@@ -103,18 +101,6 @@ export default function SettingsScreen() {
     loadPrefs();
   }, [user]);
 
-  // Load map style preference
-  useEffect(() => {
-    const loadMapStylePref = async () => {
-      try {
-        const style = await getMapStyle();
-        setCurrentMapStyle(style);
-      } catch (error) {
-        logger.error("[Settings] Error loading map style:", error);
-      }
-    };
-    loadMapStylePref();
-  }, []);
 
   // Check owner status and collaborations
   const checkOwnerStatus = useCallback(async () => {
@@ -154,21 +140,19 @@ export default function SettingsScreen() {
     [user, showToast],
   );
 
-  // Handle map style change
   const handleMapStyleChange = useCallback(
     async (
-      style: "streets" | "satellite" | "satellite-streets" | "light" | "dark",
+      style: "streets" | "satellite" | "satellite-streets" | "light" | "dark"
     ) => {
-      setCurrentMapStyle(style);
       try {
-        await setMapStyle(style);
+        setMapStyle(style);
         showToast({ message: "Map style updated", type: "success" });
       } catch (_error) {
         logger.error("[Settings] Failed to save map style:", _error);
         showToast({ message: "Failed to update map style", type: "error" });
       }
     },
-    [showToast],
+    [setMapStyle, showToast]
   );
 
   const handleChangePassword = () => {

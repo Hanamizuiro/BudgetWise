@@ -738,7 +738,7 @@ export default function EditRestaurantScreen() {
           {isSaving ? (
             <ActivityIndicator size="small" color={theme.colors.textInverse} />
           ) : (
-            <Text style={styles.saveButtonText}>Update Restaurant</Text>
+            <Text style={styles.saveButtonText}>Update </Text>
           )}
         </SimplePressable>
       </ScrollView>

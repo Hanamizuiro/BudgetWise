@@ -196,7 +196,7 @@ export function useMapNavigation(
 
       // Ignore micro-movements (GPS noise)
       if (distanceMoved < MIN_MOVEMENT_THRESHOLD && actualSpeed < 0.5) {
-        lastRawLocationRef.current = { ...rawLocation, timestamp: now };
+        // BUG FIX: Do NOT update lastRawLocationRef here!
         return smoothedLocationRef.current;
       }
 

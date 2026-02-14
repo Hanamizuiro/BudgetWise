@@ -132,68 +132,35 @@ export const acceptInvite = async (
       return { success: false, error: "Not authenticated" };
     }
 
-    // Find the pending invite
-    const { data: invite, error: findError } = await supabase
-      .from("restaurant_collaborators")
-      .select(
-        `
-        id,
-        dining_spot_id,
-        invited_by,
-        status,
-        dining_spots:dining_spot_id (name, owner_id)
-      `,
-      )
-      .eq("invite_code", inviteCode.toUpperCase())
-      .eq("status", "pending")
-      .maybeSingle();
+    // Call the secure RPC function to join the team
+    // This bypasses RLS issues by running as SECURITY DEFINER
+    const { data, error } = await supabase.rpc("join_restaurant_team", {
+      p_invite_code: inviteCode,
+    });
 
-    if (findError || !invite) {
-      return { success: false, error: "Invalid or expired invite code" };
+    if (error) {
+      logger.error("[Collaborator] RPC Error accepting invite:", error);
+      return { success: false, error: error.message };
     }
 
-    // Supabase returns joined table as object (single relation)
-    const spot = invite.dining_spots as unknown as {
-      name: string;
-      owner_id: string;
+    // Parse the JSON result from the RPC
+    // The RPC returns { success: boolean, restaurant_name?: string, error?: string }
+    // but as a JSONB object, so we cast it
+    const result = data as {
+      success: boolean;
+      restaurant_name?: string;
+      error?: string;
     };
 
-    // Check if user is not the owner (can't collaborate on own store)
-    if (spot.owner_id === user.user.id) {
-      return { success: false, error: "You already own this restaurant" };
+    if (!result.success) {
+      return { success: false, error: result.error || "Failed to join team" };
     }
 
-    // Check if user is already a collaborator
-    const { data: existing } = await supabase
-      .from("restaurant_collaborators")
-      .select("id")
-      .eq("dining_spot_id", invite.dining_spot_id)
-      .eq("user_id", user.user.id)
-      .eq("status", "accepted")
-      .maybeSingle();
-
-    if (existing) {
-      return { success: false, error: "You're already a collaborator" };
-    }
-
-    // Update the invite to accepted
-    const { error: updateError } = await supabase
-      .from("restaurant_collaborators")
-      .update({
-        user_id: user.user.id,
-        status: "accepted",
-        accepted_at: new Date().toISOString(),
-        invite_code: null, // Clear the code after use
-      })
-      .eq("id", invite.id);
-
-    if (updateError) {
-      logger.error("[Collaborator] Failed to accept invite:", updateError);
-      return { success: false, error: "Failed to accept invite" };
-    }
-
-    logger.info("[Collaborator] Invite accepted for:", spot.name);
-    return { success: true, restaurant_name: spot.name };
+    logger.info(
+      "[Collaborator] Invite accepted for:",
+      result.restaurant_name || "Unknown",
+    );
+    return { success: true, restaurant_name: result.restaurant_name };
   } catch (error) {
     logger.error("[Collaborator] Error accepting invite:", error);
     return { success: false, error: "An unexpected error occurred" };

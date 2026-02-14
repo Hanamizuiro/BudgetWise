@@ -16,7 +16,6 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useMapFocus } from "@/contexts/MapFocusContext";
 import { useAStarPathfinding } from "@/hooks/useAStarPathfinding";
 import { useDebounce } from "@/hooks/useDebounce";
-import { getMapStyle, getMapStyleURL } from "@/services/appSettings";
 import { pathToGeoJSON } from "@/services/astarPathfinding";
 import { getDirections as getMapboxDirections } from "@/services/mapboxDirections";
 import { isOnline } from "@/services/networkDetector";
@@ -31,7 +30,7 @@ import {
     getCampusServicesForMap,
     getDiningSpotsOffline,
 } from "@/services/restaurantService";
-import { useMapLayerStore } from "@/stores";
+import { useMapLayerStore, useMapStyleURL } from "@/stores";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
     LineStringGeometry,
@@ -201,9 +200,7 @@ const MapScreen: React.FC = () => {
   const [totalRouteDistance, setTotalRouteDistance] = useState<number>(0);
   const [isMapReady, setIsMapReady] = useState(false);
   const [, setIsOfflineMode] = useState(!isOnline());
-  const [mapStyleURL, setMapStyleURL] = useState<string>(
-    "mapbox://styles/mapbox/streets-v12",
-  );
+  const mapStyleURL = useMapStyleURL();
   // Layer visibility from store - persisted via MMKV
   const { showFoodSpots, showCampusServices, show3DBuildings } =
     useMapLayerStore();
@@ -499,7 +496,9 @@ const MapScreen: React.FC = () => {
 
       if (distanceMoved < MIN_MOVEMENT_THRESHOLD && actualSpeed < 0.5) {
         // User is essentially stationary - don't update position
-        lastRawLocationRef.current = { ...rawLocation, timestamp: now };
+        // BUG FIX: Do NOT update lastRawLocationRef here! 
+        // We want to keep the old reference so distance accumulates until it passes the threshold.
+        // lastRawLocationRef.current = { ...rawLocation, timestamp: now }; 
         return smoothedLocationRef.current;
       }
 
@@ -610,20 +609,6 @@ const MapScreen: React.FC = () => {
   }, [userLocation, routeGeoJSON, isNavigating, findClosestPointOnRoute]);
 
   // Focus camera on BSU once the map has finished loading
-  // Load map style preference on mount
-  useEffect(() => {
-    const loadMapStyle = async () => {
-      try {
-        const styleName = await getMapStyle();
-        const styleURL = getMapStyleURL(styleName);
-        setMapStyleURL(styleURL);
-      } catch (error) {
-        logger.error("[Map] Failed to load map style preference", error);
-      }
-    };
-
-    loadMapStyle();
-  }, []);
 
   useEffect(() => {
     if (!isMapReady) {

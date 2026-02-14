@@ -83,7 +83,7 @@ export default function DashboardTabScreen() {
           No Stores Yet
         </ThemedText>
         <ThemedText variant="body" color="secondary" style={styles.description}>
-          You don&apos;t have any assigned stores. Submit your eatery to get
+          You don&apos;t have any assigned stores. Submit your stalls to get
           started!
         </ThemedText>
         <SimplePressable
@@ -100,7 +100,7 @@ export default function DashboardTabScreen() {
             weight="semiBold"
             style={styles.buttonText}
           >
-            Submit Your Eatery
+            Submit Your Stall
           </ThemedText>
         </SimplePressable>
       </View>

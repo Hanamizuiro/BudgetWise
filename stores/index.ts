@@ -16,6 +16,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 // Re-export stores from separate files
+export * from "./appSettingsStore";
 export * from "./favoritesStore";
 export * from "./networkStore";
 export * from "./reviewsStore";
