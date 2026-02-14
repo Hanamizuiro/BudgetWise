@@ -11,95 +11,61 @@ interface NavigationPanelProps {
   distanceToDestination?: number;
   estimatedTime?: number;
   onEndNavigation: () => void;
-  onMenuPress?: () => void;
+  // onMenuPress removed
   maneuverType?: string;
   maneuverModifier?: string;
   nextInstruction?: string;
   nextInstructionDistance?: number;
   isRerouting?: boolean;
   destinationName?: string;
+  onRecenter?: () => void;
+  onCompassPress?: () => void;
 }
 
-// Helper to strip HTML tags from instructions
-const stripHtml = (html: string = "") => {
-  return html.replace(/<[^>]*>?/gm, "");
+const stripHtml = (text?: string) => {
+  if (!text) return "";
+  return text.replace(/<[^>]*>/g, "");
 };
 
-// Map maneuver types and modifiers to Ionicons
-const getManeuverIcon = (
-  type?: string,
-  modifier?: string,
-): { name: keyof typeof Ionicons.glyphMap; rotation: number } => {
-  // Default is straight/continue
-  let iconName: keyof typeof Ionicons.glyphMap = "arrow-up";
+const getManeuverIcon = (type?: string, modifier?: string) => {
+  let name: keyof typeof Ionicons.glyphMap = "navigate";
   let rotation = 0;
 
-  switch (type) {
-    case "turn":
-      if (modifier === "left") {
-        iconName = "arrow-back";
-      } else if (modifier === "right") {
-        iconName = "arrow-forward";
-      } else if (modifier === "slight left") {
-        iconName = "arrow-up";
-        rotation = -45;
-      } else if (modifier === "slight right") {
-        iconName = "arrow-up";
-        rotation = 45;
-      } else if (modifier === "sharp left") {
-        iconName = "return-down-back";
-      } else if (modifier === "sharp right") {
-        iconName = "return-down-forward";
-      } else if (modifier === "uturn") {
-        iconName = "return-up-back";
-      }
-      break;
-    case "new name":
-    case "continue":
-    case "depart":
-      iconName = "arrow-up";
-      break;
-    case "merge":
-      iconName = "git-merge";
-      break;
-    case "on ramp":
-    case "off ramp":
-      iconName = modifier?.includes("left") ? "arrow-back" : "arrow-forward";
-      break;
-    case "fork":
-      iconName = modifier?.includes("left") ? "arrow-back" : "arrow-forward";
-      rotation = modifier?.includes("left") ? -30 : 30;
-      break;
-    case "end of road":
-      iconName = modifier?.includes("left") ? "arrow-back" : "arrow-forward";
-      break;
-    case "roundabout":
-    case "rotary":
-      iconName = "sync";
-      break;
-    case "arrive":
-      iconName = "flag";
-      break;
-    default:
-      iconName = "arrow-up";
+  if (type === "arrive") {
+    return { name: "location", rotation: 0 };
   }
 
-  return { name: iconName, rotation };
+  if (modifier) {
+    if (modifier.includes("left")) {
+      name = "arrow-back";
+    } else if (modifier.includes("right")) {
+      name = "arrow-forward";
+    } else if (modifier.includes("uturn")) {
+      name = "refresh";
+    } else if (modifier.includes("straight")) {
+      name = "arrow-up";
+    }
+  }
+
+  if (type === "turn") {
+    if (modifier === "slight left") {
+      name = "arrow-up";
+      rotation = -45;
+    } else if (modifier === "slight right") {
+      name = "arrow-up";
+      rotation = 45;
+    }
+  }
+
+  return { name, rotation };
 };
 
-// Get next maneuver icon for the "Then" badge
-const getNextManeuverIcon = (
-  instruction?: string,
-): keyof typeof Ionicons.glyphMap => {
+const getNextManeuverIcon = (instruction?: string): keyof typeof Ionicons.glyphMap => {
   if (!instruction) return "arrow-up";
-  const lower = instruction.toLowerCase();
-
-  if (lower.includes("left")) return "arrow-back";
-  if (lower.includes("right")) return "arrow-forward";
-  if (lower.includes("u-turn") || lower.includes("uturn"))
-    return "return-up-back";
-  if (lower.includes("arrive") || lower.includes("destination")) return "flag";
-
+  const str = instruction.toLowerCase();
+  if (str.includes("left")) return "arrow-back";
+  if (str.includes("right")) return "arrow-forward";
+  if (str.includes("u-turn")) return "refresh";
   return "arrow-up";
 };
 
@@ -109,13 +75,14 @@ function NavigationPanel({
   distanceToDestination = 0,
   estimatedTime = 0,
   onEndNavigation,
-  onMenuPress,
   maneuverType,
   maneuverModifier,
   nextInstruction,
   nextInstructionDistance,
   isRerouting = false,
   destinationName,
+  onRecenter,
+  onCompassPress,
 }: NavigationPanelProps) {
   const { theme } = useTheme();
 
@@ -155,7 +122,9 @@ function NavigationPanel({
   if (isRerouting) {
     return (
       <View style={styles.wrapper}>
-        <View style={styles.reroutingBanner}>
+        <View
+          style={styles.reroutingBanner}
+        >
           <Ionicons
             name="sync"
             size={22}
@@ -172,60 +141,78 @@ function NavigationPanel({
     <View style={styles.wrapper} pointerEvents="box-none">
       {/* Top Banner - Instructions like Google Maps */}
       <View
-        style={[styles.instructionBanner, { backgroundColor: "#1B7D3D" }]}
+        style={[
+          styles.instructionBanner,
+          { backgroundColor: theme.semantic.navigation.bannerBackground },
+        ]}
         accessible={true}
         accessibilityRole="summary"
       >
         <View style={styles.maneuverContainer}>
           <Ionicons
             name={maneuverIcon.name}
-            size={42}
+            size={48}
             color="#FFFFFF"
             style={{ transform: [{ rotate: `${maneuverIcon.rotation}deg` }] }}
           />
         </View>
         <View style={styles.instructionTextContainer}>
-          <Text style={styles.distanceToNextText}>
-            {formatDistance(distanceToNext)}
-          </Text>
-          <Text style={styles.instructionMainText} numberOfLines={2}>
+          <Text
+            style={styles.instructionMainText}
+            numberOfLines={2}
+          >
             {stripHtml(currentInstruction)}
           </Text>
         </View>
-
-        {/* Action button in banner (optional, matching Google Maps) */}
-        <SimplePressable
-          style={styles.bannerActionButton}
-          onPress={onMenuPress}
-          {...buttonA11yProps("Navigation options", "Open navigation settings")}
-        >
-          <Ionicons name="settings-outline" size={24} color="#FFFFFF" />
-        </SimplePressable>
       </View>
 
       {/* Next Instruction Badge - Shows upcoming maneuver below the banner */}
       {nextInstruction && (
         <View style={styles.thenBadge}>
-          <Text style={styles.thenLabelPrefix}>Then</Text>
+
           <Ionicons
             name={getNextManeuverIcon(nextInstruction)}
-            size={16}
+            size={20}
             color="#FFFFFF"
           />
           <Text style={styles.thenLabel} numberOfLines={1}>
-            {nextInstructionDistance != null && nextInstructionDistance > 0
-              ? `In ${formatDistance(nextInstructionDistance)}`
-              : stripHtml(nextInstruction)}
+            {nextInstructionDistance != null && nextInstructionDistance > 0 && nextInstructionDistance < 1000
+              ? `In ${Math.round(nextInstructionDistance)} m`
+               : stripHtml(nextInstruction)}
           </Text>
         </View>
       )}
+
+      {/* Controls: Compass and Recenter */}
+      <View style={styles.controlsContainer} pointerEvents="box-none">
+        {onCompassPress && (
+            <SimplePressable
+                style={styles.controlButton}
+                onPress={onCompassPress}
+                {...buttonA11yProps("Compass", "Reset map orientation to North")}
+            >
+                <Ionicons name={"compass-outline" as any} size={28} color="#000000" />
+            </SimplePressable>
+        )}
+        {onRecenter && (
+            <SimplePressable
+                style={styles.controlButton}
+                onPress={onRecenter}
+                {...buttonA11yProps("Recenter", "Center map on your location")}
+            >
+                <Ionicons name={"locate" as any} size={28} color="#1E88E5" />
+            </SimplePressable>
+        )}
+      </View>
 
       {/* Bottom Bar - ETA bar like Google Maps */}
       <View style={styles.bottomBar}>
         {/* ETA Info */}
         <View style={styles.etaContainer}>
           <View style={styles.etaHeader}>
-            <Text style={styles.etaTime}>{formatTime(estimatedTime)}</Text>
+            <Text style={styles.etaTime}>
+              {formatTime(estimatedTime)}
+            </Text>
           </View>
           <Text style={styles.etaDetails}>
             {formatDistance(distanceToDestination)} • {arrivalTime}
@@ -252,7 +239,7 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     zIndex: 100,
   },
-  // Dark green instruction banner at top
+  // Dark green instruction banner at top - Google Maps style
   instructionBanner: {
     paddingTop: 48,
     paddingBottom: 20,
@@ -266,60 +253,69 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 5,
     elevation: 8,
+    minHeight: 120, // Ensure enough height for the large text
   },
   maneuverContainer: {
-    width: 60,
-    height: 60,
+    width: 50,
+    height: 50,
     alignItems: "center",
     justifyContent: "center",
   },
   instructionTextContainer: {
     flex: 1,
     marginLeft: 12,
-  },
-  distanceToNextText: {
-    color: "rgba(255, 255, 255, 0.9)",
-    fontSize: 28,
-    fontWeight: "800",
-    lineHeight: 32,
+    justifyContent: "center",
   },
   instructionMainText: {
+    // Large, prominent text
     color: "#FFFFFF",
-    fontSize: 18,
-    fontWeight: "600",
-    marginTop: 2,
+    fontSize: 28,
+    fontWeight: "bold",
+    letterSpacing: 0.5,
   },
-  bannerActionButton: {
-    padding: 10,
-  },
-  // Floating "Then" badge
+  // Floating "Then" small box
   thenBadge: {
     position: "absolute",
-    top: 154,
+    top: 130, // Positioned below the main banner
     left: 20,
-    backgroundColor: "#344955",
+    backgroundColor: "#263238", // Dark grey/blue
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 6,
+    paddingVertical: 8,
     paddingHorizontal: 12,
-    borderRadius: 20,
-    gap: 6,
+    borderRadius: 8,
+    gap: 8,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.2,
     shadowRadius: 3,
     elevation: 4,
   },
-  thenLabelPrefix: {
-    color: "rgba(255, 255, 255, 0.7)",
-    fontSize: 12,
-    fontWeight: "700",
-    textTransform: "uppercase",
-  },
   thenLabel: {
     color: "#FFFFFF",
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: "600",
+  },
+  // Controls Container (Compass + Recenter)
+  controlsContainer: {
+    position: "absolute",
+    right: 16,
+    bottom: 110, // Above the bottom bar
+    gap: 12,
+    alignItems: "center",
+  },
+  controlButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 5,
   },
   // Bottom ETA bar - white background
   bottomBar: {
@@ -331,7 +327,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingVertical: 14,
+    paddingVertical: 16,
     paddingHorizontal: 20,
     borderRadius: 16,
     shadowColor: "#000",
@@ -348,27 +344,28 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   etaTime: {
-    color: "#1B7D3D",
-    fontSize: 22,
+    color: "#1B7D3D", // Google Maps Green
+    fontSize: 24,
     fontWeight: "700",
   },
   etaDetails: {
     color: "#5F6368",
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: "500",
     marginTop: 2,
   },
   endButton: {
-    backgroundColor: "#F44336",
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 20,
+    backgroundColor: "#D32F2F", // Red
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: 24,
     marginLeft: 16,
   },
   endButtonText: {
     color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "800",
+    fontSize: 16,
+    fontWeight: "700",
+    letterSpacing: 0.5,
   },
   // Rerouting state
   reroutingBanner: {

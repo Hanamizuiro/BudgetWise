@@ -3,7 +3,7 @@ import OptimizedImage from "@/components/common/OptimizedImage";
 import { RestaurantCardSkeleton } from "@/components/common/SkeletonLoader";
 import SwipeableRow, { SwipeAction } from "@/components/common/SwipeableRow";
 import OfflineIndicator, {
-  OfflineChip,
+    OfflineChip,
 } from "@/components/features/offline/OfflineIndicator";
 import RestaurantDetailScreen from "@/components/features/restaurant/RestaurantDetailScreen";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
@@ -11,9 +11,9 @@ import { useFavorites } from "@/contexts/FavoritesContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import type { Favorite } from "@/services/favoritesService";
 import {
-  CampusService,
-  DiningSpot,
-  formatPriceRange,
+    CampusService,
+    DiningSpot,
+    formatPriceRange,
 } from "@/services/restaurantService";
 import { useNetworkCompat as useNetwork } from "@/stores/networkStore";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
@@ -22,15 +22,15 @@ import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { navigateToTab } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
-import { useRouter } from "expo-router";
-import React, { useMemo, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import React, { useCallback, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
-  Modal,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  View,
+    ActivityIndicator,
+    Modal,
+    RefreshControl,
+    StyleSheet,
+    Text,
+    View,
 } from "react-native";
 
 const FavoritesScreen: React.FC = () => {
@@ -56,6 +56,13 @@ const FavoritesScreen: React.FC = () => {
   // Use haptic-enabled pull-to-refresh hook
   const { isRefreshing: isHapticRefreshing, handleRefresh } =
     usePullToRefresh(refreshFavorites);
+
+  // Auto-refresh when screen gains focus to ensure data consistency
+  useFocusEffect(
+    useCallback(() => {
+      refreshFavorites();
+    }, [refreshFavorites]),
+  );
 
   const handleRemoveFavorite = async (diningSpotId: string) => {
     haptics.medium();
@@ -358,6 +365,7 @@ const FavoritesScreen: React.FC = () => {
       </View>
       <FlashList
         data={favorites}
+        extraData={favorites} // Ensure re-render when favorites change
         renderItem={renderFavoriteCard}
         keyExtractor={(item) => item.id}
         contentContainerStyle={[styles.listContent]}

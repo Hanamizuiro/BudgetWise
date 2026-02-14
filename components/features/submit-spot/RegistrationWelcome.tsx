@@ -31,15 +31,14 @@ export function RegistrationWelcome({
         </View>
       </View>
       <ThemedText variant="h4" weight="bold" style={styles.statusTitle}>
-        Share Your Store
+        Register Your Stall Today!  
       </ThemedText>
       <ThemedText
         variant="body"
         color="secondary"
         style={styles.statusMessage}
       >
-        Help fellow students discover amazing food spots around campus!
-        Register to start sharing your eatery.
+        Start showcasing your business.
       </ThemedText>
 
       <View style={styles.featureList}>
@@ -70,7 +69,7 @@ export function RegistrationWelcome({
             <Ionicons name="people" size={20} color={colors.info} />
           </View>
           <ThemedText variant="small" color="secondary">
-            Reach thousands of students
+            Reach students
           </ThemedText>
         </View>
         <View style={styles.featureItem}>

@@ -34,16 +34,14 @@ import React, {
 } from "react";
 import {
     ActivityIndicator,
-    Animated,
     Linking,
     StyleSheet,
     Text,
-    View,
+    View
 } from "react-native";
 
 // Constants for collapsing header
 const IMAGE_MAX_HEIGHT = 180;
-const IMAGE_MIN_HEIGHT = 0;
 
 interface RestaurantBottomSheetProps {
   spot: UnifiedSpotWithHighlight | null;
@@ -87,23 +85,6 @@ function RestaurantBottomSheet({
     initialSpot.spot_type === "campus_service"
       ? (initialSpot as CampusServiceWithHighlight)._highlightedServiceItemId
       : undefined;
-
-  // Animated scroll value for collapsing header effect
-  const scrollY = useRef(new Animated.Value(0)).current;
-
-  // Animated image height - collapses from IMAGE_MAX_HEIGHT to IMAGE_MIN_HEIGHT
-  const imageHeight = scrollY.interpolate({
-    inputRange: [0, IMAGE_MAX_HEIGHT],
-    outputRange: [IMAGE_MAX_HEIGHT, IMAGE_MIN_HEIGHT],
-    extrapolate: "clamp",
-  });
-
-  // Animated image opacity - fades out as user scrolls
-  const imageOpacity = scrollY.interpolate({
-    inputRange: [0, IMAGE_MAX_HEIGHT * 0.7],
-    outputRange: [1, 0],
-    extrapolate: "clamp",
-  });
 
   // Track component mount state to prevent state updates after unmount
   const isMountedRef = useRef(true);
@@ -156,6 +137,8 @@ function RestaurantBottomSheet({
 
   // Real-time sync refs
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
+  const bottomSheetRef = useRef<any>(null); // Ref for scrolling
+  const [tabContentY, setTabContentY] = useState(0);
 
   const spotId = spot?.id;
 
@@ -323,6 +306,20 @@ function RestaurantBottomSheet({
     setReviewFormVisible(true);
   };
 
+  // Callback for MenuTab to scroll the bottom sheet to a specific Y offset
+  const handleScrollTo = useCallback(
+    (y: number) => {
+      // Scroll to tabContentY + itemY - offset (header height approx)
+      if (bottomSheetRef.current) {
+        bottomSheetRef.current.scrollTo({
+          y: tabContentY + y,
+          animated: true,
+        });
+      }
+    },
+    [tabContentY],
+  );
+
   // Reordered: Overview, Menu, Reviews (Discussion commented out - no functionality yet)
   const allTabs: { id: TabType; label: string; icon: string }[] = useMemo(
     () => [
@@ -381,18 +378,14 @@ function RestaurantBottomSheet({
   return (
     <>
       <BottomSheetScrollView
+        ref={bottomSheetRef}
         style={{ backgroundColor: theme.colors.surface }}
         contentContainerStyle={styles.container}
         showsVerticalScrollIndicator={false}
-        onScroll={Animated.event(
-          [{ nativeEvent: { contentOffset: { y: scrollY } } }],
-          { useNativeDriver: false },
-        )}
-        scrollEventThrottle={16}
       >
         {/* Header */}
         <View style={styles.header}>
-          <View style={styles.headerLeft}>
+          <View style={styles.headerTitleContainer}>
             <Text
               style={[styles.name, { color: theme.colors.text }]}
               numberOfLines={3}
@@ -412,12 +405,14 @@ function RestaurantBottomSheet({
               <Text style={styles.verificationText}>SY 25-26</Text>
             </View>
           </View>
-          <View style={styles.headerButtons}>
+
+          {/* Action Row - Card Style */}
+          <View style={styles.actionRow}>
             {/* Favorite Button */}
             <SimplePressable
               style={[
-                styles.actionButton,
-                { backgroundColor: theme.colors.background },
+                styles.actionCard,
+                { backgroundColor: theme.colors.surface },
               ]}
               onPress={handleToggleFavorite}
               disabled={isTogglingFavorite}
@@ -431,18 +426,29 @@ function RestaurantBottomSheet({
                   color={favorite ? "#FF4444" : theme.colors.textSecondary}
                 />
               )}
+              <Text
+                style={[
+                  styles.actionLabel,
+                  { color: theme.colors.textSecondary },
+                ]}
+              >
+                {favorite ? "Saved" : "Save"}
+              </Text>
             </SimplePressable>
+
             {/* Directions Button */}
-            {onGetDirections && spot ? (
+            {onGetDirections && spot && (
               <SimplePressable
                 style={[
-                  styles.actionButton,
-                  { backgroundColor: theme.colors.background },
-                  hasRoute && { backgroundColor: theme.colors.primary },
+                  styles.actionCard,
+                  { backgroundColor: theme.colors.surface },
+                  hasRoute && {
+                    backgroundColor: theme.colors.primary,
+                    borderColor: theme.colors.primary,
+                  },
                 ]}
                 onPress={() => {
                   setIsDirectionsPending(true);
-                  // Ensure spot has spot_type before calling onGetDirections
                   const unifiedSpot: UnifiedSpot =
                     "spot_type" in spot
                       ? (spot as UnifiedSpot)
@@ -454,22 +460,33 @@ function RestaurantBottomSheet({
                 {isLoadingDirections || isDirectionsPending ? (
                   <ActivityIndicator
                     size="small"
-                    color={theme.colors.primary}
+                    color={hasRoute ? "#fff" : theme.colors.primary}
                   />
                 ) : (
                   <Ionicons
                     name={hasRoute ? "navigate" : "navigate-outline"}
                     size={24}
-                    color={hasRoute ? "#fff" : theme.colors.primary}
+                    color={hasRoute ? "#fff" : theme.colors.textSecondary}
                   />
                 )}
+                <Text
+                  style={[
+                    styles.actionLabel,
+                    {
+                      color: hasRoute ? "#fff" : theme.colors.textSecondary,
+                    },
+                  ]}
+                >
+                  Directions
+                </Text>
               </SimplePressable>
-            ) : null}
+            )}
+
             {/* Report Button */}
             <SimplePressable
               style={[
-                styles.actionButton,
-                { backgroundColor: theme.colors.background },
+                styles.actionCard,
+                { backgroundColor: theme.colors.surface },
               ]}
               onPress={() => setReportModalVisible(true)}
             >
@@ -478,14 +495,29 @@ function RestaurantBottomSheet({
                 size={24}
                 color={theme.colors.textSecondary}
               />
+              <Text
+                style={[
+                  styles.actionLabel,
+                  { color: theme.colors.textSecondary },
+                ]}
+              >
+                Report
+              </Text>
             </SimplePressable>
+
             {/* Foodpanda Button */}
             {"foodpanda_url" in spot && spot.foodpanda_url ? (
               <SimplePressable
-                style={[styles.actionButton, styles.foodpandaButton]}
+                style={[
+                  styles.actionCard,
+                  { backgroundColor: theme.colors.surface },
+                ]}
                 onPress={handleOpenFoodPanda}
               >
-                <Ionicons name="fast-food" size={22} color="#fff" />
+                <Ionicons name="fast-food-outline" size={24} color="#D70F64" />
+                <Text style={[styles.actionLabel, { color: "#D70F64" }]}>
+                  Order
+                </Text>
               </SimplePressable>
             ) : null}
           </View>
@@ -536,18 +568,24 @@ function RestaurantBottomSheet({
         </View>
 
         {/* Tab Content */}
-        <View style={styles.tabContent}>
+        <View
+          style={styles.tabContent}
+          onLayout={(event) => {
+            setTabContentY(event.nativeEvent.layout.y);
+          }}
+        >
           {activeTab === "overview" && (
             <OverviewTab
               spot={spot}
-              imageHeight={imageHeight}
-              imageOpacity={imageOpacity}
             />
           )}
           {activeTab === "menu" && (
             <MenuTab
               restaurantId={spot.id}
               highlightedItemId={highlightedMenuItemId}
+              scrollEnabled={false} // Disable inner scroll, let bottom sheet handle it
+              onScrollTo={handleScrollTo}
+              useBottomSheet={true}
             />
           )}
           {activeTab === "reviews" && (
@@ -597,24 +635,24 @@ function RestaurantBottomSheet({
 const styles = StyleSheet.create({
   container: {
     paddingHorizontal: 24, // More breathing room
-    paddingBottom: 150,
+    paddingBottom: 50,
   },
   tabContent: {
     minHeight: 400,
   },
   header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
+    flexDirection: "column",
     alignItems: "flex-start",
     marginBottom: 24,
     paddingTop: 12,
+    gap: 20,
   },
-  headerLeft: {
-    flex: 1,
-    marginRight: 16,
+  headerTitleContainer: {
+    width: "100%",
+    marginBottom: 0,
   },
   name: {
-    fontSize: 32, // Much larger, editorial style
+    fontSize: 32,
     fontWeight: "800",
     lineHeight: 38,
     letterSpacing: -1,
@@ -642,27 +680,33 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     letterSpacing: 0.5,
   },
-  headerButtons: {
+  actionRow: {
     flexDirection: "row",
-    gap: 12, // More space between buttons
+    gap: 12,
+    width: "100%",
   },
-  actionButton: {
-    width: 48, // Larger touch targets
-    height: 48,
-    borderRadius: 24, // Fully rounded
+  actionCard: {
+    flex: 1, // Equal width for all buttons
+    height: 72,
+    borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "white",
+    gap: 6,
     // Soft, premium shadow
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 2,
+    borderWidth: 1,
+    borderColor: "rgba(0,0,0,0.03)",
   },
-  foodpandaButton: {
-    backgroundColor: "#D70F64",
+  actionLabel: {
+    fontSize: 12,
+    fontWeight: "600",
+    letterSpacing: 0.2,
   },
+  // Removed foodpandaButton style as it's now integrated or handled conditionally
   tabBar: {
     flexDirection: "row",
     marginBottom: 24,

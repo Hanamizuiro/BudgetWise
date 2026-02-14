@@ -477,9 +477,10 @@ export const validatePasswordStrength = (
     errors.push('Password must contain at least one number');
   }
 
-  if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]/.test(password)) {
-    errors.push('Password must contain at least one special character');
-  }
+  // Special characters are no longer mandatory but contribute to score
+  // if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]/.test(password)) {
+  //   errors.push('Password must contain at least one special character');
+  // }
 
   // Common password check
   if (COMMON_PASSWORDS.has(password.toLowerCase())) {

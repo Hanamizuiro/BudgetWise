@@ -1,5 +1,5 @@
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { ThemedCard, ThemedText } from "@/components/ui/ThemedComponents";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
@@ -175,16 +175,18 @@ const styles = StyleSheet.create({
     gap: 8,
     marginTop: 12,
     width: "100%",
-    paddingLeft: 68,
+    // Removed paddingLeft to allow full width
   },
   mapStyleOption: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     paddingVertical: 8,
-    paddingHorizontal: 12,
+    paddingHorizontal: 16,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: "transparent",
+    flexGrow: 1, // Allow items to grow to fill space nicely
+    justifyContent: "center", // Center content within the button
   },
 });

@@ -6,14 +6,15 @@ import {
   ThemedInput,
   ThemedText,
 } from "@/components/ui/ThemedComponents";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { APP_INFO } from "@/constants/config";
 import { useAuth } from "@/contexts/AuthContext";
+import { useNotifications } from "@/contexts/NotificationContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { checkIsAdmin } from "@/services/adminService";
 import { pickAndUploadAvatar, updateProfile } from "@/services/profileService";
 import { getOwnedRestaurants } from "@/services/restaurantService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
-import { useNotifications } from "@/contexts/NotificationContext";
 import { logger } from "@/utils/logger";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
@@ -24,9 +25,8 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-    View,
+  View,
 } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -520,7 +520,7 @@ export default function ProfileScreen() {
                     Pop-up Stall Application
                   </ThemedText>
                   <ThemedText variant="small" color="secondary">
-                    Share your favorite spots
+                    Submit your pop-up stall
                   </ThemedText>
                 </View>
                 <Ionicons
@@ -551,7 +551,7 @@ export default function ProfileScreen() {
                 </View>
                 <View style={styles.infoContent}>
                   <ThemedText variant="body" weight="medium">
-                    Join a Store
+                    Join Managing a Stall
                   </ThemedText>
                   <ThemedText variant="small" color="secondary">
                     Collaborate with others

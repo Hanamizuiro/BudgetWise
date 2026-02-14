@@ -151,84 +151,202 @@ export const searchWithMenuItems = async (
   userLocation?: { latitude: number; longitude: number },
   _maxDistanceKm: number = 10,
   limit: number = 50,
-  _offset: number = 0,
-  _activeLayerMode: "food" | "services" | "both" = "food",
+  offset: number = 0,
+  activeLayerMode: "food" | "services" | "both" = "food",
 ): Promise<SearchResult[]> => {
   try {
-    // Query dining spots directly (the search_dining_spots RPC was removed
-    // because it referenced the dropped price_range column).
-    let spotsQuery = supabase
-      .from("dining_spots")
-      .select("*")
-      .or(
-        `name.ilike.%${query}%,description.ilike.%${query}%,food_category.ilike.%${query}%`,
-      )
-      .limit(limit);
-
-    const { data: spots, error: spotsError } = await spotsQuery;
-
-    if (spotsError) {
-      logger.error("[Search] Spots search error:", spotsError);
-    }
-
-    // Also search menu items
-    let menuQuery = supabase
-      .from("menu_items")
-      .select(
-        "id, name, description, price, calories, is_popular, dining_spot_id, dining_spots(id, name, latitude, longitude, average_rating, food_category, price_range_text, image_url, logo_image)",
-      )
-      .or(`name.ilike.%${query}%,description.ilike.%${query}%`)
-      .limit(limit);
-
-    if (maxBudget !== undefined) {
-      menuQuery = menuQuery.lte("price", maxBudget);
-    }
-
-    const { data: menuItems, error: menuError } = await menuQuery;
-
-    if (menuError) {
-      logger.error("[Search] Menu search error:", menuError);
-    }
-
     const results: SearchResult[] = [];
+    const searchFood = activeLayerMode === "food" || activeLayerMode === "both";
+    const searchServices = activeLayerMode === "services" || activeLayerMode === "both";
 
-    // Add spot results
-    if (spots) {
-      for (const spot of spots) {
-        results.push({
-          type: "restaurant",
-          relevanceScore: 1,
-          restaurant: { ...spot, matchReason: "Name/description match" },
-        });
+    // ==============================================================================
+    // 1. DINING SPOTS & MENU ITEMS (Food Mode)
+    // ==============================================================================
+    if (searchFood) {
+      // Query dining spots
+      const { data: spots, error: spotsError } = await supabase
+        .from("dining_spots")
+        .select("*")
+        .or(
+          `name.ilike.%${query}%,description.ilike.%${query}%,food_category.ilike.%${query}%`,
+        )
+        .range(offset, offset + limit - 1);
+
+      if (spotsError) {
+        logger.error("[Search] Spots search error:", spotsError);
+      } else if (spots) {
+        const lowerQuery = query.toLowerCase();
+        for (const spot of spots) {
+          const isNameMatch = spot.name.toLowerCase().includes(lowerQuery);
+          results.push({
+            type: "restaurant",
+            relevanceScore: isNameMatch ? 1.5 : 0.5, // prioritize name matches
+            restaurant: { 
+              ...spot, 
+              matchReason: isNameMatch ? "Name match" : "Description/Category match" 
+            },
+          });
+        }
+      }
+
+      // Query menu items
+      let menuQuery = supabase
+        .from("menu_items")
+        .select(
+          "id, name, description, price, calories, is_popular, dining_spot_id, dining_spots(id, name, latitude, longitude, average_rating, food_category, price_range_text, image_url, logo_image)",
+        )
+        .or(`name.ilike.%${query}%,description.ilike.%${query}%`)
+        .range(offset, offset + limit - 1);
+
+      if (maxBudget !== undefined) {
+        menuQuery = menuQuery.lte("price", maxBudget);
+      }
+
+      const { data: menuItems, error: menuError } = await menuQuery;
+
+      if (menuError) {
+        logger.error("[Search] Menu search error:", menuError);
+      } else if (menuItems) {
+        for (const item of menuItems as any[]) {
+          const restaurant = item.dining_spots as any;
+          const itemName = item.name.toLowerCase().trim();
+          const queryLower = query.toLowerCase().trim();
+          
+          let relevanceScore = 2.0;
+          let matchReason = "Menu item match";
+          
+          if (itemName === queryLower) {
+            relevanceScore = 3.0;
+            matchReason = "Exact item match";
+          } else if (itemName.startsWith(queryLower)) {
+            relevanceScore = 2.5;
+            matchReason = "Starts with query";
+          }
+
+          results.push({
+            type: "menu_item",
+            relevanceScore,
+            menuItem: {
+              id: item.id,
+              name: item.name,
+              description: item.description,
+              price: item.price,
+              calories: item.calories,
+              is_popular: item.is_popular,
+              restaurantName: restaurant?.name || "",
+              restaurantId: item.dining_spot_id,
+              matchReason,
+            },
+            restaurant: restaurant
+              ? { ...restaurant, matchReason: "Has matching menu item" }
+              : undefined,
+          });
+        }
       }
     }
 
-    // Add menu item results
-    if (menuItems) {
-      for (const item of menuItems as any[]) {
-        const restaurant = item.dining_spots as any;
-        results.push({
-          type: "menu_item",
-          relevanceScore: 0.8,
-          menuItem: {
-            id: item.id,
-            name: item.name,
-            description: item.description,
-            price: item.price,
-            calories: item.calories,
-            is_popular: item.is_popular,
-            restaurantName: restaurant?.name || "",
-            restaurantId: item.dining_spot_id,
-            matchReason: "Menu item match",
-          },
-          restaurant: restaurant
-            ? { ...restaurant, matchReason: "Has matching menu item" }
-            : undefined,
-        });
+    // ==============================================================================
+    // 2. CAMPUS SERVICES & SERVICE ITEMS (Services Mode)
+    // ==============================================================================
+    if (searchServices) {
+      // Query campus services
+      const { data: services, error: servicesError } = await supabase
+        .from("campus_services")
+        .select("*")
+        .or(
+          `name.ilike.%${query}%,description.ilike.%${query}%,service_category.ilike.%${query}%`,
+        )
+        .range(offset, offset + limit - 1);
+      
+      if (servicesError) {
+        logger.error("[Search] Campus services search error:", servicesError);
+      } else if (services) {
+        const lowerQuery = query.toLowerCase().trim();
+        for (const service of services) {
+           const isNameMatch = service.name.toLowerCase().includes(lowerQuery);
+           // Adapt CampusService to DiningSpot structure for display
+           // We use 'spot_type' in UnifiedSpot but SearchResult uses 'restaurant' field usually
+           // We'll cast it to any to fit the type definition for now or rely on the UI handling it
+           results.push({
+             type: "restaurant", 
+             relevanceScore: isNameMatch ? 1.5 : 0.5, 
+             restaurant: { 
+               ...service, 
+               food_category: service.service_category, // Map category
+               matchReason: isNameMatch ? "Name match" : "Description/Category match" 
+             } as any,
+           });
+        }
+      }
+
+      // Query service items
+      let itemQuery = supabase
+        .from("service_items")
+        .select(
+          "id, name, description, price, category, campus_service_id, campus_services(id, name, latitude, longitude, average_rating, service_category, image_url, logo_image)"
+        )
+        .or(`name.ilike.%${query}%,description.ilike.%${query}%,category.ilike.%${query}%`)
+        .range(offset, offset + limit - 1);
+      
+      if (maxBudget !== undefined) {
+        itemQuery = itemQuery.lte("price", maxBudget);
+      }
+
+      const { data: serviceItems, error: itemsError } = await itemQuery;
+      
+      if (itemsError) {
+        logger.error("[Search] Service items search error:", itemsError);
+      } else if (serviceItems) {
+        for (const item of serviceItems as any[]) {
+          const service = item.campus_services;
+          const itemName = item.name.toLowerCase().trim();
+          const queryLower = query.toLowerCase().trim();
+          
+          let relevanceScore = 2.0;
+          let matchReason = "Service item match";
+          
+          if (itemName === queryLower) {
+            relevanceScore = 3.0;
+            matchReason = "Exact item match";
+          } else if (itemName.startsWith(queryLower)) {
+            relevanceScore = 2.5;
+            matchReason = "Starts with query";
+          }
+
+          results.push({
+            type: "service_item",
+            relevanceScore,
+            serviceItem: {
+              id: item.id,
+              name: item.name,
+              description: item.description,
+              price: item.price,
+              category: item.category,
+              spotName: service?.name || "",
+              spotId: item.campus_service_id,
+              matchReason,
+            },
+            restaurant: service 
+              ? { 
+                  ...service, 
+                  food_category: service.service_category,
+                  matchReason: "Has matching service item" 
+                } as any
+              : undefined,
+          });
+        }
       }
     }
 
-    // Sort by relevance then distance
+    // ==============================================================================
+    // 3. SORTING & DISTANCE
+    // ==============================================================================
+    
+    // Sort logic: 
+    // 1. Relevance Score (High to Low)
+    // 2. Distance (Close to Far) if location available
+    
+    // Calculate distances first
     if (userLocation) {
       for (const result of results) {
         if (result.restaurant) {
@@ -241,6 +359,19 @@ export const searchWithMenuItems = async (
         }
       }
     }
+
+    results.sort((a, b) => {
+      // 1. Relevance (Items > Spots)
+      const scoreDiff = b.relevanceScore - a.relevanceScore;
+      if (Math.abs(scoreDiff) > 0.1) return scoreDiff;
+
+      // 2. Distance
+      if (a.distance !== undefined && b.distance !== undefined) {
+         return a.distance - b.distance;
+      }
+      
+      return 0;
+    });
 
     return results;
   } catch (error) {

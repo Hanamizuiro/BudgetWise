@@ -5,16 +5,16 @@ import PriceSparkline from "@/components/features/restaurant/PriceSparkline";
 import { SmartFoodDescription } from "@/components/features/restaurant/SmartFoodDescription";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import {
-  getRestaurantMenuOffline,
-  MenuCategoryWithItems,
-  MenuItem,
-  MenuItemVariant,
+    getRestaurantMenuOffline,
+    MenuCategoryWithItems,
+    MenuItem,
+    MenuItemVariant,
 } from "@/services/menuService";
 import {
-  subscribeToMenuCategoriesChanges,
-  subscribeToMenuItemsChanges,
-  subscribeToMenuItemVariantsChanges,
-  unsubscribeChannel,
+    subscribeToMenuCategoriesChanges,
+    subscribeToMenuItemsChanges,
+    subscribeToMenuItemVariantsChanges,
+    unsubscribeChannel,
 } from "@/services/realtimeSync";
 import { supabase } from "@/services/supabase";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
@@ -26,12 +26,11 @@ import { FlashList } from "@shopify/flash-list";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
-  findNodeHandle,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
+    ActivityIndicator,
+    ScrollView,
+    StyleSheet,
+    Text,
+    View
 } from "react-native";
 
 interface MenuTabProps {
@@ -39,6 +38,7 @@ interface MenuTabProps {
   useBottomSheet?: boolean; // Whether this is used in BottomSheet context
   highlightedItemId?: string; // Menu item to highlight and scroll to
   scrollEnabled?: boolean;
+  onScrollTo?: (y: number) => void;
 }
 
 export default function MenuTab({
@@ -46,6 +46,7 @@ export default function MenuTab({
   useBottomSheet = true,
   highlightedItemId,
   scrollEnabled = true,
+  onScrollTo,
 }: MenuTabProps) {
   const { theme } = useTheme();
   const [menuCategories, setMenuCategories] = useState<MenuCategoryWithItems[]>(
@@ -67,10 +68,19 @@ export default function MenuTab({
     highlightedItemId || null,
   );
   const scrollViewRef = useRef<ScrollView>(null);
+  const containerRef = useRef<View>(null);
   const itemRefsMap = useRef<Record<string, View | null>>({});
 
   // Timeout refs for cleanup (prevents memory leaks)
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hasScrolledRef = useRef(false);
+
+  // Reset hasScrolled flag if highlighted item ID changes
+  useEffect(() => {
+    if (highlightedItemId) {
+      hasScrolledRef.current = false;
+    }
+  }, [highlightedItemId]);
 
   // Real-time sync refs
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
@@ -168,26 +178,57 @@ export default function MenuTab({
     if (highlightedItemId && !loading && menuCategories.length > 0) {
       // Small delay to ensure layout is complete
       const timer = setTimeout(() => {
+        // Only scroll if we haven't already for this highlighted item
+        if (hasScrolledRef.current) return;
+
         const itemRef = itemRefsMap.current[highlightedItemId];
-        const scrollNode = scrollViewRef.current
-          ? findNodeHandle(scrollViewRef.current)
-          : null;
-        if (itemRef && scrollNode) {
-          itemRef.measureLayout(
-            scrollNode,
-            (_left, top) => {
-              scrollViewRef.current?.scrollTo({ y: top - 20, animated: true });
-            },
-            () => logger.warn("[MenuTab] Failed to measure highlighted item"),
-          );
+
+        if (itemRef) {
+          hasScrolledRef.current = true;
+          if (useBottomSheet && onScrollTo && containerRef.current) {
+            // Bottom Sheet Mode: Measure relative to container and ask parent to scroll
+            itemRef.measureLayout(
+              containerRef.current,
+              (_left, top) => {
+                logger.log("[MenuTab] Scrolling to item at y:", top);
+                onScrollTo(top);
+              },
+              () => logger.warn("[MenuTab] Failed to measure highlighted item"),
+            );
+          } else if (scrollViewRef.current) {
+            // Standard ScrollView Mode
+            itemRef.measureLayout(
+              scrollViewRef.current as any,
+              (_left, top) => {
+                scrollViewRef.current?.scrollTo({
+                  y: top - 20,
+                  animated: true,
+                });
+              },
+              () => logger.warn("[MenuTab] Failed to measure highlighted item"),
+            );
+          } else if (onScrollTo) {
+            // New Detail Screen Mode: Measure relative to root container
+            const relativeRef = containerRef.current;
+            if (relativeRef) {
+              itemRef.measureLayout(
+                relativeRef,
+                (_left, top) => {
+                  logger.log("[MenuTab] Calling parent onScrollTo with y:", top);
+                  onScrollTo(top);
+                },
+                () => logger.warn("[MenuTab] Failed to measure highlighted item"),
+              );
+            }
+          }
         }
 
-        // Clear highlight after 2 seconds - store in ref for cleanup
+        // Clear highlight after 2 seconds
         highlightTimerRef.current = setTimeout(
           () => setHighlightedItem(null),
           2000,
         );
-      }, 300);
+      }, 600); // Slightly more delay to ensure layout stability on Android
 
       return () => {
         clearTimeout(timer);
@@ -596,10 +637,11 @@ export default function MenuTab({
   if (useBottomSheet) {
     return (
       <View
+        ref={containerRef}
         style={[styles.container, { backgroundColor: theme.colors.surface }]}
       >
         {scrollEnabled ? (
-          <ScrollView showsVerticalScrollIndicator={false}>
+          <ScrollView ref={scrollViewRef} showsVerticalScrollIndicator={false}>
             {renderHeader()}
             {menuCategories.map((category) => (
               <View key={category.id}>
@@ -642,7 +684,10 @@ export default function MenuTab({
           {...FLASHLIST_CONFIG}
         />
       ) : (
-        <View style={styles.scrollContent}>
+        <View
+          ref={containerRef}
+          style={styles.scrollContent}
+        >
           {renderHeader()}
           {menuCategories.map((category) => (
             <View key={category.id}>{renderCategory({ item: category })}</View>
@@ -668,7 +713,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingVertical: 20,
     paddingHorizontal: 0, // Let items handle margins
-    paddingBottom: 120,
+    paddingBottom: 20,
   },
   verificationHeader: {
     marginBottom: 16,

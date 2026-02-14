@@ -7,17 +7,17 @@
 
 import OptimizedImage from "@/components/common/OptimizedImage";
 import ReviewVoteButtons from "@/components/features/reviews/ReviewVoteButtons";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import type { ReviewWithProfile } from "@/services/reviewsService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React, { memo, useCallback } from "react";
 import {
-  ScrollView,
-  StyleSheet,
-  Text,
+    ScrollView,
+    StyleSheet,
+    Text,
     View,
 } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 interface ReviewListItemProps {
   review: ReviewWithProfile;
@@ -50,7 +50,7 @@ const StarRating = memo<{ rating: number }>(({ rating }) => {
           key={star}
           name={star <= rating ? "star" : "star-outline"}
           size={16}
-          color={star <= rating ? "#FFD700" : theme.colors.textSecondary}
+          color={star <= rating ? theme.colors.accent : theme.colors.textSecondary}
           style={styles.star}
         />
       ))}

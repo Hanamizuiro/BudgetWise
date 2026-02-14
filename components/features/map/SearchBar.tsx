@@ -305,23 +305,25 @@ export default function SearchBar({
         if (activeLayerMode === "services") {
           logger.log("[SearchBar] Services mode search:", trimmedQuery);
 
-          // Local search FIRST for services as it's often more accurate for exact names/categories
+          // Local search as fallback/supplement
           const storeResults = offset === 0 ? performServiceSearch(trimmedQuery) : [];
           
-          const serviceItemResults = (
-            await searchWithMenuItems(
-              trimmedQuery,
-              undefined,
-              userLocation,
-              100,
-              50,
-              offset,
-              "services"
-            )
-          ).filter((result) => result.type === "service_item");
+          const serviceItemResults = await searchWithMenuItems(
+            trimmedQuery,
+            undefined,
+            userLocation,
+            100,
+            50,
+            offset,
+            "services"
+          );
           
-          // Combine: prioritize local store matches then service item matches
-          const combinedResults = offset === 0 ? [...storeResults, ...serviceItemResults] : serviceItemResults;
+          // Combine: prioritize API results (sorted Items > Spots) THEN local matches
+          // We filter storeResults to avoid duplicates if they appear in API results
+          const apiIds = new Set(serviceItemResults.map(r => r.restaurant?.id || r.serviceItem?.spotId));
+          const uniqueStoreResults = storeResults.filter(r => !apiIds.has(r.restaurant?.id));
+
+          const combinedResults = offset === 0 ? [...serviceItemResults, ...uniqueStoreResults] : serviceItemResults;
 
           setSuggestions((prev) => isLoadMore ? [...prev, ...combinedResults] : combinedResults);
           

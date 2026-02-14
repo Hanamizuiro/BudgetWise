@@ -10,8 +10,8 @@ import { TIMING } from "@/constants/config";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { useMapFocus } from "@/contexts/MapFocusContext";
 import {
-    subscribeToDiningSpotsChanges,
-    unsubscribeChannel,
+  subscribeToDiningSpotsChanges,
+  unsubscribeChannel,
 } from "@/services/realtimeSync";
 import { DiningSpot, getDiningSpotById } from "@/services/restaurantService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
@@ -20,14 +20,14 @@ import { navigateToTab } from "@/utils/router";
 import { isValidImageUrl } from "@/utils/validation";
 import { Ionicons } from "@expo/vector-icons";
 import { RealtimeChannel } from "@supabase/supabase-js";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-    ActivityIndicator,
-    Animated,
-    Linking,
-    StyleSheet,
-    Text,
-    View,
+  ActivityIndicator,
+  Animated,
+  Linking,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -43,6 +43,7 @@ interface RestaurantDetailScreenProps {
   onLocateOnMap?: () => void;
   initialTab?: TabType; // Initial tab to open
   highlightedMenuItemId?: string; // Menu item to highlight
+  highlightedServiceItemId?: string; // Service item to highlight
 }
 
 type TabType = "overview" | "menu" | "reviews" | "services";
@@ -54,6 +55,7 @@ export default function RestaurantDetailScreen({
   onLocateOnMap,
   initialTab = "overview",
   highlightedMenuItemId,
+  highlightedServiceItemId,
 }: RestaurantDetailScreenProps) {
   const { theme } = useTheme();
   const { focusOnSpot } = useMapFocus();
@@ -70,6 +72,8 @@ export default function RestaurantDetailScreen({
   // Refs for async safety
   const isMountedRef = useRef(true);
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
+  const scrollViewRef = useRef<any>(null);
+  const tabContentYRef = useRef(0);
 
   // Scroll animation
   const scrollY = useRef(new Animated.Value(0)).current;
@@ -99,6 +103,20 @@ export default function RestaurantDetailScreen({
     [{ nativeEvent: { contentOffset: { y: scrollY } } }],
     { useNativeDriver: true },
   );
+
+  // Animated opacity for the sticky header title (appears after main title scrolls away)
+  const headerTitleOpacity = scrollY.interpolate({
+    inputRange: [HEADER_SCROLL_DISTANCE, HEADER_SCROLL_DISTANCE + 40],
+    outputRange: [0, 1],
+    extrapolate: "clamp",
+  });
+
+  // Animated background for the header container
+  const headerBgOpacity = scrollY.interpolate({
+    inputRange: [HEADER_SCROLL_DISTANCE, HEADER_SCROLL_DISTANCE + 40],
+    outputRange: [0, 1],
+    extrapolate: "clamp",
+  });
 
   // Cleanup on unmount
   useEffect(() => {
@@ -249,8 +267,16 @@ export default function RestaurantDetailScreen({
   };
 
   const handleReviewSuccess = async () => {
-    // Wait for database to process the review
-    await new Promise((resolve) => setTimeout(resolve, 1200));
+    // 1. Immediate UI Feedback: Close form and switch to reviews tab
+    setEditingReview(null);
+    setActiveTab("reviews");
+
+    // 2. Trigger immediate reviews list refresh (to show the new review)
+    setRefreshKey((prev) => prev + 1);
+
+    // 3. Delayed Background Update: detailed spot stats (ratings count)
+    // Wait for database triggers to update the materialized views/stats
+    await new Promise((resolve) => setTimeout(resolve, 1500));
 
     // Refresh spot data - only update rating fields to preserve other data
     const updatedSpot = await getDiningSpotById(spot.id);
@@ -262,25 +288,25 @@ export default function RestaurantDetailScreen({
         total_reviews: updatedSpot.total_reviews,
       };
 
-      // Update local state
-      setSpot(newSpot);
+      // Update local state for ratings
+      if (isMountedRef.current) {
+        setSpot(newSpot);
 
-      // Notify parent component of the update
-      if (onSpotUpdate) {
-        onSpotUpdate(newSpot);
+        // Notify parent component of the update
+        if (onSpotUpdate) {
+          onSpotUpdate(newSpot);
+        }
       }
     }
 
-    // Trigger reviews list refresh
-    setRefreshKey((prev) => prev + 1);
-
-    // Schedule a second refresh to catch any delayed database updates
-    setTimeout(() => {
-      setRefreshKey((prev) => prev + 1);
-    }, 2000);
-
-    setEditingReview(null);
-    setActiveTab("reviews");
+    // Schedule a final refresh to catch any delayed consistency
+    if (isMountedRef.current) {
+      setTimeout(() => {
+        if (isMountedRef.current) {
+          setRefreshKey((prev) => prev + 1);
+        }
+      }, 2500);
+    }
   };
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -288,6 +314,24 @@ export default function RestaurantDetailScreen({
     setEditingReview(existingReview || null);
     setReviewFormVisible(true);
   };
+
+  const handleScrollTo = useCallback((y: number) => {
+    // We want to scroll so the item is below the sticky header
+    // Use a small delay to ensure layout is settled after tab switch
+    setTimeout(() => {
+      if (scrollViewRef.current) {
+        // Offset for sticky header (approx height of tab bar)
+        const offset = 80; 
+        const targetY = (tabContentYRef.current || 0) + y - offset;
+        
+        logger.log("[RestaurantDetail] Scrolling to absolute y:", targetY);
+        scrollViewRef.current.scrollTo({
+          y: targetY,
+          animated: true,
+        });
+      }
+    }, 100);
+  }, []);
 
   // Define all possible tabs
   const allTabs: { id: TabType; label: string; icon: string }[] = [
@@ -316,6 +360,11 @@ export default function RestaurantDetailScreen({
               },
             ]
           : []),
+        {
+          id: "reviews" as TabType,
+          label: "Reviews",
+          icon: "star-outline",
+        },
       ]
     : allTabs;
 
@@ -325,23 +374,31 @@ export default function RestaurantDetailScreen({
     <View
       style={[styles.container, { backgroundColor: theme.colors.background }]}
     >
-      {/* Main ScrollView containing Header, Tabs, and Content */}
+      {/* Main ScrollView */}
       <Animated.ScrollView
-        style={styles.tabContent}
-        contentContainerStyle={styles.tabContentInner}
+        ref={scrollViewRef}
+        style={styles.scrollView}
+        contentContainerStyle={styles.scrollContent}
         onScroll={handleScroll}
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
-        stickyHeaderIndices={[1]} // The TabBar container is at index 1
+        stickyHeaderIndices={[2]} // The TabBar container is Child index 2
       >
-        {/* Child 0: Header Content (Scrolls away) */}
-        <View>
-          {/* Hero Image Header - Animated with translateY for native-driver performance */}
+        {/* Child 0: Hero Image section */}
+        <View style={styles.heroWrapper}>
           <Animated.View
             style={[
               styles.heroContainer,
               {
-                transform: [{ translateY: headerTranslateY }],
+                transform: [
+                  {
+                    translateY: scrollY.interpolate({
+                      inputRange: [-HEADER_MAX_HEIGHT, 0, HEADER_MAX_HEIGHT],
+                      outputRange: [-HEADER_MAX_HEIGHT / 2, 0, HEADER_MAX_HEIGHT * 0.75],
+                      extrapolate: "clamp",
+                    }),
+                  },
+                ],
               },
             ]}
           >
@@ -366,67 +423,76 @@ export default function RestaurantDetailScreen({
               />
             </Animated.View>
           </Animated.View>
+        </View>
 
-          <View
-            style={[
-              styles.detailsWrapper,
-              { backgroundColor: theme.colors.background },
-            ]}
-          >
-            <View style={styles.detailHeaderRow}>
-              <View style={styles.titleContainer}>
-                <Text
-                  style={[styles.detailTitle, { color: theme.colors.text }]}
-                  numberOfLines={2}
-                >
-                  {spot.name}
-                </Text>
-                {/* School Year Verification Badge - shows price validity */}
-                {!isCampusService && (
-                  <View style={styles.verificationBadge}>
-                    <SchoolYearBadge variant="compact" size="small" showInfo />
-                  </View>
-                )}
-              </View>
-              <View style={styles.headerActions}>
-                {spot.foodpanda_url ? (
-                  <SimplePressable
-                    style={[
-                      styles.actionButton,
-                      styles.foodpandaButton,
-                      theme.shadows.sm,
-                    ]}
-                    onPress={handleOpenFoodPanda}
-                  >
-                    <Ionicons name="fast-food" size={20} color="#fff" />
-                  </SimplePressable>
-                ) : null}
+        {/* Child 1: Details wrapper */}
+        <View
+          style={[
+            styles.detailsWrapper,
+            { backgroundColor: theme.colors.background },
+          ]}
+        >
+          <View style={styles.detailHeaderRow}>
+            <View style={styles.titleContainer}>
+              <Text
+                style={[styles.detailTitle, { color: theme.colors.text }]}
+                numberOfLines={2}
+              >
+                {spot.name}
+              </Text>
+              {!isCampusService && (
+                <View style={styles.verificationBadge}>
+                  <SchoolYearBadge variant="compact" size="small" showInfo />
+                </View>
+              )}
+            </View>
+
+            <View style={styles.headerActions}>
+              {spot.foodpanda_url ? (
                 <SimplePressable
-                  style={[styles.actionButton]}
-                  onPress={handleToggleFavorite}
-                  disabled={isTogglingFavorite}
+                  style={[
+                    styles.actionButton,
+                    styles.foodpandaButton,
+                    theme.shadows.sm,
+                  ]}
+                  onPress={handleOpenFoodPanda}
                 >
-                  {isTogglingFavorite ? (
-                    <ActivityIndicator
-                      size="small"
-                      color={theme.colors.primary}
-                    />
-                  ) : (
-                    <Ionicons
-                      name={favorite ? "heart" : "heart-outline"}
-                      size={24}
-                      color={favorite ? "#FF4444" : theme.colors.textSecondary}
-                    />
-                  )}
+                  <Ionicons name="fast-food" size={20} color="#fff" />
                 </SimplePressable>
-              </View>
+              ) : null}
+              <SimplePressable
+                style={[
+                  styles.actionButton,
+                  { backgroundColor: theme.colors.surface },
+                ]}
+                onPress={handleToggleFavorite}
+                disabled={isTogglingFavorite}
+              >
+                {isTogglingFavorite ? (
+                  <ActivityIndicator
+                    size="small"
+                    color={theme.colors.primary}
+                  />
+                ) : (
+                  <Ionicons
+                    name={favorite ? "heart" : "heart-outline"}
+                    size={24}
+                    color={favorite ? "#FF4444" : theme.colors.textSecondary}
+                  />
+                )}
+              </SimplePressable>
             </View>
           </View>
         </View>
 
-        {/* Child 1: Tab Bar Container (Sticky) */}
+        {/* Child 2: Tab Bar Container (Sticky) */}
         <View style={{ backgroundColor: theme.colors.background, zIndex: 10 }}>
-          <View style={styles.tabBar}>
+          <View
+            style={[
+              styles.tabBar,
+              { backgroundColor: theme.colors.surfaceVariant },
+            ]}
+          >
             {tabs.map((tab) => {
               const isActive = activeTab === tab.id;
               return (
@@ -435,12 +501,12 @@ export default function RestaurantDetailScreen({
                   style={[
                     styles.tab,
                     isActive && {
-                      backgroundColor: "white",
+                      backgroundColor: theme.colors.surface,
                       shadowColor: "#000",
                       shadowOffset: { width: 0, height: 2 },
                       shadowOpacity: 0.1,
-                      shadowRadius: 3,
-                      elevation: 2,
+                      shadowRadius: 4,
+                      elevation: 3,
                     },
                   ]}
                   onPress={() => setActiveTab(tab.id)}
@@ -470,8 +536,16 @@ export default function RestaurantDetailScreen({
           </View>
         </View>
 
-        {/* Child 2: Tab Content (Scroll disabled for nested tabs) */}
-        <View style={{ minHeight: 500 }}>
+        {/* Child 3: Tab Content */}
+        <View 
+          style={{ minHeight: 600 }}
+          onLayout={(e) => {
+            const y = e.nativeEvent.layout.y;
+            if (y > 0) {
+              tabContentYRef.current = y;
+            }
+          }}
+        >
           {activeTab === "overview" && (
             <OverviewTab
               spot={spot}
@@ -485,6 +559,7 @@ export default function RestaurantDetailScreen({
               useBottomSheet={false}
               highlightedItemId={highlightedMenuItemId}
               scrollEnabled={false}
+              onScrollTo={handleScrollTo}
             />
           )}
           {activeTab === "reviews" && (
@@ -502,17 +577,49 @@ export default function RestaurantDetailScreen({
               useBottomSheet={false}
               isAdmin={false}
               scrollEnabled={false}
+              highlightedItemId={highlightedServiceItemId}
+              onScrollTo={handleScrollTo}
             />
           )}
         </View>
       </Animated.ScrollView>
 
-      {/* Back Button (Fixed Absolute) */}
+      {/* Floating Header (Absolute) */}
+      <Animated.View
+        style={[
+          styles.floatingHeader,
+          {
+            paddingTop: insets.top,
+            backgroundColor: theme.colors.surface,
+            opacity: headerBgOpacity,
+          },
+        ]}
+      >
+        <View style={styles.floatingHeaderContent}>
+          <Animated.Text
+            style={[
+              styles.headerTitleText,
+              { color: theme.colors.text, opacity: headerTitleOpacity },
+            ]}
+          >
+            {spot.name}
+          </Animated.Text>
+        </View>
+      </Animated.View>
+
+      {/* Floating Back Button (Always visible but styled differently on scroll) */}
       <SimplePressable
         onPress={onClose}
-        style={[styles.backButton, { top: insets.top + 12 }]}
+        style={[
+          styles.floatingBackButton,
+          {
+            top: insets.top + 12,
+            backgroundColor: theme.colors.background + "cc", // Semi-transparent based on theme
+          },
+          theme.shadows.md,
+        ]}
       >
-        <Ionicons name="arrow-back" size={24} color="#000000" />
+        <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
       </SimplePressable>
 
       {/* Floating Locate Button */}
@@ -566,12 +673,24 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 
+  // Main Scroll View
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingBottom: 120,
+  },
+
   // Hero Image Section
+  heroWrapper: {
+    backgroundColor: "#000",
+    height: HEADER_MAX_HEIGHT,
+    overflow: "hidden",
+  },
   heroContainer: {
     position: "relative",
     width: "100%",
     height: HEADER_MAX_HEIGHT,
-    overflow: "hidden",
   },
   heroImageWrapper: {
     width: "100%",
@@ -598,16 +717,37 @@ const styles = StyleSheet.create({
     height: 140,
     backgroundColor: "rgba(0, 0, 0, 0.6)",
   },
-  backButton: {
+  floatingHeader: {
     position: "absolute",
     top: 0,
-    left: 16,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "rgba(255, 255, 255, 0.9)", // White with slight transparency
+    left: 0,
+    right: 0,
+    height: 100,
+    zIndex: 100,
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(0,0,0,0.05)",
+    justifyContent: "center",
+  },
+  floatingHeaderContent: {
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    paddingHorizontal: 60,
+  },
+  headerTitleText: {
+    fontSize: 17,
+    fontWeight: "700",
+    textAlign: "center",
+  },
+  floatingBackButton: {
+    position: "absolute",
+    left: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 110,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.15,
@@ -634,7 +774,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     letterSpacing: -1,
     lineHeight: 38,
-    color: "#000",
+    // Color handled in JSX: color: "#000", -> theme.colors.text
     marginBottom: 8,
   },
   verificationBadge: {
@@ -657,7 +797,8 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "white",
+    // Background color handled in JSX or use a default here that works for light mode, but better to override in component
+    backgroundColor: "white", 
     // Premium Shadow
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
@@ -707,7 +848,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     marginHorizontal: 24,
     marginBottom: 16,
-    backgroundColor: "#F3F4F6", // Light gray background
+    // Background color handled in JSX: backgroundColor: "#F3F4F6", 
     borderRadius: 100,
     padding: 4,
   },

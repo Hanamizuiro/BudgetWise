@@ -71,14 +71,14 @@ export const SchoolYearBadge: React.FC<SchoolYearBadgeProps> = ({
   style,
   showInfo = true,
 }) => {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const [showInfoModal, setShowInfoModal] = useState(false);
 
   const sizeConfig = SIZE_CONFIGS[size];
 
   // Badge colors - using a distinct verification green
-  const badgeColor = "#2E7D32"; // Darker green for trust
-  const badgeBgColor = "#E8F5E9"; // Light green background
+  const badgeColor = isDark ? theme.colors.success : "#2E7D32"; // Darker green for trust
+  const badgeBgColor = isDark ? theme.colors.surface : "#E8F5E9"; // Light green background
 
   const handlePress = () => {
     if (showInfo) {

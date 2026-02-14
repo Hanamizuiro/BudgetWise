@@ -53,54 +53,81 @@ export const Colors = {
     transparent: "transparent",
   },
   dark: {
-    // Primary Colors - Green Palette
-    primary: "#66BB6A",
-    primaryDark: "#4CAF50",
-    primaryLight: "#81C784",
-    primaryPale: "#1B5E20",
+    // Primary Colors - Vibrant Green Palette
+    primary: "#22c55e", // More vibrant green (Tailwind green-500)
+    primaryDark: "#16a34a",
+    primaryLight: "#4ade80",
+    primaryPale: "#14532d", // Deep green background
 
     // Accent Colors
-    accent: "#FFD54F",
-    accentDark: "#FFC107",
-    accentBackground: "#3D2C1A",
-    error: "#FF6B6B",
-    errorBackground: "#3C1F1F",
-    success: "#66BB6A",
-    successBackground: "#1B5E20",
-    warning: "#FFB74D",
-    warningBackground: "#3D2C1A",
-    info: "#64B5F6",
-    infoBackground: "#1A2D3D",
+    accent: "#fbbf24", // Amber-400
+    accentDark: "#f59e0b",
+    accentBackground: "#451a03",
+    error: "#f87171", // Red-400
+    errorBackground: "#450a0a", // Red-950
+    success: "#4ade80", // Green-400
+    successBackground: "#052e16", // Green-950
+    warning: "#fbbf24", // Amber-400
+    warningBackground: "#451a03", // Amber-950
+    info: "#38bdf8", // Sky-400
+    infoBackground: "#082f49", // Sky-950
 
     // Extended Semantic Colors
-    purple: "#CE93D8",
-    purpleBackground: "#2D1F30",
-    teal: "#4DB6AC",
-    tealBackground: "#1A2D2D",
+    purple: "#c084fc", // Purple-400
+    purpleBackground: "#3b0764",
+    teal: "#2dd4bf", // Teal-400
+    tealBackground: "#042f2e",
 
-    // Background Colors
-    background: "#121212",
-    backgroundSecondary: "#1E1E1E",
-    backgroundTertiary: "#2C2C2C",
-    surface: "#1E1E1E",
-    surfaceVariant: "#2C2C2C",
+    // Background Colors (Premium Dark)
+    background: "#09090b", // Zinc-950 (Rich Black)
+    backgroundSecondary: "#18181b", // Zinc-900 (Card Bg)
+    backgroundTertiary: "#27272a", // Zinc-800
+    surface: "#18181b",
+    surfaceVariant: "#27272a",
 
     // Text Colors
-    text: "#FFFFFF",
-    textSecondary: "#C0C0C0",
-    textTertiary: "#808080",
-    textDisabled: "#606060",
-    textInverse: "#212121",
+    text: "#fafafa", // Zinc-50
+    textSecondary: "#a1a1aa", // Zinc-400
+    textTertiary: "#71717a", // Zinc-500
+    textDisabled: "#52525b", // Zinc-600
+    textInverse: "#09090b",
 
     // Border Colors
-    border: "#3A3A3A",
-    borderLight: "#2C2C2C",
-    divider: "#3A3A3A",
+    border: "#27272a", // Zinc-800
+    borderLight: "#3f3f46", // Zinc-700
+    divider: "#27272a",
 
     // Special Colors
-    overlay: "rgba(0, 0, 0, 0.7)",
+    overlay: "rgba(0, 0, 0, 0.8)",
     shadow: "#000000",
     transparent: "transparent",
+  },
+};
+
+export const SemanticColors = {
+  light: {
+    chart: {
+      primary: Colors.light.primary,
+      secondary: Colors.light.info,
+      tertiary: Colors.light.accent,
+      quaternary: Colors.light.textTertiary,
+    },
+    navigation: {
+      bannerBackground: "#1B7D3D", // Instruction banner green
+      bannerText: "#FFFFFF",
+    },
+  },
+  dark: {
+    chart: {
+      primary: Colors.dark.primary,
+      secondary: Colors.dark.info,
+      tertiary: Colors.dark.accent,
+      quaternary: Colors.dark.textTertiary,
+    },
+    navigation: {
+      bannerBackground: "#14532d", // Darker green for banner
+      bannerText: "#fafafa",
+    },
   },
 };
 
@@ -201,28 +228,28 @@ export const Shadows = {
     sm: {
       shadowColor: "#000000",
       shadowOffset: { width: 0, height: 1 },
-      shadowOpacity: 0.3,
+      shadowOpacity: 0.5,
       shadowRadius: 2,
       elevation: 1,
     },
     md: {
       shadowColor: "#000000",
       shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.4,
+      shadowOpacity: 0.6,
       shadowRadius: 4,
       elevation: 3,
     },
     lg: {
       shadowColor: "#000000",
       shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.5,
+      shadowOpacity: 0.7,
       shadowRadius: 8,
       elevation: 5,
     },
     xl: {
       shadowColor: "#000000",
       shadowOffset: { width: 0, height: 8 },
-      shadowOpacity: 0.6,
+      shadowOpacity: 0.8,
       shadowRadius: 12,
       elevation: 8,
     },
@@ -249,6 +276,11 @@ export const getThemeColors = (isDark: boolean) => {
   return isDark ? Colors.dark : Colors.light;
 };
 
+// Helper function to get semantic colors
+export const getSemanticColors = (isDark: boolean) => {
+  return isDark ? SemanticColors.dark : SemanticColors.light;
+};
+
 // Helper function to get shadows
 export const getThemeShadows = (isDark: boolean) => {
   return isDark ? Shadows.dark : Shadows.light;
@@ -257,6 +289,7 @@ export const getThemeShadows = (isDark: boolean) => {
 // Complete theme object
 export const createTheme = (isDark: boolean) => ({
   colors: getThemeColors(isDark),
+  semantic: getSemanticColors(isDark),
   typography: Typography,
   spacing: Spacing,
   borderRadius: BorderRadius,
@@ -266,3 +299,22 @@ export const createTheme = (isDark: boolean) => ({
 });
 
 export type Theme = ReturnType<typeof createTheme>;
+
+// Navigation Theme Adapter
+import { DefaultTheme } from "@react-navigation/native";
+
+export const getNavigationTheme = (isDark: boolean) => {
+  const themeColors = getThemeColors(isDark);
+  return {
+    dark: isDark,
+    colors: {
+      primary: themeColors.primary,
+      background: themeColors.background,
+      card: themeColors.surface,
+      text: themeColors.text,
+      border: themeColors.border,
+      notification: themeColors.error,
+    },
+    fonts: DefaultTheme.fonts,
+  };
+};

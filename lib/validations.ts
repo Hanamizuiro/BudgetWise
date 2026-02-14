@@ -91,10 +91,7 @@ export const registerSchema = z
       .regex(/[a-z]/, "Password must contain at least one lowercase letter")
       .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
       .regex(/[0-9]/, "Password must contain at least one number")
-      .regex(
-        /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]/,
-        "Password must contain at least one special character",
-      )
+      .regex(/[0-9]/, "Password must contain at least one number")
       .refine(
         (val) => !COMMON_PASSWORDS.has(val.toLowerCase()),
         "Password is too common. Please choose a more unique password",
@@ -138,10 +135,7 @@ export const resetPasswordSchema = z
       .regex(/[a-z]/, "Password must contain at least one lowercase letter")
       .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
       .regex(/[0-9]/, "Password must contain at least one number")
-      .regex(
-        /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]/,
-        "Password must contain at least one special character",
-      )
+      .regex(/[0-9]/, "Password must contain at least one number")
       .refine(
         (val) => !COMMON_PASSWORDS.has(val.toLowerCase()),
         "Password is too common. Please choose a more unique password",
@@ -170,10 +164,7 @@ export const changePasswordSchema = z
       .regex(/[a-z]/, "Password must contain at least one lowercase letter")
       .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
       .regex(/[0-9]/, "Password must contain at least one number")
-      .regex(
-        /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]/,
-        "Password must contain at least one special character",
-      )
+      .regex(/[0-9]/, "Password must contain at least one number")
       .refine(
         (val) => !COMMON_PASSWORDS.has(val.toLowerCase()),
         "Password is too common. Please choose a more unique password",

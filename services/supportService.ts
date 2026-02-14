@@ -84,7 +84,21 @@ export async function getAllSupportMessages(params?: {
 
     let query = supabase
       .from('support_messages')
-      .select('*', { count: 'exact' })
+      .select(`
+        id,
+        user_id,
+        user_email,
+        message_type,
+        subject,
+        message,
+        app_version,
+        status,
+        admin_notes,
+        resolved_by,
+        resolved_at,
+        created_at,
+        updated_at
+      `, { count: 'exact' })
       .order('created_at', { ascending: false })
       .range(offset, offset + pageSize - 1);
 
@@ -127,7 +141,7 @@ export async function updateSupportMessageStatus(
     };
 
     if (status === 'resolved' || status === 'closed') {
-      updateData.resolved_by = userData.user?.id;
+      updateData.resolved_by = userData.user?.id || null;
       updateData.resolved_at = new Date().toISOString();
     }
 
@@ -158,7 +172,7 @@ export async function getPendingSupportCount(): Promise<number> {
   try {
     const { count, error } = await supabase
       .from('support_messages')
-      .select('*', { count: 'exact', head: true })
+      .select('id', { count: 'exact', head: true })
       .eq('status', 'pending');
 
     if (error) {
@@ -180,7 +194,21 @@ export async function getMySupportMessages(): Promise<SupportMessage[]> {
   try {
     const { data, error } = await supabase
       .from('support_messages')
-      .select('*')
+      .select(`
+        id,
+        user_id,
+        user_email,
+        message_type,
+        subject,
+        message,
+        app_version,
+        status,
+        admin_notes,
+        resolved_by,
+        resolved_at,
+        created_at,
+        updated_at
+      `)
       .order('created_at', { ascending: false });
 
     if (error) {

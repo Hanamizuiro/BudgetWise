@@ -1,20 +1,19 @@
+import { getNavigationTheme } from "@/constants/theme.config";
 import {
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
-  useFonts,
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+    Inter_700Bold,
+    useFonts,
 } from "@expo-google-fonts/inter";
 import {
-  PlusJakartaSans_600SemiBold,
-  PlusJakartaSans_700Bold,
+    PlusJakartaSans_600SemiBold,
+    PlusJakartaSans_700Bold,
 } from "@expo-google-fonts/plus-jakarta-sans";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
-  DarkTheme,
-  DefaultTheme,
-  ThemeProvider as NavigationThemeProvider,
+    ThemeProvider as NavigationThemeProvider,
 } from "@react-navigation/native";
 import { QueryClientProvider } from "@tanstack/react-query";
 import * as Linking from "expo-linking";
@@ -39,17 +38,17 @@ import { SearchProvider } from "@/contexts/SearchContext";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { queryClient } from "@/lib/queryClient";
 import {
-  captureError,
-  initializeErrorTracking,
-  wrapWithSentry,
+    captureError,
+    initializeErrorTracking,
+    wrapWithSentry,
 } from "@/services/errorTrackingService";
 import { secureGet, secureRemove } from "@/services/secureStorage";
 import { supabase } from "@/services/supabase";
 import { initializeNetworkStore } from "@/stores/networkStore";
 import { initializeThemeStore, useThemeStore } from "@/stores/themeStore";
 import {
-  checkEnvironmentVariables,
-  getEnvErrorMessage,
+    checkEnvironmentVariables,
+    getEnvErrorMessage,
 } from "@/utils/envCheck";
 import { logger } from "@/utils/logger";
 import { secureCompare } from "@/utils/security";
@@ -303,6 +302,7 @@ function RootLayoutNav() {
     const inOwner = segments[0] === "(owner)";
     const inChangePassword = segments[0] === "change-password";
     const inSubmitSpot = segments[0] === "submit-spot";
+    const inNotifications = segments[0] === "notifications";
     // const inPreferences = inTabs && segments[1] === 'SetPreferences'; // No longer used - modal approach
 
     logger.log("[Navigation] Current state:", {
@@ -380,7 +380,8 @@ function RootLayoutNav() {
       !inAdmin &&
       !inOwner &&
       !inChangePassword &&
-      !inSubmitSpot
+      !inSubmitSpot &&
+      !inNotifications
     ) {
       logger.log("[Navigation] Route 3: User logged in, navigating to tabs");
       performNavigation("/(tabs)");
@@ -403,9 +404,7 @@ function RootLayoutNav() {
   }
 
   return (
-    <NavigationThemeProvider
-      value={colorScheme === "dark" ? DarkTheme : DefaultTheme}
-    >
+    <NavigationThemeProvider value={getNavigationTheme(colorScheme === "dark")}>
       {AlertComponent}
       <OfflineBanner />
       <Stack

@@ -4,26 +4,25 @@
  */
 
 import { Platform } from 'react-native';
+import { Colors as ThemeConfigColors } from './theme.config';
 
-const tintColorLight = '#0a7ea4';
-const tintColorDark = '#fff';
+const tintColorLight = ThemeConfigColors.light.primary || '#0a7ea4';
+const tintColorDark = ThemeConfigColors.dark.primary || '#fff';
 
 export const Colors = {
   light: {
-    text: '#11181C',
-    background: '#fff',
-    tint: tintColorLight,
+    ...ThemeConfigColors.light,
+    tint: ThemeConfigColors.light.primary,
     icon: '#687076',
     tabIconDefault: '#687076',
-    tabIconSelected: tintColorLight,
+    tabIconSelected: ThemeConfigColors.light.primary,
   },
   dark: {
-    text: '#ECEDEE',
-    background: '#151718',
-    tint: tintColorDark,
+    ...ThemeConfigColors.dark,
+    tint: ThemeConfigColors.dark.primary,
     icon: '#9BA1A6',
     tabIconDefault: '#9BA1A6',
-    tabIconSelected: tintColorDark,
+    tabIconSelected: ThemeConfigColors.dark.primary,
   },
 };
 

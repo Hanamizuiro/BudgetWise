@@ -4,26 +4,26 @@
  * Displays analytics data in visual charts for owner dashboard
  */
 
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import {
-  AnalyticsSummary,
-  DailyAnalytics,
-  getAnalyticsSummary,
-  getDailyAnalytics,
-  getTrafficSources,
-  TrafficSource,
+    AnalyticsSummary,
+    DailyAnalytics,
+    getAnalyticsSummary,
+    getDailyAnalytics,
+    getTrafficSources,
+    TrafficSource,
 } from "@/services/analyticsService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import React, { memo, useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  Dimensions,
-  StyleSheet,
-  Text,
+    ActivityIndicator,
+    Dimensions,
+    StyleSheet,
+    Text,
     View,
 } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 const SCREEN_WIDTH = Dimensions.get("window").width;
 const CHART_WIDTH = SCREEN_WIDTH - 80;
@@ -85,18 +85,22 @@ function AnalyticsCharts({ spotId, onRefresh }: AnalyticsChartsProps) {
       <View
         style={[
           styles.trendBadge,
-          { backgroundColor: isPositive ? "#4CAF5020" : "#F4433620" },
+          {
+            backgroundColor: isPositive
+              ? theme.colors.successBackground
+              : theme.colors.errorBackground,
+          },
         ]}
       >
         <Ionicons
           name={isPositive ? "trending-up" : "trending-down"}
           size={12}
-          color={isPositive ? "#4CAF50" : "#F44336"}
+          color={isPositive ? theme.colors.success : theme.colors.error}
         />
         <Text
           style={[
             styles.trendText,
-            { color: isPositive ? "#4CAF50" : "#F44336" },
+            { color: isPositive ? theme.colors.success : theme.colors.error },
           ]}
         >
           {Math.abs(trend)}%
@@ -156,7 +160,12 @@ function AnalyticsCharts({ spotId, onRefresh }: AnalyticsChartsProps) {
   const renderTrafficSources = () => {
     if (trafficSources.length === 0) return null;
 
-    const COLORS = ["#2196F3", "#4CAF50", "#FF9800", "#9E9E9E"];
+    const COLORS = [
+      theme.semantic.chart.primary,
+      theme.semantic.chart.secondary,
+      theme.semantic.chart.tertiary,
+      theme.semantic.chart.quaternary,
+    ];
 
     return (
       <View style={styles.sourcesContainer}>
@@ -289,7 +298,11 @@ function AnalyticsCharts({ spotId, onRefresh }: AnalyticsChartsProps) {
           ]}
         >
           <View style={styles.statHeader}>
-            <Ionicons name="heart-outline" size={18} color="#E91E63" />
+            <Ionicons
+              name="heart-outline"
+              size={18}
+              color={theme.colors.error}
+            />
             {renderTrendIndicator(summary?.favoriteTrend || 0)}
           </View>
           <Text style={[styles.statValue, { color: theme.colors.text }]}>
@@ -309,7 +322,11 @@ function AnalyticsCharts({ spotId, onRefresh }: AnalyticsChartsProps) {
           ]}
         >
           <View style={styles.statHeader}>
-            <Ionicons name="chatbubble-outline" size={18} color="#FF9800" />
+            <Ionicons
+              name="chatbubble-outline"
+              size={18}
+              color={theme.colors.warning}
+            />
             {renderTrendIndicator(summary?.reviewTrend || 0)}
           </View>
           <Text style={[styles.statValue, { color: theme.colors.text }]}>

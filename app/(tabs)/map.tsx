@@ -1,8 +1,8 @@
 import FilterSheet, {
-    FilterSheetRef,
+  FilterSheetRef,
 } from "@/components/features/map/FilterSheet";
 import LongPressLocationPopup, {
-    LongPressLocation,
+  LongPressLocation,
 } from "@/components/features/map/LongPressLocationPopup";
 import MapLayerToggle from "@/components/features/map/MapLayerToggle";
 import NavigationPanel from "@/components/features/map/NavigationPanel";
@@ -21,31 +21,31 @@ import { pathToGeoJSON } from "@/services/astarPathfinding";
 import { getDirections as getMapboxDirections } from "@/services/mapboxDirections";
 import { isOnline } from "@/services/networkDetector";
 import {
-    subscribeToDiningSpotsChanges,
-    subscribeToReviewsChanges,
-    unsubscribeChannel,
+  subscribeToDiningSpotsChanges,
+  subscribeToReviewsChanges,
+  unsubscribeChannel,
 } from "@/services/realtimeSync";
 import {
-    CampusService,
-    DiningSpot,
-    getCampusServicesForMap,
-    getDiningSpotsOffline,
+  CampusService,
+  DiningSpot,
+  getCampusServicesForMap,
+  getDiningSpotsOffline,
 } from "@/services/restaurantService";
 import { useMapLayerStore } from "@/stores";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
-    LineStringGeometry,
-    RouteFeature,
-    RouteStep,
-    UnifiedSpot,
-    UnifiedSpotWithHighlight,
+  LineStringGeometry,
+  RouteFeature,
+  RouteStep,
+  UnifiedSpot,
+  UnifiedSpotWithHighlight,
 } from "@/types";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import {
-    clusterCircleColor,
-    clusterCircleRadius,
-    convertToGeoJSON,
+  clusterCircleColor,
+  clusterCircleRadius,
+  convertToGeoJSON,
 } from "@/utils/mapClustering";
 import { Ionicons } from "@expo/vector-icons";
 import BottomSheet from "@gorhom/bottom-sheet";
@@ -55,11 +55,11 @@ import Constants from "expo-constants";
 import * as Location from "expo-location";
 import { getDistance } from "geolib";
 import React, {
-    useCallback,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
 } from "react";
 import { Modal, Animated as RNAnimated, StyleSheet, Text, View } from "react-native";
 import IsochroneLayer from "../../components/features/map/IsochroneLayer";
@@ -224,6 +224,7 @@ const MapScreen: React.FC = () => {
   const [showOfflineMapModal, setShowOfflineMapModal] = useState(false);
   // Track if filter sheet is open to prevent overlapping with restaurant sheet
   const [isFilterSheetOpen, setIsFilterSheetOpen] = useState(false);
+  const [isSearchActive, setIsSearchActive] = useState(false); // Track if search overlay is visible
   const isFilterSheetOpenRef = useRef(false); // Ref for immediate access in callbacks
 
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
@@ -1740,55 +1741,25 @@ const MapScreen: React.FC = () => {
     }, 100);
   }, [safeSetCamera]);
 
-  // Navigation menu options handler
-  const handleNavigationMenu = useCallback(() => {
+  // Recenter map on user location during navigation
+  const handleRecenter = useCallback(() => {
     haptics.light();
-    showAlert({
-      title: "Navigation Options",
-      message: navigationDestination
-        ? `Navigating to ${navigationDestination.name}`
-        : "Navigation in progress",
-      buttons: [
-        {
-          text: "Route Overview",
-          onPress: () => {
-            // Zoom out to show full route
-            if (fullRouteGeometry && cameraRef.current) {
-              safeSetCamera({
-                pitch: 0,
-                zoomLevel: 16,
-                animationDuration: 500,
-              });
-            }
-          },
-        },
-        {
-          text: "Recenter",
-          onPress: () => {
-            safeSetCamera({
-              centerCoordinate: [userLocation.longitude, userLocation.latitude],
-              zoomLevel: 19,
-              pitch: 60,
-              animationDuration: 500,
-            });
-          },
-        },
-        {
-          text: "End Navigation",
-          style: "destructive",
-          onPress: handleEndNavigation,
-        },
-        { text: "Cancel", style: "cancel" },
-      ],
+    safeSetCamera({
+      centerCoordinate: [userLocation.longitude, userLocation.latitude],
+      zoomLevel: 19,
+      pitch: 60,
+      animationDuration: 500,
     });
-  }, [
-    navigationDestination,
-    fullRouteGeometry,
-    safeSetCamera,
-    userLocation,
-    handleEndNavigation,
-    showAlert,
-  ]);
+  }, [userLocation, safeSetCamera]);
+
+  // Reset map orientation to North
+  const handleCompassPress = useCallback(() => {
+    haptics.light();
+    safeSetCamera({
+      heading: 0,
+      animationDuration: 300,
+    });
+  }, [safeSetCamera]);
 
   // Check if all required Mapbox components are available
   const isMapboxReady =
@@ -2082,8 +2053,8 @@ const MapScreen: React.FC = () => {
               id="diningSpotsClustered"
               shape={spotsGeoJSON}
               cluster={true}
-              clusterRadius={30}
-              clusterMaxZoomLevel={12}
+              clusterRadius={50}
+              clusterMaxZoomLevel={17.5}
               onPress={(e: {
                 features:
                   | { geometry: unknown; properties: unknown }[]
@@ -2150,7 +2121,7 @@ const MapScreen: React.FC = () => {
                 filter={["!", ["has", "point_count"]]}
                 style={{
                   circleColor: "#FFFFFF",
-                  circleRadius: 14,
+                  circleRadius: 8,
                   circleStrokeWidth: 2.5,
                   circleStrokeColor: [
                     "case",
@@ -2177,8 +2148,8 @@ const MapScreen: React.FC = () => {
                   iconSize: 0.032,
                   // Allow overlapping so all markers are always visible
                   iconAllowOverlap: true,
-                  iconIgnorePlacement: true,
-                  iconOptional: true,
+                  iconIgnorePlacement: false,
+                  iconOptional: false,
                   iconPadding: 2,
                   symbolSortKey: ["-", 5, ["get", "averageRating"]],
                 }}
@@ -2198,7 +2169,8 @@ const MapScreen: React.FC = () => {
           distanceToDestination={distanceToDestination || 0}
           estimatedTime={estimatedTimeRemaining}
           onEndNavigation={handleEndNavigation}
-          onMenuPress={handleNavigationMenu}
+          onRecenter={handleRecenter}
+          onCompassPress={handleCompassPress}
           maneuverType={routeSteps[currentStepIndex]?.maneuver?.type}
           maneuverModifier={routeSteps[currentStepIndex]?.maneuver?.modifier}
           nextInstruction={
@@ -2252,6 +2224,7 @@ const MapScreen: React.FC = () => {
             setIsFilterSheetOpen(true);
             filterSheetRef.current?.open();
           }}
+          onToggleSuggestions={setIsSearchActive}
         />
       )}
 
@@ -2301,7 +2274,7 @@ const MapScreen: React.FC = () => {
       />
 
       {/* Layer Toggle Controls - Floating switches for Food/Services visibility */}
-      {!isNavigating && !selectedSpot && (
+      {!isNavigating && !selectedSpot && !isSearchActive && (
         <MapLayerToggle disabled={isLoadingRoute} />
       )}
 

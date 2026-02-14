@@ -1,27 +1,26 @@
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import {
-  createServiceItem,
-  deleteServiceItem,
-  getServiceItems,
-  ServiceItem,
-  updateServiceItem,
+    createServiceItem,
+    deleteServiceItem,
+    getServiceItems,
+    ServiceItem,
+    updateServiceItem,
 } from "@/services/adminService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
-  findNodeHandle,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
+    ActivityIndicator,
+    Alert,
+    KeyboardAvoidingView,
+    Modal,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    View
 } from "react-native";
 
 interface ServiceItemsTabProps {
@@ -30,6 +29,7 @@ interface ServiceItemsTabProps {
   isAdmin?: boolean;
   highlightedItemId?: string;
   scrollEnabled?: boolean;
+  onScrollTo?: (y: number) => void;
 }
 
 type ItemFormData = {
@@ -54,6 +54,7 @@ export default function ServiceItemsTab({
   isAdmin = false,
   highlightedItemId,
   scrollEnabled = true,
+  onScrollTo,
 }: ServiceItemsTabProps) {
   const { theme } = useTheme();
   const [items, setItems] = useState<ServiceItem[]>([]);
@@ -71,6 +72,15 @@ export default function ServiceItemsTab({
   const highlightTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
+  const containerRef = React.useRef<View>(null);
+  const hasScrolledRef = React.useRef(false);
+
+  // Reset hasScrolled flag if highlighted item ID changes
+  useEffect(() => {
+    if (highlightedItemId) {
+      hasScrolledRef.current = false;
+    }
+  }, [highlightedItemId]);
 
   const loadItems = useCallback(async () => {
     setIsLoading(true);
@@ -87,21 +97,40 @@ export default function ServiceItemsTab({
   useEffect(() => {
     if (highlightedItemId && !isLoading && items.length > 0) {
       const timer = setTimeout(() => {
+        // Only scroll if we haven't already for this highlighted item
+        if (hasScrolledRef.current) return;
+
         const itemRef = itemRefsMap.current[highlightedItemId];
-        const scrollNode = scrollViewRef.current
-          ? findNodeHandle(scrollViewRef.current)
-          : null;
-        if (itemRef && scrollNode) {
-          itemRef.measureLayout(
-            scrollNode,
-            (_left: number, top: number) => {
-              scrollViewRef.current?.scrollTo({ y: top - 20, animated: true });
-            },
-            () =>
-              logger.warn(
-                "[ServiceItemsTab] Failed to measure highlighted item",
-              ),
-          );
+
+        if (itemRef) {
+          hasScrolledRef.current = true;
+          if (useBottomSheet && onScrollTo && containerRef.current) {
+            itemRef.measureLayout(
+              containerRef.current,
+              (_left: number, top: number) => {
+                logger.log("[ServiceItemsTab] Scrolling to item at y:", top);
+                onScrollTo(top);
+              },
+              () => logger.warn("[ServiceItemsTab] Failed to measure item"),
+            );
+          } else if (scrollViewRef.current) {
+            itemRef.measureLayout(
+              scrollViewRef.current as any,
+              (_left: number, top: number) => {
+                scrollViewRef.current?.scrollTo({ y: top - 20, animated: true });
+              },
+              () => logger.warn("[ServiceItemsTab] Failed to measure item"),
+            );
+          } else if (onScrollTo && containerRef.current) {
+            itemRef.measureLayout(
+              containerRef.current,
+              (_left: number, top: number) => {
+                logger.log("[ServiceItemsTab] Calling parent onScrollTo with y:", top);
+                onScrollTo(top);
+              },
+              () => logger.warn("[ServiceItemsTab] Failed to measure item"),
+            );
+          }
         }
 
         // Clear highlight after 2 seconds
@@ -664,7 +693,14 @@ export default function ServiceItemsTab({
   }
 
   if (scrollEnabled === false) {
-    return <View style={styles.scrollContent}>{content}</View>;
+    return (
+      <View
+        ref={containerRef}
+        style={styles.scrollContent}
+      >
+        {content}
+      </View>
+    );
   }
 
   return (

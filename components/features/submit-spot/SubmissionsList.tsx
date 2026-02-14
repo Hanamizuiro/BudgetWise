@@ -1,4 +1,5 @@
 import { ThemedText } from "@/components/ui/ThemedComponents";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { SpotSubmission } from "@/services/spotSubmissionService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
@@ -7,9 +8,13 @@ import { StyleSheet, Text, View } from "react-native";
 
 interface SubmissionsListProps {
   submissions: SpotSubmission[];
+  onSubmitNew: () => void;
 }
 
-export function SubmissionsList({ submissions }: SubmissionsListProps) {
+export function SubmissionsList({
+  submissions,
+  onSubmitNew,
+}: SubmissionsListProps) {
   const { theme } = useTheme();
   const colors = theme.colors;
 
@@ -38,6 +43,10 @@ export function SubmissionsList({ submissions }: SubmissionsListProps) {
         return "time";
     }
   };
+
+  // Check if the latest submission (first in list) is rejected
+  const latestSubmission = submissions[0];
+  const canResubmit = latestSubmission?.submission_status === "rejected";
 
   return (
     <>
@@ -135,25 +144,35 @@ export function SubmissionsList({ submissions }: SubmissionsListProps) {
         </View>
       ))}
 
-      <View
-        style={[
-          styles.infoCard,
-          { backgroundColor: colors.surface, marginTop: 4 },
-        ]}
-      >
-        <Ionicons
-          name="lock-closed-outline"
-          size={24}
-          color={colors.textSecondary}
-        />
-        <ThemedText
-          variant="body"
-          color="secondary"
-          style={styles.infoText}
+      {canResubmit ? (
+        <SimplePressable
+          style={[styles.resubmitButton, { backgroundColor: colors.primary }]}
+          onPress={onSubmitNew}
         >
-          You can only submit one eatery. Thank you for contributing!
-        </ThemedText>
-      </View>
+          <Ionicons name="add-circle-outline" size={20} color="white" />
+          <Text style={styles.resubmitButtonText}>Submit New Application</Text>
+        </SimplePressable>
+      ) : (
+        <View
+          style={[
+            styles.infoCard,
+            { backgroundColor: colors.surface, marginTop: 4 },
+          ]}
+        >
+          <Ionicons
+            name="lock-closed-outline"
+            size={24}
+            color={colors.textSecondary}
+          />
+          <ThemedText
+            variant="body"
+            color="secondary"
+            style={styles.infoText}
+          >
+            You can only submit one eatery. Thank you for contributing!
+          </ThemedText>
+        </View>
+      )}
     </>
   );
 }
@@ -192,4 +211,18 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
   },
   infoText: { flex: 1, lineHeight: 20 },
+  resubmitButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 16,
+    borderRadius: 12,
+    marginTop: 8,
+    gap: 8,
+  },
+  resubmitButtonText: {
+    color: "white",
+    fontSize: 16,
+    fontWeight: "600",
+  },
 });

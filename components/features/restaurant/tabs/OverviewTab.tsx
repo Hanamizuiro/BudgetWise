@@ -8,13 +8,12 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
 import {
-  Animated,
-  Linking,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
+    Linking,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    Text,
+    View,
 } from "react-native";
 
 // Union type for either dining spot or campus service
@@ -28,8 +27,6 @@ const isCampusService = (spot: SpotType): spot is CampusService => {
 interface OverviewTabProps {
   spot: SpotType;
   useBottomSheet?: boolean; // Whether this is used in BottomSheet context
-  imageHeight?: Animated.AnimatedInterpolation<number>; // Animated height for collapsing effect
-  imageOpacity?: Animated.AnimatedInterpolation<number>; // Animated opacity for fade effect
   scrollEnabled?: boolean;
 }
 
@@ -51,8 +48,6 @@ const getPriceRangeDisplay = (spot: SpotType): string => {
 export default function OverviewTab({
   spot,
   useBottomSheet = true,
-  imageHeight,
-  imageOpacity,
   scrollEnabled = true,
 }: OverviewTabProps) {
   const { theme } = useTheme();
@@ -78,13 +73,7 @@ export default function OverviewTab({
     <View>
       {/* Restaurant Image - Only show in BottomSheet context and if image exists */}
       {useBottomSheet && spot.image_url && (
-        <Animated.View
-          style={[
-            styles.imageContainer,
-            imageHeight && { height: imageHeight },
-            imageOpacity && { opacity: imageOpacity },
-          ]}
-        >
+        <View style={styles.imageContainer}>
           <OptimizedImage
             source={spot.image_url}
             style={styles.image}
@@ -95,14 +84,19 @@ export default function OverviewTab({
             colors={["transparent", "rgba(0,0,0,0.3)"]}
             style={styles.imageGradient}
           />
-        </Animated.View>
+        </View>
       )}
 
       {/* Quick Info Cards Row - Price & Rating side by side for dining spots */}
       {!isCampusService(spot) && (
         <View style={styles.quickInfoRow}>
           {/* Price Card */}
-          <View style={styles.quickInfoCard}>
+          <View
+            style={[
+              styles.quickInfoCard,
+              { backgroundColor: theme.colors.surface },
+            ]}
+          >
             <MaterialCommunityIcons
               name="tag-outline"
               size={20}
@@ -115,7 +109,12 @@ export default function OverviewTab({
 
           {/* Rating Card */}
           {spot.average_rating !== undefined && spot.average_rating > 0 && (
-            <View style={styles.quickInfoCard}>
+            <View
+              style={[
+                styles.quickInfoCard,
+                { backgroundColor: theme.colors.surface },
+              ]}
+            >
               <Ionicons name="star" size={18} color="#FFC107" />
               <Text
                 style={[styles.quickInfoValue, { color: theme.colors.text }]}
@@ -166,7 +165,16 @@ export default function OverviewTab({
               </View>
               <View style={styles.categoryChipsContainer}>
                 {categories.map((category, index) => (
-                  <View key={index} style={styles.categoryChip}>
+                  <View
+                    key={index}
+                    style={[
+                      styles.categoryChip,
+                      {
+                        backgroundColor: theme.colors.surface,
+                        borderColor: theme.colors.border,
+                      },
+                    ]}
+                  >
                     <Text
                       style={[
                         styles.categoryChipText,
@@ -213,7 +221,16 @@ export default function OverviewTab({
               </View>
               <View style={styles.categoryChipsContainer}>
                 {categories.map((category, index) => (
-                  <View key={index} style={styles.categoryChip}>
+                  <View
+                    key={index}
+                    style={[
+                      styles.categoryChip,
+                      {
+                        backgroundColor: theme.colors.surface,
+                        borderColor: theme.colors.border,
+                      },
+                    ]}
+                  >
                     <Text
                       style={[
                         styles.categoryChipText,
@@ -387,7 +404,7 @@ export default function OverviewTab({
               const url = spot.website?.startsWith("http")
                 ? spot.website
                 : `https://${spot.website}`;
-              Linking.openURL(url).catch((err) =>
+              Linking.openURL(url).catch((err: any) =>
                 logger.error("[OverviewTab] Failed to open URL:", err),
               );
             }}
@@ -457,7 +474,7 @@ export default function OverviewTab({
             const url = (spot as DiningSpot).foodpanda_url;
             const cleaned = url?.startsWith("http") ? url : `https://${url}`;
             if (cleaned) {
-              Linking.openURL(cleaned).catch((err) =>
+              Linking.openURL(cleaned).catch((err: any) =>
                 logger.error(
                   "[OverviewTab] Failed to open Foodpanda URL:",
                   err,
@@ -482,13 +499,25 @@ export default function OverviewTab({
   // Outside BottomSheet, wrap in ScrollView
   // Outside BottomSheet, wrap in ScrollView based on scrollEnabled
   if (scrollEnabled === false) {
-    return <View style={styles.scrollContent}>{content}</View>;
+    return (
+      <View
+        style={[
+          styles.scrollContent,
+          { backgroundColor: theme.colors.background },
+        ]}
+      >
+        {content}
+      </View>
+    );
   }
 
   return (
     <ScrollView
       showsVerticalScrollIndicator={false}
-      contentContainerStyle={styles.scrollContent}
+      contentContainerStyle={[
+        styles.scrollContent,
+        { backgroundColor: theme.colors.background },
+      ]}
     >
       {content}
     </ScrollView>
@@ -498,7 +527,7 @@ export default function OverviewTab({
 const styles = StyleSheet.create({
   scrollContent: {
     paddingBottom: 120,
-    backgroundColor: "#FAFAFA", // Light bg
+    backgroundColor: "transparent", // Overridden by parent or theme
   },
   imageContainer: {
     position: "relative",

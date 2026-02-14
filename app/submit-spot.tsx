@@ -8,9 +8,8 @@ import { LocationForm } from "@/components/features/submit-spot/LocationForm";
 import { RegistrationWelcome } from "@/components/features/submit-spot/RegistrationWelcome";
 import { SubmissionsList } from "@/components/features/submit-spot/SubmissionsList";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
-import { useToast } from "@/components/ui/Toast";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   SpotSubmissionFormData,
@@ -28,7 +27,6 @@ import { supabase } from "@/services/supabase";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
-import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
@@ -314,8 +312,7 @@ export default function SubmitSpotScreen() {
       {AlertComponent}
 
       <PageHeader
-        title="Submit a Spot"
-        subtitle="Share a dining spot with the community"
+        title="Pop-up Stall Application"
       />
 
       <KeyboardAvoidingView
@@ -348,15 +345,11 @@ export default function SubmitSpotScreen() {
                   onSubmitNew={() => setCurrentStep("form")}
                 />
               ) : (
-                <SubmissionsList submissions={submissions} />
+                <SubmissionsList
+                  submissions={submissions}
+                  onSubmitNew={() => setCurrentStep("form")}
+                />
               )}
-
-              <SimplePressable
-                style={[styles.addButton, { backgroundColor: colors.primary }]}
-                onPress={() => setCurrentStep("form")}
-              >
-                <Ionicons name="add" size={24} color="white" />
-              </SimplePressable>
             </>
           )}
 
