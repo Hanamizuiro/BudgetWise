@@ -210,7 +210,8 @@ export const submitSpotSchema = z.object({
     .string()
     .optional()
     .refine(
-      (val) => !val || /^(?:\+63|0)[2-9]\d{1,2}\d{7}$|^[+]?[\d\s-]{10,}$/.test(val),
+      (val) =>
+        !val || /^(?:\+63|0)[2-9]\d{1,2}\d{7}$|^[+]?[\d\s-]{10,}$/.test(val),
       "Please enter a valid phone number",
     ),
   website: z
@@ -270,7 +271,8 @@ export const profileSchema = z.object({
     .string()
     .optional()
     .refine(
-      (val) => !val || /^(?:\+63|0)[2-9]\d{1,2}\d{7}$|^[+]?[\d\s-]{10,}$/.test(val),
+      (val) =>
+        !val || /^(?:\+63|0)[2-9]\d{1,2}\d{7}$|^[+]?[\d\s-]{10,}$/.test(val),
       "Please enter a valid phone number",
     ),
 });
@@ -325,7 +327,12 @@ export const inviteCodeSchema = z.object({
   code: z
     .string()
     .min(1, "Please enter an invite code")
-    .transform((val) => val.trim().toUpperCase().replace(/[^A-Z0-9]/g, ""))
+    .transform((val) =>
+      val
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, ""),
+    )
     .refine((val) => val.length === 8, {
       message: "Invite code must be exactly 8 characters",
     })
@@ -417,7 +424,11 @@ export const spotSubmissionSchema = z.object({
   latitude: z
     .string()
     .refine(
-      (val) => !val || (!isNaN(parseFloat(val)) && parseFloat(val) >= -90 && parseFloat(val) <= 90),
+      (val) =>
+        !val ||
+        (!isNaN(parseFloat(val)) &&
+          parseFloat(val) >= -90 &&
+          parseFloat(val) <= 90),
       "Latitude must be between -90 and 90",
     )
     .optional()
@@ -425,7 +436,11 @@ export const spotSubmissionSchema = z.object({
   longitude: z
     .string()
     .refine(
-      (val) => !val || (!isNaN(parseFloat(val)) && parseFloat(val) >= -180 && parseFloat(val) <= 180),
+      (val) =>
+        !val ||
+        (!isNaN(parseFloat(val)) &&
+          parseFloat(val) >= -180 &&
+          parseFloat(val) <= 180),
       "Longitude must be between -180 and 180",
     )
     .optional()
@@ -435,7 +450,8 @@ export const spotSubmissionSchema = z.object({
     .string()
     .optional()
     .refine(
-      (val) => !val || /^(?:\+63|0)[2-9]\d{1,2}\d{7}$|^[+]?[\d\s-]{10,}$/.test(val),
+      (val) =>
+        !val || /^(?:\+63|0)[2-9]\d{1,2}\d{7}$|^[+]?[\d\s-]{10,}$/.test(val),
       "Please enter a valid phone number",
     ),
   website: z

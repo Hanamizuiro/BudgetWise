@@ -321,9 +321,9 @@ export default function RestaurantDetailScreen({
     setTimeout(() => {
       if (scrollViewRef.current) {
         // Offset for sticky header (approx height of tab bar)
-        const offset = 80; 
+        const offset = 80;
         const targetY = (tabContentYRef.current || 0) + y - offset;
-        
+
         logger.log("[RestaurantDetail] Scrolling to absolute y:", targetY);
         scrollViewRef.current.scrollTo({
           y: targetY,
@@ -394,7 +394,11 @@ export default function RestaurantDetailScreen({
                   {
                     translateY: scrollY.interpolate({
                       inputRange: [-HEADER_MAX_HEIGHT, 0, HEADER_MAX_HEIGHT],
-                      outputRange: [-HEADER_MAX_HEIGHT / 2, 0, HEADER_MAX_HEIGHT * 0.75],
+                      outputRange: [
+                        -HEADER_MAX_HEIGHT / 2,
+                        0,
+                        HEADER_MAX_HEIGHT * 0.75,
+                      ],
                       extrapolate: "clamp",
                     }),
                   },
@@ -537,7 +541,7 @@ export default function RestaurantDetailScreen({
         </View>
 
         {/* Child 3: Tab Content */}
-        <View 
+        <View
           style={{ minHeight: 600 }}
           onLayout={(e) => {
             const y = e.nativeEvent.layout.y;
@@ -798,7 +802,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     // Background color handled in JSX or use a default here that works for light mode, but better to override in component
-    backgroundColor: "white", 
+    backgroundColor: "white",
     // Premium Shadow
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
@@ -848,7 +852,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     marginHorizontal: 24,
     marginBottom: 16,
-    // Background color handled in JSX: backgroundColor: "#F3F4F6", 
+    // Background color handled in JSX: backgroundColor: "#F3F4F6",
     borderRadius: 100,
     padding: 4,
   },

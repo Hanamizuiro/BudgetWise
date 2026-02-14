@@ -60,7 +60,13 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Modal, Animated as RNAnimated, StyleSheet, Text, View } from "react-native";
+import {
+  Modal,
+  Animated as RNAnimated,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import IsochroneLayer from "../../components/features/map/IsochroneLayer";
 
 // Initialize Mapbox with error handling, but guard against module load failures so tabs can still register
@@ -524,9 +530,9 @@ const MapScreen: React.FC = () => {
 
       if (distanceMoved < MIN_MOVEMENT_THRESHOLD && actualSpeed < 0.5) {
         // User is essentially stationary - don't update position
-        // BUG FIX: Do NOT update lastRawLocationRef here! 
+        // BUG FIX: Do NOT update lastRawLocationRef here!
         // We want to keep the old reference so distance accumulates until it passes the threshold.
-        // lastRawLocationRef.current = { ...rawLocation, timestamp: now }; 
+        // lastRawLocationRef.current = { ...rawLocation, timestamp: now };
         return smoothedLocationRef.current;
       }
 
@@ -734,7 +740,8 @@ const MapScreen: React.FC = () => {
                 routeStepsRef.current.length > 0 &&
                 currentStepIndexRef.current < routeStepsRef.current.length
               ) {
-                const currentStep = routeStepsRef.current[currentStepIndexRef.current];
+                const currentStep =
+                  routeStepsRef.current[currentStepIndexRef.current];
                 if (currentStep && currentStep.maneuver) {
                   const stepLocation = currentStep.maneuver.location;
                   if (stepLocation) {
@@ -748,7 +755,8 @@ const MapScreen: React.FC = () => {
                     // Auto-advance to next step if within threshold of maneuver
                     if (
                       distanceToManeuver < NAVIGATION.STEP_ADVANCE_THRESHOLD &&
-                      currentStepIndexRef.current < routeStepsRef.current.length - 1
+                      currentStepIndexRef.current <
+                        routeStepsRef.current.length - 1
                     ) {
                       logger.log(
                         "[Map] Advancing to next step:",
@@ -935,7 +943,9 @@ const MapScreen: React.FC = () => {
     // Parse budget as actual peso amount (strict check for numbers/currency only)
     // Avoids strings like "4gd" triggering parseInt(4)
     const isNumeric = /^[₱\s]*\d+([,.]\d+)*[\s]*$/.test(debouncedBudget);
-    const budgetNum = isNumeric ? parseInt(debouncedBudget.replace(/[^\d]/g, "")) : NaN;
+    const budgetNum = isNumeric
+      ? parseInt(debouncedBudget.replace(/[^\d]/g, ""))
+      : NaN;
 
     // If not a valid number or 0, clear filter
     if (isNaN(budgetNum) || budgetNum === 0) {
@@ -1064,8 +1074,9 @@ const MapScreen: React.FC = () => {
           // If a specific item is being highlighted (from search), open to full height
           // to ensure there's enough room to scroll to it.
           // Note: menuItemId comes from Food search, _highlightedServiceItemId might already be in spot from Services search
-          const isHighlighting = menuItemId || (spot as any)._highlightedServiceItemId;
-          
+          const isHighlighting =
+            menuItemId || (spot as any)._highlightedServiceItemId;
+
           if (isHighlighting) {
             sheetRef.current?.snapToIndex(2); // Open at 90% (full)
           } else {
@@ -1275,12 +1286,16 @@ const MapScreen: React.FC = () => {
     // 1. We have a selected spot
     // 2. Data has finished loading (allSpots.length > 0)
     // 3. The search bar is NOT active (if user is searching, don't auto-close)
-    if (!selectedSpot || allSpots.length === 0 || budget.trim().length > 0) return;
+    if (!selectedSpot || allSpots.length === 0 || budget.trim().length > 0)
+      return;
 
     const spotExists = allSpots.some((spot) => spot.id === selectedSpot.id);
 
     if (!spotExists) {
-      logger.log("[Map] Selected spot no longer in filtered list, closing sheet:", selectedSpot.name);
+      logger.log(
+        "[Map] Selected spot no longer in filtered list, closing sheet:",
+        selectedSpot.name,
+      );
       sheetRef.current?.close();
       setSelectedSpot(null);
     }
@@ -1817,7 +1832,14 @@ const MapScreen: React.FC = () => {
         onDidFinishLoadingMap={() => setIsMapReady(true)}
         onDidFinishRenderingFrameFully={() => setIsMapReady(true)}
         onLongPress={handleMapLongPress}
-        onCameraChanged={(event: { properties: { center: number[]; zoom: number; heading: number; pitch: number } }) => {
+        onCameraChanged={(event: {
+          properties: {
+            center: number[];
+            zoom: number;
+            heading: number;
+            pitch: number;
+          };
+        }) => {
           if (event?.properties?.heading !== undefined) {
             const bearing = event.properties.heading;
             setMapBearing(bearing);
@@ -2293,7 +2315,10 @@ const MapScreen: React.FC = () => {
       {/* Compass Button - Resets map bearing to North */}
       {!isNavigating && Math.abs(mapBearing) > 1 && (
         <SimplePressable
-          style={[styles.compassButton, { backgroundColor: theme.colors.surface }]}
+          style={[
+            styles.compassButton,
+            { backgroundColor: theme.colors.surface },
+          ]}
           onPress={() => {
             haptics.light();
             safeSetCamera({
@@ -2317,7 +2342,11 @@ const MapScreen: React.FC = () => {
               ],
             }}
           >
-            <Ionicons name="compass-outline" size={22} color={theme.colors.text} />
+            <Ionicons
+              name="compass-outline"
+              size={22}
+              color={theme.colors.text}
+            />
           </RNAnimated.View>
         </SimplePressable>
       )}

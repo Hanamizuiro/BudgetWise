@@ -101,7 +101,6 @@ export default function SettingsScreen() {
     loadPrefs();
   }, [user]);
 
-
   // Check owner status and collaborations
   const checkOwnerStatus = useCallback(async () => {
     if (!user) return;
@@ -142,7 +141,7 @@ export default function SettingsScreen() {
 
   const handleMapStyleChange = useCallback(
     async (
-      style: "streets" | "satellite" | "satellite-streets" | "light" | "dark"
+      style: "streets" | "satellite" | "satellite-streets" | "light" | "dark",
     ) => {
       try {
         setMapStyle(style);
@@ -152,7 +151,7 @@ export default function SettingsScreen() {
         showToast({ message: "Failed to update map style", type: "error" });
       }
     },
-    [setMapStyle, showToast]
+    [setMapStyle, showToast],
   );
 
   const handleChangePassword = () => {
@@ -179,7 +178,7 @@ export default function SettingsScreen() {
     setIsJoining(true);
     const result = await acceptInvite(data.code);
     setIsJoining(false);
- 
+
     if (result.success) {
       setJoinModalVisible(false);
       showToast({
@@ -356,7 +355,7 @@ export default function SettingsScreen() {
       style={[styles.container, { backgroundColor: colors.background }]}
     >
       {AlertComponent}
-      
+
       <PageHeader title="Settings" />
 
       <ScrollView
