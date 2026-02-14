@@ -25,6 +25,9 @@ import {
 } from "@/services/preferencesService";
 import {
     subscribeToDiningSpotsChanges,
+    subscribeToMenuCategoriesChanges,
+    subscribeToMenuItemVariantsChanges,
+    subscribeToMenuItemsChanges,
     subscribeToReviewsChanges,
     unsubscribeChannel,
 } from "@/services/realtimeSync";
@@ -66,6 +69,8 @@ const RecommendedScreen: React.FC = () => {
   const isMountedRef = useRef(true);
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
   const hasCheckedPreferences = useRef(false);
+  const refreshDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastFocusRefreshRef = useRef(0);
 
   // Expanded Sections State - kept for compatibility but redesigned
   const [expandedSections, setExpandedSections] = useState<Set<string>>(
@@ -170,6 +175,9 @@ const RecommendedScreen: React.FC = () => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      if (refreshDebounceRef.current) {
+        clearTimeout(refreshDebounceRef.current);
+      }
     };
   }, []);
 
@@ -204,6 +212,18 @@ const RecommendedScreen: React.FC = () => {
     setIsRefreshing(false);
   }, [refreshSections, isRefreshing]);
 
+  const scheduleRefresh = useCallback(
+    (delayMs = 350) => {
+      if (refreshDebounceRef.current) {
+        clearTimeout(refreshDebounceRef.current);
+      }
+      refreshDebounceRef.current = setTimeout(() => {
+        refreshSections();
+      }, delayMs);
+    },
+    [refreshSections],
+  );
+
   const { isRefreshing: isHapticRefreshing, handleRefresh: onRefresh } =
     usePullToRefresh(handleRefresh);
 
@@ -212,22 +232,45 @@ const RecommendedScreen: React.FC = () => {
       if (user?.id) {
         hasSelectedPreferences(user.id).then(setHasPreferences);
       }
-      refreshSections();
-    }, [refreshSections, user?.id]),
+      const now = Date.now();
+      // Avoid hammering the network when users switch tabs rapidly.
+      if (now - lastFocusRefreshRef.current > 30_000) {
+        lastFocusRefreshRef.current = now;
+        scheduleRefresh(0);
+      }
+    }, [scheduleRefresh, user?.id]),
   );
 
   useEffect(() => {
     if (!user) return;
-    const spotsChannel = subscribeToDiningSpotsChanges(() => refreshSections());
-    const reviewsChannel = subscribeToReviewsChanges(() => refreshSections());
-    realtimeChannelsRef.current = [spotsChannel, reviewsChannel];
+    const spotsChannel = subscribeToDiningSpotsChanges(() => scheduleRefresh());
+    const reviewsChannel = subscribeToReviewsChanges(() => scheduleRefresh());
+    const menuItemsChannel = subscribeToMenuItemsChanges(() =>
+      scheduleRefresh(),
+    );
+    const menuSectionsChannel = subscribeToMenuCategoriesChanges(() =>
+      scheduleRefresh(),
+    );
+    const menuVariantsChannel = subscribeToMenuItemVariantsChanges(() =>
+      scheduleRefresh(),
+    );
+    realtimeChannelsRef.current = [
+      spotsChannel,
+      reviewsChannel,
+      menuItemsChannel,
+      menuSectionsChannel,
+      menuVariantsChannel,
+    ];
     return () => {
       realtimeChannelsRef.current.forEach((channel) => {
         if (channel) unsubscribeChannel(channel);
       });
+      if (refreshDebounceRef.current) {
+        clearTimeout(refreshDebounceRef.current);
+      }
       realtimeChannelsRef.current = [];
     };
-  }, [user, refreshSections]);
+  }, [scheduleRefresh, user]);
 
   const handleMenuItemPress = useCallback(
     async (item: MenuItem, spotId: string, _spotName: string) => {
@@ -293,7 +336,7 @@ const RecommendedScreen: React.FC = () => {
     </View>
   );
 
-  const renderSectionItem: ListRenderItem<ForYouSection> = useCallback(({ item, index }) => {
+  const renderSectionItem: ListRenderItem<ForYouSection> = useCallback(({ item }) => {
     const isExpanded = expandedSections.has(item.data.title);
     const isLoading = loadingSections.has(item.data.title);
     const expandedData = sectionFullData[item.data.title];
@@ -336,8 +379,9 @@ const RecommendedScreen: React.FC = () => {
       <FlashList
         data={visibleSections}
         renderItem={renderSectionItem}
-        // @ts-ignore
         estimatedItemSize={200}
+        drawDistance={700}
+        keyExtractor={(item) => `${item.type}-${item.data.title}`}
         contentContainerStyle={styles.listContent}
         ListHeaderComponent={<StickyHeader />}
         ListEmptyComponent={

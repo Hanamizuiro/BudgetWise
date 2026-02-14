@@ -1,5 +1,7 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { ThemedSwitch, ThemedText } from "@/components/ui/ThemedComponents";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   checkIsAdmin,
@@ -8,7 +10,9 @@ import {
 } from "@/services/adminService";
 import { getSetting, setSetting } from "@/services/appSettings";
 import { getReportStats } from "@/services/reportService";
+import { useRealtimeStore } from "@/stores/realtimeStore";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { logger } from "@/utils/logger";
 import { AppRoute, safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
 import { Href, useRouter } from "expo-router";
@@ -21,8 +25,6 @@ import {
   Text,
   View,
 } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
-import { PageHeader } from "@/components/ui/PageHeader";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const IMPLEMENTED_ADMIN_ROUTES = new Set<AppRoute>([
@@ -56,6 +58,7 @@ export default function AdminDashboardScreen() {
     underReview: number;
   } | null>(null);
   const [allowReviewImages, setAllowReviewImages] = useState(true);
+  const lastEvent = useRealtimeStore((s) => s.lastEvent);
 
   const loadStats = useCallback(async () => {
     const [dashboardStats, reportsData, reviewImagesSetting] =
@@ -112,6 +115,26 @@ export default function AdminDashboardScreen() {
     setIsRefreshing(true);
     loadStats();
   };
+
+  // Handle real-time updates for dashboard stats
+  useEffect(() => {
+    if (!lastEvent) return;
+
+    const relevantTables = [
+      "dining_spots",
+      "users_profiles",
+      "reviews",
+      "restaurant_submissions",
+      "reports",
+    ];
+
+    if (relevantTables.includes(lastEvent.table)) {
+      logger.log(
+        `[AdminDashboard] Real-time event detected on ${lastEvent.table}, reloading stats...`,
+      );
+      loadStats();
+    }
+  }, [lastEvent, loadStats]);
 
   const navigateTo = (screen: string) => {
     if (PLANNED_ADMIN_ROUTES.has(screen)) {

@@ -4,7 +4,7 @@ import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
-import { usePullToRefresh } from "@/hooks/usePullToRefresh";
+import { useAuth } from "@/contexts/AuthContext";
 import {
   assignUserAsOwner,
   createDiningSpot,
@@ -12,10 +12,11 @@ import {
   DiningSpotWithOwner,
   getAllUsersForOwnerAssignment,
   getDiningSpotsWithOwners,
+  toggleDiningSpotVisibility,
   updateDiningSpot,
 } from "@/services/adminService";
-import { toggleDiningSpotVisibility } from "@/services/spotSubmissionService";
 import { supabase } from "@/services/supabase";
+import { useRealtimeStore } from "@/stores/realtimeStore";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { compressImage } from "@/utils/imageCompression";
@@ -38,21 +39,24 @@ import {
   Switch,
   Text,
   TextInput,
-  View,
+  View
 } from "react-native";
 
-export default function DiningSpotsManagementScreen() {
+export default function DiningSpotsScreen() {
   const { theme } = useTheme();
+  const { user } = useAuth();
   const router = useRouter();
-  const { showAlert, AlertComponent } = useCustomAlert();
   const { showToast } = useToast();
-  const [spots, setSpots] = useState<DiningSpotWithOwner[]>([]);
+  const { showAlert, AlertComponent } = useCustomAlert();
+
   const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [spots, setSpots] = useState<DiningSpotWithOwner[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
   const [modalVisible, setModalVisible] = useState(false);
   const [editingSpot, setEditingSpot] = useState<DiningSpotWithOwner | null>(
     null,
   );
-  const [searchQuery, setSearchQuery] = useState("");
   const [visibilityStates, setVisibilityStates] = useState<
     Record<string, boolean>
   >({});
@@ -60,10 +64,14 @@ export default function DiningSpotsManagementScreen() {
     Record<string, boolean>
   >({});
 
-  // Pull-to-refresh with haptics
-  const { isRefreshing, handleRefresh } = usePullToRefresh(async () => {
+  // Real-time synchronization
+  const lastEvent = useRealtimeStore((s) => s.lastEvent);
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
     await loadSpots();
-  });
+    setIsRefreshing(false);
+  };
 
   // Owner assignment state
   type UserOption = {
@@ -100,6 +108,14 @@ export default function DiningSpotsManagementScreen() {
     loadSpots();
     loadOwners();
   }, []);
+
+  // Handle real-time updates
+  useEffect(() => {
+    if (lastEvent?.table === "dining_spots") {
+      logger.log("[DiningSpots] Real-time event detected, reloading list...");
+      loadSpots();
+    }
+  }, [lastEvent]);
 
   const loadSpots = async () => {
     const allSpots = await getDiningSpotsWithOwners();
@@ -420,7 +436,7 @@ export default function DiningSpotsManagementScreen() {
 
     setTogglingVisibility((prev) => ({ ...prev, [spotId]: true }));
 
-    const { success, error } = await toggleDiningSpotVisibility(
+    const success = await toggleDiningSpotVisibility(
       spotId,
       newVisibility,
     );
@@ -437,7 +453,7 @@ export default function DiningSpotsManagementScreen() {
     } else {
       showAlert({
         title: "Error",
-        message: error || "Failed to update visibility",
+        message: "Failed to update visibility",
         buttons: [{ text: "OK" }],
       });
     }
@@ -759,7 +775,7 @@ export default function DiningSpotsManagementScreen() {
       <FlashList
         data={filteredSpots}
         renderItem={renderSpot}
-        keyExtractor={(item) => item.id}
+        keyExtractor={(item: DiningSpotWithOwner) => item.id}
         contentContainerStyle={styles.listContent}
         refreshControl={
           <RefreshControl
@@ -965,8 +981,8 @@ export default function DiningSpotsManagementScreen() {
                 { color: theme.colors.textSecondary },
               ]}
             >
-              Separate multiple categories with commas (e.g., &quot;Coffee,
-              Snacks, Desserts&quot;)
+              Separate multiple categories with commas (e.g., "Coffee,
+              Snacks, Desserts")
             </Text>
 
             <ThemedText variant="subtitle" style={styles.formLabel}>

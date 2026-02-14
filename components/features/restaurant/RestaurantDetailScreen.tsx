@@ -10,8 +10,8 @@ import { TIMING } from "@/constants/config";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { useMapFocus } from "@/contexts/MapFocusContext";
 import {
-    subscribeToDiningSpotsChanges,
-    unsubscribeChannel,
+  subscribeToDiningSpotsChanges,
+  unsubscribeChannel,
 } from "@/services/realtimeSync";
 import { DiningSpot, getDiningSpotById } from "@/services/restaurantService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
@@ -22,12 +22,12 @@ import { Ionicons } from "@expo/vector-icons";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-    ActivityIndicator,
-    Animated,
-    Linking,
-    StyleSheet,
-    Text,
-    View,
+  ActivityIndicator,
+  Animated,
+  Linking,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 

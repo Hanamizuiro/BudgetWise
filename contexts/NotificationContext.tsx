@@ -10,24 +10,25 @@
 
 import type { UserNotification } from "@/services/notificationService";
 import {
-  addNotificationReceivedListener,
-  addNotificationResponseListener,
-  clearBadgeCount,
-  getLastNotificationResponse,
-  getUserNotifications,
-  registerForPushNotifications,
-  savePushToken,
-  setBadgeCount,
+    addNotificationReceivedListener,
+    addNotificationResponseListener,
+    clearBadgeCount,
+    getLastNotificationResponse,
+    getUserNotifications,
+    registerForPushNotifications,
+    savePushToken,
+    setBadgeCount,
 } from "@/services/notificationService";
+import { useRealtimeStore } from "@/stores/realtimeStore";
 import { logger } from "@/utils/logger";
 import { useRouter } from "expo-router";
 import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
+    createContext,
+    useCallback,
+    useContext,
+    useEffect,
+    useRef,
+    useState,
 } from "react";
 import { useAuth } from "./AuthContext";
 
@@ -134,6 +135,16 @@ export function NotificationProvider({
       logger.error("[NotificationContext] Failed to get notifications:", error);
     }
   }, [user]);
+
+  // Listen for real-time notification events from the global store
+  const lastEvent = useRealtimeStore((state: any) => state.lastEvent);
+
+  useEffect(() => {
+    if (lastEvent?.table === "user_notifications") {
+      logger.log("[NotificationContext] Real-time notification event detected, refreshing...");
+      refreshUnreadCount();
+    }
+  }, [lastEvent, refreshUnreadCount]);
 
   // Register for push notifications when user logs in
   useEffect(() => {

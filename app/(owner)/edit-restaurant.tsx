@@ -9,10 +9,12 @@ import {
   getOwnedRestaurants,
   updateDiningSpot,
 } from "@/services/restaurantService";
+import { updateDiningSpotPriceRange } from "@/services/menuService";
 import { supabase } from "@/services/supabase";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { compressImage } from "@/utils/imageCompression";
 import { logger } from "@/utils/logger";
+import { getValidImageUrl } from "@/utils/validation";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
@@ -75,11 +77,21 @@ export default function EditRestaurantScreen() {
           phone: resto.phone || "",
           website: resto.website || "",
           hours: resto.hours || "",
-          image_url: resto.image_url || "",
+          image_url: getValidImageUrl(resto.image_url) || "",
           latitude: resto.latitude?.toString() || "",
           longitude: resto.longitude?.toString() || "",
-          accepts_gcash: resto.accepts_gcash || false,
+          accepts_gcash: resto.accepts_gcash ?? false,
         });
+
+        if (
+          resto.id &&
+          (resto.min_price === null ||
+            resto.min_price === undefined ||
+            resto.max_price === null ||
+            resto.max_price === undefined)
+        ) {
+          await updateDiningSpotPriceRange(resto.id);
+        }
       }
     } catch (error) {
       logger.error("[EditRestaurant] Error loading restaurant:", error);
@@ -147,7 +159,7 @@ export default function EditRestaurantScreen() {
   const uploadImageToStorage = async (
     restaurantId: string,
   ): Promise<string | null> => {
-    if (!localImageUri) return formData.image_url || null;
+    if (!localImageUri) return getValidImageUrl(formData.image_url) || null;
 
     try {
       const response = await fetch(localImageUri);
@@ -165,7 +177,7 @@ export default function EditRestaurantScreen() {
 
       if (uploadError) {
         logger.error("[EditRestaurant] Upload error:", uploadError);
-        return formData.image_url || null;
+        return getValidImageUrl(formData.image_url) || null;
       }
 
       const { data: urlData } = supabase.storage
@@ -175,7 +187,7 @@ export default function EditRestaurantScreen() {
       return urlData.publicUrl;
     } catch (error) {
       logger.error("[EditRestaurant] Error uploading image:", error);
-      return formData.image_url || null;
+      return getValidImageUrl(formData.image_url) || null;
     }
   };
 
@@ -231,7 +243,7 @@ export default function EditRestaurantScreen() {
 
     try {
       // Upload image if a local image was selected
-      let imageUrl = formData.image_url.trim() || null;
+      let imageUrl = getValidImageUrl(formData.image_url);
       if (localImageUri) {
         imageUrl = await uploadImageToStorage(restaurant.id);
       }
@@ -245,6 +257,7 @@ export default function EditRestaurantScreen() {
         website: formData.website.trim() || null,
         hours: formData.hours.trim() || null,
         image_url: imageUrl,
+        accepts_gcash: formData.accepts_gcash,
         latitude: lat,
         longitude: lng,
       });

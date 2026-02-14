@@ -1,5 +1,6 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   AdminRole,
@@ -11,7 +12,9 @@ import {
   updateAdminRole,
   UserWithAdminStatus,
 } from "@/services/adminService";
+import { useRealtimeStore } from "@/stores/realtimeStore";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { logger } from "@/utils/logger";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
@@ -24,9 +27,8 @@ import {
   StyleSheet,
   Text,
   TextInput,
-    View,
+  View,
 } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function ManageAdminsScreen() {
@@ -35,6 +37,9 @@ export default function ManageAdminsScreen() {
   const router = useRouter();
   const { showAlert, AlertComponent } = useCustomAlert();
   const insets = useSafeAreaInsets();
+  
+  // Real-time synchronization
+  const lastEvent = useRealtimeStore((s) => s.lastEvent);
 
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -106,6 +111,17 @@ export default function ManageAdminsScreen() {
   useEffect(() => {
     checkAccess();
   }, [checkAccess]);
+
+  // Real-time listener
+  useEffect(() => {
+    if (!lastEvent) return;
+
+    const relevantTables = ["users_profiles", "admin_users"];
+    if (relevantTables.includes(lastEvent.table)) {
+      logger.log(`[ManageAdmins] Real-time event detected on ${lastEvent.table}, reloading users...`);
+      loadUsers();
+    }
+  }, [lastEvent, loadUsers]);
 
   useEffect(() => {
     if (searchQuery.trim() === "") {
@@ -779,4 +795,3 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
 });
-

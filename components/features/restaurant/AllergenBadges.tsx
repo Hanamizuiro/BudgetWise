@@ -1,7 +1,7 @@
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 
 interface AllergenBadgesProps {
     allergens: string[] | null;
@@ -97,8 +97,8 @@ const styles = StyleSheet.create({
     badge: {
         flexDirection: 'row',
         alignItems: 'center',
-        borderWidth: 1,
-        borderRadius: 12,
+        borderWidth: 0.5,
+        borderRadius: 8,
     },
     badgeRegular: {
         paddingHorizontal: 8,
@@ -107,11 +107,12 @@ const styles = StyleSheet.create({
     },
     badgeCompact: {
         paddingHorizontal: 6,
-        paddingVertical: 3,
+        paddingVertical: 2,
         gap: 3,
     },
     badgeText: {
         fontWeight: '600',
+        letterSpacing: -0.2,
     },
     badgeTextRegular: {
         fontSize: 11,

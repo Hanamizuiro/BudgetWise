@@ -205,6 +205,19 @@ export default function MenuRecommendationComponent({
     prevIsExpanded.current = isExpanded;
   }, [isExpanded]);
 
+  const renderItem = useCallback(
+    ({ item }: { item: MenuRecommendation }) => (
+      <MenuRecommendationCard recommendation={item} onPress={onItemPress} />
+    ),
+    [onItemPress],
+  );
+
+  const keyExtractor = useCallback(
+    (item: MenuRecommendation, index: number) =>
+      item.item?.id || `menu-rec-${index}`,
+    [],
+  );
+
   if (!section.recommendations || section.recommendations.length === 0) {
     return null;
   }
@@ -217,9 +230,6 @@ export default function MenuRecommendationComponent({
   const dataToShow = isExpanded 
     ? (expandedData && expandedData.length > 0 ? expandedData : section.recommendations) 
     : section.recommendations.slice(0, INITIAL_LIMIT);
-
-  // Only show "See All" if collapsed AND there are more items
-  const showSeeAllCard = !isExpanded && hasMore;
 
   return (
     <View style={styles.section}>
@@ -253,15 +263,9 @@ export default function MenuRecommendationComponent({
         ref={flashListRef}
         data={dataToShow}
         extraData={isExpanded}
-        // @ts-ignore
         estimatedItemSize={240}
-        renderItem={useCallback(({ item }: { item: MenuRecommendation }) => (
-          <MenuRecommendationCard
-            recommendation={item}
-            onPress={onItemPress}
-          />
-        ), [onItemPress])}
-        keyExtractor={useCallback((item: MenuRecommendation, index: number) => item.item?.id || `menu-rec-${index}`, [])}
+        renderItem={renderItem}
+        keyExtractor={keyExtractor}
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}

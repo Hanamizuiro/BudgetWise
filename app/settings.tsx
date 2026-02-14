@@ -19,24 +19,24 @@ import { APP_INFO } from "@/constants/config";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNotifications } from "@/contexts/NotificationContext";
 import {
-    DeleteAccountFormData,
-    InviteCodeFormData,
-    SupportTicketFormData,
+  DeleteAccountFormData,
+  InviteCodeFormData,
+  SupportTicketFormData,
 } from "@/lib/validations";
 import {
-    deleteUserAccount,
-    getCurrentUser,
-    reauthenticateWithPassword,
+  deleteUserAccount,
+  getCurrentUser,
+  reauthenticateWithPassword,
 } from "@/services/authService";
 import {
-    acceptInvite,
-    getMyCollaborations,
-    leaveCollaboration,
+  acceptInvite,
+  getMyCollaborations,
+  leaveCollaboration,
 } from "@/services/collaboratorService";
 import {
-    getNotificationPreferences,
-    NotificationPreferences,
-    updateNotificationPreferences,
+  getNotificationPreferences,
+  NotificationPreferences,
+  updateNotificationPreferences,
 } from "@/services/notificationService";
 import { getOwnerStatus } from "@/services/spotSubmissionService";
 import { submitSupportMessage } from "@/services/supportService";

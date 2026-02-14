@@ -12,6 +12,13 @@ import {
 import { logger } from "@/utils/logger";
 import { useCallback, useEffect, useState } from "react";
 
+const RECOMMENDATIONS_CACHE_TTL_MS = 60 * 1000;
+const recommendationsCache = new Map<
+  string,
+  { data: ForYouSection[]; timestamp: number }
+>();
+const inflightRequests = new Map<string, Promise<ForYouSection[]>>();
+
 interface UseMenuRecommendationsResult {
   sections: ForYouSection[];
   isLoading: boolean;
@@ -27,10 +34,27 @@ export function useMenuRecommendations(
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
 
-  const loadRecommendations = useCallback(async () => {
+  const cacheKey = userId ?? "anonymous";
+
+  const loadRecommendations = useCallback(async (force = false) => {
     if (!enabled) return;
 
-    setIsLoading(true);
+    const cached = recommendationsCache.get(cacheKey);
+    const isFresh =
+      !!cached &&
+      Date.now() - cached.timestamp < RECOMMENDATIONS_CACHE_TTL_MS &&
+      cached.data.length > 0;
+
+    if (!force && isFresh && cached) {
+      setSections(cached.data);
+      setIsLoading(false);
+      setError(null);
+      return;
+    }
+
+    if (!cached?.data?.length) {
+      setIsLoading(true);
+    }
     setError(null);
 
     try {
@@ -38,9 +62,20 @@ export function useMenuRecommendations(
         userId: userId || "anonymous",
       });
 
-      const forYouSections = await getAllForYouSections(userId);
+      let request = inflightRequests.get(cacheKey);
+      if (!request) {
+        request = getAllForYouSections(userId);
+        inflightRequests.set(cacheKey, request);
+      }
+
+      const forYouSections = await request;
+      inflightRequests.delete(cacheKey);
 
       setSections(forYouSections);
+      recommendationsCache.set(cacheKey, {
+        data: forYouSections,
+        timestamp: Date.now(),
+      });
       logger.log(
         "[useMenuRecommendations] Loaded",
         forYouSections.length,
@@ -53,10 +88,11 @@ export function useMenuRecommendations(
           ? err
           : new Error("Failed to load recommendations"),
       );
+      inflightRequests.delete(cacheKey);
     } finally {
       setIsLoading(false);
     }
-  }, [enabled, userId]);
+  }, [cacheKey, enabled, userId]);
 
   // Initial load
   useEffect(() => {
@@ -65,7 +101,7 @@ export function useMenuRecommendations(
 
   // Refresh function
   const refresh = useCallback(async () => {
-    await loadRecommendations();
+    await loadRecommendations(true);
   }, [loadRecommendations]);
 
   return {

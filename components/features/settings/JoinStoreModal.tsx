@@ -102,7 +102,9 @@ export default function JoinStoreModal({
                 render={({ field: { onChange, value } }) => (
                   <ThemedInput
                     value={value}
-                    onChangeText={(text) => onChange(text.toUpperCase())}
+                    onChangeText={(text) =>
+                      onChange(text.toUpperCase().replace(/[^A-Z0-9]/g, ""))
+                    }
                     placeholder="Enter 8-character code"
                     autoCapitalize="characters"
                     autoCorrect={false}

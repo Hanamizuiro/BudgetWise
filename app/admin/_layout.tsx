@@ -1,5 +1,6 @@
+import { useRealtimeStore } from '@/stores/realtimeStore';
 import { Stack } from 'expo-router';
-import React from 'react';
+import React, { useEffect } from 'react';
 
 /**
  * Admin Area Layout
@@ -7,6 +8,12 @@ import React from 'react';
  * Access control handled by individual screens
  */
 export default function AdminLayout() {
+  const setupAdminSubscriptions = useRealtimeStore(s => s.setupAdminSubscriptions);
+
+  useEffect(() => {
+    setupAdminSubscriptions();
+  }, [setupAdminSubscriptions]);
+
   return (
     <Stack
       screenOptions={{

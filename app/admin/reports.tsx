@@ -16,6 +16,7 @@ import {
 } from "@/services/reportService";
 import { getDiningSpotById } from "@/services/restaurantService";
 import { adminDeleteReview, hideReview } from "@/services/reviewsService";
+import { useRealtimeStore } from "@/stores/realtimeStore";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
@@ -62,6 +63,9 @@ export default function ReportsScreen() {
   const [resolutionNotes, setResolutionNotes] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
   const [targetStoreName, setTargetStoreName] = useState<string | null>(null);
+
+  // Real-time synchronization
+  const lastEvent = useRealtimeStore(s => s.lastEvent);
 
   const loadData = useCallback(async () => {
     try {
@@ -119,6 +123,14 @@ export default function ReportsScreen() {
       loadData();
     }
   }, [filter, isAdmin, loadData]);
+
+  // Handle real-time updates
+  useEffect(() => {
+    if (lastEvent?.table === "reports") {
+      logger.log("[Reports] Real-time event detected, reloading list...");
+      loadData();
+    }
+  }, [lastEvent, loadData]);
 
   useEffect(() => {
     let isActive = true;

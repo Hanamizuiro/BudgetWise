@@ -5,11 +5,12 @@ import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
-  approveRestaurantSubmission,
-  getPendingSubmissions,
-  rejectRestaurantSubmission,
-  RestaurantSubmission,
+    approveRestaurantSubmission,
+    getPendingSubmissions,
+    rejectRestaurantSubmission,
+    RestaurantSubmission,
 } from "@/services/adminService";
+import { useRealtimeStore } from "@/stores/realtimeStore";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
@@ -19,16 +20,16 @@ import { FlashList } from "@shopify/flash-list";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
+    ActivityIndicator,
+    KeyboardAvoidingView,
+    Modal,
+    Platform,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -44,6 +45,9 @@ export default function PendingSubmissionsScreen() {
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [rejectionReason, setRejectionReason] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
+
+  // Real-time synchronization
+  const lastEvent = useRealtimeStore(s => s.lastEvent);
 
   const loadSubmissions = useCallback(async () => {
     try {
@@ -70,6 +74,14 @@ export default function PendingSubmissionsScreen() {
   useEffect(() => {
     loadSubmissions();
   }, [loadSubmissions]);
+
+  // Handle real-time updates
+  useEffect(() => {
+    if (lastEvent?.table === "restaurant_submissions") {
+      logger.log("[PendingSubmissions] Real-time event detected, reloading list...");
+      loadSubmissions();
+    }
+  }, [lastEvent, loadSubmissions]);
 
   const handleApprove = async (submission: RestaurantSubmission) => {
     if (!user?.id) return;

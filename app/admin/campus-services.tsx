@@ -14,6 +14,7 @@ import {
   updateCampusService,
 } from "@/services/adminService";
 import { supabase } from "@/services/supabase";
+import { useRealtimeStore } from "@/stores/realtimeStore";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { CampusServiceCategory } from "@/types";
 import { compressImage } from "@/utils/imageCompression";
@@ -130,6 +131,9 @@ export default function CampusServicesScreen() {
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [localImageUri, setLocalImageUri] = useState<string | null>(null);
 
+  // Real-time synchronization
+  const lastEvent = useRealtimeStore((s) => s.lastEvent);
+
   const checkAdminAccess = useCallback(async () => {
     if (!user) {
       showAlert({
@@ -159,6 +163,14 @@ export default function CampusServicesScreen() {
   useEffect(() => {
     checkAdminAccess();
   }, [checkAdminAccess]);
+
+  // Handle real-time updates
+  useEffect(() => {
+    if (lastEvent?.table === "campus_services") {
+      logger.log("[CampusServices] Real-time event detected, reloading list...");
+      loadServices();
+    }
+  }, [lastEvent]);
 
   const loadServices = async () => {
     const data = await getCampusServices();

@@ -691,70 +691,67 @@ export async function getAllForYouSections(
   const sections: ForYouSection[] = [];
 
   try {
+    // Run independent queries in parallel to reduce first-load latency.
+    const [
+      preferenceItems,
+      preferenceSpots,
+      popularItems,
+      budgetItems,
+      randomItemsPool,
+      randomSpotsPool,
+    ] = await Promise.all([
+      userId
+        ? getPreferenceBasedMenuItems(userId, 50)
+        : Promise.resolve([] as MenuRecommendation[]),
+      userId
+        ? getPreferenceBasedSpots(userId, 50)
+        : Promise.resolve([] as SpotRecommendation[]),
+      getPopularMenuItems(8),
+      getBudgetFriendlyMenuItems(8),
+      getRandomMenuItems(16),
+      getRandomSpots(14),
+    ]);
+
+    const recommendedMenuFallback = randomItemsPool.slice(0, 9);
+    const discoverMenuPool = randomItemsPool.slice(8, 16);
+    const recommendedSpotsFallback = randomSpotsPool.slice(0, 7);
+    const discoverSpotsPool = randomSpotsPool.slice(7, 14);
+
     // 1. "For You" menu items based on preferences
     if (userId) {
-      // Fetch up to 50 items so the "See More" count is more meaningful
-      const preferenceItems = await getPreferenceBasedMenuItems(userId, 50);
-      if (preferenceItems.length > 0) {
+      const recommendations =
+        preferenceItems.length > 0 ? preferenceItems : recommendedMenuFallback;
+      if (recommendations.length > 0) {
         sections.push({
           type: "menu",
           data: {
             title: "Recommended Menu",
             subtitle: "Menu items you'll love",
             icon: "sparkles",
-            recommendations: preferenceItems,
+            recommendations,
           },
         });
-      } else {
-        // Fallback: Use random menu items if no preferences match
-        const randomItems = await getRandomMenuItems(9);
-        if (randomItems.length > 0) {
-             sections.push({
-              type: "menu",
-              data: {
-                title: "Recommended Menu",
-                subtitle: "Menu items you'll love",
-                icon: "sparkles",
-                recommendations: randomItems,
-              },
-            });
-        }
       }
     }
 
     // 2. Stores matching preferences
     if (userId) {
-      // Fetch up to 50 spots
-      const preferenceSpots = await getPreferenceBasedSpots(userId, 50); 
-      if (preferenceSpots.length > 0) {
+      const recommendations =
+        preferenceSpots.length > 0 ? preferenceSpots : recommendedSpotsFallback;
+      if (recommendations.length > 0) {
         sections.push({
           type: "spot",
           data: {
             title: "Recommended Spots",
             subtitle: "Stores matching your taste",
             icon: "restaurant",
-            recommendations: preferenceSpots,
+            recommendations,
           },
         });
-      } else {
-        // Fallback: Use random spots if no preferences match
-        const randomSpots = await getRandomSpots(7);
-        if (randomSpots.length > 0) {
-             sections.push({
-              type: "spot",
-              data: {
-                title: "Recommended Spots",
-                subtitle: "Stores matching your taste",
-                icon: "restaurant",
-                recommendations: randomSpots,
-              },
-            });
-        }
       }
     }
 
     // 3. Popular menu items
-    const popularItems = await getPopularMenuItems(8);
     if (popularItems.length > 0) {
       sections.push({
         type: "menu",
@@ -768,7 +765,6 @@ export async function getAllForYouSections(
     }
 
     // 4. Budget-Friendly menus
-    const budgetItems = await getBudgetFriendlyMenuItems(8);
     if (budgetItems.length > 0) {
       sections.push({
         type: "menu",
@@ -782,7 +778,9 @@ export async function getAllForYouSections(
     }
 
     // 5. Discover random stores
-    const randomSpots = await getRandomSpots(7);
+    const randomSpots = discoverSpotsPool.length
+      ? discoverSpotsPool
+      : randomSpotsPool.slice(0, 7);
     if (randomSpots.length > 0) {
       sections.push({
         type: "spot",
@@ -796,7 +794,9 @@ export async function getAllForYouSections(
     }
 
     // 6. Discover random menu items
-    const randomItems = await getRandomMenuItems(8);
+    const randomItems = discoverMenuPool.length
+      ? discoverMenuPool
+      : randomItemsPool.slice(0, 8);
     if (randomItems.length > 0) {
       sections.push({
         type: "menu",

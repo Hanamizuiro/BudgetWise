@@ -160,6 +160,19 @@ export default function RecommendationComponent({
      prevIsExpanded.current = isExpanded;
   }, [isExpanded]);
 
+  const renderItem = useCallback(
+    ({ item }: { item: Recommendation }) => (
+      <View style={isExpanded ? styles.gridItemContainer : undefined}>
+        <RecommendationCard recommendation={item} onPress={onSpotPress} />
+      </View>
+    ),
+    [isExpanded, onSpotPress],
+  );
+  const keyExtractor = useCallback(
+    (item: Recommendation, index: number) => item.spot.id || `rec-${index}`,
+    [],
+  );
+
   if (!section.recommendations || section.recommendations.length === 0) {
     return null;
   }
@@ -167,7 +180,6 @@ export default function RecommendationComponent({
   // Decide what data to show: expandedData if expanded, otherwise initial section data
   const dataToShow = (isExpanded && expandedData && expandedData.length > 0) ? expandedData : section.recommendations;
   const hasMore = section.recommendations.length > 6;
-
   return (
     <View style={styles.section}>
       {/* Section Header */}
@@ -201,15 +213,8 @@ export default function RecommendationComponent({
         data={dataToShow}
         numColumns={isExpanded ? 2 : 1}
         estimatedItemSize={200}
-        renderItem={useCallback(({ item }: { item: Recommendation }) => (
-          <View style={isExpanded ? styles.gridItemContainer : undefined}>
-            <RecommendationCard
-              recommendation={item}
-              onPress={onSpotPress}
-            />
-          </View>
-        ), [onSpotPress, isExpanded])}
-        keyExtractor={useCallback((item: Recommendation, index: number) => item.spot.id || `rec-${index}`, [])}
+        renderItem={renderItem}
+        keyExtractor={keyExtractor}
         horizontal={!isExpanded}
         showsHorizontalScrollIndicator={false}
         showsVerticalScrollIndicator={isExpanded}

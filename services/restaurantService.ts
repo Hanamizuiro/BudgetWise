@@ -740,6 +740,7 @@ export const updateDiningSpot = async (
       | "food_category"
       | "image_url"
       | "logo_image"
+      | "accepts_gcash"
       | "latitude"
       | "longitude"
     >

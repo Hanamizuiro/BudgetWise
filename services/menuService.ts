@@ -1037,10 +1037,20 @@ export async function getMenuItemsWithVariants(
 
     if (variantsError) throw variantsError;
 
-    // Attach variants to their respective items
+    // Attach variants to their respective items in O(n + m) time.
+    const variantsByItemId = new Map<string, MenuItemVariant[]>();
+    (variants || []).forEach((variant) => {
+      const existing = variantsByItemId.get(variant.menu_item_id);
+      if (existing) {
+        existing.push(variant);
+      } else {
+        variantsByItemId.set(variant.menu_item_id, [variant]);
+      }
+    });
+
     const itemsWithVariants: MenuItem[] = items.map((item) => ({
       ...item,
-      variants: variants?.filter((v) => v.menu_item_id === item.id) || [],
+      variants: variantsByItemId.get(item.id) || [],
     }));
 
     return itemsWithVariants;

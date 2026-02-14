@@ -821,6 +821,32 @@ export const updateDiningSpot = async (
   return true;
 };
 
+export const toggleDiningSpotVisibility = async (
+  spotId: string,
+  isVisible: boolean,
+): Promise<boolean> => {
+  requireOnline("toggle dining spot visibility");
+
+  const { error } = await supabase
+    .from("dining_spots")
+    .update({
+      is_visible: isVisible,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", spotId);
+
+  if (error) {
+    logger.error("[Admin] Error toggling dining spot visibility:", error);
+    return false;
+  }
+
+  // Clear caches
+  clearDiningSpotsCache();
+  clearRecommendationsCache();
+
+  return true;
+};
+
 export const deleteDiningSpot = async (spotId: string): Promise<boolean> => {
   requireOnline("delete dining spot");
 

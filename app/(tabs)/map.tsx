@@ -1,8 +1,8 @@
 import FilterSheet, {
-    FilterSheetRef,
+  FilterSheetRef,
 } from "@/components/features/map/FilterSheet";
 import LongPressLocationPopup, {
-    LongPressLocation,
+  LongPressLocation,
 } from "@/components/features/map/LongPressLocationPopup";
 import MapLayerToggle from "@/components/features/map/MapLayerToggle";
 import NavigationPanel from "@/components/features/map/NavigationPanel";
@@ -20,31 +20,31 @@ import { pathToGeoJSON } from "@/services/astarPathfinding";
 import { getDirections as getMapboxDirections } from "@/services/mapboxDirections";
 import { isOnline } from "@/services/networkDetector";
 import {
-    subscribeToDiningSpotsChanges,
-    subscribeToReviewsChanges,
-    unsubscribeChannel,
+  subscribeToDiningSpotsChanges,
+  subscribeToReviewsChanges,
+  unsubscribeChannel,
 } from "@/services/realtimeSync";
 import {
-    CampusService,
-    DiningSpot,
-    getCampusServicesForMap,
-    getDiningSpotsOffline,
+  CampusService,
+  DiningSpot,
+  getCampusServicesForMap,
+  getDiningSpotsOffline,
 } from "@/services/restaurantService";
 import { useMapLayerStore, useMapStyleURL } from "@/stores";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
-    LineStringGeometry,
-    RouteFeature,
-    RouteStep,
-    UnifiedSpot,
-    UnifiedSpotWithHighlight,
+  LineStringGeometry,
+  RouteFeature,
+  RouteStep,
+  UnifiedSpot,
+  UnifiedSpotWithHighlight,
 } from "@/types";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import {
-    clusterCircleColor,
-    clusterCircleRadius,
-    convertToGeoJSON,
+  clusterCircleColor,
+  clusterCircleRadius,
+  convertToGeoJSON,
 } from "@/utils/mapClustering";
 import { Ionicons } from "@expo/vector-icons";
 import BottomSheet from "@gorhom/bottom-sheet";
@@ -54,11 +54,11 @@ import Constants from "expo-constants";
 import * as Location from "expo-location";
 import { getDistance } from "geolib";
 import React, {
-    useCallback,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
 } from "react";
 import { Modal, Animated as RNAnimated, StyleSheet, Text, View } from "react-native";
 import IsochroneLayer from "../../components/features/map/IsochroneLayer";
@@ -231,6 +231,14 @@ const MapScreen: React.FC = () => {
     latitude: BSU_COORDINATES[1],
     longitude: BSU_COORDINATES[0],
   });
+  const isNavigatingRef = useRef(isNavigating);
+  const routeStepsRef = useRef(routeSteps);
+  const currentStepIndexRef = useRef(currentStepIndex);
+  const fullRouteGeometryRef = useRef(fullRouteGeometry);
+  const navigationDestinationRef = useRef(navigationDestination);
+  const isReroutingRef = useRef(isRerouting);
+  const totalRouteDurationRef = useRef(totalRouteDuration);
+  const totalRouteDistanceRef = useRef(totalRouteDistance);
 
   // GPS smoothing refs - prevents jittery location updates like Google Maps does
   const smoothedLocationRef = useRef<{
@@ -256,6 +264,26 @@ const MapScreen: React.FC = () => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const cameraRef = useRef<any>(null);
   const snapPoints = useMemo(() => ["25%", "50%", "90%"], []);
+
+  useEffect(() => {
+    isNavigatingRef.current = isNavigating;
+    routeStepsRef.current = routeSteps;
+    currentStepIndexRef.current = currentStepIndex;
+    fullRouteGeometryRef.current = fullRouteGeometry;
+    navigationDestinationRef.current = navigationDestination;
+    isReroutingRef.current = isRerouting;
+    totalRouteDurationRef.current = totalRouteDuration;
+    totalRouteDistanceRef.current = totalRouteDistance;
+  }, [
+    isNavigating,
+    routeSteps,
+    currentStepIndex,
+    fullRouteGeometry,
+    navigationDestination,
+    isRerouting,
+    totalRouteDuration,
+    totalRouteDistance,
+  ]);
 
   // Combine dining spots and campus services into unified spots with spot_type
   const allSpots = useMemo((): UnifiedSpot[] => {
@@ -702,11 +730,11 @@ const MapScreen: React.FC = () => {
 
               // Update navigation progress if navigating
               if (
-                isNavigating &&
-                routeSteps.length > 0 &&
-                currentStepIndex < routeSteps.length
+                isNavigatingRef.current &&
+                routeStepsRef.current.length > 0 &&
+                currentStepIndexRef.current < routeStepsRef.current.length
               ) {
-                const currentStep = routeSteps[currentStepIndex];
+                const currentStep = routeStepsRef.current[currentStepIndexRef.current];
                 if (currentStep && currentStep.maneuver) {
                   const stepLocation = currentStep.maneuver.location;
                   if (stepLocation) {
@@ -720,26 +748,26 @@ const MapScreen: React.FC = () => {
                     // Auto-advance to next step if within threshold of maneuver
                     if (
                       distanceToManeuver < NAVIGATION.STEP_ADVANCE_THRESHOLD &&
-                      currentStepIndex < routeSteps.length - 1
+                      currentStepIndexRef.current < routeStepsRef.current.length - 1
                     ) {
                       logger.log(
                         "[Map] Advancing to next step:",
-                        currentStepIndex + 1,
+                        currentStepIndexRef.current + 1,
                       );
-                      setCurrentStepIndex(currentStepIndex + 1);
+                      setCurrentStepIndex((prev) => prev + 1);
                     }
                   }
                 }
 
                 // Trim route to show only path ahead and get accurate remaining distance
-                if (fullRouteGeometry) {
+                if (fullRouteGeometryRef.current) {
                   const {
                     geometry: trimmedGeometry,
                     remainingDistance,
                     distanceFromRoute: routeDeviation,
                     snappedPosition: _snappedPosition,
                   } = getTrimmedRoute(
-                    fullRouteGeometry,
+                    fullRouteGeometryRef.current,
                     smoothedLocation.latitude,
                     smoothedLocation.longitude,
                   );
@@ -749,17 +777,17 @@ const MapScreen: React.FC = () => {
 
                   // Check for arrival at destination (like Google Maps)
                   if (
-                    navigationDestination &&
+                    navigationDestinationRef.current &&
                     remainingDistance < ARRIVAL_THRESHOLD
                   ) {
                     logger.log(
                       "[Map] Arrived at destination:",
-                      navigationDestination.name,
+                      navigationDestinationRef.current.name,
                     );
                     haptics.success();
                     showAlert({
                       title: "You've Arrived! 🎉",
-                      message: `You have arrived at ${navigationDestination.name}`,
+                      message: `You have arrived at ${navigationDestinationRef.current.name}`,
                       buttons: [
                         {
                           text: "End Navigation",
@@ -790,8 +818,8 @@ const MapScreen: React.FC = () => {
                   if (
                     routeDeviation > REROUTE_THRESHOLD &&
                     now - lastRerouteTimeRef.current > REROUTE_COOLDOWN &&
-                    navigationDestination &&
-                    !isRerouting
+                    navigationDestinationRef.current &&
+                    !isReroutingRef.current
                   ) {
                     logger.log(
                       `[Map] User deviated ${routeDeviation.toFixed(0)}m from route, triggering reroute`,
@@ -823,14 +851,14 @@ const MapScreen: React.FC = () => {
                         Math.round(remainingDistance / actualSpeed),
                       );
                     } else if (
-                      totalRouteDistance > 0 &&
-                      totalRouteDuration > 0
+                      totalRouteDistanceRef.current > 0 &&
+                      totalRouteDurationRef.current > 0
                     ) {
                       // Use progress-based calculation if stationary
                       const progressRatio =
-                        remainingDistance / totalRouteDistance;
+                        remainingDistance / totalRouteDistanceRef.current;
                       const newEstimatedTime = Math.round(
-                        totalRouteDuration * progressRatio,
+                        totalRouteDurationRef.current * progressRatio,
                       );
                       setEstimatedTimeRemaining(newEstimatedTime);
                     } else {
@@ -865,17 +893,9 @@ const MapScreen: React.FC = () => {
       }
     };
   }, [
-    isNavigating,
-    routeSteps,
-    currentStepIndex,
-    totalRouteDistance,
-    totalRouteDuration,
     calculateDistance,
-    fullRouteGeometry,
     getTrimmedRoute,
     smoothLocation,
-    navigationDestination,
-    isRerouting,
     safeSetCamera,
     showAlert,
   ]);
@@ -1832,9 +1852,10 @@ const MapScreen: React.FC = () => {
           {/* Location Puck - Native Mapbox component for real-time location */}
           {/* Hide when navigating if we want to show a custom snapped marker */}
           <LocationPuck
-            pulsing={{ isEnabled: true }}
+            pulsing={{ isEnabled: false }}
             puckBearingEnabled={true}
             puckBearing="heading"
+            androidRenderMode="gps"
             visible={!isNavigating} // Hide when navigating to show snapped marker
           />
 
@@ -2007,13 +2028,8 @@ const MapScreen: React.FC = () => {
                   { transform: [{ rotate: `${userHeading || 0}deg` }] },
                 ]}
               >
-                {/* Visual pulse for "alive" feel */}
-                <View style={styles.puckPulse} />
-                <View style={styles.snappedPuckOuter}>
-                  <View style={styles.snappedPuckInner} />
-                  {/* Direction arrow */}
-                  <View style={styles.puckArrow} />
-                </View>
+                {/* Direction-only navigation puck (no pulse/halo) */}
+                <Ionicons name="navigate" size={26} color="#1E88E5" />
               </View>
             </MarkerView>
           ) : null}
@@ -2538,52 +2554,10 @@ const styles = StyleSheet.create({
   },
   // Snapped puck for navigation stability
   snappedPuckContainer: {
-    width: 40,
-    height: 40,
+    width: 28,
+    height: 28,
     alignItems: "center",
     justifyContent: "center",
-  },
-  snappedPuckOuter: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: "#FFFFFF",
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 3,
-    elevation: 5,
-  },
-  snappedPuckInner: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: "#4285F4", // Google Maps Blue
-    borderWidth: 2,
-    borderColor: "#FFFFFF",
-  },
-  puckArrow: {
-    position: "absolute",
-    top: -6,
-    width: 0,
-    height: 0,
-    borderLeftWidth: 6,
-    borderRightWidth: 6,
-    borderBottomWidth: 10,
-    borderLeftColor: "transparent",
-    borderRightColor: "transparent",
-    borderBottomColor: "#4285F4",
-  },
-  puckPulse: {
-    position: "absolute",
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "rgba(66, 133, 244, 0.2)",
-    borderWidth: 1,
-    borderColor: "rgba(66, 133, 244, 0.4)",
   },
   compassButton: {
     position: "absolute",

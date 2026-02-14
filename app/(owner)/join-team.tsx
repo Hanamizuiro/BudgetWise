@@ -33,7 +33,14 @@ export default function JoinTeamScreen() {
   const { code: initialCode } = useLocalSearchParams<{ code?: string }>();
   const { showAlert, AlertComponent } = useCustomAlert();
 
-  const [inviteCode, setInviteCode] = useState(initialCode || "");
+  const normalizedInitialCode = useMemo(
+    () =>
+      initialCode
+        ? initialCode.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8)
+        : "",
+    [initialCode],
+  );
+  const [inviteCode, setInviteCode] = useState(normalizedInitialCode);
   const [isJoining, setIsJoining] = useState(false);
   const [error, setError] = useState<string>("");
 
@@ -68,7 +75,8 @@ export default function JoinTeamScreen() {
     setIsJoining(true);
     haptics.light();
 
-    const result = await acceptInvite(inviteCode);
+    const normalizedCode = inviteCode.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const result = await acceptInvite(normalizedCode);
 
     setIsJoining(false);
 

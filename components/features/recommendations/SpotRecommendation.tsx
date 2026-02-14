@@ -130,6 +130,15 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
     onPress(spot);
   }, [onPress, spot]);
 
+  const gradientColors = useMemo(
+    () => getCategoryGradient(spot?.food_category),
+    [spot?.food_category],
+  );
+  const categoryIcon = useMemo(
+    () => getCategoryIcon(spot?.food_category),
+    [spot?.food_category],
+  );
+
   if (!spot || !spot.id) {
     return null;
   }
@@ -137,15 +146,6 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
   const spotName = spot.name || "Unknown Spot";
   const displayReason = reason || "Recommended for you";
   const hasImage = isValidImageUrl(spot.image_url);
-
-  const gradientColors = useMemo(
-    () => getCategoryGradient(spot.food_category),
-    [spot.food_category],
-  );
-  const categoryIcon = useMemo(
-    () => getCategoryIcon(spot.food_category),
-    [spot.food_category],
-  );
 
   return (
     <SimplePressable
@@ -304,6 +304,19 @@ export default function SpotRecommendationComponent({
      prevIsExpanded.current = isExpanded;
   }, [isExpanded]);
 
+  const renderItem = useCallback(
+    ({ item }: { item: SpotRecommendation }) => (
+      <SpotRecommendationCard recommendation={item} onPress={onSpotPress} />
+    ),
+    [onSpotPress],
+  );
+
+  const keyExtractor = useCallback(
+    (item: SpotRecommendation, index: number) =>
+      item.spot?.id || `spot-rec-${index}`,
+    [],
+  );
+
   if (!section.recommendations || section.recommendations.length === 0) {
     return null;
   }
@@ -319,7 +332,6 @@ export default function SpotRecommendationComponent({
 
   // Only show "See All" if NOT expanded AND we actually have more items than the limit
   // const showSeeAllCard = !isExpanded && hasMore; // This line is removed
-
   return (
     <View style={styles.section}>
       {/* Section Header */}
@@ -352,13 +364,8 @@ export default function SpotRecommendationComponent({
         ref={flashListRef}
         data={dataToShow}
         extraData={isExpanded}
-        renderItem={useCallback(({ item }: { item: SpotRecommendation }) => (
-          <SpotRecommendationCard
-            recommendation={item}
-            onPress={onSpotPress}
-          />
-        ), [onSpotPress])}
-        keyExtractor={useCallback((item: SpotRecommendation, index: number) => item.spot?.id || `spot-rec-${index}`, [])}
+        renderItem={renderItem}
+        keyExtractor={keyExtractor}
         horizontal
         showsHorizontalScrollIndicator={false}
         // @ts-ignore

@@ -134,12 +134,25 @@ export const acceptInvite = async (
 
     // Call the secure RPC function to join the team
     // This bypasses RLS issues by running as SECURITY DEFINER
+    const normalizedCode = normalizeInviteCode(inviteCode);
+
     const { data, error } = await supabase.rpc("join_restaurant_team", {
-      p_invite_code: inviteCode,
+      p_invite_code: normalizedCode,
     });
 
     if (error) {
       logger.error("[Collaborator] RPC Error accepting invite:", error);
+      // Common deployment issue: function exists in local SQL but not in remote DB yet
+      if (
+        error.code === "PGRST202" ||
+        error.message?.includes("Could not find the function")
+      ) {
+        return {
+          success: false,
+          error:
+            "Join feature isn't fully deployed yet. Ask the admin to run the latest collaboration migration.",
+        };
+      }
       return { success: false, error: error.message };
     }
 
@@ -429,3 +442,6 @@ const generateCode = (): string => {
   }
   return code;
 };
+
+const normalizeInviteCode = (value: string): string =>
+  value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");

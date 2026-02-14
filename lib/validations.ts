@@ -325,9 +325,13 @@ export const inviteCodeSchema = z.object({
   code: z
     .string()
     .min(1, "Please enter an invite code")
-    .length(8, "Invite code must be exactly 8 characters")
-    .regex(/^[A-Z0-9]+$/, "Invite code can only contain letters and numbers")
-    .transform((val) => val.toUpperCase()),
+    .transform((val) => val.trim().toUpperCase().replace(/[^A-Z0-9]/g, ""))
+    .refine((val) => val.length === 8, {
+      message: "Invite code must be exactly 8 characters",
+    })
+    .refine((val) => /^[A-Z0-9]+$/.test(val), {
+      message: "Invite code can only contain letters and numbers",
+    }),
 });
 
 export type InviteCodeFormData = z.infer<typeof inviteCodeSchema>;

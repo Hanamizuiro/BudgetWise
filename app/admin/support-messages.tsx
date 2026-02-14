@@ -6,31 +6,32 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ScreenLayout } from "@/components/ui/ScreenLayout";
 import { ThemedText } from "@/components/ui/ThemedComponents";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useAuth } from "@/contexts/AuthContext";
 import { checkIsAdmin } from "@/services/adminService";
 import {
-    getAllSupportMessages,
-    SupportMessage,
-    updateSupportMessageStatus,
+  getAllSupportMessages,
+  SupportMessage,
+  updateSupportMessageStatus,
 } from "@/services/supportService";
+import { useRealtimeStore } from "@/stores/realtimeStore";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-        View,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 type FilterType = "all" | "pending" | "in_progress" | "resolved" | "closed";
@@ -83,6 +84,9 @@ export default function SupportMessagesScreen() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [adminNotes, setAdminNotes] = useState("");
 
+  // Real-time synchronization
+  const lastEvent = useRealtimeStore((s) => s.lastEvent);
+
   const loadMessages = useCallback(async () => {
     try {
       const statusFilter = filter === "all" ? undefined : filter;
@@ -133,6 +137,16 @@ export default function SupportMessagesScreen() {
       loadMessages();
     }
   }, [filter, isAdmin, loadMessages]);
+
+  // Handle real-time updates
+  useEffect(() => {
+    if (lastEvent?.table === "support_messages") {
+      logger.log(
+        "[SupportMessages] Real-time event detected, reloading list...",
+      );
+      loadMessages();
+    }
+  }, [lastEvent, loadMessages]);
 
   const handleRefresh = () => {
     setIsRefreshing(true);
@@ -781,4 +795,3 @@ const styles = StyleSheet.create({
   },
   statusButtonText: { fontSize: 13, fontWeight: "600" },
 });
-

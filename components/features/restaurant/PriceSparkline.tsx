@@ -1,19 +1,19 @@
 /**
- * Price Sparkline Component
+ * PriceSparkline Component
  *
  * A minimal inline chart showing price history trend for menu items.
  * Shows up/down trend and price change percentage.
  */
 
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import {
   getMenuItemPriceHistory,
   PriceHistoryRecord,
 } from "@/services/priceHistoryService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 import Svg, { Circle, Path } from "react-native-svg";
 
 interface PriceSparklineProps {
@@ -21,12 +21,15 @@ interface PriceSparklineProps {
   menuItemId: string;
   /** Current price of the item */
   currentPrice: number;
+  /** Base price of the item (fallback for calculation) */
+  basePrice?: number;
   /** Width of the sparkline chart */
   width?: number;
   /** Height of the sparkline chart */
   height?: number;
   /** Callback when user taps for more details */
   onPress?: () => void;
+  period?: "24h" | "7d" | "30d" | "all";
 }
 
 /**
@@ -68,6 +71,7 @@ function generateSparklinePath(
 const PriceSparkline: React.FC<PriceSparklineProps> = ({
   menuItemId,
   currentPrice,
+  basePrice: initialBasePrice,
   width = 60,
   height = 24,
   onPress,
@@ -77,24 +81,25 @@ const PriceSparkline: React.FC<PriceSparklineProps> = ({
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
     const loadHistory = async () => {
       try {
         const history = await getMenuItemPriceHistory(menuItemId);
-        setPriceHistory(history.slice(0, 10)); // Last 10 changes
+        if (active) {
+          setPriceHistory(history.slice(0, 10)); // Last 10 changes
+        }
       } catch (error) {
         console.error("Error loading price history:", error);
       } finally {
-        setIsLoading(false);
+        if (active) setIsLoading(false);
       }
     };
 
     loadHistory();
+    return () => {
+      active = false;
+    };
   }, [menuItemId]);
-
-  // If no history or loading, don't show anything
-  if (isLoading || priceHistory.length === 0) {
-    return null;
-  }
 
   // Build price array (oldest to newest, ending with current price)
   const prices = [
@@ -105,10 +110,19 @@ const PriceSparkline: React.FC<PriceSparklineProps> = ({
   ];
 
   // Calculate overall trend
-  const oldestPrice = prices[0];
-  const totalChange = currentPrice - oldestPrice;
+  const oldestRecord = priceHistory[priceHistory.length - 1]; // Assuming history is Newest -> Oldest
+  const baselinePrice = oldestRecord 
+    ? oldestRecord.old_price 
+    : (initialBasePrice ?? currentPrice);
+
+  const totalChange = currentPrice - baselinePrice;
   const changePercent =
-    oldestPrice > 0 ? ((currentPrice - oldestPrice) / oldestPrice) * 100 : 0;
+    baselinePrice > 0 ? ((currentPrice - baselinePrice) / baselinePrice) * 100 : 0;
+    
+  // Don't show if no change (0%) unless we explicitly have history
+  if (!isLoading && changePercent === 0 && priceHistory.length === 0) {
+     return null;
+  }
 
   const isUp = totalChange > 0;
   const isDown = totalChange < 0;
@@ -259,4 +273,3 @@ const styles = StyleSheet.create({
 });
 
 export default PriceSparkline;
-

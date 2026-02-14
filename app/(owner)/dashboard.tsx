@@ -96,12 +96,8 @@ export default function OwnerDashboardScreen() {
   // Collaborator state
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
   const [inviteCode, setInviteCode] = useState<string | null>(null);
-  const [inviteCodeCountdown, setInviteCodeCountdown] = useState<number>(0);
   const [loadingCollaborators, setLoadingCollaborators] = useState(false);
   const [generatingCode, setGeneratingCode] = useState(false);
-  const inviteCodeTimerRef = useRef<ReturnType<typeof setInterval> | null>(
-    null,
-  );
 
   // Bottom sheet for price history
   const bottomSheetRef = useRef<BottomSheet>(null);
@@ -333,57 +329,7 @@ export default function OwnerDashboardScreen() {
     });
   };
 
-  // Collaborator handlers - auto-refresh invite code every 60 seconds
-  const INVITE_CODE_DURATION = 60; // seconds
-
-  const startInviteCodeTimer = useCallback(() => {
-    // Clear any existing timer
-    if (inviteCodeTimerRef.current) {
-      clearInterval(inviteCodeTimerRef.current);
-    }
-
-    setInviteCodeCountdown(INVITE_CODE_DURATION);
-
-    inviteCodeTimerRef.current = setInterval(() => {
-      setInviteCodeCountdown((prev) => {
-        if (prev <= 1) {
-          // Time's up - auto-regenerate
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-  }, []);
-
-  // Auto-regenerate when countdown hits 0
-  useEffect(() => {
-    if (inviteCodeCountdown === 0 && inviteCode) {
-      const restaurantId = getRestaurantId(selectedRestaurant);
-      if (restaurantId) {
-        // Silently regenerate
-        generateInviteCode(restaurantId).then((result) => {
-          if (result.success && result.invite_code) {
-            setInviteCode(result.invite_code);
-            startInviteCodeTimer();
-          }
-        });
-      }
-    }
-  }, [
-    inviteCodeCountdown,
-    inviteCode,
-    selectedRestaurant,
-    startInviteCodeTimer,
-  ]);
-
-  // Cleanup timer on unmount
-  useEffect(() => {
-    return () => {
-      if (inviteCodeTimerRef.current) {
-        clearInterval(inviteCodeTimerRef.current);
-      }
-    };
-  }, []);
+  // Collaborator handlers - invite codes remain valid until owner regenerates
 
   const handleGenerateInviteCode = async () => {
     const restaurantId = getRestaurantId(selectedRestaurant);
@@ -395,11 +341,10 @@ export default function OwnerDashboardScreen() {
 
     if (result.success && result.invite_code) {
       setInviteCode(result.invite_code);
-      startInviteCodeTimer();
       haptics.success();
       showAlert({
         title: "Invite Code Ready! ",
-        message: `Share this code with your team member:\n\n${result.invite_code}\n\nThey can join by going to Settings → Join Store.\n\nCode refreshes every 60 seconds for security.`,
+        message: `Share this code with your team member:\n\n${result.invite_code}\n\nThey can join by going to Settings → Join Store.\n\nGenerate a new code anytime to invalidate this one.`,
         buttons: [{ text: "Copy & Close" }],
       });
     } else {
@@ -903,10 +848,12 @@ export default function OwnerDashboardScreen() {
         <meta charset="utf-8">
         <title>Price History Report - ${eateryName}</title>
         <style>
+          @page {
+            margin: 24mm 18mm;
+          }
           * { margin: 0; padding: 0; box-sizing: border-box; }
           body { 
             font-family: Arial, sans-serif; 
-            padding: 30px; 
             color: #333; 
             background: #fff;
             font-size: 12px;
@@ -1090,6 +1037,7 @@ export default function OwnerDashboardScreen() {
             border-collapse: collapse; 
             margin-top: 15px;
             font-size: 10px;
+            page-break-inside: auto;
           }
           
           th { 
@@ -1108,6 +1056,10 @@ export default function OwnerDashboardScreen() {
             border: 1px solid #ddd; 
             vertical-align: middle;
           }
+          
+          thead { display: table-header-group; }
+          tfoot { display: table-footer-group; }
+          tr { page-break-inside: avoid; page-break-after: auto; }
           
           tr:nth-child(even) { background: #f8f9fa; }
           
@@ -1729,51 +1681,9 @@ export default function OwnerDashboardScreen() {
                 ]}
               >
                 <View style={{ flex: 1 }}>
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 8,
-                    }}
-                  >
-                    <ThemedText variant="small" color="secondary">
-                      Invite Code
-                    </ThemedText>
-                    <View
-                      style={[
-                        styles.countdownBadge,
-                        {
-                          backgroundColor:
-                            inviteCodeCountdown <= 10
-                              ? colors.error + "20"
-                              : colors.primary + "20",
-                        },
-                      ]}
-                    >
-                      <Ionicons
-                        name="time-outline"
-                        size={12}
-                        color={
-                          inviteCodeCountdown <= 10
-                            ? colors.error
-                            : colors.primary
-                        }
-                      />
-                      <Text
-                        style={[
-                          styles.countdownText,
-                          {
-                            color:
-                              inviteCodeCountdown <= 10
-                                ? colors.error
-                                : colors.primary,
-                          },
-                        ]}
-                      >
-                        {inviteCodeCountdown}s
-                      </Text>
-                    </View>
-                  </View>
+                  <ThemedText variant="small" color="secondary">
+                    Invite Code
+                  </ThemedText>
                   <ThemedText
                     variant="h4"
                     weight="bold"
@@ -2264,18 +2174,6 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 8,
     marginBottom: 16,
-  },
-  countdownBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 12,
-  },
-  countdownText: {
-    fontSize: 12,
-    fontWeight: "600",
   },
   emptyCollaborators: {
     alignItems: "center",

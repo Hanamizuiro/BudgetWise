@@ -11,7 +11,7 @@ interface NavigationPanelProps {
   distanceToDestination?: number;
   estimatedTime?: number;
   onEndNavigation: () => void;
-  // onMenuPress removed
+  onMenuPress?: () => void;
   maneuverType?: string;
   maneuverModifier?: string;
   nextInstruction?: string;
@@ -75,6 +75,7 @@ function NavigationPanel({
   distanceToDestination = 0,
   estimatedTime = 0,
   onEndNavigation,
+  onMenuPress,
   maneuverType,
   maneuverModifier,
   nextInstruction,
@@ -150,7 +151,7 @@ function NavigationPanel({
       >
         <View style={styles.maneuverContainer}>
           <Ionicons
-            name={maneuverIcon.name}
+            name={maneuverIcon.name as any}
             size={48}
             color="#FFFFFF"
             style={{ transform: [{ rotate: `${maneuverIcon.rotation}deg` }] }}
@@ -210,6 +211,15 @@ function NavigationPanel({
         {/* ETA Info */}
         <View style={styles.etaContainer}>
           <View style={styles.etaHeader}>
+            {onMenuPress && (
+              <SimplePressable
+                style={styles.menuButton}
+                onPress={onMenuPress}
+                {...buttonA11yProps("Navigation options", "Show more navigation settings")}
+              >
+                <Ionicons name="menu" size={24} color="#5F6368" />
+              </SimplePressable>
+            )}
             <Text style={styles.etaTime}>
               {formatTime(estimatedTime)}
             </Text>
@@ -342,6 +352,15 @@ const styles = StyleSheet.create({
   etaHeader: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 12,
+  },
+  menuButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "#F1F3F4",
+    alignItems: "center",
+    justifyContent: "center",
   },
   etaTime: {
     color: "#1B7D3D", // Google Maps Green

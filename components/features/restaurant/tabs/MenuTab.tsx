@@ -1,20 +1,18 @@
-import { AllergenBadges } from "@/components/features/restaurant/AllergenBadges";
-import { CalorieDisplay } from "@/components/features/restaurant/CalorieDisplay";
 import { NutritionalInfoModal } from "@/components/features/restaurant/NutritionalInfoModal";
 import PriceSparkline from "@/components/features/restaurant/PriceSparkline";
 import { SmartFoodDescription } from "@/components/features/restaurant/SmartFoodDescription";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import {
-    getRestaurantMenuOffline,
-    MenuCategoryWithItems,
-    MenuItem,
-    MenuItemVariant,
+  getRestaurantMenuOffline,
+  MenuCategoryWithItems,
+  MenuItem,
+  MenuItemVariant,
 } from "@/services/menuService";
 import {
-    subscribeToMenuCategoriesChanges,
-    subscribeToMenuItemsChanges,
-    subscribeToMenuItemVariantsChanges,
-    unsubscribeChannel,
+  subscribeToMenuCategoriesChanges,
+  subscribeToMenuItemsChanges,
+  subscribeToMenuItemVariantsChanges,
+  unsubscribeChannel,
 } from "@/services/realtimeSync";
 import { supabase } from "@/services/supabase";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
@@ -26,11 +24,11 @@ import { FlashList } from "@shopify/flash-list";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-    ActivityIndicator,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View
+  ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View
 } from "react-native";
 
 interface MenuTabProps {
@@ -404,7 +402,7 @@ export default function MenuTab({
                 borderColor: theme.colors.primary,
                 borderWidth: 2,
               },
-              item.is_available === false && styles.unavailableItem,
+              item.is_available === false && [styles.unavailableItem, { backgroundColor: theme.colors.background }],
             ]}
           >
             <View style={styles.itemHeader}>
@@ -412,6 +410,20 @@ export default function MenuTab({
                 <Text style={[styles.itemName, { color: theme.colors.text }]}>
                   {item.name}
                 </Text>
+
+                <View style={styles.statusRow}>
+                  {item.is_popular && (
+                    <View style={[styles.popularBadge, { backgroundColor: theme.colors.primary + '15' }]}>
+                      <Ionicons name="star" size={10} color={theme.colors.primary} />
+                      <Text style={[styles.popularText, { color: theme.colors.primary }]}>Popular</Text>
+                    </View>
+                  )}
+                  {item.is_available === false && (
+                    <View style={[styles.unavailableBadge, { borderColor: theme.colors.border, backgroundColor: theme.colors.background }]}>
+                      <Text style={[styles.unavailableText, { color: theme.colors.textSecondary }]}>Sold Out</Text>
+                    </View>
+                  )}
+                </View>
               </View>
               <View style={styles.priceContainer}>
                 <Text
@@ -422,55 +434,57 @@ export default function MenuTab({
                 <PriceSparkline
                   menuItemId={item.id}
                   currentPrice={currentPrice}
-                  width={50}
-                  height={20}
+                  basePrice={item.base_price}
+                  width={40}
+                  height={16}
                 />
               </View>
             </View>
 
-            {/* Status Badges Row */}
-            {(item.is_popular || item.is_available === false) && (
-              <View style={styles.statusBadges}>
-                {item.is_popular && (
-                  <View
-                    style={[
-                      styles.popularBadge,
-                      { backgroundColor: theme.colors.primary },
-                    ]}
-                  >
-                    <Ionicons
-                      name="star"
-                      size={12}
-                      color={theme.colors.textInverse}
-                    />
-                    <Text
-                      style={[
-                        styles.popularText,
-                        { color: theme.colors.textInverse },
-                      ]}
-                    >
-                      Popular
-                    </Text>
-                  </View>
-                )}
-                {item.is_available === false && (
-                  <View style={styles.unavailableBadge}>
-                    <Ionicons
-                      name="close-circle"
-                      size={12}
-                      color="#C53030"
-                    />
-                    <Text style={styles.unavailableText}>
-                      Not Available
-                    </Text>
-                  </View>
-                )}
-              </View>
+            {/* Description */}
+            {item.description && (
+              <SmartFoodDescription
+                description={item.description}
+                allergens={item.allergens}
+                maxLines={2}
+              />
             )}
 
-            {/* Variant Selector */}
+            {/* Details Row (Calories, Spice, Dietary) */}
+            <View style={styles.detailRow}>
+              {item.calories != null && item.calories > 0 && (
+                <>
+                  <Text style={[styles.detailText, { color: theme.colors.textSecondary }]}>{item.calories} kcal</Text>
+                  {(item.spice_level != null || (item.dietary_tags && item.dietary_tags.length > 0)) && (
+                    <Text style={[styles.detailSeparator, { color: theme.colors.border }]}>•</Text>
+                  )}
+                </>
+              )}
+              
+              {item.spice_level != null && item.spice_level > 0 && (
+                <>
+                  <Text style={[styles.detailText, { color: theme.colors.textSecondary }]}>
+                    {"🌶️".repeat(item.spice_level)}
+                  </Text>
+                  {(item.dietary_tags && item.dietary_tags.length > 0) && (
+                    <Text style={[styles.detailSeparator, { color: theme.colors.border }]}>•</Text>
+                  )}
+                </>
+              )}
+
+              {item.dietary_tags && item.dietary_tags.length > 0 && (
+                 item.dietary_tags.map((tag, i) => (
+                    <View key={i} style={[styles.dietaryTag, { backgroundColor: theme.colors.background }]}>
+                        <Text style={[styles.dietaryTagText, { color: theme.colors.textSecondary }]}>{tag}</Text>
+                    </View>
+                 ))
+              )}
+            </View>
+
+            {/* Variants */}
             {hasVariants && (
               <View style={styles.variantSelector}>
+                <Text style={styles.variantLabel}>Options</Text>
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
@@ -486,7 +500,7 @@ export default function MenuTab({
                           {
                             backgroundColor: isSelected
                               ? theme.colors.primary
-                              : theme.colors.background,
+                              : "transparent",
                             borderColor: isSelected
                               ? theme.colors.primary
                               : theme.colors.border,
@@ -510,7 +524,6 @@ export default function MenuTab({
                           ]}
                         >
                           {variant.name}
-                          {variant.size_value ? ` (${variant.size_value})` : ""}
                         </Text>
                         <Text
                           style={[
@@ -531,110 +544,28 @@ export default function MenuTab({
               </View>
             )}
 
-            {/* Smart Food Description with allergen highlighting */}
-            {item.description && (
-              <SmartFoodDescription
-                description={item.description}
-                allergens={item.allergens}
-                maxLines={3}
-              />
-            )}
-
-            {/* Calorie Display */}
-            {item.calories !== null &&
-              item.calories !== undefined &&
-              item.calories > 0 && (
-                <View style={styles.calorieContainer}>
-                  <CalorieDisplay calories={item.calories} compact />
-                </View>
-              )}
-
-            {/* Allergen Badges */}
-            {item.allergens && item.allergens.length > 0 && (
-              <View style={styles.allergenContainer}>
-                <AllergenBadges allergens={item.allergens} compact />
-              </View>
-            )}
-
-            {/* Additional details */}
-            <View style={styles.itemDetails}>
-              {item.spice_level !== null && item.spice_level > 0 && (
-                <View style={styles.detailBadge}>
-                  <Ionicons name="flame-outline" size={14} color="#EF5350" />
-                  <Text
-                    style={[
-                      styles.detailText,
-                      { color: theme.colors.textSecondary },
-                    ]}
-                  >
-                    {"🌶️".repeat(item.spice_level)}
-                  </Text>
-                </View>
-              )}
-              {item.dietary_tags && item.dietary_tags.length > 0 && (
-                <View style={styles.dietaryTags}>
-                  {item.dietary_tags.map((tag, index) => (
-                    <View
-                      key={index}
-                      style={[
-                        styles.dietaryTag,
-                        {
-                          backgroundColor: theme.colors.surface,
-                          borderColor: theme.colors.primary,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.dietaryTagText,
-                          { color: theme.colors.primary },
-                        ]}
-                      >
-                        {tag}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              )}
-            </View>
-
-            {/* View Nutritional Info Link */}
-            {((item.calories !== null &&
-              item.calories !== undefined &&
-              item.calories > 0) ||
-              (item.allergens && item.allergens.length > 0) ||
-              (item.dietary_tags && item.dietary_tags.length > 0)) && (
-              <SimplePressable
+            {/* Footer Link */}
+            <SimplePressable
+              style={styles.viewDetailsLink}
+              onPress={() => {
+                setSelectedMenuItem(item);
+                setIsNutritionalModalVisible(true);
+              }}
+            >
+              <Text
                 style={[
-                  styles.viewDetailsLink,
-                  { 
-                    borderColor: theme.colors.border,
-                    backgroundColor: theme.colors.surfaceVariant,
-                  },
-                  item.is_available === false && { opacity: 0.5 },
+                  styles.viewDetailsLinkText,
+                  { color: theme.colors.primary },
                 ]}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                onPress={() => {
-                  setSelectedMenuItem(item);
-                  setIsNutritionalModalVisible(true);
-                }}
-                disabled={item.is_available === false}
               >
-                <Ionicons
-                  name="information-circle-outline"
-                  size={14}
-                  color={theme.colors.primary}
-                />
-                <Text
-                  style={[
-                    styles.viewDetailsLinkText,
-                    { color: theme.colors.primary },
-                  ]}
-                >
-                  Nutritional Info
-                </Text>
-              </SimplePressable>
-            )}
+                View Nutrition Info
+              </Text>
+              <Ionicons
+                name="chevron-forward"
+                size={12}
+                color={theme.colors.primary}
+              />
+            </SimplePressable>
           </View>
         );
       })}
@@ -801,137 +732,143 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 16,
     marginBottom: 16,
-    marginHorizontal: 20,
+    marginHorizontal: 16,
+    // Background color handled inline for theme support
+    // Premium Shadow
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 4,
+    borderWidth: 1,
+    borderColor: "rgba(0,0,0,0.03)",
   },
   itemHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    marginBottom: 8,
+    marginBottom: 10,
   },
   itemTitleRow: {
     flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
     marginRight: 12,
   },
   itemName: {
-    fontSize: 16,
-    fontWeight: "600",
-    flex: 1,
+    fontSize: 17,
+    fontWeight: "700",
+    letterSpacing: -0.3,
+    lineHeight: 22,
+    marginBottom: 6,
   },
   priceContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
+    alignItems: "flex-end",
+    gap: 4,
   },
   itemPrice: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: "700",
+    fontVariant: ["tabular-nums"],
   },
   itemDescription: {
     fontSize: 14,
-    lineHeight: 20,
+    lineHeight: 22,
+    color: "#666",
+    marginBottom: 12,
+  },
+  statusRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 8,
     marginBottom: 8,
   },
   popularBadge: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 100,
+    // BG color handled inline
   },
   popularText: {
     fontSize: 11,
-    fontWeight: "600",
+    fontWeight: "700",
+    // Color handled inline
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
   },
-  statusBadges: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginBottom: 8,
-    marginTop: -4,
+  unavailableBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 100,
+    borderWidth: 1,
+    // Colors handled inline
   },
-  itemDetails: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginTop: 4,
+  unavailableText: {
+    fontSize: 10,
+    fontWeight: "700",
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
   },
-  detailBadge: {
+  detailRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-  },
-  detailText: {
-    fontSize: 12,
-  },
-  dietaryTags: {
-    flexDirection: "row",
     flexWrap: "wrap",
     gap: 6,
     marginTop: 4,
   },
+  detailSeparator: {
+    fontSize: 10,
+    marginHorizontal: 2,
+  },
+  detailText: {
+    fontSize: 13,
+    fontWeight: "500",
+  },
   dietaryTag: {
     paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-    borderWidth: 1,
+    paddingVertical: 2,
+    borderRadius: 6,
+    // BG handled inline
   },
   dietaryTagText: {
     fontSize: 11,
     fontWeight: "600",
   },
-  calorieContainer: {
-    marginTop: 8,
-    alignSelf: "flex-start",
-  },
-  allergenContainer: {
-    marginTop: 8,
-  },
   viewDetailsLink: {
+    marginTop: 14,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    marginTop: 12,
-    alignSelf: "center",
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 100,
-    borderWidth: 1,
+    alignSelf: "flex-start",
+    gap: 4,
   },
   viewDetailsLinkText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "600",
   },
   variantSelector: {
-    marginTop: 12,
-    paddingTop: 12,
+    marginTop: 14,
+    paddingTop: 14,
     borderTopWidth: 1,
-    borderTopColor: "#E0E0E0",
+    borderTopColor: "rgba(0,0,0,0.05)",
   },
   variantLabel: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: "600",
     marginBottom: 8,
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
   },
   variantOptions: {
     flexDirection: "row",
     gap: 8,
   },
   variantOption: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1.5,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
     marginRight: 8,
     minWidth: 80,
     alignItems: "center",
@@ -945,25 +882,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "500",
   },
-  unavailableBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-    backgroundColor: "#FFF5F5",
-    borderWidth: 1,
-    borderColor: "#FEB2B2",
-  },
-  unavailableText: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: "#C53030",
-    letterSpacing: 0.5,
-    textTransform: "uppercase",
-  },
   unavailableItem: {
-    opacity: 0.6,
+    opacity: 0.7,
   },
 });

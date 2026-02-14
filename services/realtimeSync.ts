@@ -1,15 +1,8 @@
 /**
  * Real-time Synchronization Service
  *
- * Provides real-time data synchronization across the app when admin makes updates.
+ * Provides real-time data synchronization across the app.
  * Uses Supabase real-time subscriptions for efficient updates.
- *
- * Features:
- * - Automatic refresh when dining spots are created/updated/deleted
- * - Automatic refresh when menu items are modified
- * - Debounced updates to prevent excessive re-renders
- * - Memory leak prevention with proper cleanup
- * - Type-safe event handlers
  */
 
 import { TIMING } from "@/constants/config";
@@ -17,48 +10,110 @@ import { logger } from "@/utils/logger";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
 
-// Event types for type safety
+// ============================================================================
+// Types
+// ============================================================================
+
 export type RealtimeEventType = "INSERT" | "UPDATE" | "DELETE";
 
-export interface RealtimePayload<T = unknown> {
+export interface RealtimePayload<T = any> {
   eventType: RealtimeEventType;
   new: T | null;
   old: T | null;
   table: string;
 }
 
-// Callback type for subscribers
-export type RealtimeCallback<T = unknown> = (
-  payload: RealtimePayload<T>,
-) => void;
+export type RealtimeCallback<T = any> = (payload: RealtimePayload<T>) => void;
 
-/**
- * Debounce helper with cleanup to prevent memory leaks
- * Returns a debounced function with a cancel method
- */
-interface DebouncedFunction<T extends (...args: unknown[]) => unknown> {
+interface DebouncedFunction<T extends (...args: any[]) => any> {
   (...args: Parameters<T>): void;
   cancel: () => void;
 }
 
-function debounce<T extends (...args: unknown[]) => unknown>(
+// ============================================================================
+// Internal State & Helpers
+// ============================================================================
+
+const channelDebouncedCallbacks = new Map<
+  RealtimeChannel,
+  DebouncedFunction<(...args: any[]) => any>
+>();
+const channelMetadata = new Map<
+  RealtimeChannel,
+  {
+    tableName: string;
+    baseChannelName: string;
+    filter?: string;
+    createdAt: number;
+  }
+>();
+const recentEventTimestamps = new Map<string, number>();
+let channelSequence = 0;
+
+const EVENT_DEDUP_WINDOW_MS = 1500;
+const EVENT_DEDUP_CLEANUP_INTERVAL_MS = 30000;
+let lastDedupCleanupAt = 0;
+
+function createUniqueChannelName(baseName: string): string {
+  channelSequence += 1;
+  return `${baseName}_${channelSequence}_${Date.now()}`;
+}
+
+function buildEventFingerprint(
+  tableName: string,
+  payload: {
+    eventType?: string;
+    new?: Record<string, unknown> | null;
+    old?: Record<string, unknown> | null;
+    commit_timestamp?: string;
+  },
+): string {
+  const eventType = payload.eventType || "UNKNOWN";
+  const next = payload.new || {};
+  const prev = payload.old || {};
+  const rowId = next.id || prev.id || "";
+  const versionStamp =
+    payload.commit_timestamp ||
+    (next.updated_at as string) ||
+    (next.created_at as string) ||
+    (prev.updated_at as string) ||
+    (prev.created_at as string) ||
+    "";
+
+  return `${tableName}:${eventType}:${String(rowId)}:${String(versionStamp)}`;
+}
+
+function shouldSkipDuplicateEvent(fingerprint: string): boolean {
+  const now = Date.now();
+  const lastSeenAt = recentEventTimestamps.get(fingerprint);
+  recentEventTimestamps.set(fingerprint, now);
+
+  if (now - lastDedupCleanupAt > EVENT_DEDUP_CLEANUP_INTERVAL_MS) {
+    for (const [key, ts] of recentEventTimestamps.entries()) {
+      if (now - ts > EVENT_DEDUP_CLEANUP_INTERVAL_MS) {
+        recentEventTimestamps.delete(key);
+      }
+    }
+    lastDedupCleanupAt = now;
+  }
+
+  return !!lastSeenAt && now - lastSeenAt < EVENT_DEDUP_WINDOW_MS;
+}
+
+function debounce<T extends (...args: any[]) => any>(
   func: T,
   delay: number,
 ): DebouncedFunction<T> {
   let timeoutId: ReturnType<typeof setTimeout> | null = null;
 
   const debouncedFn = (...args: Parameters<T>) => {
-    if (timeoutId) {
-      clearTimeout(timeoutId);
-    }
-
+    if (timeoutId) clearTimeout(timeoutId);
     timeoutId = setTimeout(() => {
       func(...args);
       timeoutId = null;
     }, delay);
   };
 
-  // Add cancel method for cleanup
   debouncedFn.cancel = () => {
     if (timeoutId) {
       clearTimeout(timeoutId);
@@ -69,254 +124,51 @@ function debounce<T extends (...args: unknown[]) => unknown>(
   return debouncedFn as DebouncedFunction<T>;
 }
 
-// Track debounced callbacks per channel for cleanup
-const channelDebouncedCallbacks = new Map<
-  RealtimeChannel,
-  DebouncedFunction<(...args: unknown[]) => unknown>
->();
-
 /**
- * Subscribe to dining_spots table changes
- *
- * @param callback Function to call when data changes
- * @returns RealtimeChannel for cleanup
+ * Generic helper to subscribe to any table changes
  */
-export function subscribeToDiningSpotsChanges(
-  callback: RealtimeCallback,
+export function subscribeToTable<T = any>(
+  tableName: string,
+  channelName: string,
+  callback: RealtimeCallback<T>,
+  filter?: string,
 ): RealtimeChannel {
-  logger.log("[RealtimeSync] Subscribing to dining_spots changes");
-
-  // Debounce the callback to prevent excessive updates
-  const debouncedCallback = debounce(callback, TIMING.DEBOUNCE_DELAY);
-
-  const channel = supabase
-    .channel("dining_spots_changes")
-    .on(
-      "postgres_changes",
-      {
-        event: "*", // Listen to all events (INSERT, UPDATE, DELETE)
-        schema: "public",
-        table: "dining_spots",
-      },
-      (payload) => {
-        logger.log(
-          "[RealtimeSync] Dining spots change detected:",
-          payload.eventType,
-        );
-
-        const realtimePayload: RealtimePayload = {
-          eventType: payload.eventType as RealtimeEventType,
-          new: payload.new || null,
-          old: payload.old || null,
-          table: "dining_spots",
-        };
-
-        debouncedCallback(realtimePayload);
-      },
-    )
-    .subscribe((status, err) => {
-      if (status === "SUBSCRIBED") {
-        logger.log("[RealtimeSync] Successfully subscribed to dining_spots");
-      } else if (status === "CHANNEL_ERROR") {
-        // Realtime not enabled - this is non-critical, app will work with manual refresh
-        if (
-          err?.message?.includes("mismatch between server and client bindings")
-        ) {
-          logger.info(
-            "[RealtimeSync] Realtime not enabled for dining_spots (manual refresh required)",
-          );
-        } else {
-          logger.warn(
-            "[RealtimeSync] Error subscribing to dining_spots:",
-            err?.message || "Unknown error",
-          );
-        }
-      } else if (status === "TIMED_OUT") {
-        logger.info(
-          "[RealtimeSync] Subscription to dining_spots timed out (non-critical)",
-        );
-      } else if (status === "CLOSED") {
-        logger.log("[RealtimeSync] Subscription to dining_spots closed");
-      }
-    });
-
-  // Track debounced callback for cleanup
-  channelDebouncedCallbacks.set(channel, debouncedCallback);
-
-  return channel;
-}
-
-/**
- * Subscribe to menu_items table changes
- *
- * @param callback Function to call when data changes
- * @returns RealtimeChannel for cleanup
- */
-export function subscribeToMenuItemsChanges(
-  callback: RealtimeCallback,
-): RealtimeChannel {
-  logger.log("[RealtimeSync] Subscribing to menu_items changes");
+  const uniqueChannelName = createUniqueChannelName(channelName);
+  logger.log(
+    `[RealtimeSync] Subscribing to ${tableName} changes (${uniqueChannelName})`,
+  );
 
   const debouncedCallback = debounce(callback, TIMING.DEBOUNCE_DELAY);
 
   const channel = supabase
-    .channel("menu_items_changes")
+    .channel(uniqueChannelName)
     .on(
       "postgres_changes",
       {
         event: "*",
         schema: "public",
-        table: "menu_items",
+        table: tableName,
+        filter: filter,
       },
       (payload) => {
-        logger.log(
-          "[RealtimeSync] Menu items change detected:",
-          payload.eventType,
-        );
-
-        const realtimePayload: RealtimePayload = {
-          eventType: payload.eventType as RealtimeEventType,
-          new: payload.new || null,
-          old: payload.old || null,
-          table: "menu_items",
-        };
-
-        debouncedCallback(realtimePayload);
-      },
-    )
-    .subscribe((status, err) => {
-      if (status === "SUBSCRIBED") {
-        logger.log("[RealtimeSync] Successfully subscribed to menu_items");
-      } else if (status === "CHANNEL_ERROR") {
-        logger.warn(
-          "[RealtimeSync] Error subscribing to menu_items:",
-          err?.message || "Unknown error",
-        );
-        if (
-          err?.message?.includes("mismatch between server and client bindings")
-        ) {
-          logger.warn(
-            "[RealtimeSync] Realtime replication not enabled for menu_items table.",
+        const fingerprint = buildEventFingerprint(tableName, payload);
+        if (shouldSkipDuplicateEvent(fingerprint)) {
+          logger.log(
+            `[RealtimeSync] Skipping duplicate ${tableName} event (${payload.eventType})`,
           );
-          logger.warn(
-            "[RealtimeSync] Real-time updates disabled. Manual refresh will be required.",
-          );
+          return;
         }
-      } else if (status === "TIMED_OUT") {
-        logger.warn("[RealtimeSync] Subscription to menu_items timed out");
-      } else if (status === "CLOSED") {
-        logger.log("[RealtimeSync] Subscription to menu_items closed");
-      }
-    });
 
-  // Track debounced callback for cleanup
-  channelDebouncedCallbacks.set(channel, debouncedCallback);
-
-  return channel;
-}
-
-/**
- * Subscribe to menu_categories table changes
- *
- * @param callback Function to call when data changes
- * @returns RealtimeChannel for cleanup
- */
-export function subscribeToMenuCategoriesChanges(
-  callback: RealtimeCallback,
-): RealtimeChannel {
-  logger.log("[RealtimeSync] Subscribing to menu_categories changes");
-
-  const debouncedCallback = debounce(callback, TIMING.DEBOUNCE_DELAY);
-
-  const channel = supabase
-    .channel("menu_categories_changes")
-    .on(
-      "postgres_changes",
-      {
-        event: "*",
-        schema: "public",
-        table: "menu_categories",
-      },
-      (payload) => {
         logger.log(
-          "[RealtimeSync] Menu categories change detected:",
+          `[RealtimeSync] ${tableName} change detected:`,
           payload.eventType,
         );
 
-        const realtimePayload: RealtimePayload = {
+        const realtimePayload: RealtimePayload<T> = {
           eventType: payload.eventType as RealtimeEventType,
-          new: payload.new || null,
-          old: payload.old || null,
-          table: "menu_categories",
-        };
-
-        debouncedCallback(realtimePayload);
-      },
-    )
-    .subscribe((status, err) => {
-      if (status === "SUBSCRIBED") {
-        logger.log("[RealtimeSync] Successfully subscribed to menu_categories");
-      } else if (status === "CHANNEL_ERROR") {
-        logger.warn(
-          "[RealtimeSync] Error subscribing to menu_categories:",
-          err?.message || "Unknown error",
-        );
-        if (
-          err?.message?.includes("mismatch between server and client bindings")
-        ) {
-          logger.warn(
-            "[RealtimeSync] Realtime replication not enabled for menu_categories table.",
-          );
-          logger.warn(
-            "[RealtimeSync] Real-time updates disabled. Manual refresh will be required.",
-          );
-        }
-      } else if (status === "TIMED_OUT") {
-        logger.warn("[RealtimeSync] Subscription to menu_categories timed out");
-      } else if (status === "CLOSED") {
-        logger.log("[RealtimeSync] Subscription to menu_categories closed");
-      }
-    });
-
-  // Track debounced callback for cleanup
-  channelDebouncedCallbacks.set(channel, debouncedCallback);
-
-  return channel;
-}
-
-/**
- * Subscribe to menu_item_variants table changes
- *
- * @param callback Function to call when data changes
- * @returns RealtimeChannel for cleanup
- */
-export function subscribeToMenuItemVariantsChanges(
-  callback: RealtimeCallback,
-): RealtimeChannel {
-  logger.log("[RealtimeSync] Subscribing to menu_item_variants changes");
-
-  const debouncedCallback = debounce(callback, TIMING.DEBOUNCE_DELAY);
-
-  const channel = supabase
-    .channel("menu_item_variants_changes")
-    .on(
-      "postgres_changes",
-      {
-        event: "*",
-        schema: "public",
-        table: "menu_item_variants",
-      },
-      (payload) => {
-        logger.log(
-          "[RealtimeSync] Menu item variants change detected:",
-          payload.eventType,
-        );
-
-        const realtimePayload: RealtimePayload = {
-          eventType: payload.eventType as RealtimeEventType,
-          new: payload.new || null,
-          old: payload.old || null,
-          table: "menu_item_variants",
+          new: payload.new as T | null,
+          old: payload.old as T | null,
+          table: tableName,
         };
 
         debouncedCallback(realtimePayload);
@@ -325,177 +177,190 @@ export function subscribeToMenuItemVariantsChanges(
     .subscribe((status, err) => {
       if (status === "SUBSCRIBED") {
         logger.log(
-          "[RealtimeSync] Successfully subscribed to menu_item_variants",
+          `[RealtimeSync] Successfully subscribed to ${tableName} (${uniqueChannelName})`,
         );
       } else if (status === "CHANNEL_ERROR") {
         logger.warn(
-          "[RealtimeSync] Error subscribing to menu_item_variants:",
+          `[RealtimeSync] Channel error for ${tableName} (${uniqueChannelName}):`,
           err?.message || "Unknown error",
         );
-        if (
-          err?.message?.includes("mismatch between server and client bindings")
-        ) {
-          logger.warn(
-            "[RealtimeSync] Realtime replication not enabled for menu_item_variants table.",
-          );
-          logger.warn(
-            "[RealtimeSync] Real-time updates disabled. Manual refresh will be required.",
-          );
-        }
-      } else if (status === "TIMED_OUT") {
+      } else if (status === "TIMED_OUT" || status === "CLOSED") {
         logger.warn(
-          "[RealtimeSync] Subscription to menu_item_variants timed out",
+          `[RealtimeSync] Channel ${status.toLowerCase()} for ${tableName} (${uniqueChannelName})`,
         );
-      } else if (status === "CLOSED") {
-        logger.log("[RealtimeSync] Subscription to menu_item_variants closed");
       }
     });
 
-  // Track debounced callback for cleanup
   channelDebouncedCallbacks.set(channel, debouncedCallback);
-
+  channelMetadata.set(channel, {
+    tableName,
+    baseChannelName: channelName,
+    filter,
+    createdAt: Date.now(),
+  });
   return channel;
 }
 
-/**
- * Subscribe to reviews table changes
- * Updates ratings and review counts in real-time
- *
- * @param callback Function to call when data changes
- * @returns RealtimeChannel for cleanup
- */
-export function subscribeToReviewsChanges(
-  callback: RealtimeCallback,
-): RealtimeChannel {
-  logger.log("[RealtimeSync] Subscribing to reviews changes");
+// ============================================================================
+// Public Subscriptions
+// ============================================================================
 
-  const debouncedCallback = debounce(callback, TIMING.DEBOUNCE_DELAY);
-
-  const channel = supabase
-    .channel("reviews_changes")
-    .on(
-      "postgres_changes",
-      {
-        event: "*",
-        schema: "public",
-        table: "reviews",
-      },
-      (payload) => {
-        logger.log(
-          "[RealtimeSync] Reviews change detected:",
-          payload.eventType,
-        );
-
-        const realtimePayload: RealtimePayload = {
-          eventType: payload.eventType as RealtimeEventType,
-          new: payload.new || null,
-          old: payload.old || null,
-          table: "reviews",
-        };
-
-        debouncedCallback(realtimePayload);
-      },
-    )
-    .subscribe((status, err) => {
-      if (status === "SUBSCRIBED") {
-        logger.log("[RealtimeSync] Successfully subscribed to reviews");
-      } else if (status === "CHANNEL_ERROR") {
-        logger.warn(
-          "[RealtimeSync] Error subscribing to reviews:",
-          err?.message || "Unknown error",
-        );
-        if (
-          err?.message?.includes("mismatch between server and client bindings")
-        ) {
-          logger.warn(
-            "[RealtimeSync] Realtime replication not enabled for reviews table.",
-          );
-          logger.warn(
-            "[RealtimeSync] Real-time updates disabled. Manual refresh will be required.",
-          );
-        }
-      } else if (status === "TIMED_OUT") {
-        logger.warn("[RealtimeSync] Subscription to reviews timed out");
-      } else if (status === "CLOSED") {
-        logger.log("[RealtimeSync] Subscription to reviews closed");
-      }
-    });
-
-  // Track debounced callback for cleanup
-  channelDebouncedCallbacks.set(channel, debouncedCallback);
-
-  return channel;
+export function subscribeToDiningSpotsChanges(callback: RealtimeCallback) {
+  return subscribeToTable("dining_spots", "dining_spots_changes", callback);
 }
 
-/**
- * Unsubscribe from a realtime channel and cancel associated debounced callbacks
- *
- * @param channel The channel to unsubscribe from
- */
-export async function unsubscribeChannel(
-  channel: RealtimeChannel | null,
-): Promise<void> {
+export function subscribeToFavorites(userId: string, callback: RealtimeCallback) {
+  return subscribeToTable("favorites", `favorites_${userId}`, callback, `user_id=eq.${userId}`);
+}
+
+export function subscribeToCampusServicesChanges(callback: RealtimeCallback) {
+  return subscribeToTable("campus_services", "campus_services_changes", callback);
+}
+
+export function subscribeToMenuItemsChanges(callback: RealtimeCallback) {
+  return subscribeToTable("menu_items", "menu_items_changes", callback);
+}
+
+export function subscribeToMenuCategoriesChanges(callback: RealtimeCallback) {
+  // The app stores menu categories in `menu_sections` (not `menu_categories`).
+  return subscribeToTable("menu_sections", "menu_sections_changes", callback);
+}
+
+export function subscribeToMenuItemVariantsChanges(callback: RealtimeCallback) {
+  return subscribeToTable("menu_item_variants", "menu_item_variants_changes", callback);
+}
+
+export function subscribeToReviewsChanges(callback: RealtimeCallback) {
+  return subscribeToTable("reviews", "reviews_changes", callback);
+}
+
+export function subscribeToUsersChanges(callback: RealtimeCallback) {
+  return subscribeToTable("users_profiles", "users_profiles_changes", callback);
+}
+
+export function subscribeToAdminUsersChanges(callback: RealtimeCallback) {
+  return subscribeToTable("admin_users", "admin_users_changes", callback);
+}
+
+export function subscribeToUserNotifications(userId: string, callback: RealtimeCallback) {
+  return subscribeToTable(
+    "user_notifications",
+    `user_notifications_${userId}`,
+    callback,
+    `user_id=eq.${userId}`,
+  );
+}
+
+export function subscribeToCollaboratorChanges(diningSpotId: string, callback: RealtimeCallback) {
+  return subscribeToTable(
+    "restaurant_collaborators",
+    `collaborators_${diningSpotId}`,
+    callback,
+    `dining_spot_id=eq.${diningSpotId}`,
+  );
+}
+
+export function subscribeToReviewReplies(reviewId: string, callback: RealtimeCallback) {
+  return subscribeToTable(
+    "review_replies",
+    `review_replies_${reviewId}`,
+    callback,
+    `review_id=eq.${reviewId}`,
+  );
+}
+
+// ============================================================================
+// Admin Subscriptions
+// ============================================================================
+
+export function subscribeToAuditLogsChanges(callback: RealtimeCallback) {
+  return subscribeToTable("admin_audit_logs", "admin_audit_logs_changes", callback);
+}
+
+export function subscribeToSubmissionsChanges(callback: RealtimeCallback) {
+  return subscribeToTable("restaurant_submissions", "submissions_changes", callback);
+}
+
+export function subscribeToReportsChanges(callback: RealtimeCallback) {
+  return subscribeToTable("reports", "reports_changes", callback);
+}
+
+export function subscribeToSupportMessagesChanges(callback: RealtimeCallback) {
+  return subscribeToTable("support_messages", "support_messages_changes", callback);
+}
+
+export function subscribeToPriceReportsChanges(callback: RealtimeCallback) {
+  return subscribeToTable("price_reports", "price_reports_changes", callback);
+}
+
+export function subscribeToOwnerRegistrationsChanges(callback: RealtimeCallback) {
+  return subscribeToTable("restaurant_owners", "owner_registrations_changes", callback);
+}
+
+export function subscribeToSalesTransactionsChanges(callback: RealtimeCallback) {
+  return subscribeToTable("sales_transactions", "sales_transactions_changes", callback);
+}
+
+// ============================================================================
+// Cleanup & Lifecycle
+// ============================================================================
+
+export async function unsubscribeChannel(channel: RealtimeChannel | null) {
   if (!channel) return;
 
+  const debouncedCallback = channelDebouncedCallbacks.get(channel);
+  if (debouncedCallback) {
+    debouncedCallback.cancel();
+    channelDebouncedCallbacks.delete(channel);
+  }
+
   try {
-    logger.log("[RealtimeSync] Unsubscribing from channel:", channel.topic);
-
-    // Cancel any debounced callbacks associated with this channel
-    const debouncedFn = channelDebouncedCallbacks.get(channel);
-    if (debouncedFn) {
-      debouncedFn.cancel();
-      channelDebouncedCallbacks.delete(channel);
-    }
-
     await supabase.removeChannel(channel);
-    logger.log("[RealtimeSync] Successfully unsubscribed");
-  } catch (error) {
-    logger.error("[RealtimeSync] Error unsubscribing:", error);
+    logger.log("[RealtimeSync] Unsubscribed from channel:", channel.topic);
+  } catch (err) {
+    logger.error("[RealtimeSync] Error removing channel:", err);
+  } finally {
+    channelMetadata.delete(channel);
   }
 }
 
-/**
- * Subscribe to all relevant changes for a complete app refresh
- * Returns an array of channels for bulk cleanup
- *
- * @param onDiningSpotsChange Callback for dining spots changes
- * @param onMenuChange Callback for menu changes (items, categories, or variants)
- * @param onReviewsChange Callback for reviews changes
- * @returns Array of RealtimeChannels for cleanup
- */
+export function getRealtimeSubscriptionStats() {
+  const now = Date.now();
+  const channels = Array.from(channelMetadata.entries()).map(
+    ([channel, meta]) => ({
+      topic: channel.topic,
+      table: meta.tableName,
+      baseChannelName: meta.baseChannelName,
+      filter: meta.filter || null,
+      ageMs: now - meta.createdAt,
+    }),
+  );
+
+  return {
+    activeChannels: channels.length,
+    channels,
+  };
+}
+
 export function subscribeToAllChanges(
   onDiningSpotsChange: RealtimeCallback,
   onMenuChange: RealtimeCallback,
   onReviewsChange: RealtimeCallback,
 ): RealtimeChannel[] {
   const channels: RealtimeChannel[] = [];
-
   try {
     channels.push(subscribeToDiningSpotsChanges(onDiningSpotsChange));
     channels.push(subscribeToMenuItemsChanges(onMenuChange));
     channels.push(subscribeToMenuCategoriesChanges(onMenuChange));
     channels.push(subscribeToMenuItemVariantsChanges(onMenuChange));
     channels.push(subscribeToReviewsChanges(onReviewsChange));
-
-    logger.log("[RealtimeSync] Subscribed to all changes");
   } catch (error) {
     logger.error("[RealtimeSync] Error subscribing to all changes:", error);
   }
-
   return channels;
 }
 
-/**
- * Cleanup all subscriptions
- *
- * @param channels Array of channels to cleanup
- */
-export async function cleanupAllSubscriptions(
-  channels: RealtimeChannel[],
-): Promise<void> {
+export async function cleanupAllSubscriptions(channels: RealtimeChannel[]) {
   logger.log("[RealtimeSync] Cleaning up all subscriptions");
-
   await Promise.all(channels.map((channel) => unsubscribeChannel(channel)));
-
-  logger.log("[RealtimeSync] All subscriptions cleaned up");
 }
