@@ -5,6 +5,7 @@ import {
     ThemedInput,
     ThemedText,
 } from "@/components/ui/ThemedComponents";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useTheme } from "@/contexts";
 import { loginSchema, type LoginFormData } from "@/lib/validations";
 import { signIn, signInWithGoogle } from "@/services/authService";
@@ -34,9 +35,8 @@ import {
     Platform,
     ScrollView,
     StyleSheet,
-        View,
+    View,
 } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 
 export default function LoginScreen() {
@@ -232,7 +232,10 @@ export default function LoginScreen() {
         hasUser: !!res.user,
       });
 
-      if (res.error) {
+      if (res.isCancelled) {
+        logger.log("[Login] Google Sign-In cancelled by user");
+        return;
+      } if (res.error) {
         await haptics.error();
         logger.error("[Login] Google Sign-In error:", res.error);
         showAlert({
@@ -283,7 +286,7 @@ export default function LoginScreen() {
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
       style={[styles.container, { backgroundColor: colors.background }]}
     >
       {AlertComponent}

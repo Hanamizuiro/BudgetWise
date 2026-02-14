@@ -161,9 +161,11 @@ const styles = StyleSheet.create({
   container: {
     position: "absolute",
     top: 125,
-    right: 16,
+    left: 0,
+    right: 0,
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     gap: 8,
     zIndex: 10000,
   },

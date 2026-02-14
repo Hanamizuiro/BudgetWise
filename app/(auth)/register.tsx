@@ -1,35 +1,35 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import {
-    ThemedButton,
-    ThemedDivider,
-    ThemedInput,
-    ThemedText,
+  ThemedButton,
+  ThemedDivider,
+  ThemedInput,
+  ThemedText,
 } from "@/components/ui/ThemedComponents";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useTheme } from "@/contexts";
 import { registerSchema, type RegisterFormData } from "@/lib/validations";
 import { signInWithGoogle, signUp } from "@/services/authService";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import {
-    checkRateLimit,
-    formatCooldown,
-    resetRateLimit,
+  checkRateLimit,
+  formatCooldown,
+  resetRateLimit,
 } from "@/utils/rateLimit";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
-    Image,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    StyleSheet,
-        View,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  View,
 } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 
 export default function RegisterScreen() {
@@ -38,6 +38,16 @@ export default function RegisterScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const params = useLocalSearchParams<{ agreed?: string }>();
+  const [isEulaAgreed, setIsEulaAgreed] = useState(false);
+  const [showEulaError, setShowEulaError] = useState(false);
+
+  React.useEffect(() => {
+    if (params.agreed === "true") {
+      setIsEulaAgreed(true);
+      setShowEulaError(false);
+    }
+  }, [params.agreed]);
 
   // React Hook Form with Zod validation
   const {
@@ -56,6 +66,17 @@ export default function RegisterScreen() {
 
   const onSubmit = async (data: RegisterFormData) => {
     const trimmedEmail = data.email.trim();
+
+    if (!isEulaAgreed) {
+      await haptics.error();
+      setShowEulaError(true);
+      showAlert({
+        title: "Agreement Required",
+        message: "Please read and agree to the Privacy Policy & Terms of Service to create an account.",
+        buttons: [{ text: "OK" }],
+      });
+      return;
+    }
 
     // Check rate limit
     const rateLimitKey = `register:${trimmedEmail.toLowerCase()}`;
@@ -371,6 +392,63 @@ export default function RegisterScreen() {
               )}
             />
 
+            {/* EULA Checkbox */}
+            <View style={styles.eulaContainer}>
+              <View style={styles.checkboxRow}>
+                <SimplePressable
+                  style={styles.checkboxTouchArea}
+                  onPress={() => {
+                    haptics.light();
+                    const newValue = !isEulaAgreed;
+                    setIsEulaAgreed(newValue);
+                    if (newValue) setShowEulaError(false);
+                  }}
+                >
+                  <View
+                    style={[
+                      styles.checkbox,
+                      { 
+                        borderColor: showEulaError 
+                          ? colors.error 
+                          : isEulaAgreed 
+                            ? colors.primary 
+                            : colors.border 
+                      },
+                      isEulaAgreed && { backgroundColor: colors.primary },
+                    ]}
+                  >
+                    {isEulaAgreed && (
+                      <Ionicons
+                        name="checkmark"
+                        size={14}
+                        color={colors.textInverse}
+                      />
+                    )}
+                  </View>
+                  <ThemedText variant="small" color={showEulaError ? "error" : "secondary"} style={styles.eulaText}>
+                    I agree to the{" "}
+                  </ThemedText>
+                </SimplePressable>
+                
+                <SimplePressable
+                  onPress={() => router.push("/privacy-terms?source=registration")}
+                >
+                  <ThemedText
+                     variant="small"
+                     color="primary"
+                     style={{ textDecorationLine: "underline" }}
+                  >
+                    Privacy Policy & Terms
+                  </ThemedText>
+                </SimplePressable>
+              </View>
+              {showEulaError && (
+                <ThemedText variant="small" color="error" style={styles.errorText}>
+                  You must agree to continue
+                </ThemedText>
+              )}
+            </View>
+
             {/* Register Button */}
             <ThemedButton
               variant="primary"
@@ -477,6 +555,35 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "center",
     marginTop: 24,
+  },
+  eulaContainer: {
+    marginTop: 8,
+    marginBottom: 20,
+  },
+  errorText: {
+    marginTop: 4,
+    marginLeft: 4,
+  },
+  checkboxRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+  },
+  checkboxTouchArea: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  checkbox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 2,
+    marginRight: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  eulaText: {
+    lineHeight: 20,
   },
 });
 

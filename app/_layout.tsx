@@ -303,6 +303,7 @@ function RootLayoutNav() {
     const inChangePassword = segments[0] === "change-password";
     const inSubmitSpot = segments[0] === "submit-spot";
     const inNotifications = segments[0] === "notifications";
+    const inPrivacyTerms = segments[0] === "privacy-terms";
     // const inPreferences = inTabs && segments[1] === 'SetPreferences'; // No longer used - modal approach
 
     logger.log("[Navigation] Current state:", {
@@ -361,7 +362,7 @@ function RootLayoutNav() {
     }
 
     // Route 2: Onboarding complete but no session -> go to auth
-    if (onboardingComplete && !session && !inAuth) {
+    if (onboardingComplete && !session && !inAuth && !inPrivacyTerms) {
       logger.log(
         "[Navigation] Route 2: Onboarding complete, no session, navigating to login",
       );
@@ -371,7 +372,7 @@ function RootLayoutNav() {
 
     // Route 3: User logged in, onboarding complete -> go to tabs
     // Preferences are handled by modal in for-you tab, not routing
-    // Exclude settings, admin, owner, change-password, and submit-spot screens
+    // Exclude settings, admin, owner, change-password, submit-spot, notifications, and privacy-terms screens
     if (
       session &&
       onboardingComplete &&
@@ -381,7 +382,8 @@ function RootLayoutNav() {
       !inOwner &&
       !inChangePassword &&
       !inSubmitSpot &&
-      !inNotifications
+      !inNotifications &&
+      !inPrivacyTerms
     ) {
       logger.log("[Navigation] Route 3: User logged in, navigating to tabs");
       performNavigation("/(tabs)");

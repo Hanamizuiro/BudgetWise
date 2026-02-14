@@ -6,13 +6,13 @@ import { useAuth } from "@/contexts/AuthContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { checkIsAdmin } from "@/services/adminService";
 import {
-  getPendingReports,
-  getReportStats,
-  Report,
-  REPORT_CATEGORIES,
-  ReportStatus,
-  ReportTargetType,
-  updateReportStatus,
+    getPendingReports,
+    getReportStats,
+    Report,
+    REPORT_CATEGORIES,
+    ReportStatus,
+    ReportTargetType,
+    updateReportStatus,
 } from "@/services/reportService";
 import { getDiningSpotById } from "@/services/restaurantService";
 import { adminDeleteReview, hideReview } from "@/services/reviewsService";
@@ -22,21 +22,21 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
+    ActivityIndicator,
+    Alert,
+    KeyboardAvoidingView,
+    Modal,
+    Platform,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    View,
 } from "react-native";
 import {
-  SafeAreaView,
-  useSafeAreaInsets,
+    SafeAreaView,
+    useSafeAreaInsets,
 } from "react-native-safe-area-context";
 
 type FilterType = "all" | ReportTargetType;
@@ -320,13 +320,11 @@ export default function ReportsScreen() {
     <ScreenLayout style={styles.container} edges={["top"]} noPadding>
       {AlertComponent}
 
-      {/* Header */}
       <View
         style={[
           styles.header,
           {
             borderBottomColor: theme.colors.border,
-            paddingTop: insets.top + 16,
           },
         ]}
       >

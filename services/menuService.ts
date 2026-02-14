@@ -1,8 +1,8 @@
 import { logger } from "@/utils/logger";
 import { isOnline } from "./networkDetector";
 import {
-  getNutritionWithFallback,
-  parseServingSizeToGrams,
+    getNutritionWithFallback,
+    parseServingSizeToGrams,
 } from "./nutritionService";
 import { cacheMenu, clearMenuCache, getCachedMenu } from "./offlineCache";
 import { recordPriceChange } from "./priceHistoryService";
@@ -215,11 +215,9 @@ export async function getRestaurantMenu(
         is_active: category.is_active,
         created_at: category.created_at,
         updated_at: category.updated_at,
-        items: (category.menu_items || [])
-          .filter((item: MenuItem) => item.is_available)
-          .sort(
-            (a: MenuItem, b: MenuItem) => a.display_order - b.display_order,
-          ),
+        items: (category.menu_items || []).sort(
+          (a: MenuItem, b: MenuItem) => a.display_order - b.display_order,
+        ),
       }),
     );
 

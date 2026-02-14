@@ -14,6 +14,7 @@ export const searchDiningSpots = async (
   maxPriceRange?: number,
   minRating?: number,
   limit: number = 20,
+  userLocation?: { latitude: number; longitude: number },
 ): Promise<DiningSpot[]> => {
   try {
     // If offline, use cached data
@@ -45,6 +46,20 @@ export const searchDiningSpots = async (
         );
       }
 
+      if (userLocation) {
+        filtered = filtered.map((spot) => ({
+          ...spot,
+          distance: calculateDistance(
+            userLocation.latitude,
+            userLocation.longitude,
+            spot.latitude,
+            spot.longitude,
+          ),
+        }));
+
+        filtered.sort((a, b) => (a.distance || 0) - (b.distance || 0));
+      }
+
       return filtered.slice(0, limit);
     }
 
@@ -64,6 +79,9 @@ export const searchDiningSpots = async (
     if (minRating !== undefined) {
       query = query.gte("average_rating", minRating);
     }
+
+    // Filter by visibility
+    query = query.or("is_visible.eq.true,is_visible.is.null");
 
     const { data, error } = await query.limit(limit);
 
@@ -164,13 +182,24 @@ export const searchWithMenuItems = async (
     // ==============================================================================
     if (searchFood) {
       // Query dining spots
-      const { data: spots, error: spotsError } = await supabase
+      let spotsQuery = supabase
         .from("dining_spots")
         .select("*")
         .or(
           `name.ilike.%${query}%,description.ilike.%${query}%,food_category.ilike.%${query}%`,
         )
-        .range(offset, offset + limit - 1);
+        // Filter by visibility: true or null (legacy)
+        .or("is_visible.eq.true,is_visible.is.null");
+
+      // Filter by budget if provided
+      if (maxBudget) {
+        spotsQuery = spotsQuery.or(`min_price.lte.${maxBudget},min_price.is.null`);
+      }
+
+      const { data: spots, error: spotsError } = await spotsQuery.range(
+        offset,
+        offset + limit - 1,
+      );
 
       if (spotsError) {
         logger.error("[Search] Spots search error:", spotsError);
@@ -250,13 +279,27 @@ export const searchWithMenuItems = async (
     // ==============================================================================
     if (searchServices) {
       // Query campus services
-      const { data: services, error: servicesError } = await supabase
+      // Query campus services
+      let servicesQuery = supabase
         .from("campus_services")
         .select("*")
         .or(
           `name.ilike.%${query}%,description.ilike.%${query}%,service_category.ilike.%${query}%`,
         )
-        .range(offset, offset + limit - 1);
+        // Only show visible services
+        .eq("is_visible", true);
+
+      // Filter by budget if provided
+      if (maxBudget) {
+        servicesQuery = servicesQuery.or(
+          `min_price.lte.${maxBudget},min_price.is.null`,
+        );
+      }
+
+      const { data: services, error: servicesError } = await servicesQuery.range(
+        offset,
+        offset + limit - 1,
+      );
       
       if (servicesError) {
         logger.error("[Search] Campus services search error:", servicesError);
@@ -349,7 +392,13 @@ export const searchWithMenuItems = async (
     // Calculate distances first
     if (userLocation) {
       for (const result of results) {
-        if (result.restaurant) {
+        if (
+          result.restaurant &&
+          result.restaurant.latitude !== undefined &&
+          result.restaurant.longitude !== undefined &&
+          result.restaurant.latitude !== null &&
+          result.restaurant.longitude !== null
+        ) {
           result.distance = calculateDistance(
             userLocation.latitude,
             userLocation.longitude,
@@ -361,16 +410,21 @@ export const searchWithMenuItems = async (
     }
 
     results.sort((a, b) => {
-      // 1. Relevance (Items > Spots)
+      // 1. Primary: Relevance Score (Large differences matter most)
+      // If the difference is > 0.5, relevance wins (e.g., Exact vs StartsWith)
       const scoreDiff = b.relevanceScore - a.relevanceScore;
-      if (Math.abs(scoreDiff) > 0.1) return scoreDiff;
+      if (Math.abs(scoreDiff) > 0.5) return scoreDiff;
 
-      // 2. Distance
+      // 2. Secondary: Distance (If relevance is close, distance wins)
       if (a.distance !== undefined && b.distance !== undefined) {
-         return a.distance - b.distance;
+        // Factor in distance: if one is significantly closer, it might jump the tier
+        // But for now, just simple comparison within the 0.5 relevance window
+        const distDiff = a.distance - b.distance;
+        if (Math.abs(distDiff) > 0.01) return distDiff;
       }
-      
-      return 0;
+
+      // 3. Final: Slight relevance differences
+      return scoreDiff;
     });
 
     return results;

@@ -72,7 +72,7 @@ module.exports = () => {
             category: ["BROWSABLE", "DEFAULT"],
           },
         ],
-        softwareKeyboardLayoutMode: "pan",
+        softwareKeyboardLayoutMode: "adjustResize",
       },
       web: {
         output: "static",

@@ -324,7 +324,7 @@ export default function ServiceItemsTab({
           <ActivityIndicator size="large" color={theme.colors.primary} />
         </View>
       ) : items.length === 0 ? (
-        <>
+        <View style={{ flex: 1 }}>
           {renderHeader()}
           {isAdmin ? (
             <View style={styles.emptyState}>
@@ -351,9 +351,9 @@ export default function ServiceItemsTab({
               </Text>
             </View>
           ) : null}
-        </>
+        </View>
       ) : (
-        <>
+        <View ref={containerRef} style={{ flex: 1 }}>
           {renderHeader()}
           <View style={styles.itemsList}>
             {sortedCategories.map((category) => (
@@ -398,33 +398,16 @@ export default function ServiceItemsTab({
                       activeOpacity={isAdmin ? 0.7 : 1}
                     >
                       <View style={styles.itemHeader}>
-                        <View style={styles.itemTitleRow}>
-                          <Text
-                            style={[
-                              styles.itemName,
-                              { color: theme.colors.text },
-                            ]}
-                          >
-                            {item.name}
-                          </Text>
-                          {!item.is_available && (
-                            <View
+                          <View style={styles.itemTitleRow}>
+                            <Text
                               style={[
-                                styles.unavailableBadge,
-                                { backgroundColor: theme.colors.error + "20" },
+                                styles.itemName,
+                                { color: theme.colors.text },
                               ]}
                             >
-                              <Text
-                                style={[
-                                  styles.unavailableText,
-                                  { color: theme.colors.error },
-                                ]}
-                              >
-                                Unavailable
-                              </Text>
-                            </View>
-                          )}
-                        </View>
+                              {item.name}
+                            </Text>
+                          </View>
 
                         {item.price !== null && (
                           <Text
@@ -437,6 +420,32 @@ export default function ServiceItemsTab({
                           </Text>
                         )}
                       </View>
+
+                      {/* Status Badges Row */}
+                      {!item.is_available && (
+                        <View style={styles.statusBadges}>
+                          <View
+                            style={[
+                              styles.unavailableBadge,
+                              { backgroundColor: theme.colors.error + "20" },
+                            ]}
+                          >
+                            <Ionicons
+                              name="close-circle"
+                              size={12}
+                              color={theme.colors.error}
+                            />
+                            <Text
+                              style={[
+                                styles.unavailableText,
+                                { color: theme.colors.error },
+                              ]}
+                            >
+                              Unavailable
+                            </Text>
+                          </View>
+                        </View>
+                      )}
 
                       {item.description ? (
                         <Text
@@ -490,7 +499,7 @@ export default function ServiceItemsTab({
               </View>
             ))}
           </View>
-        </>
+        </View>
       )}
 
       {/* Add/Edit Modal */}
@@ -682,29 +691,25 @@ export default function ServiceItemsTab({
 
   if (useBottomSheet) {
     return (
-      <ScrollView
-        ref={scrollViewRef}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-      >
-        {content}
-      </ScrollView>
-    );
-  }
-
-  if (scrollEnabled === false) {
-    return (
-      <View
-        ref={containerRef}
-        style={styles.scrollContent}
-      >
-        {content}
+      <View style={styles.container}>
+        {scrollEnabled ? (
+          <ScrollView
+            ref={scrollViewRef}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.scrollContent}
+          >
+            {content}
+          </ScrollView>
+        ) : (
+          <View style={styles.scrollContent}>{content}</View>
+        )}
       </View>
     );
   }
 
   return (
     <ScrollView
+      ref={scrollViewRef}
       style={{ flex: 1 }}
       contentContainerStyle={styles.scrollContent}
     >
@@ -854,6 +859,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 100, // Pill
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  statusBadges: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 8,
+    marginHorizontal: 16, // Matching item nesting
+    marginTop: -4,
   },
   unavailableText: {
     fontSize: 11,

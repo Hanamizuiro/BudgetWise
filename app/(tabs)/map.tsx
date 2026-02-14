@@ -1,8 +1,8 @@
 import FilterSheet, {
-  FilterSheetRef,
+    FilterSheetRef,
 } from "@/components/features/map/FilterSheet";
 import LongPressLocationPopup, {
-  LongPressLocation,
+    LongPressLocation,
 } from "@/components/features/map/LongPressLocationPopup";
 import MapLayerToggle from "@/components/features/map/MapLayerToggle";
 import NavigationPanel from "@/components/features/map/NavigationPanel";
@@ -21,31 +21,31 @@ import { pathToGeoJSON } from "@/services/astarPathfinding";
 import { getDirections as getMapboxDirections } from "@/services/mapboxDirections";
 import { isOnline } from "@/services/networkDetector";
 import {
-  subscribeToDiningSpotsChanges,
-  subscribeToReviewsChanges,
-  unsubscribeChannel,
+    subscribeToDiningSpotsChanges,
+    subscribeToReviewsChanges,
+    unsubscribeChannel,
 } from "@/services/realtimeSync";
 import {
-  CampusService,
-  DiningSpot,
-  getCampusServicesForMap,
-  getDiningSpotsOffline,
+    CampusService,
+    DiningSpot,
+    getCampusServicesForMap,
+    getDiningSpotsOffline,
 } from "@/services/restaurantService";
 import { useMapLayerStore } from "@/stores";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
-  LineStringGeometry,
-  RouteFeature,
-  RouteStep,
-  UnifiedSpot,
-  UnifiedSpotWithHighlight,
+    LineStringGeometry,
+    RouteFeature,
+    RouteStep,
+    UnifiedSpot,
+    UnifiedSpotWithHighlight,
 } from "@/types";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import {
-  clusterCircleColor,
-  clusterCircleRadius,
-  convertToGeoJSON,
+    clusterCircleColor,
+    clusterCircleRadius,
+    convertToGeoJSON,
 } from "@/utils/mapClustering";
 import { Ionicons } from "@expo/vector-icons";
 import BottomSheet from "@gorhom/bottom-sheet";
@@ -55,11 +55,11 @@ import Constants from "expo-constants";
 import * as Location from "expo-location";
 import { getDistance } from "geolib";
 import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
 } from "react";
 import { Modal, Animated as RNAnimated, StyleSheet, Text, View } from "react-native";
 import IsochroneLayer from "../../components/features/map/IsochroneLayer";
@@ -927,8 +927,10 @@ const MapScreen: React.FC = () => {
       return;
     }
 
-    // Parse budget as actual peso amount
-    const budgetNum = parseInt(debouncedBudget);
+    // Parse budget as actual peso amount (strict check for numbers/currency only)
+    // Avoids strings like "4gd" triggering parseInt(4)
+    const isNumeric = /^[₱\s]*\d+([,.]\d+)*[\s]*$/.test(debouncedBudget);
+    const budgetNum = isNumeric ? parseInt(debouncedBudget.replace(/[^\d]/g, "")) : NaN;
 
     // If not a valid number or 0, clear filter
     if (isNaN(budgetNum) || budgetNum === 0) {
@@ -982,7 +984,7 @@ const MapScreen: React.FC = () => {
         logger.error("[Map] Fallback also failed:", fallbackError);
       }
     }
-  }, [maxBudget, budget, user?.id]); // Added budget to see the string value
+  }, [maxBudget, user?.id]); // Removed budget to prevent refreshing on every keystroke
 
   // Keep ref updated with latest fetchSpots
   useEffect(() => {
@@ -1052,11 +1054,18 @@ const MapScreen: React.FC = () => {
 
       setSelectedSpot(spotToSelect);
 
-      // Delay to allow filter sheet to close and restaurant sheet to mount
-      // Longer delay if filter was open to ensure proper unmount/remount
       setTimeout(
         () => {
-          sheetRef.current?.snapToIndex(1); // Open at 50% (halfway)
+          // If a specific item is being highlighted (from search), open to full height
+          // to ensure there's enough room to scroll to it.
+          // Note: menuItemId comes from Food search, _highlightedServiceItemId might already be in spot from Services search
+          const isHighlighting = menuItemId || (spot as any)._highlightedServiceItemId;
+          
+          if (isHighlighting) {
+            sheetRef.current?.snapToIndex(2); // Open at 90% (full)
+          } else {
+            sheetRef.current?.snapToIndex(1); // Open at 50% (halfway)
+          }
         },
         wasFilterOpen ? 200 : 50,
       );
@@ -1257,18 +1266,20 @@ const MapScreen: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!selectedSpot) return;
+    // Only run this check if:
+    // 1. We have a selected spot
+    // 2. Data has finished loading (allSpots.length > 0)
+    // 3. The search bar is NOT active (if user is searching, don't auto-close)
+    if (!selectedSpot || allSpots.length === 0 || budget.trim().length > 0) return;
 
-    const isDining = selectedSpot.spot_type === "dining";
-    const spotExists = isDining
-      ? diningSpots.some((spot) => spot.id === selectedSpot.id)
-      : campusServices.some((spot) => spot.id === selectedSpot.id);
+    const spotExists = allSpots.some((spot) => spot.id === selectedSpot.id);
 
     if (!spotExists) {
+      logger.log("[Map] Selected spot no longer in filtered list, closing sheet:", selectedSpot.name);
       sheetRef.current?.close();
       setSelectedSpot(null);
     }
-  }, [selectedSpot, diningSpots, campusServices]);
+  }, [selectedSpot, allSpots, budget]);
   // Auto-follow user during navigation with smooth camera updates
   useEffect(() => {
     if (!isNavigating) {

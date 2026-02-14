@@ -404,6 +404,7 @@ export default function MenuTab({
                 borderColor: theme.colors.primary,
                 borderWidth: 2,
               },
+              item.is_available === false && styles.unavailableItem,
             ]}
           >
             <View style={styles.itemHeader}>
@@ -411,6 +412,25 @@ export default function MenuTab({
                 <Text style={[styles.itemName, { color: theme.colors.text }]}>
                   {item.name}
                 </Text>
+              </View>
+              <View style={styles.priceContainer}>
+                <Text
+                  style={[styles.itemPrice, { color: theme.colors.primary }]}
+                >
+                  {hasVariants ? "from " : ""}₱{currentPrice.toFixed(0)}
+                </Text>
+                <PriceSparkline
+                  menuItemId={item.id}
+                  currentPrice={currentPrice}
+                  width={50}
+                  height={20}
+                />
+              </View>
+            </View>
+
+            {/* Status Badges Row */}
+            {(item.is_popular || item.is_available === false) && (
+              <View style={styles.statusBadges}>
                 {item.is_popular && (
                   <View
                     style={[
@@ -433,21 +453,20 @@ export default function MenuTab({
                     </Text>
                   </View>
                 )}
+                {item.is_available === false && (
+                  <View style={styles.unavailableBadge}>
+                    <Ionicons
+                      name="close-circle"
+                      size={12}
+                      color="#C53030"
+                    />
+                    <Text style={styles.unavailableText}>
+                      Not Available
+                    </Text>
+                  </View>
+                )}
               </View>
-              <View style={styles.priceContainer}>
-                <Text
-                  style={[styles.itemPrice, { color: theme.colors.primary }]}
-                >
-                  {hasVariants ? "from " : ""}₱{currentPrice.toFixed(0)}
-                </Text>
-                <PriceSparkline
-                  menuItemId={item.id}
-                  currentPrice={currentPrice}
-                  width={50}
-                  height={20}
-                />
-              </View>
-            </View>
+            )}
 
             {/* Variant Selector */}
             {hasVariants && (
@@ -592,11 +611,13 @@ export default function MenuTab({
                     borderColor: theme.colors.primary,
                     backgroundColor: theme.colors.background,
                   },
+                  item.is_available === false && { opacity: 0.5 },
                 ]}
                 onPress={() => {
                   setSelectedMenuItem(item);
                   setIsNutritionalModalVisible(true);
                 }}
+                disabled={item.is_available === false}
               >
                 <Ionicons
                   name="nutrition"
@@ -830,6 +851,13 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "600",
   },
+  statusBadges: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 8,
+    marginTop: -4,
+  },
   itemDetails: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -914,5 +942,26 @@ const styles = StyleSheet.create({
   variantPrice: {
     fontSize: 12,
     fontWeight: "500",
+  },
+  unavailableBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: "#FFF5F5",
+    borderWidth: 1,
+    borderColor: "#FEB2B2",
+  },
+  unavailableText: {
+    fontSize: 10,
+    fontWeight: "800",
+    color: "#C53030",
+    letterSpacing: 0.5,
+    textTransform: "uppercase",
+  },
+  unavailableItem: {
+    opacity: 0.6,
   },
 });

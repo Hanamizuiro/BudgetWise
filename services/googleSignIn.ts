@@ -16,6 +16,7 @@ export interface GoogleSignInResult {
   user: any | null;
   session: any | null;
   error: Error | null;
+  isCancelled?: boolean;
 }
 
 /**
@@ -51,7 +52,15 @@ export async function signInWithGoogleNative(): Promise<GoogleSignInResult> {
     const idToken = userInfo.data?.idToken;
     
     if (!idToken) {
-      throw new Error('No ID token received from Google');
+      // Missing ID token typically means the user backed out after selecting an account
+      // or cancelled during the consent/permissions step - treat as cancellation
+      logger.log('[GoogleSignIn] No ID token received - treating as cancellation');
+      return {
+        user: null,
+        session: null,
+        error: null,
+        isCancelled: true,
+      };
     }
     
     logger.log('[GoogleSignIn] Got ID token, signing in to Supabase...');
@@ -84,33 +93,36 @@ export async function signInWithGoogleNative(): Promise<GoogleSignInResult> {
       error: null,
     };
   } catch (error: unknown) {
-    logger.error('[GoogleSignIn] Error:', error);
-    
     interface GoogleSignInError extends Error {
       code?: string;
     }
     const signInError = error as GoogleSignInError;
-    
+
     // Handle specific error codes
     if (signInError.code === statusCodes.SIGN_IN_CANCELLED) {
+      logger.log('[GoogleSignIn] User cancelled the sign-in flow');
       return {
         user: null,
         session: null,
-        error: new Error('Sign in was cancelled'),
+        error: null,
+        isCancelled: true,
       };
     } else if (signInError.code === statusCodes.IN_PROGRESS) {
+      logger.warn('[GoogleSignIn] Sign-in already in progress');
       return {
         user: null,
         session: null,
         error: new Error('Sign in is already in progress'),
       };
     } else if (signInError.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
+      logger.error('[GoogleSignIn] Play Services not available');
       return {
         user: null,
         session: null,
         error: new Error('Google Play Services is not available or outdated'),
       };
     } else {
+      logger.error('[GoogleSignIn] Unexpected error:', error);
       return {
         user: null,
         session: null,

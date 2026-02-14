@@ -141,8 +141,8 @@ export const queryKeys = {
     detail: (id: string) => [...queryKeys.restaurants.details(), id] as const,
     nearby: (lat: number, lng: number, radius: number) =>
       [...queryKeys.restaurants.all, "nearby", { lat, lng, radius }] as const,
-    search: (query: string) =>
-      [...queryKeys.restaurants.all, "search", query] as const,
+    search: (query: string, location?: { latitude: number; longitude: number }) =>
+      [...queryKeys.restaurants.all, "search", query, location] as const,
   },
 
   // Menus

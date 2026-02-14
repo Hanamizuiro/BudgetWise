@@ -5,36 +5,36 @@
 
 // Re-export database types for Supabase operations
 export type {
-  Database,
-  Enums,
-  FunctionArgs,
-  FunctionReturns,
-  Tables,
-  TablesInsert,
-  TablesUpdate,
+    Database,
+    Enums,
+    FunctionArgs,
+    FunctionReturns,
+    Tables,
+    TablesInsert,
+    TablesUpdate
 } from "./database";
 
 // Re-export Mapbox types
 export type {
-  CameraProps,
-  CameraRef,
-  CircleLayerProps,
-  CircleLayerStyle,
-  DirectionsManeuver,
-  DirectionsRoute,
-  DirectionsStep,
-  ImagesProps,
-  LineLayerProps,
-  LineLayerStyle,
-  MapViewProps,
-  MapViewRef,
-  MapboxLocation,
-  MarkerViewProps,
-  PointAnnotationProps,
-  ShapeSourceProps,
-  SymbolLayerProps,
-  SymbolLayerStyle,
-  UserLocationProps,
+    CameraProps,
+    CameraRef,
+    CircleLayerProps,
+    CircleLayerStyle,
+    DirectionsManeuver,
+    DirectionsRoute,
+    DirectionsStep,
+    ImagesProps,
+    LineLayerProps,
+    LineLayerStyle,
+    MapViewProps,
+    MapViewRef,
+    MapboxLocation,
+    MarkerViewProps,
+    PointAnnotationProps,
+    ShapeSourceProps,
+    SymbolLayerProps,
+    SymbolLayerStyle,
+    UserLocationProps
 } from "./mapbox";
 
 /**
@@ -131,6 +131,11 @@ export type DiningSpot = {
   /** Timestamps */
   created_at: string;
   updated_at: string;
+
+  /** Distance from user (calculated at runtime) */
+  distance?: number;
+  /** Formatted distance string (e.g., "1.2 km") */
+  distanceText?: string;
 };
 
 /**

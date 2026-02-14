@@ -11,33 +11,33 @@ import NotificationsSection from "@/components/features/settings/NotificationsSe
 import SecuritySection from "@/components/features/settings/SecuritySection";
 import SupportSection from "@/components/features/settings/SupportSection";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
-import { PageHeader } from "@/components/ui/PageHeader";
 import { APP_INFO } from "@/constants/config";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNotifications } from "@/contexts/NotificationContext";
 import {
-  DeleteAccountFormData,
-  InviteCodeFormData,
-  SupportTicketFormData,
+    DeleteAccountFormData,
+    InviteCodeFormData,
+    SupportTicketFormData,
 } from "@/lib/validations";
 import { getMapStyle, setMapStyle } from "@/services/appSettings";
 import {
-  deleteUserAccount,
-  getCurrentUser,
-  reauthenticateWithPassword,
+    deleteUserAccount,
+    getCurrentUser,
+    reauthenticateWithPassword,
 } from "@/services/authService";
 import {
-  acceptInvite,
-  getMyCollaborations,
-  leaveCollaboration,
+    acceptInvite,
+    getMyCollaborations,
+    leaveCollaboration,
 } from "@/services/collaboratorService";
 import {
-  getNotificationPreferences,
-  NotificationPreferences,
-  updateNotificationPreferences,
+    getNotificationPreferences,
+    NotificationPreferences,
+    updateNotificationPreferences,
 } from "@/services/notificationService";
 import { getOwnerStatus } from "@/services/spotSubmissionService";
 import { submitSupportMessage } from "@/services/supportService";
@@ -187,22 +187,8 @@ export default function SettingsScreen() {
     });
   };
 
-  const handlePrivacyPolicy = () => {
-    showAlert({
-      title: "Privacy Policy",
-      message:
-        "Your privacy is important to us. We collect and use your data to provide a better experience.\n\nData we collect:\n• Email address\n• Profile information\n• Reviews and ratings",
-      buttons: [{ text: "Got it" }],
-    });
-  };
-
-  const handleTermsOfService = () => {
-    showAlert({
-      title: "Terms of Service",
-      message:
-        "By using BudgetWise, you agree to:\n\n• Use the app responsibly\n• Provide accurate information\n• Respect other users\n• Don't post offensive content",
-      buttons: [{ text: "Got it" }],
-    });
+  const handlePrivacyTerms = () => {
+    router.push("/privacy-terms");
   };
 
   const handleJoinStore = async (data: InviteCodeFormData) => {
@@ -424,10 +410,7 @@ export default function SettingsScreen() {
           onAbout={handleAbout}
         />
 
-        <LegalSection
-          onPrivacyPolicy={handlePrivacyPolicy}
-          onTermsOfService={handleTermsOfService}
-        />
+        <LegalSection onPrivacyTerms={handlePrivacyTerms} />
 
         <DangerZoneSection onDeleteAccount={handleDeleteAccount} />
 

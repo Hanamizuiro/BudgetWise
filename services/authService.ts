@@ -26,6 +26,7 @@ export interface AuthResponse {
   user: User | null;
   session: Session | null;
   error: Error | null;
+  isCancelled?: boolean;
 }
 
 export interface UserProfile {
@@ -156,6 +157,7 @@ export async function signInWithGoogle(): Promise<AuthResponse> {
       user: result.user,
       session: result.session,
       error: result.error,
+      isCancelled: result.isCancelled,
     };
   }
 

@@ -600,6 +600,7 @@ function RestaurantBottomSheet({
               useBottomSheet={true}
               isAdmin={false}
               highlightedItemId={highlightedServiceItemId}
+              onScrollTo={handleScrollTo}
             />
           )}
           {/* Discussion tab commented out - no functionality yet */}

@@ -46,7 +46,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -59,7 +59,636 @@ import {
   TextInput,
   View,
 } from "react-native";
+
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+function useStableCallback<T extends (...args: any[]) => any>(callback: T): T {
+  const ref = useRef(callback);
+  useLayoutEffect(() => {
+    ref.current = callback;
+  });
+  return useCallback((...args: any[]) => (0, ref.current)(...args), []) as T;
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+  },
+  backButton: { padding: 8 },
+  scrollView: { flex: 1 },
+  section: { padding: 20 },
+  sectionTitle: { fontSize: 18, fontWeight: "bold", marginBottom: 16 },
+  restaurantCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+  },
+  restaurantInfo: { flex: 1 },
+  restaurantName: { fontSize: 16, fontWeight: "600", marginBottom: 4 },
+  restaurantCategory: { fontSize: 14 },
+  selectedHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+  },
+  selectedName: { fontSize: 16, fontWeight: "bold" },
+  selectedSubtext: { fontSize: 13, marginTop: 2 },
+  addButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    gap: 4,
+  },
+  addButtonText: { fontSize: 14, fontWeight: "600" },
+  menuScroll: { flex: 1, padding: 16 },
+  emptyState: {
+    alignItems: "center",
+    paddingVertical: 60,
+    padding: 20,
+    borderRadius: 12,
+    marginTop: 8,
+  },
+  emptyText: { fontSize: 18, fontWeight: "600", marginTop: 16 },
+  emptySubtext: {
+    fontSize: 14,
+    marginTop: 8,
+    textAlign: "center",
+    paddingHorizontal: 40,
+  },
+  retryButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 8,
+    marginTop: 16,
+  },
+  sectionCard: {
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 16,
+  },
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    marginBottom: 12,
+  },
+  sectionName: { fontSize: 18, fontWeight: "bold", marginBottom: 4 },
+  sectionDesc: { fontSize: 14 },
+  sectionActions: { flexDirection: "row", gap: 8 },
+  iconButton: { padding: 8 },
+  emptyItems: { paddingVertical: 20, alignItems: "center" },
+  emptyItemsText: { fontSize: 14 },
+  itemCard: {
+    flexDirection: "row",
+    paddingTop: 12,
+    paddingBottom: 12,
+    borderTopWidth: 1,
+  },
+  itemHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 4,
+  },
+  itemName: { fontSize: 16, fontWeight: "600" },
+  popularBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 10,
+    gap: 2,
+  },
+  popularText: { fontSize: 10, fontWeight: "bold" },
+  nutritionBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 8,
+    borderWidth: 1,
+    gap: 2,
+  },
+  nutritionBadgeText: {
+    fontSize: 9,
+    fontWeight: "600",
+  },
+  itemDesc: { fontSize: 14, marginBottom: 6 },
+  itemMeta: { flexDirection: "row", alignItems: "center", gap: 8 },
+  itemPrice: { fontSize: 16, fontWeight: "bold" },
+  itemServing: { fontSize: 13 },
+  spiceLevel: { fontSize: 13 },
+  itemActions: { flexDirection: "row", gap: 4 },
+  addItemButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 12,
+    marginTop: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderStyle: "dashed",
+    gap: 6,
+  },
+  addItemText: { fontSize: 14, fontWeight: "600" },
+  modalContainer: { flex: 1 },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+  },
+  modalScroll: { flex: 1 },
+  modalContent: { padding: 20, flexGrow: 1 },
+  label: { marginBottom: 8, marginTop: 16 },
+  input: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    fontSize: 16,
+  },
+  textArea: { height: 80, textAlignVertical: "top" },
+  checkboxRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 16,
+    gap: 12,
+  },
+  checkbox: {
+    width: 24,
+    height: 24,
+    borderRadius: 4,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checkboxLabel: { fontSize: 16 },
+  checkboxSubtext: {
+    fontSize: 13,
+    marginTop: 4,
+    lineHeight: 18,
+  },
+  allergenGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 8,
+  },
+  allergenChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 16,
+    borderWidth: 1,
+    gap: 4,
+  },
+  allergenChipText: {
+    fontSize: 13,
+    fontWeight: "500",
+    textTransform: "capitalize",
+  },
+  calorieInputRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  calorieInput: {
+    flex: 1,
+  },
+  calorieInputFull: {
+    flex: 1,
+    width: "100%",
+  },
+  fetchNutritionButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderRadius: 8,
+    gap: 6,
+    minWidth: 110,
+  },
+  fetchNutritionText: {
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  helperText: {
+    fontSize: 12,
+    marginTop: 6,
+  },
+  nutrientToggleButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    marginTop: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  nutrientToggleText: {
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  nutritionGrid: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  nutritionInputWrapper: {
+    flex: 1,
+  },
+  nutritionLabel: {
+    fontSize: 12,
+    marginBottom: 4,
+    fontWeight: "500",
+  },
+  nutritionInput: {
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 10,
+    fontSize: 14,
+    textAlign: "center",
+  },
+  infoBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    marginTop: 16,
+    gap: 8,
+  },
+  infoText: {
+    fontSize: 14,
+    flex: 1,
+    lineHeight: 20,
+  },
+  saveButton: {
+    marginTop: 24,
+    paddingVertical: 16,
+    borderRadius: 12,
+    alignItems: "center",
+  },
+  saveButtonText: { fontSize: 16, fontWeight: "bold" },
+});
+
+const MenuItemRow = memo(({ 
+  item, 
+  isFirst,
+  isLast,
+  onMove,
+  theme,
+  isOwnerOnly,
+  isFetchingNutrition,
+  onFetchNutrition,
+  onEdit,
+  onDelete 
+}: any) => {
+  return (
+      <View
+        style={[
+          styles.itemCard,
+          { 
+            borderTopColor: theme.colors.border,
+            backgroundColor: theme.colors.surface
+          },
+        ]}
+      >
+        <View style={{ flex: 1 }}>
+          <View style={styles.itemHeader}>
+            <Text
+              style={[
+                styles.itemName,
+                { color: theme.colors.text },
+              ]}
+            >
+              {item.name}
+            </Text>
+            {!!item.calories && (
+              <View
+                style={[
+                  styles.nutritionBadge,
+                  {
+                    backgroundColor:
+                      theme.colors.warningBackground,
+                    borderColor: theme.colors.warning,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="flame"
+                  size={10}
+                  color={theme.colors.warning}
+                />
+                <Text
+                  style={[
+                    styles.nutritionBadgeText,
+                    { color: theme.colors.warning },
+                  ]}
+                >
+                  {Math.round(item.calories)}
+                </Text>
+              </View>
+            )}
+            {item.is_popular && (
+              <View
+                style={[
+                  styles.popularBadge,
+                  { backgroundColor: theme.colors.accent },
+                ]}
+              >
+                <Ionicons
+                  name="star"
+                  size={12}
+                  color={theme.colors.textInverse}
+                />
+                <Text
+                  style={[
+                    styles.popularText,
+                    { color: theme.colors.textInverse },
+                  ]}
+                >
+                  Popular
+                </Text>
+              </View>
+            )}
+          </View>
+          {item.description && (
+            <Text
+              style={[
+                styles.itemDesc,
+                { color: theme.colors.textSecondary },
+              ]}
+            >
+              {item.description}
+            </Text>
+          )}
+          <View style={styles.itemMeta}>
+            <Text
+              style={[
+                styles.itemPrice,
+                { color: theme.colors.primary },
+              ]}
+            >
+              ₱{item.price.toFixed(2)}
+            </Text>
+            {item.serving_size && (
+              <Text
+                style={[
+                  styles.itemServing,
+                  { color: theme.colors.textSecondary },
+                ]}
+              >
+                • {item.serving_size}
+              </Text>
+            )}
+            {item.spice_level !== null &&
+              item.spice_level > 0 && (
+                <Text style={styles.spiceLevel}>
+                  Spice: {item.spice_level}
+                </Text>
+              )}
+          </View>
+        </View>
+        <View style={styles.itemActions}>
+          <SimplePressable
+            style={styles.iconButton}
+            onPress={() => onMove(item, 'up')}
+            disabled={isFirst}
+          >
+            <Ionicons
+              name="chevron-up"
+              size={18}
+              color={isFirst ? theme.colors.border : theme.colors.textSecondary}
+            />
+          </SimplePressable>
+          <SimplePressable
+            style={styles.iconButton}
+            onPress={() => onMove(item, 'down')}
+            disabled={isLast}
+          >
+            <Ionicons
+              name="chevron-down"
+              size={18}
+              color={isLast ? theme.colors.border : theme.colors.textSecondary}
+            />
+          </SimplePressable>
+          {!isOwnerOnly && (
+            <SimplePressable
+              style={styles.iconButton}
+              onPress={() => onFetchNutrition(item)}
+              disabled={isFetchingNutrition}
+            >
+              <Ionicons
+                name="nutrition"
+                size={18}
+                color={
+                  isFetchingNutrition
+                    ? theme.colors.textSecondary
+                    : theme.colors.success
+                }
+              />
+            </SimplePressable>
+          )}
+          <SimplePressable
+            style={styles.iconButton}
+            onPress={() => onEdit(item)}
+          >
+            <Ionicons
+              name="create-outline"
+              size={18}
+              color={theme.colors.primary}
+            />
+          </SimplePressable>
+          <SimplePressable
+            style={styles.iconButton}
+            onPress={() => onDelete(item)}
+          >
+            <Ionicons
+              name="trash-outline"
+              size={18}
+              color={theme.colors.error}
+            />
+          </SimplePressable>
+        </View>
+      </View>
+  );
+});
+
+const MenuSectionRow = memo(({
+  section,
+  isFirst,
+  isLast,
+  onMove,
+  theme,
+  isOwnerOnly,
+  onEditSection,
+  onDeleteSection,
+  onAddSection,
+  onMoveItem, // New prop for item movement
+  onEditItem,
+  onDeleteItem,
+  onFetchNutritionItem,
+  isFetchingNutrition,
+}: any) => {
+  return (
+      <View
+        style={[
+          styles.sectionCard,
+          {
+            backgroundColor: theme.colors.surface,
+            shadowColor: "#000",
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.1,
+            shadowRadius: 4,
+            elevation: 3,
+          },
+        ]}
+      >
+        <View style={styles.sectionHeader}>
+          <View style={{ flex: 1 }}>
+            <Text
+              style={[
+                styles.sectionName,
+                { color: theme.colors.text },
+              ]}
+            >
+              {section.name}
+            </Text>
+            {section.description && (
+              <Text
+                style={[
+                  styles.sectionDesc,
+                  { color: theme.colors.textSecondary },
+                ]}
+              >
+                {section.description}
+              </Text>
+            )}
+          </View>
+          <View style={styles.sectionActions}>
+            <SimplePressable
+              style={styles.iconButton}
+              onPress={() => onMove(section, 'up')}
+              disabled={isFirst}
+            >
+              <Ionicons
+                name="chevron-up"
+                size={24}
+                color={isFirst ? theme.colors.border : theme.colors.textSecondary}
+              />
+            </SimplePressable>
+            <SimplePressable
+              style={styles.iconButton}
+              onPress={() => onMove(section, 'down')}
+              disabled={isLast}
+            >
+              <Ionicons
+                name="chevron-down"
+                size={24}
+                color={isLast ? theme.colors.border : theme.colors.textSecondary}
+              />
+            </SimplePressable>
+            <SimplePressable
+              style={styles.iconButton}
+              onPress={() => onEditSection(section)}
+            >
+              <Ionicons
+                name="create-outline"
+                size={20}
+                color={theme.colors.primary}
+              />
+            </SimplePressable>
+            <SimplePressable
+              style={styles.iconButton}
+              onPress={() => onDeleteSection(section)}
+            >
+              <Ionicons
+                name="trash-outline"
+                size={20}
+                color={theme.colors.error}
+              />
+            </SimplePressable>
+          </View>
+        </View>
+
+        {section.items.length === 0 ? (
+          <View style={styles.emptyItems}>
+            <Text
+              style={[
+                styles.emptyItemsText,
+                { color: theme.colors.textSecondary },
+              ]}
+            >
+              No items in this section
+            </Text>
+          </View>
+        ) : (
+          <View>
+            {section.items.map((item: any, index: number) => (
+              <MenuItemRow
+                key={item.id}
+                item={item}
+                isFirst={index === 0}
+                isLast={index === section.items.length - 1}
+                onMove={(item: any, direction: any) => onMoveItem(section, item, direction)} // Correctly pass item and direction with section context
+                theme={theme}
+                isOwnerOnly={isOwnerOnly}
+                isFetchingNutrition={isFetchingNutrition}
+                onFetchNutrition={onFetchNutritionItem}
+                onEdit={onEditItem ? () => onEditItem(item, section) : undefined}
+                onDelete={onDeleteItem}
+              />
+            ))}
+          </View>
+        )}
+
+        <SimplePressable
+          style={[
+            styles.addItemButton,
+            { borderColor: theme.colors.primary },
+          ]}
+          onPress={() => onAddSection(section)}
+        >
+          <Ionicons
+            name="add-circle-outline"
+            size={20}
+            color={theme.colors.primary}
+          />
+          <Text
+            style={[
+              styles.addItemText,
+              { color: theme.colors.primary },
+            ]}
+          >
+            Add Item to {section.name}
+          </Text>
+        </SimplePressable>
+      </View>
+  );
+});
+
 
 export default function MenuManagementScreen() {
   const { theme } = useTheme();
@@ -412,6 +1041,77 @@ export default function MenuManagementScreen() {
         },
       ],
     });
+  };
+
+  const handleDragEndSections = async (reorderedSections: MenuCategoryWithItems[]) => {
+    try {
+      setMenu(reorderedSections); // Optimistic update
+      
+      // Update display orders in database
+      const updates = reorderedSections.map((section, index) => ({
+        id: section.id,
+        display_order: index,
+      }));
+      
+      if (selectedRestaurant) {
+        await updateCategoryDisplayOrders(updates, selectedRestaurant.id);
+      }
+      
+      // Refresh to ensure sync
+      if (selectedRestaurant) {
+        await loadMenu(selectedRestaurant);
+      }
+    } catch (error) {
+      logger.error("[MenuManagement] Error updating section order:", error);
+      // Revert on error
+      if (selectedRestaurant) {
+        await loadMenu(selectedRestaurant);
+      }
+      showAlert({
+        title: "Couldn't Reorder Sections",
+        message: "Something went wrong. Please try again.",
+        buttons: [{ text: "OK" }],
+      });
+    }
+  };
+
+  const handleDragEndItems = async (sectionId: string, reorderedItems: MenuItem[]) => {
+    try {
+      // Optimistic update
+      const newMenu = menu.map((section) => {
+        if (section.id === sectionId) {
+          return { ...section, items: reorderedItems };
+        }
+        return section;
+      });
+      setMenu(newMenu);
+
+      // Update display orders in database
+      const updates = reorderedItems.map((item, index) => ({
+        id: item.id,
+        display_order: index,
+      }));
+
+      if (selectedRestaurant) {
+        await updateItemDisplayOrders(updates, selectedRestaurant.id);
+      }
+      
+      // Refresh to ensure sync
+      if (selectedRestaurant) {
+        await loadMenu(selectedRestaurant);
+      }
+    } catch (error) {
+      logger.error("[MenuManagement] Error updating item order:", error);
+      // Revert on error
+      if (selectedRestaurant) {
+        await loadMenu(selectedRestaurant);
+      }
+      showAlert({
+        title: "Couldn't Reorder Items",
+        message: "Something went wrong. Please try again.",
+        buttons: [{ text: "OK" }],
+      });
+    }
   };
 
   // ========================================================================
@@ -1100,6 +1800,18 @@ export default function MenuManagementScreen() {
     }
   };
 
+  // Stable callbacks for performance optimization
+  const onEditSectionStable = useStableCallback(handleEditSection);
+  const onDeleteSectionStable = useStableCallback(handleDeleteSection);
+  const onAddItemStable = useStableCallback(handleAddItem); // Maps to 'onAddSection' prop in MenuSectionRow
+  const onReorderItemsStable = useStableCallback(handleDragEndItems);
+  const onFetchNutritionItemStable = useStableCallback(handleFetchNutritionForExistingItem);
+  const onEditItemStable = useStableCallback(handleEditItem);
+  const onDeleteItemStable = useStableCallback(handleDeleteItem);
+  const onAddSectionStable = useStableCallback(handleAddSection); // For top-level button, if needed elsewhere
+
+
+
   if (isLoading) {
     return (
       <View
@@ -1297,7 +2009,8 @@ export default function MenuManagementScreen() {
             </View>
           ) : (
             <ScrollView
-              style={styles.menuScroll}
+              style={styles.scrollView}
+              contentContainerStyle={{ padding: 16, paddingBottom: 100 }}
               refreshControl={
                 <RefreshControl
                   refreshing={isRefreshing}
@@ -1333,292 +2046,24 @@ export default function MenuManagementScreen() {
                   </Text>
                 </View>
               ) : (
-                menu.map((section) => (
-                  <View
+                menu.map((section, index) => (
+                  <MenuSectionRow
                     key={section.id}
-                    style={[
-                      styles.sectionCard,
-                      {
-                        backgroundColor: theme.colors.surface,
-                        ...theme.shadows.sm,
-                      },
-                    ]}
-                  >
-                    {/* Section Header */}
-                    <View style={styles.sectionHeader}>
-                      <View style={{ flex: 1 }}>
-                        <Text
-                          style={[
-                            styles.sectionName,
-                            { color: theme.colors.text },
-                          ]}
-                        >
-                          {section.name}
-                        </Text>
-                        {section.description && (
-                          <Text
-                            style={[
-                              styles.sectionDesc,
-                              { color: theme.colors.textSecondary },
-                            ]}
-                          >
-                            {section.description}
-                          </Text>
-                        )}
-                      </View>
-                      <View style={styles.sectionActions}>
-                        <SimplePressable
-                          style={styles.iconButton}
-                          onPress={() => handleMoveSection(section, "up")}
-                          disabled={menu.indexOf(section) === 0}
-                        >
-                          <Ionicons
-                            name="chevron-up"
-                            size={20}
-                            color={menu.indexOf(section) === 0 ? theme.colors.border : theme.colors.textSecondary}
-                          />
-                        </SimplePressable>
-                        <SimplePressable
-                          style={styles.iconButton}
-                          onPress={() => handleMoveSection(section, "down")}
-                          disabled={menu.indexOf(section) === menu.length - 1}
-                        >
-                          <Ionicons
-                            name="chevron-down"
-                            size={20}
-                            color={menu.indexOf(section) === menu.length - 1 ? theme.colors.border : theme.colors.textSecondary}
-                          />
-                        </SimplePressable>
-                        <SimplePressable
-                          style={styles.iconButton}
-                          onPress={() => handleEditSection(section)}
-                        >
-                          <Ionicons
-                            name="create-outline"
-                            size={20}
-                            color={theme.colors.primary}
-                          />
-                        </SimplePressable>
-                        <SimplePressable
-                          style={styles.iconButton}
-                          onPress={() => handleDeleteSection(section)}
-                        >
-                          <Ionicons
-                            name="trash-outline"
-                            size={20}
-                            color={theme.colors.error}
-                          />
-                        </SimplePressable>
-                      </View>
-                    </View>
-
-                    {/* Items */}
-                    {section.items.length === 0 ? (
-                      <View style={styles.emptyItems}>
-                        <Text
-                          style={[
-                            styles.emptyItemsText,
-                            { color: theme.colors.textSecondary },
-                          ]}
-                        >
-                          No items in this section
-                        </Text>
-                      </View>
-                    ) : (
-                      section.items.map((item) => (
-                        <View
-                          key={item.id}
-                          style={[
-                            styles.itemCard,
-                            { borderTopColor: theme.colors.border },
-                          ]}
-                        >
-                          <View style={{ flex: 1 }}>
-                            <View style={styles.itemHeader}>
-                              <Text
-                                style={[
-                                  styles.itemName,
-                                  { color: theme.colors.text },
-                                ]}
-                              >
-                                {item.name}
-                              </Text>
-                              {!!item.calories && (
-                                <View
-                                  style={[
-                                    styles.nutritionBadge,
-                                    {
-                                      backgroundColor:
-                                        theme.colors.warningBackground,
-                                      borderColor: theme.colors.warning,
-                                    },
-                                  ]}
-                                >
-                                  <Ionicons
-                                    name="flame"
-                                    size={10}
-                                    color={theme.colors.warning}
-                                  />
-                                  <Text
-                                    style={[
-                                      styles.nutritionBadgeText,
-                                      { color: theme.colors.warning },
-                                    ]}
-                                  >
-                                    {Math.round(item.calories)}
-                                  </Text>
-                                </View>
-                              )}
-                              {item.is_popular && (
-                                <View
-                                  style={[
-                                    styles.popularBadge,
-                                    { backgroundColor: theme.colors.accent },
-                                  ]}
-                                >
-                                  <Ionicons
-                                    name="star"
-                                    size={12}
-                                    color={theme.colors.textInverse}
-                                  />
-                                  <Text
-                                    style={[
-                                      styles.popularText,
-                                      { color: theme.colors.textInverse },
-                                    ]}
-                                  >
-                                    Popular
-                                  </Text>
-                                </View>
-                              )}
-                            </View>
-                            {item.description && (
-                              <Text
-                                style={[
-                                  styles.itemDesc,
-                                  { color: theme.colors.textSecondary },
-                                ]}
-                              >
-                                {item.description}
-                              </Text>
-                            )}
-                            <View style={styles.itemMeta}>
-                              <Text
-                                style={[
-                                  styles.itemPrice,
-                                  { color: theme.colors.primary },
-                                ]}
-                              >
-                                ₱{item.price.toFixed(2)}
-                              </Text>
-                              {item.serving_size && (
-                                <Text
-                                  style={[
-                                    styles.itemServing,
-                                    { color: theme.colors.textSecondary },
-                                  ]}
-                                >
-                                  • {item.serving_size}
-                                </Text>
-                              )}
-                              {item.spice_level !== null &&
-                                item.spice_level > 0 && (
-                                  <Text style={styles.spiceLevel}>
-                                    Spice: {item.spice_level}
-                                  </Text>
-                                )}
-                            </View>
-                          </View>
-                          <View style={styles.itemActions}>
-                            {!isOwnerOnly && (
-                              <SimplePressable
-                                style={styles.iconButton}
-                                onPress={() =>
-                                  handleFetchNutritionForExistingItem(item)
-                                }
-                                disabled={isFetchingNutrition}
-                              >
-                                <Ionicons
-                                  name="nutrition"
-                                  size={18}
-                                  color={
-                                    isFetchingNutrition
-                                      ? theme.colors.textSecondary
-                                      : theme.colors.success
-                                  }
-                                />
-                              </SimplePressable>
-                            )}
-                            <SimplePressable
-                              style={styles.iconButton}
-                              onPress={() => handleEditItem(item, section)}
-                            >
-                              <Ionicons
-                                name="create-outline"
-                                size={18}
-                                color={theme.colors.primary}
-                              />
-                            </SimplePressable>
-                            <SimplePressable
-                              style={styles.iconButton}
-                              onPress={() => handleMoveItem(section, item, "up")}
-                              disabled={section.items.indexOf(item) === 0}
-                            >
-                              <Ionicons
-                                name="chevron-up"
-                                size={16}
-                                color={section.items.indexOf(item) === 0 ? theme.colors.border : theme.colors.textSecondary}
-                              />
-                            </SimplePressable>
-                            <SimplePressable
-                              style={styles.iconButton}
-                              onPress={() => handleMoveItem(section, item, "down")}
-                              disabled={section.items.indexOf(item) === section.items.length - 1}
-                            >
-                              <Ionicons
-                                name="chevron-down"
-                                size={16}
-                                color={section.items.indexOf(item) === section.items.length - 1 ? theme.colors.border : theme.colors.textSecondary}
-                              />
-                            </SimplePressable>
-                            <SimplePressable
-                              style={styles.iconButton}
-                              onPress={() => handleDeleteItem(item)}
-                            >
-                              <Ionicons
-                                name="trash-outline"
-                                size={18}
-                                color={theme.colors.error}
-                              />
-                            </SimplePressable>
-                          </View>
-                        </View>
-                      ))
-                    )}
-
-                    {/* Add Item Button */}
-                    <SimplePressable
-                      style={[
-                        styles.addItemButton,
-                        { borderColor: theme.colors.border },
-                      ]}
-                      onPress={() => handleAddItem(section)}
-                    >
-                      <Ionicons
-                        name="add-circle-outline"
-                        size={20}
-                        color={theme.colors.primary}
-                      />
-                      <Text
-                        style={[
-                          styles.addItemText,
-                          { color: theme.colors.primary },
-                        ]}
-                      >
-                        Add Item
-                      </Text>
-                    </SimplePressable>
-                  </View>
+                    section={section}
+                    isFirst={index === 0}
+                    isLast={index === menu.length - 1}
+                    onMove={handleMoveSection}
+                    onMoveItem={handleMoveItem}
+                    theme={theme}
+                    isOwnerOnly={isOwnerOnly}
+                    onEditSection={onEditSectionStable}
+                    onDeleteSection={onDeleteSectionStable}
+                    onAddSection={onAddItemStable}
+                    onFetchNutritionItem={onFetchNutritionItemStable}
+                    isFetchingNutrition={isFetchingNutrition}
+                    onEditItem={onEditItemStable}
+                    onDeleteItem={onDeleteItemStable}
+                  />
                 ))
               )}
             </ScrollView>
@@ -2436,286 +2881,5 @@ export default function MenuManagementScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-  },
-  backButton: { padding: 8 },
-  scrollView: { flex: 1 },
-  section: { padding: 20 },
-  sectionTitle: { fontSize: 18, fontWeight: "bold", marginBottom: 16 },
-  restaurantCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 12,
-  },
-  restaurantInfo: { flex: 1 },
-  restaurantName: { fontSize: 16, fontWeight: "600", marginBottom: 4 },
-  restaurantCategory: { fontSize: 14 },
-  selectedHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-  },
-  selectedName: { fontSize: 16, fontWeight: "bold" },
-  selectedSubtext: { fontSize: 13, marginTop: 2 },
-  addButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    gap: 4,
-  },
-  addButtonText: { fontSize: 14, fontWeight: "600" },
-  menuScroll: { flex: 1, padding: 16 },
-  emptyState: {
-    alignItems: "center",
-    paddingVertical: 60,
-    padding: 20,
-    borderRadius: 12,
-    marginTop: 8,
-  },
-  emptyText: { fontSize: 18, fontWeight: "600", marginTop: 16 },
-  emptySubtext: {
-    fontSize: 14,
-    marginTop: 8,
-    textAlign: "center",
-    paddingHorizontal: 40,
-  },
-  retryButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 8,
-    marginTop: 16,
-  },
-  sectionCard: {
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 16,
-  },
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    marginBottom: 12,
-  },
-  sectionName: { fontSize: 18, fontWeight: "bold", marginBottom: 4 },
-  sectionDesc: { fontSize: 14 },
-  sectionActions: { flexDirection: "row", gap: 8 },
-  iconButton: { padding: 8 },
-  emptyItems: { paddingVertical: 20, alignItems: "center" },
-  emptyItemsText: { fontSize: 14 },
-  itemCard: {
-    flexDirection: "row",
-    paddingTop: 12,
-    paddingBottom: 12,
-    borderTopWidth: 1,
-  },
-  itemHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 4,
-  },
-  itemName: { fontSize: 16, fontWeight: "600" },
-  popularBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 10,
-    gap: 2,
-  },
-  popularText: { fontSize: 10, fontWeight: "bold" },
-  nutritionBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-    borderRadius: 8,
-    borderWidth: 1,
-    gap: 2,
-  },
-  nutritionBadgeText: {
-    fontSize: 9,
-    fontWeight: "600",
-  },
-  itemDesc: { fontSize: 14, marginBottom: 6 },
-  itemMeta: { flexDirection: "row", alignItems: "center", gap: 8 },
-  itemPrice: { fontSize: 16, fontWeight: "bold" },
-  itemServing: { fontSize: 13 },
-  spiceLevel: { fontSize: 13 },
-  itemActions: { flexDirection: "row", gap: 4 },
-  addItemButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 12,
-    marginTop: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderStyle: "dashed",
-    gap: 6,
-  },
-  addItemText: { fontSize: 14, fontWeight: "600" },
-  modalContainer: { flex: 1 },
-  modalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-  },
-  modalScroll: { flex: 1 },
-  modalContent: { padding: 20, flexGrow: 1 },
-  label: { marginBottom: 8, marginTop: 16 },
-  input: {
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    fontSize: 16,
-  },
-  textArea: { height: 80, textAlignVertical: "top" },
-  checkboxRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: 16,
-    gap: 12,
-  },
-  checkbox: {
-    width: 24,
-    height: 24,
-    borderRadius: 4,
-    borderWidth: 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  checkboxLabel: { fontSize: 16 },
-  checkboxSubtext: {
-    fontSize: 13,
-    marginTop: 4,
-    lineHeight: 18,
-  },
-  allergenGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginTop: 8,
-  },
-  allergenChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 16,
-    borderWidth: 1,
-    gap: 4,
-  },
-  allergenChipText: {
-    fontSize: 13,
-    fontWeight: "500",
-    textTransform: "capitalize",
-  },
-  calorieInputRow: {
-    flexDirection: "row",
-    gap: 10,
-  },
-  calorieInput: {
-    flex: 1,
-  },
-  calorieInputFull: {
-    flex: 1,
-    width: "100%",
-  },
-  fetchNutritionButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    borderRadius: 8,
-    gap: 6,
-    minWidth: 110,
-  },
-  fetchNutritionText: {
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  helperText: {
-    fontSize: 12,
-    marginTop: 6,
-  },
-  nutrientToggleButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    marginTop: 16,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  nutrientToggleText: {
-    fontSize: 14,
-    fontWeight: "600",
-  },
-  nutritionGrid: {
-    flexDirection: "row",
-    gap: 10,
-  },
-  nutritionInputWrapper: {
-    flex: 1,
-  },
-  nutritionLabel: {
-    fontSize: 12,
-    marginBottom: 4,
-    fontWeight: "500",
-  },
-  nutritionInput: {
-    borderWidth: 1,
-    borderRadius: 8,
-    padding: 10,
-    fontSize: 14,
-    textAlign: "center",
-  },
-  infoBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    marginTop: 16,
-    gap: 8,
-  },
-  infoText: {
-    fontSize: 14,
-    flex: 1,
-    lineHeight: 20,
-  },
-  saveButton: {
-    marginTop: 24,
-    paddingVertical: 16,
-    borderRadius: 12,
-    alignItems: "center",
-  },
-  saveButtonText: { fontSize: 16, fontWeight: "bold" },
-});
+
 

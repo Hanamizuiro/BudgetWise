@@ -83,12 +83,21 @@ export function useRestaurant(id: string | undefined) {
 /**
  * Search restaurants
  */
-export function useSearchRestaurants(query: string) {
+export function useSearchRestaurants(
+  query: string,
+  userLocation?: { latitude: number; longitude: number },
+) {
   return useQuery({
-    queryKey: queryKeys.restaurants.search(query),
+    queryKey: queryKeys.restaurants.search(query, userLocation),
     queryFn: async () => {
       if (!query.trim()) return [];
-      const result = await searchDiningSpots(query);
+      const result = await searchDiningSpots(
+        query,
+        undefined,
+        undefined,
+        20,
+        userLocation,
+      );
       return result;
     },
     enabled: query.trim().length > 0,
@@ -129,7 +138,7 @@ export function useReviews(restaurantId: string | undefined) {
     queryFn: async (): Promise<ReviewWithProfile[]> => {
       if (!restaurantId) throw new Error("Restaurant ID is required");
       const result = await getRestaurantReviews(restaurantId);
-      return result;
+      return result.data;
     },
     enabled: !!restaurantId,
     staleTime: 2 * 60 * 1000, // Reviews update more frequently
@@ -381,9 +390,9 @@ export function useToggleFavorite() {
 
   const toggle = async (restaurant: DiningSpot) => {
     if (isFavorite(restaurant.id)) {
-      await removeFavorite.mutateAsync(restaurant.id);
+      await removeFavorite.mutateAsync({ spotId: restaurant.id, spotType: "dining" });
     } else {
-      await addFavorite.mutateAsync(restaurant);
+      await addFavorite.mutateAsync({ spot: restaurant, spotType: "dining" });
     }
   };
 

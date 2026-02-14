@@ -1,5 +1,5 @@
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { ThemedCard, ThemedText } from "@/components/ui/ThemedComponents";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
@@ -7,13 +7,11 @@ import { StyleSheet, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
 interface LegalSectionProps {
-  onPrivacyPolicy: () => void;
-  onTermsOfService: () => void;
+  onPrivacyTerms: () => void;
 }
 
 export default function LegalSection({
-  onPrivacyPolicy,
-  onTermsOfService,
+  onPrivacyTerms,
 }: LegalSectionProps) {
   const { theme } = useTheme();
   const colors = theme.colors;
@@ -29,7 +27,7 @@ export default function LegalSection({
         LEGAL
       </ThemedText>
       <ThemedCard variant="default" style={styles.card}>
-        <SimplePressable style={styles.settingRow} onPress={onPrivacyPolicy}>
+        <SimplePressable style={styles.settingRow} onPress={onPrivacyTerms}>
           <View style={styles.settingLeft}>
             <View
               style={[
@@ -45,42 +43,10 @@ export default function LegalSection({
             </View>
             <View style={styles.settingContent}>
               <ThemedText variant="body" weight="medium">
-                Privacy Policy
+                Privacy & Terms
               </ThemedText>
               <ThemedText variant="small" color="secondary">
-                How we handle your data
-              </ThemedText>
-            </View>
-          </View>
-          <Ionicons
-            name="chevron-forward"
-            size={20}
-            color={colors.textSecondary}
-          />
-        </SimplePressable>
-
-        <View style={[styles.divider, { backgroundColor: colors.border }]} />
-
-        <SimplePressable style={styles.settingRow} onPress={onTermsOfService}>
-          <View style={styles.settingLeft}>
-            <View
-              style={[
-                styles.iconCircle,
-                { backgroundColor: colors.accentBackground },
-              ]}
-            >
-              <Ionicons
-                name="document-text-outline"
-                size={20}
-                color={colors.accentDark}
-              />
-            </View>
-            <View style={styles.settingContent}>
-              <ThemedText variant="body" weight="medium">
-                Terms of Service
-              </ThemedText>
-              <ThemedText variant="small" color="secondary">
-                App usage guidelines
+                Privacy policy and terms of service
               </ThemedText>
             </View>
           </View>
