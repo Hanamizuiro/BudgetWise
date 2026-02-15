@@ -330,6 +330,10 @@ export function subscribeToSupportMessagesChanges(callback: RealtimeCallback) {
   return subscribeToTable("support_messages", "support_messages_changes", callback);
 }
 
+export function subscribeToServiceItemsChanges(callback: RealtimeCallback) {
+  return subscribeToTable("service_items", "service_items_changes", callback);
+}
+
 export function subscribeToPriceReportsChanges(callback: RealtimeCallback) {
   return subscribeToTable("price_reports", "price_reports_changes", callback);
 }

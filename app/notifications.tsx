@@ -153,15 +153,40 @@ export default function NotificationsScreen() {
     item: UserNotification;
     index: number;
   }) => {
-    const isPriceChange = item.notificationType === "price_change";
-    const isNewMenuItem = item.notificationType === "new_menu_item";
-    const isNewRestaurant = item.notificationType === "new_restaurant";
+    const oldPriceValue =
+      typeof item.oldPrice === "number" && Number.isFinite(item.oldPrice)
+        ? item.oldPrice
+        : null;
+    const newPriceValue =
+      typeof item.newPrice === "number" && Number.isFinite(item.newPrice)
+        ? item.newPrice
+        : null;
+    const changePercentValue =
+      typeof item.changePercent === "number" &&
+      Number.isFinite(item.changePercent)
+        ? item.changePercent
+        : null;
+    const hasValidPriceData =
+      oldPriceValue !== null && newPriceValue !== null;
+
+    // Legacy/new-stall payloads may arrive tagged as price_change but without prices.
+    // Treat them as new_restaurant to avoid "X at X" display.
+    const normalizedType =
+      item.notificationType === "price_change" &&
+      !hasValidPriceData &&
+      (!item.menuItemName || item.menuItemName === item.restaurantName)
+        ? "new_restaurant"
+        : item.notificationType;
+
+    const isPriceChange = normalizedType === "price_change";
+    const isNewMenuItem = normalizedType === "new_menu_item";
+    const isNewRestaurant = normalizedType === "new_restaurant";
     const isPriceDrop = isPriceChange && item.changeType === "decrease";
 
     let iconName: any = "notifications";
     let iconColor = theme.colors.primary;
     let iconBg = theme.colors.primary + "20";
-    let title = item.menuItemName || item.restaurantName;
+    let title = item.menuItemName || item.restaurantName || "Store Update";
     let description = "";
 
     if (isPriceChange) {
@@ -170,7 +195,8 @@ export default function NotificationsScreen() {
       iconBg = isPriceDrop
         ? theme.colors.success + "20"
         : theme.colors.error + "20";
-      description = `at ${item.restaurantName}`;
+      title = item.menuItemName || "Price Updated";
+      description = item.restaurantName ? `at ${item.restaurantName}` : "Price updated";
     } else if (isNewMenuItem) {
       iconName = "restaurant";
       iconColor = theme.colors.warning;
@@ -183,6 +209,7 @@ export default function NotificationsScreen() {
       title = "New Stall Open!";
       description = `${item.restaurantName} is now visible`;
     }
+    const canRenderPriceRow = isPriceChange && hasValidPriceData;
 
     return (
       <Animated.View entering={FadeInDown.delay(index * 50).springify()}>
@@ -242,12 +269,12 @@ export default function NotificationsScreen() {
               {description}
             </Text>
 
-            {isPriceChange && item.oldPrice !== undefined && item.newPrice !== undefined && (
+            {canRenderPriceRow && (
               <View style={styles.priceRow}>
                 <Text
                   style={[styles.oldPrice, { color: theme.colors.textSecondary }]}
                 >
-                  ₱{item.oldPrice.toFixed(0)}
+                  ₱{oldPriceValue.toFixed(0)}
                 </Text>
                 <Ionicons
                   name="arrow-forward"
@@ -264,7 +291,7 @@ export default function NotificationsScreen() {
                     },
                   ]}
                 >
-                  ₱{item.newPrice.toFixed(0)}
+                  ₱{newPriceValue.toFixed(0)}
                 </Text>
                 <View
                   style={[
@@ -276,19 +303,21 @@ export default function NotificationsScreen() {
                     },
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.changeText,
-                      {
-                        color: isPriceDrop
+                    <Text
+                      style={[
+                        styles.changeText,
+                        {
+                          color: isPriceDrop
                           ? theme.colors.success
                           : theme.colors.error,
                       },
-                    ]}
-                  >
-                    {isPriceDrop ? "" : "+"}
-                    {item.changePercent?.toFixed(0)}%
-                  </Text>
+                      ]}
+                    >
+                      {isPriceDrop ? "" : "+"}
+                    {changePercentValue !== null
+                      ? `${changePercentValue.toFixed(0)}%`
+                      : ""}
+                    </Text>
                 </View>
               </View>
             )}

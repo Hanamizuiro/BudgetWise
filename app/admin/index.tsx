@@ -10,7 +10,7 @@ import {
 } from "@/services/adminService";
 import { getSetting, setSetting } from "@/services/appSettings";
 import { getReportStats } from "@/services/reportService";
-import { useRealtimeStore } from "@/stores/realtimeStore";
+import { useRealtimeTableVersion } from "@/stores/realtimeStore";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { AppRoute, safePush } from "@/utils/router";
@@ -58,7 +58,12 @@ export default function AdminDashboardScreen() {
     underReview: number;
   } | null>(null);
   const [allowReviewImages, setAllowReviewImages] = useState(true);
-  const lastEvent = useRealtimeStore((s) => s.lastEvent);
+  const dashboardRealtimeVersion =
+    useRealtimeTableVersion("dining_spots") +
+    useRealtimeTableVersion("users_profiles") +
+    useRealtimeTableVersion("reviews") +
+    useRealtimeTableVersion("restaurant_submissions") +
+    useRealtimeTableVersion("reports");
 
   const loadStats = useCallback(async () => {
     const [dashboardStats, reportsData, reviewImagesSetting] =
@@ -116,25 +121,12 @@ export default function AdminDashboardScreen() {
     loadStats();
   };
 
-  // Handle real-time updates for dashboard stats
+  // Reload dashboard stats when any relevant admin table changes.
   useEffect(() => {
-    if (!lastEvent) return;
-
-    const relevantTables = [
-      "dining_spots",
-      "users_profiles",
-      "reviews",
-      "restaurant_submissions",
-      "reports",
-    ];
-
-    if (relevantTables.includes(lastEvent.table)) {
-      logger.log(
-        `[AdminDashboard] Real-time event detected on ${lastEvent.table}, reloading stats...`,
-      );
-      loadStats();
-    }
-  }, [lastEvent, loadStats]);
+    if (dashboardRealtimeVersion === 0) return;
+    logger.log("[AdminDashboard] Real-time event detected, reloading stats...");
+    loadStats();
+  }, [dashboardRealtimeVersion, loadStats]);
 
   const navigateTo = (screen: string) => {
     if (PLANNED_ADMIN_ROUTES.has(screen)) {

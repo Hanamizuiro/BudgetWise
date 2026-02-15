@@ -11,6 +11,7 @@ import { APP_INFO } from "@/constants/config";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { checkIsAdmin } from "@/services/adminService";
 import { pickAndUploadAvatar, updateProfile } from "@/services/profileService";
 import { getOwnedRestaurants } from "@/services/restaurantService";
@@ -80,6 +81,12 @@ export default function ProfileScreen() {
       checkOwnerStatus();
     }
   }, [user, checkAdminStatus, checkOwnerStatus]);
+
+  useRealtimeRefresh({
+    tables: ["dining_spots"],
+    enabled: !!user,
+    onRefresh: checkOwnerStatus,
+  });
 
   // Auto-refresh when screen gains focus
   useFocusEffect(

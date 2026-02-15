@@ -10,7 +10,7 @@ import {
     rejectRestaurantSubmission,
     RestaurantSubmission,
 } from "@/services/adminService";
-import { useRealtimeStore } from "@/stores/realtimeStore";
+import { useRealtimeTableVersion } from "@/stores/realtimeStore";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
@@ -46,8 +46,9 @@ export default function PendingSubmissionsScreen() {
   const [rejectionReason, setRejectionReason] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
 
-  // Real-time synchronization
-  const lastEvent = useRealtimeStore(s => s.lastEvent);
+  const submissionsRealtimeVersion = useRealtimeTableVersion(
+    "restaurant_submissions",
+  );
 
   const loadSubmissions = useCallback(async () => {
     try {
@@ -75,13 +76,12 @@ export default function PendingSubmissionsScreen() {
     loadSubmissions();
   }, [loadSubmissions]);
 
-  // Handle real-time updates
+  // Reload list when submissions table changes.
   useEffect(() => {
-    if (lastEvent?.table === "restaurant_submissions") {
-      logger.log("[PendingSubmissions] Real-time event detected, reloading list...");
-      loadSubmissions();
-    }
-  }, [lastEvent, loadSubmissions]);
+    if (submissionsRealtimeVersion === 0) return;
+    logger.log("[PendingSubmissions] Real-time event detected, reloading list...");
+    loadSubmissions();
+  }, [submissionsRealtimeVersion, loadSubmissions]);
 
   const handleApprove = async (submission: RestaurantSubmission) => {
     if (!user?.id) return;

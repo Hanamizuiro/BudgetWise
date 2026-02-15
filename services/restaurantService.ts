@@ -243,6 +243,51 @@ export const getDiningSpotById = async (
   return data;
 };
 
+/**
+ * Get live price range computed directly from menu_items.
+ * This avoids waiting for asynchronous dining_spots aggregate updates.
+ */
+export const getDiningSpotLivePriceRange = async (
+  diningSpotId: string,
+): Promise<{
+  min_price: number | null;
+  max_price: number | null;
+  price_range_text: string | null;
+} | null> => {
+  const { data, error } = await supabase
+    .from("menu_items")
+    .select("price")
+    .eq("dining_spot_id", diningSpotId)
+    .gt("price", 0);
+
+  if (error) {
+    logger.error("Error fetching live dining spot price range:", error);
+    return null;
+  }
+
+  const prices = (data || [])
+    .map((item) => item.price)
+    .filter((value): value is number => typeof value === "number" && value > 0);
+
+  if (prices.length === 0) {
+    return {
+      min_price: null,
+      max_price: null,
+      price_range_text: null,
+    };
+  }
+
+  const min = Math.min(...prices);
+  const max = Math.max(...prices);
+  const text = min === max ? formatPeso(min) : `${formatPeso(min)} - ${formatPeso(max)}`;
+
+  return {
+    min_price: min,
+    max_price: max,
+    price_range_text: text,
+  };
+};
+
 // ============================================================================
 // OFFLINE SUPPORT FUNCTIONS
 // ============================================================================

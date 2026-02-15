@@ -14,7 +14,7 @@ import {
   updateCampusService,
 } from "@/services/adminService";
 import { supabase } from "@/services/supabase";
-import { useRealtimeStore } from "@/stores/realtimeStore";
+import { useRealtimeTableVersion } from "@/stores/realtimeStore";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { CampusServiceCategory } from "@/types";
 import { compressImage } from "@/utils/imageCompression";
@@ -131,8 +131,9 @@ export default function CampusServicesScreen() {
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [localImageUri, setLocalImageUri] = useState<string | null>(null);
 
-  // Real-time synchronization
-  const lastEvent = useRealtimeStore((s) => s.lastEvent);
+  const campusServicesRealtimeVersion = useRealtimeTableVersion(
+    "campus_services",
+  );
 
   const checkAdminAccess = useCallback(async () => {
     if (!user) {
@@ -164,13 +165,12 @@ export default function CampusServicesScreen() {
     checkAdminAccess();
   }, [checkAdminAccess]);
 
-  // Handle real-time updates
+  // Reload list when campus services table changes.
   useEffect(() => {
-    if (lastEvent?.table === "campus_services") {
-      logger.log("[CampusServices] Real-time event detected, reloading list...");
-      loadServices();
-    }
-  }, [lastEvent]);
+    if (campusServicesRealtimeVersion === 0) return;
+    logger.log("[CampusServices] Real-time event detected, reloading list...");
+    loadServices();
+  }, [campusServicesRealtimeVersion]);
 
   const loadServices = async () => {
     const data = await getCampusServices();

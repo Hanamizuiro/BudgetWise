@@ -12,7 +12,7 @@ import {
   updateAdminRole,
   UserWithAdminStatus,
 } from "@/services/adminService";
-import { useRealtimeStore } from "@/stores/realtimeStore";
+import { useRealtimeTableVersion } from "@/stores/realtimeStore";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
@@ -38,8 +38,9 @@ export default function ManageAdminsScreen() {
   const { showAlert, AlertComponent } = useCustomAlert();
   const insets = useSafeAreaInsets();
   
-  // Real-time synchronization
-  const lastEvent = useRealtimeStore((s) => s.lastEvent);
+  const adminUsersRealtimeVersion =
+    useRealtimeTableVersion("users_profiles") +
+    useRealtimeTableVersion("admin_users");
 
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -112,16 +113,12 @@ export default function ManageAdminsScreen() {
     checkAccess();
   }, [checkAccess]);
 
-  // Real-time listener
+  // Reload list when user/admin tables change.
   useEffect(() => {
-    if (!lastEvent) return;
-
-    const relevantTables = ["users_profiles", "admin_users"];
-    if (relevantTables.includes(lastEvent.table)) {
-      logger.log(`[ManageAdmins] Real-time event detected on ${lastEvent.table}, reloading users...`);
-      loadUsers();
-    }
-  }, [lastEvent, loadUsers]);
+    if (adminUsersRealtimeVersion === 0) return;
+    logger.log("[ManageAdmins] Real-time event detected, reloading users...");
+    loadUsers();
+  }, [adminUsersRealtimeVersion, loadUsers]);
 
   useEffect(() => {
     if (searchQuery.trim() === "") {

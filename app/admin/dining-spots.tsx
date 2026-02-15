@@ -16,7 +16,7 @@ import {
   updateDiningSpot,
 } from "@/services/adminService";
 import { supabase } from "@/services/supabase";
-import { useRealtimeStore } from "@/stores/realtimeStore";
+import { useRealtimeTableVersion } from "@/stores/realtimeStore";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { compressImage } from "@/utils/imageCompression";
@@ -64,8 +64,7 @@ export default function DiningSpotsScreen() {
     Record<string, boolean>
   >({});
 
-  // Real-time synchronization
-  const lastEvent = useRealtimeStore((s) => s.lastEvent);
+  const diningSpotsRealtimeVersion = useRealtimeTableVersion("dining_spots");
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -109,13 +108,12 @@ export default function DiningSpotsScreen() {
     loadOwners();
   }, []);
 
-  // Handle real-time updates
+  // Reload list when dining spots table changes.
   useEffect(() => {
-    if (lastEvent?.table === "dining_spots") {
-      logger.log("[DiningSpots] Real-time event detected, reloading list...");
-      loadSpots();
-    }
-  }, [lastEvent]);
+    if (diningSpotsRealtimeVersion === 0) return;
+    logger.log("[DiningSpots] Real-time event detected, reloading list...");
+    loadSpots();
+  }, [diningSpotsRealtimeVersion]);
 
   const loadSpots = async () => {
     const allSpots = await getDiningSpotsWithOwners();

@@ -15,7 +15,11 @@ import {
   subscribeToReviewsChanges,
   unsubscribeChannel,
 } from "@/services/realtimeSync";
-import { DiningSpot, getDiningSpotById } from "@/services/restaurantService";
+import {
+  DiningSpot,
+  getDiningSpotById,
+  getDiningSpotLivePriceRange,
+} from "@/services/restaurantService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { navigateToTab } from "@/utils/router";
@@ -152,22 +156,36 @@ export default function RestaurantDetailScreen({
       spot.id,
     );
 
-    const refreshSpotData = async () => {
+    const refreshSpotData = async (preferLivePrice = false) => {
       const freshSpot = await getDiningSpotById(spot.id);
       if (freshSpot && isMountedRef.current) {
-        setSpot(freshSpot);
+        let nextSpot: DiningSpot = freshSpot;
+
+        if (preferLivePrice) {
+          const livePriceRange = await getDiningSpotLivePriceRange(spot.id);
+          if (livePriceRange && isMountedRef.current) {
+            nextSpot = {
+              ...freshSpot,
+              min_price: livePriceRange.min_price,
+              max_price: livePriceRange.max_price,
+              price_range_text: livePriceRange.price_range_text,
+            };
+          }
+        }
+
+        setSpot(nextSpot);
         if (onSpotUpdate) {
-          onSpotUpdate(freshSpot);
+          onSpotUpdate(nextSpot);
         }
       }
     };
 
-    const scheduleRefresh = () => {
+    const scheduleRefresh = (preferLivePrice = false) => {
       if (refreshTimeoutRef.current) {
         clearTimeout(refreshTimeoutRef.current);
       }
       refreshTimeoutRef.current = setTimeout(() => {
-        refreshSpotData();
+        refreshSpotData(preferLivePrice);
       }, 300);
     };
 
@@ -209,7 +227,7 @@ export default function RestaurantDetailScreen({
           "[RestaurantDetailScreen] Menu item updated, refreshing data:",
           payload.eventType,
         );
-        scheduleRefresh();
+        scheduleRefresh(true);
       }
     });
 
@@ -577,11 +595,12 @@ export default function RestaurantDetailScreen({
                     styles.tab,
                     isActive && {
                       backgroundColor: theme.colors.surface,
+                      zIndex: 5,
                       shadowColor: "#000",
                       shadowOffset: { width: 0, height: 2 },
-                      shadowOpacity: 0.1,
-                      shadowRadius: 4,
-                      elevation: 3,
+                      shadowOpacity: 0.14,
+                      shadowRadius: 6,
+                      elevation: 6,
                     },
                   ]}
                   onPress={() => setActiveTab(tab.id)}
@@ -915,6 +934,7 @@ const styles = StyleSheet.create({
     // Background color handled in JSX: backgroundColor: "#F3F4F6",
     borderRadius: 100,
     padding: 4,
+    overflow: "visible",
   },
   tab: {
     flex: 1,
@@ -922,7 +942,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: 10,
+    marginHorizontal: 2,
     borderRadius: 100,
+    zIndex: 1,
     // borderBottomWidth removed
   },
   tabLabel: {

@@ -1,5 +1,6 @@
 import { ScreenLayout } from "@/components/ui/ScreenLayout";
 import { ThemedText } from "@/components/ui/ThemedComponents";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import {
   createServiceItem,
   deleteServiceItem,
@@ -96,6 +97,15 @@ export default function ServiceItemsScreen() {
   useEffect(() => {
     fetchItems();
   }, [fetchItems]);
+
+  useRealtimeRefresh({
+    tables: ["service_items"],
+    enabled: !!spotId,
+    onRefresh: () => {
+      logger.log("[ServiceItems] Real-time event detected, reloading items...");
+      fetchItems();
+    },
+  });
 
   // Group items by section (category)
   const sections: Section[] = React.useMemo(() => {
@@ -387,7 +397,7 @@ export default function ServiceItemsScreen() {
                   textAlign: "center",
                 }}
               >
-                Tap "+ Section" to create your first section
+                Tap &quot;+ Section&quot; to create your first section
               </ThemedText>
             </View>
           ) : (

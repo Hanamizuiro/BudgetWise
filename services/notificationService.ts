@@ -55,6 +55,27 @@ export interface UserNotification {
   metadata?: Record<string, any>;
 }
 
+type RawNotificationRow = {
+  id: string;
+  user_id: string;
+  restaurant_id: string | null;
+  restaurant_name: string | null;
+  notification_type?: string | null;
+  type?: string | null;
+  menu_item_id?: string | null;
+  menu_item_name?: string | null;
+  old_price?: number | null;
+  new_price?: number | null;
+  change_percent?: number | null;
+  change_type?: string | null;
+  is_read: boolean;
+  read_at: string | null;
+  push_sent: boolean;
+  push_sent_at: string | null;
+  created_at: string;
+  metadata?: Record<string, any> | null;
+};
+
 // ============================================================================
 // Configuration
 // ============================================================================
@@ -319,6 +340,77 @@ export async function updateNotificationPreferences(
 let notificationsTableChecked = false;
 let notificationsTableExists = true;
 
+const toFiniteNumberOrUndefined = (value: unknown): number | undefined => {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string") {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return undefined;
+};
+
+const normalizeNotificationType = (
+  row: RawNotificationRow,
+): NotificationType => {
+  const directType = row.notification_type || row.type;
+  const metadataType =
+    typeof row.metadata?.type === "string" ? row.metadata.type : undefined;
+  const candidate = (directType || metadataType || "").toLowerCase();
+
+  if (
+    candidate === "price_change" ||
+    candidate === "new_menu_item" ||
+    candidate === "new_restaurant" ||
+    candidate === "promotion" ||
+    candidate === "review_reply"
+  ) {
+    return candidate;
+  }
+
+  // Infer best effort for legacy payloads.
+  const hasPriceData =
+    toFiniteNumberOrUndefined(row.old_price) !== undefined &&
+    toFiniteNumberOrUndefined(row.new_price) !== undefined;
+  if (hasPriceData) return "price_change";
+  if (row.menu_item_id || row.menu_item_name) return "new_menu_item";
+  return "new_restaurant";
+};
+
+const shouldIncludeNotification = (
+  item: UserNotification,
+  preferences: NotificationPreferences,
+): boolean => {
+  switch (item.notificationType) {
+    case "price_change": {
+      if (!preferences.priceChangeAlerts) return false;
+      if (
+        preferences.priceDropOnly &&
+        item.changeType &&
+        item.changeType !== "decrease"
+      ) {
+        return false;
+      }
+      if (
+        typeof item.changePercent === "number" &&
+        Math.abs(item.changePercent) < preferences.minPriceChangePercent
+      ) {
+        return false;
+      }
+      return true;
+    }
+    case "new_menu_item":
+      return preferences.newMenuAlerts;
+    case "new_restaurant":
+      return preferences.newRestaurantAlerts;
+    case "promotion":
+      return preferences.promotionAlerts;
+    case "review_reply":
+      return preferences.reviewReplies;
+    default:
+      return preferences.favoriteSpotAlerts;
+  }
+};
+
 /**
  * Get unread notifications for the user
  */
@@ -332,6 +424,8 @@ export async function getUserNotifications(
   }
 
   try {
+    const preferences = await getNotificationPreferences(userId);
+
     const { data, error } = await supabase
       .from("user_notifications")
       .select(
@@ -341,6 +435,7 @@ export async function getUserNotifications(
         restaurant_id,
         restaurant_name,
         notification_type,
+        type,
         menu_item_id,
         menu_item_name,
         old_price,
@@ -379,25 +474,42 @@ export async function getUserNotifications(
     notificationsTableChecked = true;
     notificationsTableExists = true;
 
-    return (data || []).map((n) => ({
-      id: n.id,
-      userId: n.user_id,
-      restaurantId: n.restaurant_id,
-      restaurantName: n.restaurant_name,
-      notificationType: n.notification_type as NotificationType,
-      menuItemId: n.menu_item_id,
-      menuItemName: n.menu_item_name,
-      oldPrice: n.old_price,
-      newPrice: n.new_price,
-      changePercent: n.change_percent,
-      changeType: n.change_type as "increase" | "decrease",
-      isRead: n.is_read,
-      readAt: n.read_at,
-      pushSent: n.push_sent,
-      pushSentAt: n.push_sent_at,
-      createdAt: n.created_at,
-      metadata: n.metadata,
-    }));
+    const normalized = ((data || []) as RawNotificationRow[]).map((n) => {
+      const oldPrice = toFiniteNumberOrUndefined(n.old_price);
+      const newPrice = toFiniteNumberOrUndefined(n.new_price);
+      const changePercent = toFiniteNumberOrUndefined(n.change_percent);
+
+      return {
+        id: n.id,
+        userId: n.user_id,
+        restaurantId: n.restaurant_id || "",
+        restaurantName:
+          n.restaurant_name ||
+          (typeof n.metadata?.restaurantName === "string"
+            ? n.metadata.restaurantName
+            : "Store Update"),
+        notificationType: normalizeNotificationType(n),
+        menuItemId: n.menu_item_id || undefined,
+        menuItemName: n.menu_item_name || undefined,
+        oldPrice,
+        newPrice,
+        changePercent,
+        changeType:
+          n.change_type === "increase" || n.change_type === "decrease"
+            ? n.change_type
+            : undefined,
+        isRead: n.is_read,
+        readAt: n.read_at,
+        pushSent: n.push_sent,
+        pushSentAt: n.push_sent_at,
+        createdAt: n.created_at,
+        metadata: (n.metadata || undefined) as Record<string, any> | undefined,
+      } as UserNotification;
+    });
+
+    return normalized.filter((item) =>
+      shouldIncludeNotification(item, preferences),
+    );
   } catch (error) {
     logger.error("[Notifications] Error fetching notifications:", error);
     return [];

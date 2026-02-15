@@ -12,7 +12,11 @@ import {
     subscribeToReviewsChanges,
     unsubscribeChannel,
 } from "@/services/realtimeSync";
-import { DiningSpot, getDiningSpotById } from "@/services/restaurantService";
+import {
+    DiningSpot,
+    getDiningSpotById,
+    getDiningSpotLivePriceRange,
+} from "@/services/restaurantService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
     CampusServiceWithHighlight,
@@ -143,15 +147,29 @@ function RestaurantBottomSheet({
 
   const spotId = spot?.id;
 
-  const refreshSpotData = useCallback(async () => {
+  const refreshSpotData = useCallback(async (preferLivePrice = false) => {
     if (!spotId || !isMountedRef.current) return;
 
     const freshSpot = await getDiningSpotById(spotId);
     if (!freshSpot || !isMountedRef.current) return;
 
-    safeSetSpot(freshSpot);
+    let nextSpot: DiningSpot = freshSpot;
+
+    if (preferLivePrice) {
+      const livePriceRange = await getDiningSpotLivePriceRange(spotId);
+      if (livePriceRange && isMountedRef.current) {
+        nextSpot = {
+          ...freshSpot,
+          min_price: livePriceRange.min_price,
+          max_price: livePriceRange.max_price,
+          price_range_text: livePriceRange.price_range_text,
+        };
+      }
+    }
+
+    safeSetSpot(nextSpot);
     if (onSpotUpdate) {
-      onSpotUpdate({ ...freshSpot, spot_type: "dining" });
+      onSpotUpdate({ ...nextSpot, spot_type: "dining" });
     }
   }, [spotId, onSpotUpdate, safeSetSpot]);
 
@@ -252,12 +270,12 @@ function RestaurantBottomSheet({
       const menuItem = (payload.new || payload.old) as
         | { dining_spot_id: string }
         | null;
-      if (menuItem && menuItem.dining_spot_id === spotId) {
-        logger.log(
-          "[RestaurantBottomSheet] Menu item changed, refreshing spot data:",
-          payload.eventType,
-        );
-        await refreshSpotData();
+        if (menuItem && menuItem.dining_spot_id === spotId) {
+          logger.log(
+            "[RestaurantBottomSheet] Menu item changed, refreshing spot data:",
+            payload.eventType,
+          );
+        await refreshSpotData(true);
       }
     });
 
@@ -565,11 +583,12 @@ function RestaurantBottomSheet({
                     styles.tab,
                     isActive && {
                       backgroundColor: theme.colors.surface,
+                      zIndex: 5,
                       shadowColor: "#000",
                       shadowOffset: { width: 0, height: 2 },
-                    shadowOpacity: 0.1,
-                    shadowRadius: 3,
-                    elevation: 3,
+                    shadowOpacity: 0.14,
+                    shadowRadius: 6,
+                    elevation: 6,
                   },
                 ]}
                 onPress={() => setActiveTab(tab.id)}
@@ -746,7 +765,8 @@ const styles = StyleSheet.create({
     // Background color handled in JSX via style prop to use theme
     borderRadius: 100,
     padding: 4,
-    marginHorizontal: 0, 
+    marginHorizontal: 0,
+    overflow: "visible",
   },
   tab: {
     flex: 1,
@@ -755,7 +775,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingVertical: 10,
     gap: 6,
+    marginHorizontal: 2,
     borderRadius: 100,
+    zIndex: 1,
   },
   // We'll need to modify the component to apply conditional styling for 'activeTab'
   // to give it a white background + shadow (segmented control style)

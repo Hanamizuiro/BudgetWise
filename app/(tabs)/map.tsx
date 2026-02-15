@@ -64,6 +64,7 @@ import React, {
   useState,
 } from "react";
 import {
+  Keyboard,
   Modal,
   Animated as RNAnimated,
   StyleSheet,
@@ -247,6 +248,7 @@ const MapScreen: React.FC = () => {
   // Track if filter sheet is open to prevent overlapping with restaurant sheet
   const [isFilterSheetOpen, setIsFilterSheetOpen] = useState(false);
   const [isSearchActive, setIsSearchActive] = useState(false); // Track if search overlay is visible
+  const [searchDismissSignal, setSearchDismissSignal] = useState(0); // Increment to force-close SearchBar overlays
   const isFilterSheetOpenRef = useRef(false); // Ref for immediate access in callbacks
 
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
@@ -1182,6 +1184,26 @@ const MapScreen: React.FC = () => {
   const handleBudgetChange = useCallback((value: string) => {
     setBudget(value);
   }, []);
+
+  // Close search overlay when user taps empty map area.
+  const handleMapPress = useCallback(
+    (event?: { features?: unknown[] }) => {
+      const hasPressedFeature =
+        Array.isArray(event?.features) && event.features.length > 0;
+
+      // Marker/cluster taps should not dismiss search; those have their own handlers.
+      if (hasPressedFeature) return;
+
+      setSearchDismissSignal((prev) => prev + 1);
+
+      if (isSearchActive || budget.trim().length > 0) {
+        Keyboard.dismiss();
+        setBudget("");
+        setIsSearchActive(false);
+      }
+    },
+    [isSearchActive, budget],
+  );
 
   // Update maxBudget when debounced budget changes (prevents excessive API calls)
   useEffect(() => {
@@ -2219,6 +2241,7 @@ const MapScreen: React.FC = () => {
         styleURL={activeMapStyleURL}
         onDidFinishLoadingMap={() => setIsMapReady(true)}
         onDidFinishRenderingFrameFully={() => setIsMapReady(true)}
+        onPress={handleMapPress}
         onLongPress={handleMapLongPress}
         onCameraChanged={(event: {
           properties: {
@@ -2653,6 +2676,7 @@ const MapScreen: React.FC = () => {
             filterSheetRef.current?.open();
           }}
           onToggleSuggestions={setIsSearchActive}
+          dismissOverlaySignal={searchDismissSignal}
         />
       )}
 

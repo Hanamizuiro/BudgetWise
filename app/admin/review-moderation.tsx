@@ -3,6 +3,7 @@ import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ScreenLayout } from "@/components/ui/ScreenLayout";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { checkIsAdmin } from "@/services/adminService";
 import {
   adminDeleteReview,
@@ -116,6 +117,17 @@ export default function ReviewModerationScreen() {
       loadReviews();
     }
   }, [filter, isAdmin, loadReviews]);
+
+  useRealtimeRefresh({
+    tables: ["reviews"],
+    enabled: isAdmin,
+    onRefresh: () => {
+      logger.log(
+        "[ReviewModeration] Real-time review event detected, reloading list...",
+      );
+      loadReviews();
+    },
+  });
 
   const handleRefresh = () => {
     setIsRefreshing(true);

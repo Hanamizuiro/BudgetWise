@@ -1,6 +1,7 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { getAuditLogs } from "@/services/adminService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
@@ -65,6 +66,14 @@ export default function AuditLogsScreen() {
   useEffect(() => {
     loadLogs();
   }, [loadLogs]);
+
+  useRealtimeRefresh({
+    tables: ["admin_audit_logs"],
+    onRefresh: () => {
+      logger.log("[AuditLogs] Real-time event detected, reloading logs...");
+      loadLogs();
+    },
+  });
 
   const groupLogsByDate = (data: AuditLogEntry[]) => {
     const now = new Date();

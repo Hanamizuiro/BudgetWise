@@ -9,6 +9,7 @@ import {
   subscribeToReportsChanges,
   subscribeToReviewsChanges,
   subscribeToSalesTransactionsChanges,
+  subscribeToServiceItemsChanges,
   subscribeToSubmissionsChanges,
   subscribeToSupportMessagesChanges,
   subscribeToUserNotifications,
@@ -24,10 +25,10 @@ import { useReviewsStore } from "./reviewsStore";
 interface RealtimeState {
   // Active channels
   channels: Map<string, RealtimeChannel>;
-  
+
   // Connection status
   isConnected: boolean;
-  
+
   // Last event (can be used for reactive updates in components)
   lastEvent: {
     table: string;
@@ -35,17 +36,51 @@ interface RealtimeState {
     timestamp: number;
     payload?: any;
   } | null;
-  
+  // Per-table version counters for fine-grained subscriptions
+  tableEventVersions: Record<string, number>;
+
   // Actions
   setupGlobalSubscriptions: (userId: string) => void;
   setupAdminSubscriptions: () => void;
   cleanupAll: () => Promise<void>;
 }
 
+type RealtimeEventPayload = {
+  eventType: string;
+  new?: unknown;
+};
+
+const publishRealtimeEvent = (
+  set: (
+    partial:
+      | Partial<RealtimeState>
+      | ((state: RealtimeState) => Partial<RealtimeState>),
+  ) => void,
+  table: string,
+  payload: RealtimeEventPayload,
+) => {
+  set((state) => ({
+    lastEvent: {
+      table,
+      type: payload.eventType,
+      timestamp: Date.now(),
+      payload: payload.new,
+    },
+    tableEventVersions: {
+      ...state.tableEventVersions,
+      [table]: (state.tableEventVersions[table] || 0) + 1,
+    },
+  }));
+};
+
+export const useRealtimeTableVersion = (table: string) =>
+  useRealtimeStore((state) => state.tableEventVersions[table] || 0);
+
 export const useRealtimeStore = create<RealtimeState>((set, get) => ({
   channels: new Map(),
   isConnected: false,
   lastEvent: null,
+  tableEventVersions: {},
 
   setupGlobalSubscriptions: (userId: string) => {
     const { channels } = get();
@@ -56,14 +91,7 @@ export const useRealtimeStore = create<RealtimeState>((set, get) => ({
     // 1. User Notifications
     const notificationChannel = subscribeToUserNotifications(userId, (payload) => {
       logger.log("[RealtimeStore] Notification received:", payload.eventType);
-      set({ 
-        lastEvent: { 
-          table: "user_notifications", 
-          type: payload.eventType, 
-          timestamp: Date.now(),
-          payload: payload.new
-        } 
-      });
+      publishRealtimeEvent(set, "user_notifications", payload);
     });
 
     // 2. Global Dining Spots
@@ -88,14 +116,7 @@ export const useRealtimeStore = create<RealtimeState>((set, get) => ({
         }
       }
 
-      set({ 
-        lastEvent: { 
-          table: "dining_spots", 
-          type: payload.eventType, 
-          timestamp: Date.now(),
-          payload: payload.new
-        } 
-      });
+      publishRealtimeEvent(set, "dining_spots", payload);
     });
 
     // 3. Global Reviews
@@ -119,14 +140,7 @@ export const useRealtimeStore = create<RealtimeState>((set, get) => ({
         reviewsStore.loadReviews(restaurantId);
       }
 
-      set({ 
-        lastEvent: { 
-          table: "reviews", 
-          type: payload.eventType, 
-          timestamp: Date.now(),
-          payload: payload.new
-        } 
-      });
+      publishRealtimeEvent(set, "reviews", payload);
     });
 
     // 4. Favorites updates (other devices)
@@ -137,14 +151,7 @@ export const useRealtimeStore = create<RealtimeState>((set, get) => ({
       // Refresh the whole list for simplicity on remote changes
       favoritesStore.initialize(userId);
 
-      set({ 
-        lastEvent: { 
-          table: "favorites", 
-          type: payload.eventType, 
-          timestamp: Date.now(),
-          payload: payload.new
-        } 
-      });
+      publishRealtimeEvent(set, "favorites", payload);
     });
 
     // 5. Collaborators (optional but good for admin reactivity)
@@ -170,122 +177,57 @@ export const useRealtimeStore = create<RealtimeState>((set, get) => ({
 
     const submissionsChannel = subscribeToSubmissionsChanges((payload) => {
       logger.log("[RealtimeStore] Admin Submission update:", payload.eventType);
-      set({ 
-        lastEvent: { 
-          table: "restaurant_submissions", 
-          type: payload.eventType, 
-          timestamp: Date.now(),
-          payload: payload.new
-        } 
-      });
+      publishRealtimeEvent(set, "restaurant_submissions", payload);
     });
 
     const reportsChannel = subscribeToReportsChanges((payload) => {
       logger.log("[RealtimeStore] Admin Report update:", payload.eventType);
-      set({ 
-        lastEvent: { 
-          table: "reports", 
-          type: payload.eventType, 
-          timestamp: Date.now(),
-          payload: payload.new
-        } 
-      });
+      publishRealtimeEvent(set, "reports", payload);
     });
 
     const supportChannel = subscribeToSupportMessagesChanges((payload) => {
       logger.log("[RealtimeStore] Admin Support Message update:", payload.eventType);
-      set({ 
-        lastEvent: { 
-          table: "support_messages", 
-          type: payload.eventType, 
-          timestamp: Date.now(),
-          payload: payload.new
-        } 
-      });
+      publishRealtimeEvent(set, "support_messages", payload);
     });
 
     const auditChannel = subscribeToAuditLogsChanges((payload) => {
       logger.log("[RealtimeStore] Admin Audit Log update:", payload.eventType);
-      set({ 
-        lastEvent: { 
-          table: "admin_audit_logs", 
-          type: payload.eventType, 
-          timestamp: Date.now(),
-          payload: payload.new
-        } 
-      });
+      publishRealtimeEvent(set, "admin_audit_logs", payload);
     });
 
     const priceReportsChannel = subscribeToPriceReportsChanges((payload) => {
         logger.log("[RealtimeStore] Admin Price Report update:", payload.eventType);
-        set({ 
-          lastEvent: { 
-            table: "price_reports", 
-            type: payload.eventType, 
-            timestamp: Date.now(),
-            payload: payload.new
-          } 
-        });
+        publishRealtimeEvent(set, "price_reports", payload);
     });
 
     const ownersChannel = subscribeToOwnerRegistrationsChanges((payload) => {
         logger.log("[RealtimeStore] Admin Owner Registration update:", payload.eventType);
-        set({ 
-          lastEvent: { 
-            table: "restaurant_owners", 
-            type: payload.eventType, 
-            timestamp: Date.now(),
-            payload: payload.new
-          } 
-        });
+        publishRealtimeEvent(set, "restaurant_owners", payload);
     });
 
     const campusServicesChannel = subscribeToCampusServicesChanges((payload) => {
       logger.log("[RealtimeStore] Admin Campus Services update:", payload.eventType);
-      set({ 
-        lastEvent: { 
-          table: "campus_services", 
-          type: payload.eventType, 
-          timestamp: Date.now(),
-          payload: payload.new
-        } 
-      });
+      publishRealtimeEvent(set, "campus_services", payload);
     });
 
     const usersChannel = subscribeToUsersChanges((payload) => {
       logger.log("[RealtimeStore] Admin Users update:", payload.eventType);
-      set({ 
-        lastEvent: { 
-          table: "users_profiles", 
-          type: payload.eventType, 
-          timestamp: Date.now(),
-          payload: payload.new
-        } 
-      });
+      publishRealtimeEvent(set, "users_profiles", payload);
     });
 
     const adminUsersChannel = subscribeToAdminUsersChanges((payload) => {
       logger.log("[RealtimeStore] Admin AdminUsers update:", payload.eventType);
-      set({ 
-        lastEvent: { 
-          table: "admin_users", 
-          type: payload.eventType, 
-          timestamp: Date.now(),
-          payload: payload.new
-        } 
-      });
+      publishRealtimeEvent(set, "admin_users", payload);
     });
 
     const salesTransactionsChannel = subscribeToSalesTransactionsChanges((payload) => {
       logger.log("[RealtimeStore] Admin SalesTransactions update:", payload.eventType);
-      set({ 
-        lastEvent: { 
-          table: "sales_transactions", 
-          type: payload.eventType, 
-          timestamp: Date.now(),
-          payload: payload.new
-        } 
-      });
+      publishRealtimeEvent(set, "sales_transactions", payload);
+    });
+
+    const serviceItemsChannel = subscribeToServiceItemsChanges((payload) => {
+      logger.log("[RealtimeStore] Admin ServiceItems update:", payload.eventType);
+      publishRealtimeEvent(set, "service_items", payload);
     });
 
     set((state) => {
@@ -300,6 +242,7 @@ export const useRealtimeStore = create<RealtimeState>((set, get) => ({
       newChannels.set("admin_users", usersChannel);
       newChannels.set("admin_admin_users", adminUsersChannel);
       newChannels.set("admin_sales_transactions", salesTransactionsChannel);
+      newChannels.set("admin_service_items", serviceItemsChannel);
       return { channels: newChannels };
     });
   },
@@ -311,6 +254,11 @@ export const useRealtimeStore = create<RealtimeState>((set, get) => ({
     const channelPromises = Array.from(channels.values()).map(ch => unsubscribeChannel(ch));
     await Promise.all(channelPromises);
     
-    set({ channels: new Map(), isConnected: false, lastEvent: null });
+    set({
+      channels: new Map(),
+      isConnected: false,
+      lastEvent: null,
+      tableEventVersions: {},
+    });
   },
 }));

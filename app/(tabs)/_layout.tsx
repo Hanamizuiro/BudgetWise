@@ -1,4 +1,5 @@
 import { useAuth } from "@/contexts/AuthContext";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { getOwnedRestaurants } from "@/services/restaurantService";
 import { useIsNavigating } from "@/stores";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
@@ -31,6 +32,12 @@ export default function TabLayout() {
       checkOwnership();
     }, [checkOwnership]),
   );
+
+  useRealtimeRefresh({
+    tables: ["dining_spots"],
+    enabled: !!user,
+    onRefresh: checkOwnership,
+  });
 
   const screenOptions = useMemo(
     () => ({

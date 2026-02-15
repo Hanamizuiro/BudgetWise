@@ -54,14 +54,29 @@ export default function OverviewTab({
 
   const handleOpenGCash = async () => {
     const digits = spot.phone ? spot.phone.replace(/\D/g, "") : "";
-    const url = digits ? `gcash://send?phone=${digits}` : "gcash://";
+    const deepLinks = [
+      digits ? `gcash://send?phone=${digits}` : null,
+      "gcash://send",
+      "gcash://",
+    ].filter(Boolean) as string[];
+
+    const storeUrl =
+      Platform.OS === "ios"
+        ? "itms-apps://itunes.apple.com/app/id520020791"
+        : "market://details?id=com.globe.gcash.android";
+
     try {
-      const canOpen = await Linking.canOpenURL(url);
-      if (canOpen) {
-        await Linking.openURL(url);
-        return;
+      for (const url of deepLinks) {
+        try {
+          await Linking.openURL(url);
+          return;
+        } catch {
+          // Try next deep link variant.
+        }
       }
-      await Linking.openURL("https://www.gcash.com");
+
+      // If GCash app is unavailable, send user to app store listing (not website).
+      await Linking.openURL(storeUrl);
     } catch (error) {
       logger.error("[OverviewTab] Failed to open GCash:", error);
     }

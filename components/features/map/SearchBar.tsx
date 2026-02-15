@@ -41,6 +41,7 @@ interface SearchBarProps {
     name: string;
   }) => void; // Callback when a geocoded location is selected
   onToggleSuggestions?: (visible: boolean) => void; // Callback when suggestions visibility changes
+  dismissOverlaySignal?: number; // Increment to force-close search overlays from parent (map tap)
 }
 
 export default function SearchBar({
@@ -53,6 +54,7 @@ export default function SearchBar({
   onFilterPress,
   onLocationSelect,
   onToggleSuggestions,
+  dismissOverlaySignal = 0,
 }: SearchBarProps) {
   const { searchHistory, addToHistory, removeFromHistory, clearHistory } =
     useSearch();
@@ -76,6 +78,15 @@ export default function SearchBar({
   useEffect(() => {
     onToggleSuggestions?.(showSuggestions || showHistory || (noResults && budget.trim().length > 0));
   }, [showSuggestions, showHistory, noResults, budget, onToggleSuggestions]);
+
+  // Force-close overlays when parent requests dismissal (e.g., tapping empty map).
+  useEffect(() => {
+    setShowSuggestions(false);
+    setShowHistory(false);
+    setNoResults(false);
+    Keyboard.dismiss();
+    inputRef.current?.blur();
+  }, [dismissOverlaySignal]);
 
   // Count active filters for badge
   const activeFilterCount = useMemo(() => {

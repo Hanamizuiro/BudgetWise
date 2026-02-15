@@ -14,7 +14,7 @@ import {
   SupportMessage,
   updateSupportMessageStatus,
 } from "@/services/supportService";
-import { useRealtimeStore } from "@/stores/realtimeStore";
+import { useRealtimeTableVersion } from "@/stores/realtimeStore";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
@@ -84,8 +84,8 @@ export default function SupportMessagesScreen() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [adminNotes, setAdminNotes] = useState("");
 
-  // Real-time synchronization
-  const lastEvent = useRealtimeStore((s) => s.lastEvent);
+  const supportMessagesRealtimeVersion =
+    useRealtimeTableVersion("support_messages");
 
   const loadMessages = useCallback(async () => {
     try {
@@ -138,15 +138,12 @@ export default function SupportMessagesScreen() {
     }
   }, [filter, isAdmin, loadMessages]);
 
-  // Handle real-time updates
+  // Reload list when support messages table changes.
   useEffect(() => {
-    if (lastEvent?.table === "support_messages") {
-      logger.log(
-        "[SupportMessages] Real-time event detected, reloading list...",
-      );
-      loadMessages();
-    }
-  }, [lastEvent, loadMessages]);
+    if (supportMessagesRealtimeVersion === 0) return;
+    logger.log("[SupportMessages] Real-time event detected, reloading list...");
+    loadMessages();
+  }, [supportMessagesRealtimeVersion, loadMessages]);
 
   const handleRefresh = () => {
     setIsRefreshing(true);

@@ -23,6 +23,8 @@ import { isOnline } from "@/services/networkDetector";
 import { cacheFavorites, getCachedFavorites } from "@/services/offlineCache";
 import {
   subscribeToDiningSpotsChanges,
+  subscribeToMenuItemsChanges,
+  subscribeToReviewsChanges,
   unsubscribeChannel,
 } from "@/services/realtimeSync";
 import { DiningSpot } from "@/services/restaurantService";
@@ -58,6 +60,9 @@ interface FavoritesState {
   // Realtime channels (internal)
   _favoritesChannel: RealtimeChannel | null;
   _diningSpotsChannel: RealtimeChannel | null;
+  _menuItemsChannel: RealtimeChannel | null;
+  _reviewsChannel: RealtimeChannel | null;
+  _realtimeRefreshTimeout: ReturnType<typeof setTimeout> | null;
 
   // Actions
   initialize: (userId: string) => Promise<void>;
@@ -111,6 +116,9 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
   userId: null,
   _favoritesChannel: null,
   _diningSpotsChannel: null,
+  _menuItemsChannel: null,
+  _reviewsChannel: null,
+  _realtimeRefreshTimeout: null,
 
   // Initialize the store for a user
   initialize: async (userId: string) => {
@@ -125,6 +133,20 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
 
     // Load favorites
     await get().loadFavorites();
+
+    const scheduleRealtimeRefresh = () => {
+      const currentTimeout = get()._realtimeRefreshTimeout;
+      if (currentTimeout) {
+        clearTimeout(currentTimeout);
+      }
+
+      const timeout = setTimeout(() => {
+        set({ _realtimeRefreshTimeout: null });
+        get().refreshFavorites();
+      }, 350);
+
+      set({ _realtimeRefreshTimeout: timeout });
+    };
 
     // Setup realtime subscriptions
     const favoritesChannel = subscribeFavorites(userId, (payload) => {
@@ -178,9 +200,35 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
       }
     });
 
+    const menuItemsChannel = subscribeToMenuItemsChanges((payload) => {
+      const menuItem = (payload.new || payload.old) as
+        | { dining_spot_id?: string }
+        | null;
+      const diningSpotId = menuItem?.dining_spot_id;
+      if (!diningSpotId) return;
+
+      if (get().favoriteIds.has(diningSpotId)) {
+        scheduleRealtimeRefresh();
+      }
+    });
+
+    const reviewsChannel = subscribeToReviewsChanges((payload) => {
+      const review = (payload.new || payload.old) as
+        | { dining_spot_id?: string }
+        | null;
+      const diningSpotId = review?.dining_spot_id;
+      if (!diningSpotId) return;
+
+      if (get().favoriteIds.has(diningSpotId)) {
+        scheduleRealtimeRefresh();
+      }
+    });
+
     set({
       _favoritesChannel: favoritesChannel,
       _diningSpotsChannel: diningSpotsChannel,
+      _menuItemsChannel: menuItemsChannel,
+      _reviewsChannel: reviewsChannel,
     });
   },
 
@@ -194,6 +242,15 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
     if (state._diningSpotsChannel) {
       await unsubscribeChannel(state._diningSpotsChannel);
     }
+    if (state._menuItemsChannel) {
+      await unsubscribeChannel(state._menuItemsChannel);
+    }
+    if (state._reviewsChannel) {
+      await unsubscribeChannel(state._reviewsChannel);
+    }
+    if (state._realtimeRefreshTimeout) {
+      clearTimeout(state._realtimeRefreshTimeout);
+    }
 
     set({
       favorites: [],
@@ -202,6 +259,9 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
       userId: null,
       _favoritesChannel: null,
       _diningSpotsChannel: null,
+      _menuItemsChannel: null,
+      _reviewsChannel: null,
+      _realtimeRefreshTimeout: null,
       error: null,
     });
   },

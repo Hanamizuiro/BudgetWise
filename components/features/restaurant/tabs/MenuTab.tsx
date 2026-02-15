@@ -383,6 +383,21 @@ export default function MenuTab({
         const currentPrice = hasVariants
           ? getCurrentPrice(item.id, item.base_price || item.price)
           : item.price;
+        const hasNutritionData =
+          item.nutrition_source != null ||
+          item.nutrition_fetched_at != null ||
+          [
+            item.calories,
+            item.protein_g,
+            item.carbs_g,
+            item.fat_g,
+            item.fiber_g,
+            item.sugar_g,
+            item.sodium_mg,
+            item.saturated_fat_g,
+            item.cholesterol_mg,
+            item.serving_size_g,
+          ].some((value) => value != null);
 
         const isHighlighted = highlightedItem === item.id;
 
@@ -553,27 +568,29 @@ export default function MenuTab({
             )}
 
             {/* Footer Link */}
-            <SimplePressable
-              style={styles.viewDetailsLink}
-              onPress={() => {
-                setSelectedMenuItem(item);
-                setIsNutritionalModalVisible(true);
-              }}
-            >
-              <Text
-                style={[
-                  styles.viewDetailsLinkText,
-                  { color: theme.colors.primary },
-                ]}
+            {hasNutritionData && (
+              <SimplePressable
+                style={styles.viewDetailsLink}
+                onPress={() => {
+                  setSelectedMenuItem(item);
+                  setIsNutritionalModalVisible(true);
+                }}
               >
-                View Nutrition Info
-              </Text>
-              <Ionicons
-                name="chevron-forward"
-                size={12}
-                color={theme.colors.primary}
-              />
-            </SimplePressable>
+                <Text
+                  style={[
+                    styles.viewDetailsLinkText,
+                    { color: theme.colors.primary },
+                  ]}
+                >
+                  View Nutrition Info
+                </Text>
+                <Ionicons
+                  name="chevron-forward"
+                  size={12}
+                  color={theme.colors.primary}
+                />
+              </SimplePressable>
+            )}
           </View>
         );
       })}

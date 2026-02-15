@@ -9,7 +9,7 @@ import {
   PlatformSalesOverview,
   TopPerformingSpot,
 } from "@/services/adminService";
-import { useRealtimeStore } from "@/stores/realtimeStore";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
@@ -81,7 +81,6 @@ const formatNumber = (num: number): string => {
 
 export default function PlatformAnalytics() {
   const { theme } = useTheme();
-  const lastEvent = useRealtimeStore((s) => s.lastEvent);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [dateRange, setDateRange] = useState<DateRange>("30d");
@@ -114,13 +113,15 @@ export default function PlatformAnalytics() {
     loadData();
   }, [loadData]);
 
-  // Real-time updates
-  useEffect(() => {
-    if (lastEvent?.table === "sales_transactions") {
-      logger.log("[PlatformAnalytics] Real-time sales transactions update detected, reloading data...");
+  useRealtimeRefresh({
+    tables: ["sales_transactions"],
+    onRefresh: () => {
+      logger.log(
+        "[PlatformAnalytics] Real-time sales update detected, reloading data...",
+      );
       loadData();
-    }
-  }, [lastEvent, loadData]);
+    },
+  });
 
   const handleRefresh = () => {
     setIsRefreshing(true);

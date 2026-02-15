@@ -6,9 +6,14 @@ import {
     ServiceItem,
     updateServiceItem,
 } from "@/services/adminService";
+import {
+    subscribeToServiceItemsChanges,
+    unsubscribeChannel,
+} from "@/services/realtimeSync";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
+import { RealtimeChannel } from "@supabase/supabase-js";
 import React, { useCallback, useEffect, useState } from "react";
 import {
     ActivityIndicator,
@@ -67,6 +72,7 @@ export default function ServiceItemsTab({
   const [highlightedItem, setHighlightedItem] = useState<string | null>(
     highlightedItemId || null,
   );
+  const realtimeChannelsRef = React.useRef<RealtimeChannel[]>([]);
   const scrollViewRef = React.useRef<ScrollView>(null);
   const itemRefsMap = React.useRef<Record<string, View | null>>({});
   const highlightTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(
@@ -92,6 +98,32 @@ export default function ServiceItemsTab({
   useEffect(() => {
     loadItems();
   }, [loadItems]);
+
+  // Real-time synchronization: Refresh service items when they change.
+  useEffect(() => {
+    const serviceItemsChannel = subscribeToServiceItemsChanges((payload) => {
+      const serviceItem = (payload.new || payload.old) as
+        | { campus_service_id?: string }
+        | null;
+
+      if (serviceItem?.campus_service_id === diningSpotId) {
+        logger.log(
+          "[ServiceItemsTab] Service item changed, refreshing items:",
+          payload.eventType,
+        );
+        loadItems();
+      }
+    });
+
+    realtimeChannelsRef.current = [serviceItemsChannel];
+
+    return () => {
+      realtimeChannelsRef.current.forEach((channel) => {
+        unsubscribeChannel(channel);
+      });
+      realtimeChannelsRef.current = [];
+    };
+  }, [diningSpotId, loadItems]);
 
   // Auto-scroll to highlighted item after items load
   useEffect(() => {
@@ -347,7 +379,7 @@ export default function ServiceItemsTab({
                   { color: theme.colors.textSecondary },
                 ]}
               >
-                Tap "Add Item" to add services or products
+                Tap &quot;Add Item&quot; to add services or products
               </Text>
             </View>
           ) : null}
@@ -384,14 +416,15 @@ export default function ServiceItemsTab({
                       }}
                       style={[
                         styles.itemCard,
+                        isHighlighted && styles.itemCardHighlighted,
                         {
-                          backgroundColor: isHighlighted
-                            ? theme.colors.primary + "10"
-                            : theme.colors.surface,
+                          backgroundColor: theme.colors.surface,
                           borderColor: isHighlighted
-                            ? theme.colors.primary
+                            ? theme.colors.primary + "80"
                             : theme.colors.border,
-                          borderWidth: isHighlighted ? 2 : 1,
+                        },
+                        isHighlighted && {
+                          shadowColor: theme.colors.primary,
                         },
                       ]}
                       onPress={() => isAdmin && openEditModal(item)}
@@ -829,7 +862,14 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.08,
     shadowRadius: 8,
     elevation: 3,
-    borderWidth: 0,
+    borderWidth: 1,
+  },
+  itemCardHighlighted: {
+    borderWidth: 1.5,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.16,
+    shadowRadius: 12,
+    elevation: 6,
   },
   itemHeader: {
     flexDirection: "row",

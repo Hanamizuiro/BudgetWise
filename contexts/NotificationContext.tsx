@@ -8,7 +8,7 @@
  * - Navigation on notification tap
  */
 
-import type { UserNotification } from "@/services/notificationService";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import {
     addNotificationReceivedListener,
     addNotificationResponseListener,
@@ -18,8 +18,8 @@ import {
     registerForPushNotifications,
     savePushToken,
     setBadgeCount,
+    type UserNotification,
 } from "@/services/notificationService";
-import { useRealtimeStore } from "@/stores/realtimeStore";
 import { logger } from "@/utils/logger";
 import { useRouter } from "expo-router";
 import React, {
@@ -136,15 +136,14 @@ export function NotificationProvider({
     }
   }, [user]);
 
-  // Listen for real-time notification events from the global store
-  const lastEvent = useRealtimeStore((state: any) => state.lastEvent);
-
-  useEffect(() => {
-    if (lastEvent?.table === "user_notifications") {
+  useRealtimeRefresh({
+    tables: ["user_notifications"],
+    enabled: !!user,
+    onRefresh: () => {
       logger.log("[NotificationContext] Real-time notification event detected, refreshing...");
       refreshUnreadCount();
-    }
-  }, [lastEvent, refreshUnreadCount]);
+    },
+  });
 
   // Register for push notifications when user logs in
   useEffect(() => {

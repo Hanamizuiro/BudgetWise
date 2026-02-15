@@ -6,6 +6,7 @@
 import OwnerDashboardScreen from "@/app/(owner)/dashboard";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { getOwnedRestaurants } from "@/services/restaurantService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
@@ -45,6 +46,12 @@ export default function DashboardTabScreen() {
   useEffect(() => {
     checkOwnership();
   }, [checkOwnership]);
+
+  useRealtimeRefresh({
+    tables: ["dining_spots"],
+    enabled: !!user,
+    onRefresh: checkOwnership,
+  });
 
   if (isLoading) {
     return (
