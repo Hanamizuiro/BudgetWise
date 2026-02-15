@@ -42,6 +42,7 @@ export interface FilterSheetRef {
 interface FilterSheetProps {
   onFiltersApplied?: (filters: SearchFilters) => void;
   onOpenChange?: (isOpen: boolean) => void;
+  categoryOptions?: string[];
 }
 
 type DietaryOption = "vegetarian" | "vegan" | "gluten-free" | "halal";
@@ -73,21 +74,29 @@ const RATING_OPTIONS = [
 
 // Price range filter removed per user request - budget is handled via search input
 
-const CATEGORY_OPTIONS: FilterOption[] = [
-  { id: "Filipino", label: "Filipino", icon: "restaurant" },
-  { id: "Fast Food", label: "Fast Food", icon: "fast-food" },
-  { id: "Coffee", label: "Coffee", icon: "cafe" },
-  { id: "Snacks", label: "Snacks", icon: "ice-cream" },
-  { id: "Rice Meals", label: "Rice Meals", icon: "restaurant" },
-  { id: "Street Food", label: "Street Food", icon: "storefront" },
-];
+function getCategoryIcon(category: string): keyof typeof Ionicons.glyphMap {
+  const normalized = category.toLowerCase();
+  if (normalized.includes("coffee") || normalized.includes("cafe")) {
+    return "cafe";
+  }
+  if (normalized.includes("snack") || normalized.includes("dessert")) {
+    return "ice-cream";
+  }
+  if (normalized.includes("street")) {
+    return "storefront";
+  }
+  if (normalized.includes("fast")) {
+    return "fast-food";
+  }
+  return "restaurant";
+}
 
 // ============================================================================
 // Component
 // ============================================================================
 
 export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
-  ({ onFiltersApplied, onOpenChange }, ref) => {
+  ({ onFiltersApplied, onOpenChange, categoryOptions = [] }, ref) => {
     const { theme } = useTheme();
     const bottomSheetRef = useRef<BottomSheetModal>(null);
     const snapPoints = useMemo(() => ["70%", "90%"], []);
@@ -121,11 +130,24 @@ export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
     // Count active filters
     const activeFilterCount = useMemo(() => {
       let count = 0;
-      if (localFilters.dietary && localFilters.dietary.length > 0) count++;
+      if (localFilters.dietary && localFilters.dietary.length > 0) {
+        count += localFilters.dietary.length;
+      }
+      if (localFilters.categories && localFilters.categories.length > 0) {
+        count += localFilters.categories.length;
+      }
       if (localFilters.minRating && localFilters.minRating > 0) count++;
       if (localFilters.openNow) count++;
       return count;
     }, [localFilters]);
+
+    const availableCategoryOptions = useMemo<FilterOption[]>(() => {
+      return categoryOptions.map((category) => ({
+        id: category,
+        label: category,
+        icon: getCategoryIcon(category),
+      }));
+    }, [categoryOptions]);
 
     // Handlers
     const handleDietaryToggle = (option: DietaryOption) => {
@@ -156,6 +178,20 @@ export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
         ...prev,
         openNow: !prev.openNow,
       }));
+    };
+
+    const handleCategoryToggle = (category: string) => {
+      haptics.light();
+      setLocalFilters((prev) => {
+        const current = prev.categories || [];
+        const isSelected = current.includes(category);
+        return {
+          ...prev,
+          categories: isSelected
+            ? current.filter((c) => c !== category)
+            : [...current, category],
+        };
+      });
     };
 
     const handleApplyFilters = () => {
@@ -416,29 +452,48 @@ export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
               </ThemedText>
             </View>
             <View style={styles.optionGrid}>
-              {CATEGORY_OPTIONS.map((option) => (
+              {availableCategoryOptions.map((option) => {
+                const isSelected = localFilters.categories?.includes(option.id);
+                return (
                 <SimplePressable
                   key={option.id}
                   style={[
                     styles.categoryChip,
                     {
-                      backgroundColor: theme.colors.surface,
-                      borderColor: theme.colors.border,
+                      backgroundColor: isSelected
+                        ? theme.colors.primary + "20"
+                        : theme.colors.surface,
+                      borderColor: isSelected
+                        ? theme.colors.primary
+                        : theme.colors.border,
                     },
                   ]}
+                  onPress={() => handleCategoryToggle(option.id)}
                 >
                   <Ionicons
                     name={option.icon}
                     size={16}
-                    color={theme.colors.textSecondary}
+                    color={
+                      isSelected
+                        ? theme.colors.primary
+                        : theme.colors.textSecondary
+                    }
                   />
                   <Text
-                    style={[styles.categoryText, { color: theme.colors.text }]}
+                    style={[
+                      styles.categoryText,
+                      {
+                        color: isSelected
+                          ? theme.colors.primary
+                          : theme.colors.text,
+                      },
+                    ]}
                   >
                     {option.label}
                   </Text>
                 </SimplePressable>
-              ))}
+              );
+              })}
             </View>
           </View>
 

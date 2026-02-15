@@ -21,6 +21,7 @@ import { getDirections as getMapboxDirections } from "@/services/mapboxDirection
 import { isOnline } from "@/services/networkDetector";
 import {
   subscribeToDiningSpotsChanges,
+  subscribeToMenuItemsChanges,
   subscribeToReviewsChanges,
   unsubscribeChannel,
 } from "@/services/realtimeSync";
@@ -30,7 +31,7 @@ import {
   getCampusServicesForMap,
   getDiningSpotsOffline,
 } from "@/services/restaurantService";
-import { useMapLayerStore, useMapStyleURL } from "@/stores";
+import { useMapLayerStore, useMapStyleURL, useSearchStore } from "@/stores";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
   LineStringGeometry,
@@ -194,6 +195,9 @@ const MapScreen: React.FC = () => {
   const [distanceToDestination, setDistanceToDestination] = useState<
     number | null
   >(null);
+  const [distanceToNextTurn, setDistanceToNextTurn] = useState<number | null>(
+    null,
+  );
   const [estimatedTimeRemaining, setEstimatedTimeRemaining] =
     useState<number>(0);
   // State for snapping location to route during navigation
@@ -207,9 +211,12 @@ const MapScreen: React.FC = () => {
   const [isMapReady, setIsMapReady] = useState(false);
   const [, setIsOfflineMode] = useState(!isOnline());
   const mapStyleURL = useMapStyleURL();
+  const navigationStyleURL = "mapbox://styles/mapbox/navigation-day-v1";
+  const activeMapStyleURL = isNavigating ? navigationStyleURL : mapStyleURL;
   // Layer visibility from store - persisted via MMKV
   const { showFoodSpots, showCampusServices, show3DBuildings } =
     useMapLayerStore();
+  const activeFilters = useSearchStore((s) => s.activeFilters);
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null); // GPS accuracy in meters
   const [userHeading, setUserHeading] = useState<number | null>(null); // Compass heading
   const [isRerouting, setIsRerouting] = useState(false); // Show rerouting state
@@ -220,6 +227,15 @@ const MapScreen: React.FC = () => {
     useState<LongPressLocation | null>(null); // Long-press dropped pin
   const [showLongPressPopup, setShowLongPressPopup] = useState(false); // Show dropped pin popup
   const [mapBearing, setMapBearing] = useState(0); // Current map bearing/heading for compass
+  const navCameraPadding = useMemo(
+    () => ({
+      paddingTop: 150,
+      paddingBottom: 220,
+      paddingLeft: 24,
+      paddingRight: 24,
+    }),
+    [],
+  );
 
   // Walk radius (isochrone) visibility toggle
   const [showWalkRadius, setShowWalkRadius] = useState(false);
@@ -233,6 +249,9 @@ const MapScreen: React.FC = () => {
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
   const isMountedRef = useRef(true);
   const fetchSpotsRef = useRef<() => Promise<void>>(() => Promise.resolve());
+  const realtimeRefreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   const userLocationRef = useRef<{ latitude: number; longitude: number }>({
     latitude: BSU_COORDINATES[1],
     longitude: BSU_COORDINATES[0],
@@ -257,6 +276,7 @@ const MapScreen: React.FC = () => {
     timestamp: number;
   } | null>(null);
   const lastSpeedRef = useRef<number>(0); // meters per second
+  const etaSmoothingRef = useRef<number | null>(null);
   const lastRerouteTimeRef = useRef<number>(0); // Timestamp of last reroute to prevent spam
   const smoothedHeadingRef = useRef<number | null>(null); // Smoothed heading for camera rotation
   const filterSheetRef = useRef<FilterSheetRef>(null); // Filter bottom sheet ref
@@ -306,15 +326,92 @@ const MapScreen: React.FC = () => {
     return [...diningWithType, ...servicesWithType];
   }, [diningSpots, campusServices]);
 
-  // Filter spots based on layer toggle states
-  const filteredSpots = useMemo(() => {
-    return allSpots.filter((spot) => {
-      if (spot.spot_type === "dining" && showFoodSpots) return true;
-      if (spot.spot_type === "campus_service" && showCampusServices)
-        return true;
-      return false;
+  const isSpotOpenNow = useCallback((hours: string | null | undefined) => {
+    if (!hours) return true;
+    const match = hours.match(
+      /(\d+):(\d+)\s*(AM|PM)?\s*-\s*(\d+):(\d+)\s*(AM|PM)?/i,
+    );
+    if (!match) return true;
+
+    let openHour = parseInt(match[1], 10);
+    const openMinute = parseInt(match[2], 10);
+    let closeHour = parseInt(match[4], 10);
+    const closeMinute = parseInt(match[5], 10);
+    const openPeriod = match[3]?.toUpperCase();
+    const closePeriod = match[6]?.toUpperCase();
+
+    if (openPeriod === "PM" && openHour !== 12) openHour += 12;
+    if (openPeriod === "AM" && openHour === 12) openHour = 0;
+    if (closePeriod === "PM" && closeHour !== 12) closeHour += 12;
+    if (closePeriod === "AM" && closeHour === 12) closeHour = 0;
+
+    const now = new Date();
+    const currentTime = now.getHours() * 60 + now.getMinutes();
+    const openTime = openHour * 60 + openMinute;
+    const closeTime = closeHour * 60 + closeMinute;
+
+    if (closeTime < openTime) {
+      return currentTime >= openTime || currentTime <= closeTime;
+    }
+    return currentTime >= openTime && currentTime <= closeTime;
+  }, []);
+
+  const availableFoodCategories = useMemo(() => {
+    const categories = new Set<string>();
+    diningSpots.forEach((spot) => {
+      const raw = spot.food_category?.trim();
+      if (!raw) return;
+      raw
+        .split(/[,&/]+/)
+        .map((part) => part.trim())
+        .filter(Boolean)
+        .forEach((category) => categories.add(category));
     });
-  }, [allSpots, showFoodSpots, showCampusServices]);
+    return Array.from(categories).sort((a, b) => a.localeCompare(b));
+  }, [diningSpots]);
+
+  // Filter spots based on layer toggles + active search filters
+  const filteredSpots = useMemo(() => {
+    const selectedCategories = (activeFilters.categories || []).map((category) =>
+      category.toLowerCase(),
+    );
+    return allSpots.filter((spot) => {
+      // Layer-level visibility
+      if (spot.spot_type === "dining" && !showFoodSpots) return false;
+      if (spot.spot_type === "campus_service" && !showCampusServices)
+        return false;
+
+      // Dining-only filters
+      if (spot.spot_type === "dining") {
+        if (
+          activeFilters.minRating &&
+          (spot.average_rating || 0) < activeFilters.minRating
+        ) {
+          return false;
+        }
+
+        if (activeFilters.openNow && !isSpotOpenNow(spot.hours)) {
+          return false;
+        }
+
+        if (selectedCategories.length > 0) {
+          const category = spot.food_category?.toLowerCase() || "";
+          const categoryMatches = selectedCategories.some((selected) =>
+            category.includes(selected),
+          );
+          if (!categoryMatches) return false;
+        }
+      }
+
+      return true;
+    });
+  }, [
+    allSpots,
+    showFoodSpots,
+    showCampusServices,
+    activeFilters,
+    isSpotOpenNow,
+  ]);
 
   // Calculate spot counts for toggle badges
   const _spotCounts = useMemo(() => {
@@ -526,7 +623,7 @@ const MapScreen: React.FC = () => {
 
       // Minimum movement threshold - ignore micro-movements (GPS noise)
       // This is the key to preventing jitter when standing still or moving slowly
-      const MIN_MOVEMENT_THRESHOLD = 5; // meters (increased for better stability)
+      const MIN_MOVEMENT_THRESHOLD = 2; // meters
 
       if (distanceMoved < MIN_MOVEMENT_THRESHOLD && actualSpeed < 0.5) {
         // User is essentially stationary - don't update position
@@ -567,6 +664,7 @@ const MapScreen: React.FC = () => {
       remainingDistance: number;
       distanceFromRoute: number;
       snappedPosition: { lat: number; lng: number } | null;
+      progressAlongRoute: number;
     } => {
       if (
         !fullGeometry ||
@@ -578,6 +676,7 @@ const MapScreen: React.FC = () => {
           remainingDistance: 0,
           distanceFromRoute: 0,
           snappedPosition: null,
+          progressAlongRoute: 0,
         };
       }
 
@@ -590,7 +689,13 @@ const MapScreen: React.FC = () => {
       // Build trimmed route starting from the projected point on the current segment
       const trimmedCoords: [number, number][] = [];
 
-      // Start with the projected point (exact position on route)
+      // Add connector from real user position when off-route so the visible route
+      // follows the user instead of appearing "stuck" at the old start point.
+      if (distanceFromRoute > 8) {
+        trimmedCoords.push([userLng, userLat]);
+      }
+
+      // Then continue on the route from the projected point.
       trimmedCoords.push([closestPoint.lng, closestPoint.lat]);
 
       // If we're not at the end of the current segment, add the segment endpoint
@@ -603,13 +708,35 @@ const MapScreen: React.FC = () => {
         trimmedCoords.push(coords[i]);
       }
 
-      // Calculate remaining distance along the trimmed route
-      let remainingDistance = 0;
-      for (let i = 0; i < trimmedCoords.length - 1; i++) {
-        const [lng1, lat1] = trimmedCoords[i];
-        const [lng2, lat2] = trimmedCoords[i + 1];
-        remainingDistance += calculateDistance(lat1, lng1, lat2, lng2);
+      // Compute full route distance and progress using snapped segment + t.
+      let totalDistance = 0;
+      let distanceBeforeSegment = 0;
+      let currentSegmentDistance = 0;
+      for (let i = 0; i < coords.length - 1; i++) {
+        const [segStartLng, segStartLat] = coords[i];
+        const [segEndLng, segEndLat] = coords[i + 1];
+        const segmentDistance = calculateDistance(
+          segStartLat,
+          segStartLng,
+          segEndLat,
+          segEndLng,
+        );
+        if (i < segmentIndex) {
+          distanceBeforeSegment += segmentDistance;
+        } else if (i === segmentIndex) {
+          currentSegmentDistance = segmentDistance;
+        }
+        totalDistance += segmentDistance;
       }
+
+      const distanceAlongRoute =
+        distanceBeforeSegment + currentSegmentDistance * t;
+      const remainingOnRoute = Math.max(totalDistance - distanceAlongRoute, 0);
+      const remainingDistance =
+        remainingOnRoute +
+        (distanceFromRoute > 8
+          ? calculateDistance(userLat, userLng, closestPoint.lat, closestPoint.lng)
+          : 0);
 
       return {
         geometry: {
@@ -619,6 +746,8 @@ const MapScreen: React.FC = () => {
         remainingDistance,
         distanceFromRoute,
         snappedPosition: closestPoint,
+        progressAlongRoute:
+          totalDistance > 0 ? distanceAlongRoute / totalDistance : 0,
       };
     },
     [calculateDistance, findClosestPointOnRoute],
@@ -678,9 +807,9 @@ const MapScreen: React.FC = () => {
 
         subscriber = await Location.watchPositionAsync(
           {
-            accuracy: Location.Accuracy.Highest,
-            timeInterval: 1500, // Update every 1.5 seconds during navigation to filter noise
-            distanceInterval: 3,
+            accuracy: Location.Accuracy.BestForNavigation,
+            timeInterval: 1000, // Faster updates for tighter turn-by-turn accuracy
+            distanceInterval: 1,
           },
           (loc) => {
             // Guard against state updates after unmount (memory leak prevention)
@@ -751,6 +880,7 @@ const MapScreen: React.FC = () => {
                       stepLocation[1],
                       stepLocation[0],
                     );
+                    setDistanceToNextTurn(distanceToManeuver);
 
                     // Auto-advance to next step if within threshold of maneuver
                     if (
@@ -774,6 +904,7 @@ const MapScreen: React.FC = () => {
                     remainingDistance,
                     distanceFromRoute: routeDeviation,
                     snappedPosition: _snappedPosition,
+                    progressAlongRoute: _progressAlongRoute,
                   } = getTrimmedRoute(
                     fullRouteGeometryRef.current,
                     smoothedLocation.latitude,
@@ -806,6 +937,8 @@ const MapScreen: React.FC = () => {
                             setNavigationDestination(null);
                             setRouteSteps([]);
                             setCurrentStepIndex(0);
+                            setDistanceToNextTurn(null);
+                            etaSmoothingRef.current = null;
                             // Reset camera to normal view
                             safeSetCamera({
                               zoomLevel: 16,
@@ -849,35 +982,44 @@ const MapScreen: React.FC = () => {
                     // Update remaining distance (along route, not straight line)
                     setDistanceToDestination(remainingDistance);
 
-                    // Calculate remaining time using actual speed or walking average
-                    // This provides more accurate ETA like Google Maps
-                    const actualSpeed = lastSpeedRef.current;
-
-                    if (actualSpeed > 0.5) {
-                      // Use actual walking speed for ETA (more accurate)
-                      setEstimatedTimeRemaining(
-                        Math.round(remainingDistance / actualSpeed),
-                      );
-                    } else if (
+                    // Blend route profile speed with observed speed for more stable ETA.
+                    const routeProfileSpeed =
                       totalRouteDistanceRef.current > 0 &&
                       totalRouteDurationRef.current > 0
-                    ) {
-                      // Use progress-based calculation if stationary
-                      const progressRatio =
-                        remainingDistance / totalRouteDistanceRef.current;
-                      const newEstimatedTime = Math.round(
-                        totalRouteDurationRef.current * progressRatio,
-                      );
-                      setEstimatedTimeRemaining(newEstimatedTime);
-                    } else {
-                      // Fallback: assume average walking speed of 5 km/h
-                      const walkingSpeedMps = 5000 / 3600; // ~1.39 m/s
-                      setEstimatedTimeRemaining(
-                        Math.round(remainingDistance / walkingSpeedMps),
-                      );
-                    }
+                        ? totalRouteDistanceRef.current /
+                          totalRouteDurationRef.current
+                        : 1.35;
+                    const clampedObservedSpeed =
+                      lastSpeedRef.current > 0.4
+                        ? Math.min(Math.max(lastSpeedRef.current, 0.85), 2.2)
+                        : routeProfileSpeed;
+                    const accuracyMeters = loc.coords.accuracy ?? 20;
+                    const observedWeight =
+                      accuracyMeters <= 8
+                        ? 0.75
+                        : accuracyMeters <= 15
+                          ? 0.6
+                          : accuracyMeters <= 30
+                            ? 0.45
+                            : 0.3;
+                    const blendedSpeed =
+                      clampedObservedSpeed * observedWeight +
+                      routeProfileSpeed * (1 - observedWeight);
+                    const rawEtaSeconds = Math.max(
+                      0,
+                      Math.round(remainingDistance / Math.max(blendedSpeed, 0.8)),
+                    );
+                    const previousEta = etaSmoothingRef.current ?? rawEtaSeconds;
+                    const smoothedEta = Math.round(
+                      previousEta * 0.7 + rawEtaSeconds * 0.3,
+                    );
+                    etaSmoothingRef.current = smoothedEta;
+                    setEstimatedTimeRemaining(smoothedEta);
                   }
                 }
+              } else {
+                setDistanceToNextTurn(null);
+                etaSmoothingRef.current = null;
               }
             }
           },
@@ -922,10 +1064,18 @@ const MapScreen: React.FC = () => {
         centerCoordinate: [userLocation.longitude, userLocation.latitude],
         zoomLevel: 18.5,
         pitch: 60,
+        padding: navCameraPadding,
         animationDuration: 500, // Smooth transition
       });
     }
-  }, [isNavigating, isMapReady, userHeading, userLocation, safeSetCamera]);
+  }, [
+    isNavigating,
+    isMapReady,
+    userHeading,
+    userLocation,
+    safeSetCamera,
+    navCameraPadding,
+  ]);
 
   // Handle budget input - convert to actual peso amount for filtering
   const handleBudgetChange = useCallback((value: string) => {
@@ -962,7 +1112,6 @@ const MapScreen: React.FC = () => {
 
     logger.log("[Map] Fetching spots with filters:", {
       maxBudget,
-      budgetString: budget,
       hasUser: !!userId,
     });
 
@@ -1014,6 +1163,14 @@ const MapScreen: React.FC = () => {
   // Using ref to avoid recreating subscriptions when fetchSpots changes
   useEffect(() => {
     logger.log("[Map] Setting up real-time subscriptions");
+    const scheduleRealtimeRefresh = () => {
+      if (realtimeRefreshTimeoutRef.current) {
+        clearTimeout(realtimeRefreshTimeoutRef.current);
+      }
+      realtimeRefreshTimeoutRef.current = setTimeout(() => {
+        fetchSpotsRef.current();
+      }, 300);
+    };
 
     // Subscribe to dining spots changes - use ref to get latest fetchSpots
     const diningSpotsChannel = subscribeToDiningSpotsChanges((payload) => {
@@ -1021,20 +1178,33 @@ const MapScreen: React.FC = () => {
         "[Map] Food spot changed, refreshing data:",
         payload.eventType,
       );
-      fetchSpotsRef.current();
+      scheduleRealtimeRefresh();
     });
 
     // Subscribe to reviews changes (affects ratings)
     const reviewsChannel = subscribeToReviewsChanges((payload) => {
       logger.log("[Map] Review changed, refreshing data:", payload.eventType);
-      fetchSpotsRef.current();
+      scheduleRealtimeRefresh();
     });
 
-    realtimeChannelsRef.current = [diningSpotsChannel, reviewsChannel];
+    const menuItemsChannel = subscribeToMenuItemsChanges((payload) => {
+      logger.log("[Map] Menu item changed, refreshing data:", payload.eventType);
+      scheduleRealtimeRefresh();
+    });
+
+    realtimeChannelsRef.current = [
+      diningSpotsChannel,
+      reviewsChannel,
+      menuItemsChannel,
+    ];
 
     // Cleanup subscriptions on unmount
     return () => {
       logger.log("[Map] Cleaning up real-time subscriptions");
+      if (realtimeRefreshTimeoutRef.current) {
+        clearTimeout(realtimeRefreshTimeoutRef.current);
+        realtimeRefreshTimeoutRef.current = null;
+      }
       realtimeChannelsRef.current.forEach((channel) => {
         unsubscribeChannel(channel);
       });
@@ -1575,7 +1745,9 @@ const MapScreen: React.FC = () => {
         setTotalRouteDistance(totalDistance);
         setTotalRouteDuration(totalDuration);
         setDistanceToDestination(totalDistance);
+        setDistanceToNextTurn(steps[0]?.distance ?? totalDistance);
         setEstimatedTimeRemaining(totalDuration);
+        etaSmoothingRef.current = totalDuration;
         setFullRouteGeometry(routeGeometry);
         setRouteGeoJSON(routeFeature);
         setNavigationDestination(destinationSpot);
@@ -1606,6 +1778,7 @@ const MapScreen: React.FC = () => {
               zoomLevel: 18.5,
               pitch: 60,
               heading: 0,
+              padding: navCameraPadding,
               animationDuration: 1200,
             });
           }, 350);
@@ -1658,6 +1831,7 @@ const MapScreen: React.FC = () => {
       userLocation,
       isAStarReady,
       calculateAStarPath,
+      navCameraPadding,
     ],
   );
 
@@ -1752,7 +1926,9 @@ const MapScreen: React.FC = () => {
     setRouteSteps([]);
     setCurrentStepIndex(0);
     setDistanceToDestination(null);
+    setDistanceToNextTurn(null);
     setEstimatedTimeRemaining(0);
+    etaSmoothingRef.current = null;
     setTotalRouteDistance(0);
     setTotalRouteDuration(0);
     setSelectedSpot(null);
@@ -1779,18 +1955,28 @@ const MapScreen: React.FC = () => {
       centerCoordinate: [userLocation.longitude, userLocation.latitude],
       zoomLevel: 19,
       pitch: 60,
+      padding: navCameraPadding,
       animationDuration: 500,
     });
-  }, [userLocation, safeSetCamera]);
+  }, [userLocation, safeSetCamera, navCameraPadding]);
 
-  // Reset map orientation to North
+  // Align map heading with user travel direction during navigation
   const handleCompassPress = useCallback(() => {
     haptics.light();
-    safeSetCamera({
-      heading: 0,
-      animationDuration: 300,
-    });
-  }, [safeSetCamera]);
+    const cameraConfig: Record<string, unknown> = {
+      heading: isNavigating && userHeading !== null ? userHeading : 0,
+      animationDuration: 350,
+    };
+
+    if (isNavigating) {
+      cameraConfig.centerCoordinate = [userLocation.longitude, userLocation.latitude];
+      cameraConfig.zoomLevel = 19;
+      cameraConfig.pitch = 60;
+      cameraConfig.padding = navCameraPadding;
+    }
+
+    safeSetCamera(cameraConfig);
+  }, [safeSetCamera, isNavigating, userHeading, userLocation, navCameraPadding]);
 
   // Check if all required Mapbox components are available
   const isMapboxReady =
@@ -1828,14 +2014,13 @@ const MapScreen: React.FC = () => {
       {AlertComponent}
       <MapView
         style={styles.map}
-        styleURL={mapStyleURL}
+        styleURL={activeMapStyleURL}
         onDidFinishLoadingMap={() => setIsMapReady(true)}
         onDidFinishRenderingFrameFully={() => setIsMapReady(true)}
         onLongPress={handleMapLongPress}
         onCameraChanged={(event: {
           properties: {
             center: number[];
-            zoom: number;
             heading: number;
             pitch: number;
           };
@@ -1877,8 +2062,7 @@ const MapScreen: React.FC = () => {
             pulsing={{ isEnabled: false }}
             puckBearingEnabled={true}
             puckBearing="heading"
-            androidRenderMode="gps"
-            visible={!isNavigating} // Hide when navigating to show snapped marker
+            visible={true}
           />
 
           {/* 3D Buildings Layer - Extrudes building footprints */}
@@ -1930,32 +2114,33 @@ const MapScreen: React.FC = () => {
                 features: [routeGeoJSON],
               }}
             >
-              {/* Route outline for high-contrast "casing" (like Google Maps) */}
+              {/* Route shadow for depth and contrast */}
+              <LineLayer
+                id="routeShadow"
+                style={{
+                  lineColor: "rgba(30,136,229,0.28)",
+                  lineWidth: isNavigating ? 18 : 12,
+                  lineCap: "round",
+                  lineJoin: "round",
+                  lineBlur: 1.2,
+                }}
+              />
+              {/* White casing to mimic Google-style route */}
               <LineLayer
                 id="routeOutline"
                 style={{
-                  lineColor: isNavigating ? "#1565C0" : theme.colors.primary, // Darker blue for contrast
-                  lineWidth: isNavigating ? 14 : 10,
+                  lineColor: "#FFFFFF",
+                  lineWidth: isNavigating ? 12 : 8,
                   lineCap: "round",
                   lineJoin: "round",
-                  lineOpacity: 0.4,
+                  lineOpacity: 0.92,
                 }}
               />
-              {/* Main vibrant navigation route with gradient */}
+              {/* Main navigation line */}
               <LineLayer
                 id="routeLine"
                 style={{
-                  lineGradient: [
-                    "interpolate",
-                    ["linear"],
-                    ["line-progress"],
-                    0,
-                    "#42A5F5", // Start: Lighter blue
-                    0.5,
-                    "#2196F3", // Middle: Brand blue
-                    1,
-                    "#1E88E5", // End: Deeper blue (destination)
-                  ],
+                  lineColor: "#4285F4",
                   lineWidth: isNavigating ? 8 : 5,
                   lineCap: "round",
                   lineJoin: "round",
@@ -2029,15 +2214,15 @@ const MapScreen: React.FC = () => {
           ) : null}
 
           {/* Snapped Location Puck - for navigation stability (Google Maps style) */}
-          {isMapReady && isNavigating && snappedLocation && MarkerView ? (
+          {isMapReady && isNavigating && MarkerView ? (
             <MarkerView
               id="snappedLocation"
               coordinate={[
                 // Use snapped position if available and close to route (20m threshold)
-                snappedLocation.distance < 0.02 // 0.02km = 20m (calculateDistance returns km)
+                snappedLocation && snappedLocation.distance < 20
                   ? snappedLocation.longitude
                   : userLocation.longitude,
-                snappedLocation.distance < 0.02
+                snappedLocation && snappedLocation.distance < 20
                   ? snappedLocation.latitude
                   : userLocation.latitude,
               ]}
@@ -2045,13 +2230,17 @@ const MapScreen: React.FC = () => {
               allowOverlap={true}
             >
               <View
-                style={[
-                  styles.snappedPuckContainer,
-                  { transform: [{ rotate: `${userHeading || 0}deg` }] },
-                ]}
+                style={styles.snappedPuckContainer}
               >
-                {/* Direction-only navigation puck (no pulse/halo) */}
-                <Ionicons name="navigate" size={26} color="#1E88E5" />
+                <View style={styles.snappedPuckHalo} />
+                <View style={styles.snappedPuckInner}>
+                  <Ionicons
+                    name="navigate"
+                    size={20}
+                    color="#FFFFFF"
+                    style={{ transform: [{ rotate: `${userHeading || 0}deg` }] }}
+                  />
+                </View>
               </View>
             </MarkerView>
           ) : null}
@@ -2199,12 +2388,15 @@ const MapScreen: React.FC = () => {
           currentInstruction={
             routeSteps[currentStepIndex]?.maneuver?.instruction
           }
-          distanceToNext={routeSteps[currentStepIndex]?.distance}
+          distanceToNext={
+            distanceToNextTurn ?? routeSteps[currentStepIndex]?.distance
+          }
           distanceToDestination={distanceToDestination || 0}
           estimatedTime={estimatedTimeRemaining}
           onEndNavigation={handleEndNavigation}
           onRecenter={handleRecenter}
           onCompassPress={handleCompassPress}
+          compassBearing={mapBearing}
           maneuverType={routeSteps[currentStepIndex]?.maneuver?.type}
           maneuverModifier={routeSteps[currentStepIndex]?.maneuver?.modifier}
           nextInstruction={
@@ -2294,6 +2486,7 @@ const MapScreen: React.FC = () => {
       {/* Filter Bottom Sheet - Rendered after restaurant sheet so it appears on top */}
       <FilterSheet
         ref={filterSheetRef}
+        categoryOptions={availableFoodCategories}
         onFiltersApplied={(filters) => {
           logger.log("[Map] Filters applied:", filters);
         }}
@@ -2583,8 +2776,34 @@ const styles = StyleSheet.create({
   },
   // Snapped puck for navigation stability
   snappedPuckContainer: {
-    width: 28,
-    height: 28,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: "rgba(30, 136, 229, 0.18)",
+    borderWidth: 1,
+    borderColor: "rgba(30, 136, 229, 0.35)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  snappedPuckHalo: {
+    position: "absolute",
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "rgba(0,0,0,0.12)",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.22,
+    shadowRadius: 5,
+    elevation: 7,
+  },
+  snappedPuckInner: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: "#1E88E5",
     alignItems: "center",
     justifyContent: "center",
   },

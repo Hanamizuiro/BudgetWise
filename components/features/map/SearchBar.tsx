@@ -80,7 +80,12 @@ export default function SearchBar({
   // Count active filters for badge
   const activeFilterCount = useMemo(() => {
     let count = 0;
-    if (activeFilters.dietary && activeFilters.dietary.length > 0) count++;
+    if (activeFilters.dietary && activeFilters.dietary.length > 0) {
+      count += activeFilters.dietary.length;
+    }
+    if (activeFilters.categories && activeFilters.categories.length > 0) {
+      count += activeFilters.categories.length;
+    }
     if (activeFilters.minRating && activeFilters.minRating > 0) count++;
     if (activeFilters.openNow) count++;
     return count;

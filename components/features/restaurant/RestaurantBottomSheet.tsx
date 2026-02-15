@@ -8,6 +8,7 @@ import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import {
     subscribeToDiningSpotsChanges,
+    subscribeToMenuItemsChanges,
     subscribeToReviewsChanges,
     unsubscribeChannel,
 } from "@/services/realtimeSync";
@@ -142,23 +143,43 @@ function RestaurantBottomSheet({
 
   const spotId = spot?.id;
 
+  const refreshSpotData = useCallback(async () => {
+    if (!spotId || !isMountedRef.current) return;
+
+    const freshSpot = await getDiningSpotById(spotId);
+    if (!freshSpot || !isMountedRef.current) return;
+
+    safeSetSpot(freshSpot);
+    if (onSpotUpdate) {
+      onSpotUpdate({ ...freshSpot, spot_type: "dining" });
+    }
+  }, [spotId, onSpotUpdate, safeSetSpot]);
+
   // Update local spot when initialSpot changes
   useEffect(() => {
-    if (initialSpot) {
-      // Update if spot doesn't exist, ID changed, or any property changed
-      if (
-        !spot ||
-        initialSpot.id !== spot.id ||
-        JSON.stringify(initialSpot) !== JSON.stringify(spot)
-      ) {
+    if (!initialSpot) return;
+    safeSetSpot((prevSpot) => {
+      if (!prevSpot || prevSpot.id !== initialSpot.id) {
         logger.log(
           "[RestaurantBottomSheet] Updating spot from props:",
           initialSpot.id,
         );
-        setSpot(initialSpot);
+        return initialSpot;
       }
-    }
-  }, [initialSpot, spot]);
+
+      // Prefer stable field comparisons over deep stringify to avoid JS thread cost.
+      const hasMeaningfulChange =
+        prevSpot.updated_at !== initialSpot.updated_at ||
+        prevSpot.average_rating !== initialSpot.average_rating ||
+        prevSpot.total_reviews !== initialSpot.total_reviews ||
+        prevSpot.min_price !== initialSpot.min_price ||
+        prevSpot.max_price !== initialSpot.max_price ||
+        prevSpot.image_url !== initialSpot.image_url ||
+        prevSpot.accepts_gcash !== initialSpot.accepts_gcash;
+
+      return hasMeaningfulChange ? initialSpot : prevSpot;
+    });
+  }, [initialSpot, safeSetSpot]);
 
   // Real-time synchronization: Refresh spot when admin updates it or when reviews change
   useEffect(() => {
@@ -184,20 +205,7 @@ function RestaurantBottomSheet({
             payload.eventType,
           );
 
-          // Fetch fresh data
-          const freshSpot = await getDiningSpotById(spotId);
-
-          // Check mount state again after async operation
-          if (!isMountedRef.current) return;
-
-          if (freshSpot) {
-            safeSetSpot(freshSpot);
-
-            // Notify parent with spot_type added
-            if (onSpotUpdate) {
-              onSpotUpdate({ ...freshSpot, spot_type: "dining" });
-            }
-          }
+          await refreshSpotData();
         }
       },
     );
@@ -218,25 +226,28 @@ function RestaurantBottomSheet({
           payload.eventType,
         );
 
-        // Fetch fresh data to get updated ratings
-        const freshSpot = await getDiningSpotById(spotId);
-
-        // Check mount state again after async operation
-        if (!isMountedRef.current) return;
-
-        if (freshSpot) {
-          // Update the spot with new ratings
-          safeSetSpot(freshSpot);
-
-          // Notify parent with spot_type added
-          if (onSpotUpdate) {
-            onSpotUpdate({ ...freshSpot, spot_type: "dining" });
-          }
-        }
+        await refreshSpotData();
       }
     });
 
-    realtimeChannelsRef.current = [diningSpotsChannel, reviewsChannel];
+    const menuItemsChannel = subscribeToMenuItemsChanges(async (payload) => {
+      const menuItem = (payload.new || payload.old) as
+        | { dining_spot_id: string }
+        | null;
+      if (menuItem && menuItem.dining_spot_id === spotId) {
+        logger.log(
+          "[RestaurantBottomSheet] Menu item changed, refreshing spot data:",
+          payload.eventType,
+        );
+        await refreshSpotData();
+      }
+    });
+
+    realtimeChannelsRef.current = [
+      diningSpotsChannel,
+      reviewsChannel,
+      menuItemsChannel,
+    ];
 
     // Cleanup subscriptions
     return () => {
@@ -246,15 +257,12 @@ function RestaurantBottomSheet({
       });
       realtimeChannelsRef.current = [];
     };
-  }, [spotId, onSpotUpdate, safeSetSpot]);
+  }, [spotId, refreshSpotData]);
 
-  if (!spot) {
-    return null;
-  }
-
-  const favorite = isFavorite(spot.id);
+  const favorite = spot ? isFavorite(spot.id) : false;
 
   const handleOpenFoodPanda = async () => {
+    if (!spot) return;
     // Check if spot has foodpanda_url (only DiningSpots have it)
     if (!("foodpanda_url" in spot) || !spot.foodpanda_url) return;
 
@@ -276,6 +284,7 @@ function RestaurantBottomSheet({
   };
 
   const handleToggleFavorite = async () => {
+    if (!spot) return;
     setIsTogglingFavorite(true);
     try {
       // Ensure spot has spot_type before toggling favorite
@@ -374,6 +383,10 @@ function RestaurantBottomSheet({
       setActiveTab("overview");
     }
   }, [tabs, activeTab, spot]);
+
+  if (!spot) {
+    return null;
+  }
 
   return (
     <>

@@ -637,6 +637,7 @@ export const getAvailableFoodCategories = async (): Promise<string[]> => {
  */
 export const getOwnedRestaurants = async (
   ownerOnly: boolean = false,
+  includeCollaborations: boolean = false,
 ): Promise<DiningSpot[]> => {
   try {
     const {
@@ -646,6 +647,8 @@ export const getOwnedRestaurants = async (
     logger.log(
       "[RestaurantService] getOwnedRestaurants called, ownerOnly:",
       ownerOnly,
+      "includeCollaborations:",
+      includeCollaborations,
       "user:",
       user?.id,
     );
@@ -714,7 +717,60 @@ export const getOwnedRestaurants = async (
       return [];
     }
 
-    return (data as DiningSpot[]) || [];
+    const ownedRestaurants = (data as DiningSpot[]) || [];
+
+    if (!includeCollaborations) {
+      return ownedRestaurants;
+    }
+
+    // Add restaurants where current user is an accepted collaborator.
+    const { data: collaborations, error: collabError } = await supabase
+      .from("restaurant_collaborators")
+      .select("dining_spot_id")
+      .eq("user_id", user.id)
+      .eq("status", "accepted");
+
+    if (collabError) {
+      logger.error(
+        "[RestaurantService] Error fetching collaborator restaurants:",
+        collabError,
+      );
+      return ownedRestaurants;
+    }
+
+    const collaboratorSpotIds = Array.from(
+      new Set(
+        (collaborations || [])
+          .map((c) => c.dining_spot_id)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    );
+
+    if (collaboratorSpotIds.length === 0) {
+      return ownedRestaurants;
+    }
+
+    const { data: collaboratorSpots, error: collaboratorSpotsError } =
+      await supabase
+        .from("dining_spots")
+        .select("*")
+        .in("id", collaboratorSpotIds);
+
+    if (collaboratorSpotsError) {
+      logger.error(
+        "[RestaurantService] Error fetching collaborator spot details:",
+        collaboratorSpotsError,
+      );
+      return ownedRestaurants;
+    }
+
+    const combinedById = new Map<string, DiningSpot>();
+    ownedRestaurants.forEach((spot) => combinedById.set(spot.id, spot));
+    (collaboratorSpots as DiningSpot[] | null)?.forEach((spot) =>
+      combinedById.set(spot.id, spot),
+    );
+
+    return Array.from(combinedById.values());
   } catch (error) {
     logger.error("[RestaurantService] Error in getOwnedRestaurants:", error);
     return [];

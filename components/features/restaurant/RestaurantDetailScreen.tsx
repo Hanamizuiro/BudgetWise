@@ -11,6 +11,8 @@ import { useFavorites } from "@/contexts/FavoritesContext";
 import { useMapFocus } from "@/contexts/MapFocusContext";
 import {
   subscribeToDiningSpotsChanges,
+  subscribeToMenuItemsChanges,
+  subscribeToReviewsChanges,
   unsubscribeChannel,
 } from "@/services/realtimeSync";
 import { DiningSpot, getDiningSpotById } from "@/services/restaurantService";
@@ -74,6 +76,7 @@ export default function RestaurantDetailScreen({
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
   const scrollViewRef = useRef<any>(null);
   const tabContentYRef = useRef(0);
+  const refreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Scroll animation
   const scrollY = useRef(new Animated.Value(0)).current;
@@ -148,6 +151,25 @@ export default function RestaurantDetailScreen({
       spot.id,
     );
 
+    const refreshSpotData = async () => {
+      const freshSpot = await getDiningSpotById(spot.id);
+      if (freshSpot && isMountedRef.current) {
+        setSpot(freshSpot);
+        if (onSpotUpdate) {
+          onSpotUpdate(freshSpot);
+        }
+      }
+    };
+
+    const scheduleRefresh = () => {
+      if (refreshTimeoutRef.current) {
+        clearTimeout(refreshTimeoutRef.current);
+      }
+      refreshTimeoutRef.current = setTimeout(() => {
+        refreshSpotData();
+      }, 300);
+    };
+
     // Subscribe to dining spots changes
     const diningSpotsChannel = subscribeToDiningSpotsChanges(
       async (payload) => {
@@ -159,28 +181,52 @@ export default function RestaurantDetailScreen({
             "[RestaurantDetailScreen] Spot updated, refreshing data:",
             payload.eventType,
           );
-
-          // Fetch fresh data
-          const freshSpot = await getDiningSpotById(spot.id);
-          if (freshSpot && isMountedRef.current) {
-            setSpot(freshSpot);
-
-            // Notify parent
-            if (onSpotUpdate) {
-              onSpotUpdate(freshSpot);
-            }
-          }
+          scheduleRefresh();
         }
       },
     );
 
-    realtimeChannelsRef.current = [diningSpotsChannel];
+    const reviewsChannel = subscribeToReviewsChanges((payload) => {
+      const review = (payload.new || payload.old) as
+        | { dining_spot_id: string }
+        | null;
+      if (review && review.dining_spot_id === spot.id) {
+        logger.log(
+          "[RestaurantDetailScreen] Review updated, refreshing data:",
+          payload.eventType,
+        );
+        scheduleRefresh();
+      }
+    });
+
+    const menuItemsChannel = subscribeToMenuItemsChanges((payload) => {
+      const menuItem = (payload.new || payload.old) as
+        | { dining_spot_id: string }
+        | null;
+      if (menuItem && menuItem.dining_spot_id === spot.id) {
+        logger.log(
+          "[RestaurantDetailScreen] Menu item updated, refreshing data:",
+          payload.eventType,
+        );
+        scheduleRefresh();
+      }
+    });
+
+    realtimeChannelsRef.current = [
+      diningSpotsChannel,
+      reviewsChannel,
+      menuItemsChannel,
+    ];
 
     // Cleanup subscriptions
     return () => {
       logger.log(
         "[RestaurantDetailScreen] Cleaning up real-time subscriptions",
       );
+      if (refreshTimeoutRef.current) {
+        clearTimeout(refreshTimeoutRef.current);
+        refreshTimeoutRef.current = null;
+      }
       realtimeChannelsRef.current.forEach((channel) => {
         unsubscribeChannel(channel);
       });

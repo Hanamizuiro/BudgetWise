@@ -38,6 +38,7 @@ import BottomSheet, {
   BottomSheetBackdrop,
   BottomSheetScrollView,
 } from "@gorhom/bottom-sheet";
+import * as Clipboard from "expo-clipboard";
 import * as Print from "expo-print";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Sharing from "expo-sharing";
@@ -53,6 +54,7 @@ import {
   Platform,
   RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Switch,
   Text,
@@ -117,6 +119,20 @@ export default function OwnerDashboardScreen() {
     return null;
   };
 
+  const isRestaurantOwnedByCurrentUser = useCallback(
+    (restaurant: RestaurantData | null): boolean => {
+      if (!restaurant || !user) return false;
+      if ("owner_id" in restaurant && typeof restaurant.owner_id === "string") {
+        return restaurant.owner_id === user.id;
+      }
+      return true;
+    },
+    [user],
+  );
+
+  const canManageOwnerSettings =
+    !isAdminMode && isRestaurantOwnedByCurrentUser(selectedRestaurant);
+
   const loadRestaurants = useCallback(async () => {
     if (!user) return;
 
@@ -131,18 +147,19 @@ export default function OwnerDashboardScreen() {
         return;
       }
 
-      // Owner mode: load restaurants owned by this user (using owner_id on dining_spots)
-      const ownedRestaurants = await getOwnedRestaurants(true);
+      // Owner mode: include both owned and collaborator stores.
+      const ownedRestaurants = await getOwnedRestaurants(true, true);
 
       if (ownedRestaurants.length > 0) {
+        const currentSelectedId = getRestaurantId(selectedRestaurant);
+        const activeRestaurant =
+          ownedRestaurants.find((r) => r.id === currentSelectedId) ||
+          ownedRestaurants[0];
         setRestaurants(ownedRestaurants);
-
-        if (!selectedRestaurant) {
-          setSelectedRestaurant(ownedRestaurants[0]);
-        }
+        setSelectedRestaurant(activeRestaurant);
 
         // Load visibility status for selected restaurant
-        const restaurantId = ownedRestaurants[0].id;
+        const restaurantId = activeRestaurant.id;
         if (restaurantId) {
           const { isVisible: visible } =
             await getDiningSpotVisibility(restaurantId);
@@ -158,9 +175,14 @@ export default function OwnerDashboardScreen() {
             favoritesCount: favCount,
           });
 
-          // Load collaborators
-          const collabs = await getCollaborators(restaurantId);
-          setCollaborators(collabs);
+          // Load collaborators only when the selected store is owned by the current user.
+          if (activeRestaurant.owner_id === user.id) {
+            const collabs = await getCollaborators(restaurantId);
+            setCollaborators(collabs);
+          } else {
+            setCollaborators([]);
+            setInviteCode(null);
+          }
         }
 
         setIsLoading(false);
@@ -236,6 +258,14 @@ export default function OwnerDashboardScreen() {
             totalReviews: reviewStats.total_reviews,
             favoritesCount: favCount,
           });
+
+          if (!isAdminMode && isRestaurantOwnedByCurrentUser(restaurant)) {
+            const collabs = await getCollaborators(restaurantId);
+            setCollaborators(collabs);
+          } else {
+            setCollaborators([]);
+            setInviteCode(null);
+          }
         } catch (error) {
           logger.error(
             "[OwnerDashboard] Error loading restaurant details:",
@@ -244,7 +274,7 @@ export default function OwnerDashboardScreen() {
         }
       }
     },
-    [],
+    [isAdminMode, isRestaurantOwnedByCurrentUser],
   );
 
   useEffect(() => {
@@ -252,6 +282,15 @@ export default function OwnerDashboardScreen() {
   }, [loadRestaurants]);
 
   const handleToggleVisibility = async () => {
+    if (!canManageOwnerSettings) {
+      haptics.warning();
+      showToast({
+        message: "Only the store owner can change visibility settings",
+        type: "warning",
+      });
+      return;
+    }
+
     const restaurantId = getRestaurantId(selectedRestaurant);
     if (!restaurantId) {
       haptics.warning();
@@ -289,6 +328,15 @@ export default function OwnerDashboardScreen() {
   };
 
   const handleDeleteStore = () => {
+    if (!canManageOwnerSettings) {
+      haptics.warning();
+      showToast({
+        message: "Only the store owner can delete this store",
+        type: "warning",
+      });
+      return;
+    }
+
     const restaurantId = getRestaurantId(selectedRestaurant);
     if (!restaurantId) return;
 
@@ -332,6 +380,15 @@ export default function OwnerDashboardScreen() {
   // Collaborator handlers - invite codes remain valid until owner regenerates
 
   const handleGenerateInviteCode = async () => {
+    if (!canManageOwnerSettings) {
+      haptics.warning();
+      showToast({
+        message: "Only the store owner can invite team members",
+        type: "warning",
+      });
+      return;
+    }
+
     const restaurantId = getRestaurantId(selectedRestaurant);
     if (!restaurantId) return;
 
@@ -358,6 +415,15 @@ export default function OwnerDashboardScreen() {
   };
 
   const handleRemoveCollaborator = (collab: Collaborator) => {
+    if (!canManageOwnerSettings) {
+      haptics.warning();
+      showToast({
+        message: "Only the store owner can remove team members",
+        type: "warning",
+      });
+      return;
+    }
+
     const restaurantId = getRestaurantId(selectedRestaurant);
     if (!restaurantId) return;
 
@@ -1387,7 +1453,8 @@ export default function OwnerDashboardScreen() {
           </View>
         ) : null}
 
-        {/* Visibility Toggle */}
+        {/* Visibility Toggle - Owner Only */}
+        {canManageOwnerSettings ? (
         <View style={[styles.card, { backgroundColor: colors.surface }]}>
           <ThemedText
             variant="body"
@@ -1448,6 +1515,7 @@ export default function OwnerDashboardScreen() {
             </View>
           )}
         </View>
+        ) : null}
 
         {/* Quick Actions */}
         <View style={styles.actionsGrid}>
@@ -1583,36 +1651,38 @@ export default function OwnerDashboardScreen() {
             </ThemedText>
           </SimplePressable>
 
-          <SimplePressable
-            style={[styles.actionCard, { backgroundColor: colors.surface }]}
-            onPress={() => safePush("/(owner)/edit-restaurant" as any)}
-          >
-            <View
-              style={[
-                styles.actionIconContainer,
-                { backgroundColor: "#F3E5F5" },
-              ]}
+          {canManageOwnerSettings ? (
+            <SimplePressable
+              style={[styles.actionCard, { backgroundColor: colors.surface }]}
+              onPress={() => safePush("/(owner)/edit-restaurant" as any)}
             >
-              <Ionicons name="create" size={28} color="#9C27B0" />
-            </View>
-            <ThemedText
-              variant="body"
-              weight="semiBold"
-              style={styles.actionTitle}
-            >
-              Edit Info
-            </ThemedText>
-            <ThemedText
-              variant="small"
-              color="secondary"
-              style={styles.actionSubtitle}
-            >
-              Store details
-            </ThemedText>
-          </SimplePressable>
+              <View
+                style={[
+                  styles.actionIconContainer,
+                  { backgroundColor: "#F3E5F5" },
+                ]}
+              >
+                <Ionicons name="create" size={28} color="#9C27B0" />
+              </View>
+              <ThemedText
+                variant="body"
+                weight="semiBold"
+                style={styles.actionTitle}
+              >
+                Edit Info
+              </ThemedText>
+              <ThemedText
+                variant="small"
+                color="secondary"
+                style={styles.actionSubtitle}
+              >
+                Store details
+              </ThemedText>
+            </SimplePressable>
+          ) : null}
 
           {/* Delete Store Button - Only for owners (not admin mode) */}
-          {!isAdminMode && (
+          {canManageOwnerSettings ? (
             <SimplePressable
               style={[styles.actionCard, { backgroundColor: colors.surface }]}
               onPress={handleDeleteStore}
@@ -1640,11 +1710,11 @@ export default function OwnerDashboardScreen() {
                 Remove permanently
               </ThemedText>
             </SimplePressable>
-          )}
+          ) : null}
         </View>
 
         {/* Collaborators Section - Only for owners */}
-        {!isAdminMode && selectedRestaurant ? (
+        {canManageOwnerSettings && selectedRestaurant ? (
           <View style={[styles.card, { backgroundColor: colors.surface }]}>
             <View style={styles.collaboratorHeader}>
               <ThemedText
@@ -1693,16 +1763,33 @@ export default function OwnerDashboardScreen() {
                   </ThemedText>
                 </View>
                 <SimplePressable
-                  onPress={() => {
-                    // Copy to clipboard would go here
+                  onPress={async () => {
+                    if (!inviteCode) return;
                     haptics.light();
+                    await Clipboard.setStringAsync(inviteCode);
                     showToast({
-                      message: `Code: ${inviteCode}`,
-                      type: "info",
+                      message: "Invite code copied",
+                      type: "success",
                       action: {
                         label: "Share",
-                        onPress: () => {
-                          // Share functionality
+                        onPress: async () => {
+                          try {
+                            await Share.share({
+                              message:
+                                "Join my store team on BudgetWise.\n\n" +
+                                `Invite code: ${inviteCode}\n\n` +
+                                "Open the app and go to Settings -> Join Store.",
+                            });
+                          } catch (error) {
+                            logger.error(
+                              "[Dashboard] Failed to share invite code:",
+                              error,
+                            );
+                            showToast({
+                              message: "Couldn't open share sheet",
+                              type: "error",
+                            });
+                          }
                         },
                       },
                     });

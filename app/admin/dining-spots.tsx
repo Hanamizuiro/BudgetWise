@@ -26,7 +26,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -233,34 +233,33 @@ export default function DiningSpotsScreen() {
   ): Promise<string | null> => {
     if (!localImageUri) return formData.image_url || null;
 
-    try {
-      const response = await fetch(localImageUri);
-      const blob = await response.blob();
-      const arrayBuffer = await new Response(blob).arrayBuffer();
+    const response = await fetch(localImageUri);
+    const blob = await response.blob();
+    const arrayBuffer = await new Response(blob).arrayBuffer();
 
-      const fileName = `dining-spots/${spotId}/${Date.now()}.jpg`;
+    const fileName = `dining-spots/${spotId}/${Date.now()}.jpg`;
 
-      const { error: uploadError } = await supabase.storage
-        .from("dining-spot-images")
-        .upload(fileName, arrayBuffer, {
-          contentType: "image/jpeg",
-          upsert: true,
-        });
+    const { error: uploadError } = await supabase.storage
+      .from("dining-spot-images")
+      .upload(fileName, arrayBuffer, {
+        contentType: "image/jpeg",
+        upsert: true,
+      });
 
-      if (uploadError) {
-        logger.error("[DiningSpots] Upload error:", uploadError);
-        return formData.image_url || null;
-      }
-
-      const { data: urlData } = supabase.storage
-        .from("dining-spot-images")
-        .getPublicUrl(fileName);
-
-      return urlData.publicUrl;
-    } catch (error) {
-      logger.error("[DiningSpots] Error uploading image:", error);
-      return formData.image_url || null;
+    if (uploadError) {
+      logger.error("[DiningSpots] Upload error:", uploadError);
+      throw new Error(uploadError.message || "Image upload failed");
     }
+
+    const { data: urlData } = supabase.storage
+      .from("dining-spot-images")
+      .getPublicUrl(fileName);
+
+    if (!urlData?.publicUrl) {
+      throw new Error("Failed to get uploaded image URL");
+    }
+
+    return urlData.publicUrl;
   };
 
   // Remove image
@@ -295,9 +294,21 @@ export default function DiningSpotsScreen() {
         // Upload image if there's a local image
         let finalImageUrl = formData.image_url || null;
         if (localImageUri) {
-          setIsUploadingImage(true);
-          finalImageUrl = await uploadImageToStorage(editingSpot.id);
-          setIsUploadingImage(false);
+          try {
+            setIsUploadingImage(true);
+            finalImageUrl = await uploadImageToStorage(editingSpot.id);
+          } catch (uploadError) {
+            logger.error("[DiningSpots] Image upload failed:", uploadError);
+            showAlert({
+              title: "Image Upload Failed",
+              message:
+                "Could not upload the image. Please check your connection and try again.",
+              buttons: [{ text: "OK" }],
+            });
+            return;
+          } finally {
+            setIsUploadingImage(false);
+          }
         }
 
         // Update existing spot (without owner_id - we'll handle that separately)
@@ -381,11 +392,25 @@ export default function DiningSpotsScreen() {
         if (newId) {
           // Upload image if there's a local image
           if (localImageUri) {
-            setIsUploadingImage(true);
-            const imageUrl = await uploadImageToStorage(newId);
-            setIsUploadingImage(false);
-            if (imageUrl) {
-              await updateDiningSpot(newId, { image_url: imageUrl });
+            try {
+              setIsUploadingImage(true);
+              const imageUrl = await uploadImageToStorage(newId);
+              if (imageUrl) {
+                await updateDiningSpot(newId, { image_url: imageUrl });
+              }
+            } catch (uploadError) {
+              logger.error(
+                "[DiningSpots] Image upload after create failed:",
+                uploadError,
+              );
+              showAlert({
+                title: "Image Upload Failed",
+                message:
+                  "Store was created, but image upload failed. You can re-upload by editing the store.",
+                buttons: [{ text: "OK" }],
+              });
+            } finally {
+              setIsUploadingImage(false);
             }
           }
 
@@ -495,17 +520,21 @@ export default function DiningSpotsScreen() {
     });
   };
 
-  const filteredSpots = spots.filter(
-    (spot) =>
-      spot.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      spot.food_category?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      spot.owner_info?.business_name
-        ?.toLowerCase()
-        .includes(searchQuery.toLowerCase()) ||
-      spot.owner_info?.owner_name
-        ?.toLowerCase()
-        .includes(searchQuery.toLowerCase()),
-  );
+  const normalizedSearchQuery = searchQuery.trim().toLowerCase();
+  const filteredSpots = useMemo(() => {
+    if (!normalizedSearchQuery) return spots;
+    return spots.filter(
+      (spot) =>
+        spot.name.toLowerCase().includes(normalizedSearchQuery) ||
+        spot.food_category?.toLowerCase().includes(normalizedSearchQuery) ||
+        spot.owner_info?.business_name
+          ?.toLowerCase()
+          .includes(normalizedSearchQuery) ||
+        spot.owner_info?.owner_name
+          ?.toLowerCase()
+          .includes(normalizedSearchQuery),
+    );
+  }, [spots, normalizedSearchQuery]);
 
   const renderSpot = ({ item }: { item: DiningSpotWithOwner }) => {
     const isVisible = visibilityStates[item.id] ?? item.is_visible !== false;

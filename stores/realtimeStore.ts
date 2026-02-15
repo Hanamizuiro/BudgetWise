@@ -1,12 +1,9 @@
 import {
-  RealtimePayload,
   subscribeToAdminUsersChanges,
   subscribeToAuditLogsChanges,
   subscribeToCampusServicesChanges,
   subscribeToDiningSpotsChanges,
   subscribeToFavorites,
-  subscribeToMenuCategoriesChanges,
-  subscribeToMenuItemsChanges,
   subscribeToOwnerRegistrationsChanges,
   subscribeToPriceReportsChanges,
   subscribeToReportsChanges,
@@ -150,32 +147,7 @@ export const useRealtimeStore = create<RealtimeState>((set, get) => ({
       });
     });
 
-    // 5. Menu Items & Categories
-    const menuItemsChannel = subscribeToMenuItemsChanges((payload: RealtimePayload) => {
-      logger.log("[RealtimeStore] Menu items change detected");
-      set({ 
-        lastEvent: { 
-          table: "menu_items", 
-          type: payload.eventType, 
-          timestamp: Date.now(),
-          payload: payload.new
-        } 
-      });
-    });
-
-    const menuCategoriesChannel = subscribeToMenuCategoriesChanges((payload: RealtimePayload) => {
-      logger.log("[RealtimeStore] Menu categories change detected");
-      set({ 
-        lastEvent: { 
-          table: "menu_sections", 
-          type: payload.eventType, 
-          timestamp: Date.now(),
-          payload: payload.new
-        } 
-      });
-    });
-
-    // 6. Collaborators (optional but good for admin reactivity)
+    // 5. Collaborators (optional but good for admin reactivity)
     // We only subscribe if we have a restaurant context, but here we can just add a placeholder 
     // or let it be handle manually if needed. 
     // Given the generic nature, we'll stop at global ones for now.
@@ -186,8 +158,6 @@ export const useRealtimeStore = create<RealtimeState>((set, get) => ({
       newChannels.set("global_dining_spots", diningSpotsChannel);
       newChannels.set("global_reviews", reviewsChannel);
       newChannels.set("global_favorites", favoritesChannel);
-      newChannels.set("global_menu_items", menuItemsChannel);
-      newChannels.set("global_menu_categories", menuCategoriesChannel);
       return { channels: newChannels, isConnected: true };
     });
   },

@@ -20,6 +20,7 @@ interface NavigationPanelProps {
   destinationName?: string;
   onRecenter?: () => void;
   onCompassPress?: () => void;
+  compassBearing?: number;
 }
 
 const stripHtml = (text?: string) => {
@@ -36,25 +37,29 @@ const getManeuverIcon = (type?: string, modifier?: string) => {
   }
 
   if (modifier) {
-    if (modifier.includes("left")) {
-      name = "arrow-back";
-    } else if (modifier.includes("right")) {
-      name = "arrow-forward";
-    } else if (modifier.includes("uturn")) {
-      name = "refresh";
-    } else if (modifier.includes("straight")) {
-      name = "arrow-up";
+    const normalized = modifier.toLowerCase();
+    if (normalized.includes("uturn")) {
+      rotation = 180;
+    } else if (normalized.includes("sharp left")) {
+      rotation = -120;
+    } else if (normalized.includes("sharp right")) {
+      rotation = 120;
+    } else if (normalized.includes("slight left")) {
+      rotation = -45;
+    } else if (normalized.includes("slight right")) {
+      rotation = 45;
+    } else if (normalized.includes("left")) {
+      rotation = -90;
+    } else if (normalized.includes("right")) {
+      rotation = 90;
+    } else if (normalized.includes("straight")) {
+      rotation = 0;
     }
   }
 
-  if (type === "turn") {
-    if (modifier === "slight left") {
-      name = "arrow-up";
-      rotation = -45;
-    } else if (modifier === "slight right") {
-      name = "arrow-up";
-      rotation = 45;
-    }
+  if (type === "roundabout") {
+    name = "refresh";
+    rotation = modifier?.toLowerCase().includes("left") ? -90 : 90;
   }
 
   return { name, rotation };
@@ -84,13 +89,14 @@ function NavigationPanel({
   destinationName,
   onRecenter,
   onCompassPress,
+  compassBearing = 0,
 }: NavigationPanelProps) {
   const { theme } = useTheme();
+  const bannerColor =
+    theme?.semantic?.navigation?.bannerBackground || "#0F6A3A";
 
   const formatDistance = (meters: number) => {
-    if (meters < 1000) {
-      return `${Math.round(meters)} m`;
-    }
+    if (meters < 1000) return `${(meters / 1000).toFixed(2)} km`;
     return `${(meters / 1000).toFixed(1)} km`;
   };
 
@@ -118,14 +124,19 @@ function NavigationPanel({
   }, [estimatedTime]);
 
   const maneuverIcon = getManeuverIcon(maneuverType, maneuverModifier);
+  const cleanedCurrentInstruction = stripHtml(currentInstruction) || "Continue";
+  const cleanedNextInstruction = stripHtml(nextInstruction);
+  const hasMenuButton = Boolean(onMenuPress);
+  const hasDestination = Boolean(destinationName);
+  const hasCompassControl = Boolean(onCompassPress);
+  const hasRecenterControl = Boolean(onRecenter);
+  const compassRotation = `${-compassBearing}deg`;
 
   // Show rerouting state
   if (isRerouting) {
     return (
-      <View style={styles.wrapper}>
-        <View
-          style={styles.reroutingBanner}
-        >
+      <View style={styles.wrapper} pointerEvents="box-none">
+        <View style={styles.reroutingBanner}>
           <Ionicons
             name="sync"
             size={22}
@@ -140,78 +151,82 @@ function NavigationPanel({
 
   return (
     <View style={styles.wrapper} pointerEvents="box-none">
-      {/* Top Banner - Instructions like Google Maps */}
       <View
-        style={[
-          styles.instructionBanner,
-          { backgroundColor: theme.semantic.navigation.bannerBackground },
-        ]}
+        style={[styles.instructionBanner, { backgroundColor: bannerColor }]}
         accessible={true}
         accessibilityRole="summary"
       >
-        <View style={styles.maneuverContainer}>
-          <Ionicons
-            name={maneuverIcon.name as any}
-            size={48}
-            color="#FFFFFF"
-            style={{ transform: [{ rotate: `${maneuverIcon.rotation}deg` }] }}
-          />
-        </View>
-        <View style={styles.instructionTextContainer}>
-          <Text
-            style={styles.instructionMainText}
-            numberOfLines={2}
-          >
-            {stripHtml(currentInstruction)}
-          </Text>
+        <View style={styles.instructionTopRow}>
+          <View style={styles.maneuverContainer}>
+            <Ionicons
+              name={maneuverIcon.name}
+              size={40}
+              color="#FFFFFF"
+              style={{ transform: [{ rotate: `${maneuverIcon.rotation}deg` }] }}
+            />
+          </View>
+
+          <View style={styles.instructionTextContainer}>
+            <Text style={styles.instructionMainText} numberOfLines={2}>
+              {cleanedCurrentInstruction}
+            </Text>
+            <Text style={styles.instructionSubText} numberOfLines={1}>
+              {distanceToNext > 0
+                ? `In ${formatDistance(distanceToNext)}`
+                : "Keep moving"}
+            </Text>
+          </View>
         </View>
       </View>
 
-      {/* Next Instruction Badge - Shows upcoming maneuver below the banner */}
-      {nextInstruction && (
+      {cleanedNextInstruction ? (
         <View style={styles.thenBadge}>
-
           <Ionicons
-            name={getNextManeuverIcon(nextInstruction)}
-            size={20}
-            color="#FFFFFF"
+            name={getNextManeuverIcon(cleanedNextInstruction)}
+            size={16}
+            color="#3C4043"
           />
           <Text style={styles.thenLabel} numberOfLines={1}>
-            {nextInstructionDistance != null && nextInstructionDistance > 0 && nextInstructionDistance < 1000
-              ? `In ${Math.round(nextInstructionDistance)} m`
-               : stripHtml(nextInstruction)}
+            {nextInstructionDistance != null && nextInstructionDistance > 0
+              ? `Then in ${formatDistance(nextInstructionDistance)}`
+              : "Then"}
           </Text>
         </View>
-      )}
+      ) : null}
 
-      {/* Controls: Compass and Recenter */}
       <View style={styles.controlsContainer} pointerEvents="box-none">
-        {onCompassPress && (
-            <SimplePressable
-                style={styles.controlButton}
-                onPress={onCompassPress}
-                {...buttonA11yProps("Compass", "Reset map orientation to North")}
-            >
-                <Ionicons name={"compass-outline" as any} size={28} color="#000000" />
-            </SimplePressable>
-        )}
-        {onRecenter && (
-            <SimplePressable
-                style={styles.controlButton}
-                onPress={onRecenter}
-                {...buttonA11yProps("Recenter", "Center map on your location")}
-            >
-                <Ionicons name={"locate" as any} size={28} color="#1E88E5" />
-            </SimplePressable>
-        )}
+        {hasCompassControl ? (
+          <SimplePressable
+            style={styles.controlButton}
+            onPress={onCompassPress}
+            {...buttonA11yProps(
+              "Compass",
+              "Align map with your travel direction",
+            )}
+          >
+            <Ionicons
+              name="compass-outline"
+              size={24}
+              color="#202124"
+              style={{ transform: [{ rotate: compassRotation }] }}
+            />
+          </SimplePressable>
+        ) : null}
+        {hasRecenterControl ? (
+          <SimplePressable
+            style={styles.controlButton}
+            onPress={onRecenter}
+            {...buttonA11yProps("Recenter", "Center map on your location")}
+          >
+            <Ionicons name="locate" size={24} color="#1A73E8" />
+          </SimplePressable>
+        ) : null}
       </View>
 
-      {/* Bottom Bar - ETA bar like Google Maps */}
       <View style={styles.bottomBar}>
-        {/* ETA Info */}
         <View style={styles.etaContainer}>
-          <View style={styles.etaHeader}>
-            {onMenuPress && (
+          <View style={styles.etaTopRow}>
+            {hasMenuButton ? (
               <SimplePressable
                 style={styles.menuButton}
                 onPress={onMenuPress}
@@ -219,17 +234,19 @@ function NavigationPanel({
               >
                 <Ionicons name="menu" size={24} color="#5F6368" />
               </SimplePressable>
-            )}
-            <Text style={styles.etaTime}>
-              {formatTime(estimatedTime)}
-            </Text>
+            ) : null}
+            <Text style={styles.etaTime}>{formatTime(estimatedTime)}</Text>
           </View>
           <Text style={styles.etaDetails}>
             {formatDistance(distanceToDestination)} • {arrivalTime}
           </Text>
+          {hasDestination ? (
+            <Text style={styles.destinationText} numberOfLines={1}>
+              to {destinationName}
+            </Text>
+          ) : null}
         </View>
 
-        {/* Exit Button */}
         <SimplePressable
           style={styles.endButton}
           onPress={onEndNavigation}
@@ -249,68 +266,75 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     zIndex: 100,
   },
-  // Dark green instruction banner at top - Google Maps style
   instructionBanner: {
-    paddingTop: 48,
-    paddingBottom: 20,
-    paddingHorizontal: 20,
-    flexDirection: "row",
-    alignItems: "center",
-    borderBottomLeftRadius: 16,
-    borderBottomRightRadius: 16,
+    paddingTop: 46,
+    paddingBottom: 16,
+    paddingHorizontal: 16,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 5,
+    shadowOpacity: 0.24,
+    shadowRadius: 8,
     elevation: 8,
-    minHeight: 120, // Ensure enough height for the large text
+    minHeight: 132,
+  },
+  instructionTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
   },
   maneuverContainer: {
-    width: 50,
-    height: 50,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: "rgba(255,255,255,0.14)",
     alignItems: "center",
     justifyContent: "center",
   },
   instructionTextContainer: {
     flex: 1,
-    marginLeft: 12,
+    marginLeft: 14,
     justifyContent: "center",
   },
   instructionMainText: {
-    // Large, prominent text
     color: "#FFFFFF",
-    fontSize: 28,
-    fontWeight: "bold",
-    letterSpacing: 0.5,
+    fontSize: 34,
+    lineHeight: 38,
+    fontWeight: "800",
+    letterSpacing: 0.2,
   },
-  // Floating "Then" small box
+  instructionSubText: {
+    marginTop: 4,
+    color: "rgba(255,255,255,0.92)",
+    fontSize: 16,
+    fontWeight: "700",
+  },
   thenBadge: {
     position: "absolute",
-    top: 130, // Positioned below the main banner
-    left: 20,
-    backgroundColor: "#263238", // Dark grey/blue
+    top: 142,
+    left: 16,
+    backgroundColor: "#FFFFFF",
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    gap: 6,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 3,
+    shadowOpacity: 0.16,
+    shadowRadius: 4,
     elevation: 4,
   },
   thenLabel: {
-    color: "#FFFFFF",
-    fontSize: 16,
-    fontWeight: "600",
+    color: "#202124",
+    fontSize: 14,
+    fontWeight: "700",
   },
-  // Controls Container (Compass + Recenter)
   controlsContainer: {
     position: "absolute",
     right: 16,
-    bottom: 110, // Above the bottom bar
+    bottom: 150,
     gap: 12,
     alignItems: "center",
   },
@@ -327,7 +351,6 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 5,
   },
-  // Bottom ETA bar - white background
   bottomBar: {
     position: "absolute",
     bottom: 24,
@@ -337,22 +360,22 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingVertical: 16,
-    paddingHorizontal: 20,
-    borderRadius: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 22,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.12,
     shadowRadius: 6,
     elevation: 10,
   },
   etaContainer: {
     flex: 1,
   },
-  etaHeader: {
+  etaTopRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: 10,
   },
   menuButton: {
     width: 36,
@@ -363,38 +386,52 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   etaTime: {
-    color: "#1B7D3D", // Google Maps Green
-    fontSize: 24,
-    fontWeight: "700",
+    color: "#137333",
+    fontSize: 22,
+    fontWeight: "800",
   },
   etaDetails: {
     color: "#5F6368",
-    fontSize: 15,
-    fontWeight: "500",
+    fontSize: 14,
+    fontWeight: "600",
     marginTop: 2,
   },
+  destinationText: {
+    marginTop: 2,
+    color: "#80868B",
+    fontSize: 12,
+    fontWeight: "600",
+  },
   endButton: {
-    backgroundColor: "#D32F2F", // Red
+    backgroundColor: "#D93025",
     paddingHorizontal: 24,
     paddingVertical: 12,
-    borderRadius: 24,
-    marginLeft: 16,
+    borderRadius: 999,
+    minWidth: 112,
+    alignItems: "center",
+    marginLeft: 14,
   },
   endButtonText: {
     color: "#FFFFFF",
-    fontSize: 16,
-    fontWeight: "700",
-    letterSpacing: 0.5,
+    fontSize: 18,
+    fontWeight: "800",
+    letterSpacing: 0.2,
   },
-  // Rerouting state
   reroutingBanner: {
+    marginTop: 40,
+    marginHorizontal: 16,
+    borderRadius: 16,
     backgroundColor: "#F57C00",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingTop: 50,
-    paddingBottom: 16,
-    paddingHorizontal: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.16,
+    shadowRadius: 6,
+    elevation: 5,
   },
   reroutingIcon: {
     marginRight: 10,

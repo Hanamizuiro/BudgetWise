@@ -12,6 +12,29 @@ import { loadPreferences } from "./preferencesService";
 import { DiningSpot } from "./restaurantService";
 import { supabase } from "./supabase";
 
+const RECOMMENDATION_QUERY_CACHE_TTL_MS = 45 * 1000;
+const recommendationQueryCache = new Map<
+  string,
+  { timestamp: number; data: unknown }
+>();
+
+function getCachedQueryResult<T>(key: string): T | null {
+  const cached = recommendationQueryCache.get(key);
+  if (!cached) return null;
+  if (Date.now() - cached.timestamp > RECOMMENDATION_QUERY_CACHE_TTL_MS) {
+    recommendationQueryCache.delete(key);
+    return null;
+  }
+  return cached.data as T;
+}
+
+function setCachedQueryResult<T>(key: string, data: T): void {
+  recommendationQueryCache.set(key, {
+    timestamp: Date.now(),
+    data,
+  });
+}
+
 // ============================================================================
 // Types
 // ============================================================================
@@ -109,6 +132,16 @@ async function fetchAllMenuItems(): Promise<
     spot_category?: string;
   })[]
 > {
+  const cached = getCachedQueryResult<
+    (MenuItem & {
+      spot_name: string;
+      spot_id: string;
+      spot_image?: string | null;
+      spot_category?: string;
+    })[]
+  >("all_menu_items");
+  if (cached) return cached;
+
   try {
     const { data, error } = await supabase
       .from("menu_items")
@@ -134,7 +167,7 @@ async function fetchAllMenuItems(): Promise<
       return [];
     }
 
-    return (data || []).map((item) => {
+    const transformed = (data || []).map((item) => {
       // Supabase returns relations as objects if many-to-one, but check array just in case
       let sectionName = "";
       if (item.menu_sections) {
@@ -155,6 +188,8 @@ async function fetchAllMenuItems(): Promise<
         section_name: sectionName,
       };
     });
+    setCachedQueryResult("all_menu_items", transformed);
+    return transformed;
   } catch (error) {
     logger.error("[MenuRecommendations] Exception fetching menu items:", error);
     return [];
@@ -234,6 +269,10 @@ export async function getPreferenceBasedMenuItems(
 export async function getBudgetFriendlyMenuItems(
   limit: number = 10,
 ): Promise<MenuRecommendation[]> {
+  const cacheKey = `budget_items_${limit}`;
+  const cached = getCachedQueryResult<MenuRecommendation[]>(cacheKey);
+  if (cached) return cached;
+
   try {
     const { data, error } = await supabase
       .from("menu_items")
@@ -270,7 +309,9 @@ export async function getBudgetFriendlyMenuItems(
     // Deduplicate by item ID
     const uniqueMap = new Map<string, MenuRecommendation>();
     recommendations.forEach((r) => uniqueMap.set(r.item.id, r));
-    return Array.from(uniqueMap.values());
+    const result = Array.from(uniqueMap.values());
+    setCachedQueryResult(cacheKey, result);
+    return result;
 
   } catch (error) {
     logger.error(
@@ -287,6 +328,10 @@ export async function getBudgetFriendlyMenuItems(
 export async function getPopularMenuItems(
   limit: number = 10,
 ): Promise<MenuRecommendation[]> {
+  const cacheKey = `popular_items_${limit}`;
+  const cached = getCachedQueryResult<MenuRecommendation[]>(cacheKey);
+  if (cached) return cached;
+
   try {
     const { data, error } = await supabase
       .from("menu_items")
@@ -325,7 +370,9 @@ export async function getPopularMenuItems(
     // Deduplicate by item ID
     const uniqueMap = new Map<string, MenuRecommendation>();
     recommendations.forEach((r) => uniqueMap.set(r.item.id, r));
-    return Array.from(uniqueMap.values());
+    const result = Array.from(uniqueMap.values());
+    setCachedQueryResult(cacheKey, result);
+    return result;
 
   } catch (error) {
     logger.error(

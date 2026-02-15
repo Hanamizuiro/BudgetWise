@@ -46,6 +46,7 @@ const mmkvStorage = {
 
 export interface SearchFilters {
   dietary?: ("vegetarian" | "vegan" | "gluten-free" | "halal")[];
+  categories?: string[];
   maxDistance?: number; // in km
   minRating?: number;
   openNow?: boolean;

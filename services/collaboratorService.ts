@@ -32,6 +32,9 @@ export interface InviteResult {
   error?: string;
 }
 
+const INVITE_CODE_LENGTH = 8;
+const MAX_CODE_GENERATION_ATTEMPTS = 10;
+
 // ============================================================================
 // Invite Management
 // ============================================================================
@@ -67,30 +70,31 @@ export const generateInviteCode = async (
       };
     }
 
-    // Check for existing pending invite
-    const { data: existingInvite } = await supabase
+    // Generate a unique 8-character code that is not currently active for other pending invites.
+    const code = await generateUniqueInviteCode();
+    if (!code) {
+      return {
+        success: false,
+        error: "Couldn't generate a unique invite code. Please try again.",
+      };
+    }
+
+    // Update all pending placeholder invites for this store, if any.
+    // This prevents stale duplicate pending rows from causing inconsistent behavior.
+    const { data: updatedPendingInvites, error: updateError } = await supabase
       .from("restaurant_collaborators")
-      .select("id, invite_code")
+      .update({ invite_code: code, invited_by: user.user.id })
       .eq("dining_spot_id", diningSpotId)
       .eq("status", "pending")
       .is("user_id", null)
-      .maybeSingle();
+      .select("id");
 
-    // Generate a unique 8-character code
-    const code = generateCode();
+    if (updateError) {
+      logger.error("[Collaborator] Failed to update pending invites:", updateError);
+      return { success: false, error: "Failed to generate invite" };
+    }
 
-    if (existingInvite) {
-      // Update existing pending invite with new code
-      const { error: updateError } = await supabase
-        .from("restaurant_collaborators")
-        .update({ invite_code: code })
-        .eq("id", existingInvite.id);
-
-      if (updateError) {
-        logger.error("[Collaborator] Failed to update invite:", updateError);
-        return { success: false, error: "Failed to generate invite" };
-      }
-
+    if (updatedPendingInvites && updatedPendingInvites.length > 0) {
       logger.info("[Collaborator] Invite code regenerated:", code);
       return { success: true, invite_code: code };
     }
@@ -136,6 +140,13 @@ export const acceptInvite = async (
     // This bypasses RLS issues by running as SECURITY DEFINER
     const normalizedCode = normalizeInviteCode(inviteCode);
 
+    if (normalizedCode.length !== INVITE_CODE_LENGTH) {
+      return {
+        success: false,
+        error: "Invite code must be exactly 8 characters",
+      };
+    }
+
     const { data, error } = await supabase.rpc("join_restaurant_team", {
       p_invite_code: normalizedCode,
     });
@@ -163,7 +174,15 @@ export const acceptInvite = async (
       success: boolean;
       restaurant_name?: string;
       error?: string;
-    };
+    } | null;
+
+    if (!result || typeof result.success !== "boolean") {
+      logger.error("[Collaborator] Invalid RPC payload:", data);
+      return {
+        success: false,
+        error: "Unable to validate invite response. Please try again.",
+      };
+    }
 
     if (!result.success) {
       return { success: false, error: result.error || "Failed to join team" };
@@ -259,7 +278,9 @@ export const getMyCollaborations = async (): Promise<
     }
 
     // Get dining spot details separately
-    const spotIds = collaborations.map((c) => c.dining_spot_id);
+    const spotIds = Array.from(
+      new Set(collaborations.map((c) => c.dining_spot_id)),
+    );
     const { data: spots, error: spotsError } = await supabase
       .from("dining_spots")
       .select("id, name, owner_id")
@@ -283,11 +304,18 @@ export const getMyCollaborations = async (): Promise<
       ownerProfiles?.map((p) => [p.id, p.full_name]) || [],
     );
 
-    return spots.map((s) => ({
-      id: s.id,
-      name: s.name,
-      owner_name: ownerMap.get(s.owner_id) || "Unknown",
-    }));
+    const uniqueBySpot = new Map(
+      spots.map((s) => [
+        s.id,
+        {
+          id: s.id,
+          name: s.name,
+          owner_name: ownerMap.get(s.owner_id) || "Unknown",
+        },
+      ]),
+    );
+
+    return Array.from(uniqueBySpot.values());
   } catch (error) {
     logger.error("[Collaborator] Error fetching collaborations:", error);
     return [];
@@ -311,12 +339,16 @@ export const removeCollaborator = async (
     // Get the collaborator details
     const { data: collab, error: fetchError } = await supabase
       .from("restaurant_collaborators")
-      .select("user_id, invited_by")
+      .select("user_id, invited_by, dining_spot_id")
       .eq("id", collaboratorId)
       .maybeSingle();
 
     if (fetchError || !collab) {
       return { success: false, error: "Collaborator not found" };
+    }
+
+    if (collab.dining_spot_id !== diningSpotId) {
+      return { success: false, error: "Collaborator does not belong to this store" };
     }
 
     // Get the store owner
@@ -373,7 +405,8 @@ export const leaveCollaboration = async (
       .from("restaurant_collaborators")
       .delete()
       .eq("dining_spot_id", diningSpotId)
-      .eq("user_id", user.user.id);
+      .eq("user_id", user.user.id)
+      .eq("status", "accepted");
 
     if (error) {
       logger.error("[Collaborator] Failed to leave collaboration:", error);
@@ -387,10 +420,6 @@ export const leaveCollaboration = async (
     return { success: false, error: "An unexpected error occurred" };
   }
 };
-
-// ============================================================================
-// Access Check
-// ============================================================================
 
 /**
  * Check if current user has access to a dining spot
@@ -437,10 +466,33 @@ export const hasStoreAccess = async (
 const generateCode = (): string => {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let code = "";
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < INVITE_CODE_LENGTH; i++) {
     code += chars.charAt(Math.floor(Math.random() * chars.length));
   }
   return code;
+};
+
+const generateUniqueInviteCode = async (): Promise<string | null> => {
+  for (let attempt = 0; attempt < MAX_CODE_GENERATION_ATTEMPTS; attempt += 1) {
+    const candidate = generateCode();
+    const { data, error } = await supabase
+      .from("restaurant_collaborators")
+      .select("id")
+      .eq("invite_code", candidate)
+      .eq("status", "pending")
+      .maybeSingle();
+
+    if (error) {
+      logger.error("[Collaborator] Failed checking invite-code uniqueness:", error);
+      return null;
+    }
+
+    if (!data) {
+      return candidate;
+    }
+  }
+
+  return null;
 };
 
 const normalizeInviteCode = (value: string): string =>

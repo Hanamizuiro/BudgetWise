@@ -161,34 +161,33 @@ export default function EditRestaurantScreen() {
   ): Promise<string | null> => {
     if (!localImageUri) return getValidImageUrl(formData.image_url) || null;
 
-    try {
-      const response = await fetch(localImageUri);
-      const blob = await response.blob();
-      const arrayBuffer = await new Response(blob).arrayBuffer();
+    const response = await fetch(localImageUri);
+    const blob = await response.blob();
+    const arrayBuffer = await new Response(blob).arrayBuffer();
 
-      const fileName = `restaurants/${restaurantId}/${Date.now()}.jpg`;
+    const fileName = `restaurants/${restaurantId}/${Date.now()}.jpg`;
 
-      const { error: uploadError } = await supabase.storage
-        .from("dining-spot-images")
-        .upload(fileName, arrayBuffer, {
-          contentType: "image/jpeg",
-          upsert: true,
-        });
+    const { error: uploadError } = await supabase.storage
+      .from("dining-spot-images")
+      .upload(fileName, arrayBuffer, {
+        contentType: "image/jpeg",
+        upsert: true,
+      });
 
-      if (uploadError) {
-        logger.error("[EditRestaurant] Upload error:", uploadError);
-        return getValidImageUrl(formData.image_url) || null;
-      }
-
-      const { data: urlData } = supabase.storage
-        .from("dining-spot-images")
-        .getPublicUrl(fileName);
-
-      return urlData.publicUrl;
-    } catch (error) {
-      logger.error("[EditRestaurant] Error uploading image:", error);
-      return getValidImageUrl(formData.image_url) || null;
+    if (uploadError) {
+      logger.error("[EditRestaurant] Upload error:", uploadError);
+      throw new Error(uploadError.message || "Image upload failed");
     }
+
+    const { data: urlData } = supabase.storage
+      .from("dining-spot-images")
+      .getPublicUrl(fileName);
+
+    if (!urlData?.publicUrl) {
+      throw new Error("Failed to get uploaded image URL");
+    }
+
+    return urlData.publicUrl;
   };
 
   const removeImage = () => {
@@ -242,10 +241,23 @@ export default function EditRestaurantScreen() {
     setIsSaving(true);
 
     try {
+      const manualImageUrl = getValidImageUrl(formData.image_url.trim());
+
       // Upload image if a local image was selected
-      let imageUrl = getValidImageUrl(formData.image_url);
+      let imageUrl = manualImageUrl;
       if (localImageUri) {
-        imageUrl = await uploadImageToStorage(restaurant.id);
+        try {
+          imageUrl = await uploadImageToStorage(restaurant.id);
+        } catch (uploadError) {
+          logger.error("[EditRestaurant] Upload failed:", uploadError);
+          showAlert({
+            title: "Image Upload Failed",
+            message:
+              "Could not upload the image. Please check your connection and try again.",
+            buttons: [{ text: "OK" }],
+          });
+          return;
+        }
       }
 
       const result = await updateDiningSpot(restaurant.id, {
@@ -264,6 +276,10 @@ export default function EditRestaurantScreen() {
 
       if (result.success) {
         setLocalImageUri(null); // Clear local image on success
+        setFormData((prev) => ({
+          ...prev,
+          image_url: imageUrl || "",
+        }));
         showAlert({
           title: "Success",
           message: "Restaurant information updated successfully",

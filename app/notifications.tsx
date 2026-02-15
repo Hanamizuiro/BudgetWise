@@ -14,11 +14,16 @@ import {
   markNotificationAsRead,
   UserNotification,
 } from "@/services/notificationService";
+import {
+  subscribeToUserNotifications,
+  unsubscribeChannel,
+} from "@/services/realtimeSync";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
+import { RealtimeChannel } from "@supabase/supabase-js";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
@@ -57,6 +62,21 @@ export default function NotificationsScreen() {
   useEffect(() => {
     loadNotifications();
   }, [loadNotifications]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+
+    let channel: RealtimeChannel | null = null;
+    channel = subscribeToUserNotifications(user.id, () => {
+      loadNotifications();
+    });
+
+    return () => {
+      if (channel) {
+        unsubscribeChannel(channel);
+      }
+    };
+  }, [user?.id, loadNotifications]);
 
   const handleNotificationPress = async (notification: UserNotification) => {
     haptics.light();

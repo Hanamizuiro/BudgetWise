@@ -251,6 +251,10 @@ export function subscribeToUserNotifications(userId: string, callback: RealtimeC
   );
 }
 
+export function subscribeToStoreUpdates(callback: RealtimeCallback) {
+  return subscribeToTable("store_updates", "store_updates_changes", callback);
+}
+
 export function subscribeToCollaboratorChanges(diningSpotId: string, callback: RealtimeCallback) {
   return subscribeToTable(
     "restaurant_collaborators",

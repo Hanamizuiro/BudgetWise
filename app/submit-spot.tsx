@@ -125,34 +125,33 @@ export default function SubmitSpotScreen() {
   ): Promise<string | null> => {
     if (!localImageUri) return null;
 
-    try {
-      const response = await fetch(localImageUri);
-      const blob = await response.blob();
-      const arrayBuffer = await new Response(blob).arrayBuffer();
+    const response = await fetch(localImageUri);
+    const blob = await response.blob();
+    const arrayBuffer = await new Response(blob).arrayBuffer();
 
-      const fileName = `submissions/${submissionId}/${Date.now()}.jpg`;
+    const fileName = `submissions/${submissionId}/${Date.now()}.jpg`;
 
-      const { error: uploadError } = await supabase.storage
-        .from("dining-spot-images")
-        .upload(fileName, arrayBuffer, {
-          contentType: "image/jpeg",
-          upsert: true,
-        });
+    const { error: uploadError } = await supabase.storage
+      .from("dining-spot-images")
+      .upload(fileName, arrayBuffer, {
+        contentType: "image/jpeg",
+        upsert: true,
+      });
 
-      if (uploadError) {
-        logger.error("[SubmitSpot] Upload error:", uploadError);
-        return null;
-      }
-
-      const { data: urlData } = supabase.storage
-        .from("dining-spot-images")
-        .getPublicUrl(fileName);
-
-      return urlData.publicUrl;
-    } catch (error) {
-      logger.error("[SubmitSpot] Error uploading image:", error);
-      return null;
+    if (uploadError) {
+      logger.error("[SubmitSpot] Upload error:", uploadError);
+      throw new Error(uploadError.message || "Image upload failed");
     }
+
+    const { data: urlData } = supabase.storage
+      .from("dining-spot-images")
+      .getPublicUrl(fileName);
+
+    if (!urlData?.publicUrl) {
+      throw new Error("Failed to get uploaded image URL");
+    }
+
+    return urlData.publicUrl;
   };
 
   const _removeImage = () => {
@@ -223,7 +222,20 @@ export default function SubmitSpotScreen() {
     if (localImageUri) {
       // Generate a temporary ID for the upload path
       const tempId = `temp_${Date.now()}`;
-      imageUrl = await uploadImageToStorage(tempId);
+      try {
+        imageUrl = await uploadImageToStorage(tempId);
+      } catch (uploadError) {
+        logger.error("[SubmitSpot] Image upload failed:", uploadError);
+        setIsSaving(false);
+        haptics.error();
+        showAlert({
+          title: "Image Upload Failed",
+          message:
+            "Could not upload your image. Please try again before submitting.",
+          buttons: [{ text: "OK" }],
+        });
+        return;
+      }
     }
 
     const submissionData = {

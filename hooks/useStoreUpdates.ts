@@ -8,11 +8,15 @@
 
 import {
   getUnreadStoreUpdates,
-  getUnreadUpdateCount,
   UserStoreUpdate,
 } from "@/services/storeUpdateService";
+import {
+  subscribeToStoreUpdates,
+  unsubscribeChannel,
+} from "@/services/realtimeSync";
 import { useCallback, useEffect, useState } from "react";
 import { AppState, AppStateStatus } from "react-native";
+import { RealtimeChannel } from "@supabase/supabase-js";
 
 interface UseStoreUpdatesResult {
   updates: UserStoreUpdate[];
@@ -40,10 +44,8 @@ export function useStoreUpdates(userId: string | null): UseStoreUpdatesResult {
 
     setIsLoading(true);
     try {
-      const [fetchedUpdates, count] = await Promise.all([
-        getUnreadStoreUpdates(userId),
-        getUnreadUpdateCount(userId),
-      ]);
+      const fetchedUpdates = await getUnreadStoreUpdates(userId);
+      const count = fetchedUpdates.filter((update) => !update.isRead).length;
 
       setUpdates(fetchedUpdates);
       setUnreadCount(count);
@@ -74,6 +76,8 @@ export function useStoreUpdates(userId: string | null): UseStoreUpdatesResult {
   useEffect(() => {
     if (userId) {
       fetchUpdates();
+    } else {
+      setHasCheckedOnMount(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]); // Only depend on userId - fetchUpdates changes on hasCheckedOnMount which we don't want to trigger re-fetch
@@ -94,6 +98,23 @@ export function useStoreUpdates(userId: string | null): UseStoreUpdatesResult {
 
     return () => {
       subscription.remove();
+    };
+  }, [userId, fetchUpdates]);
+
+  // Refresh updates when store_updates table receives new rows
+  useEffect(() => {
+    if (!userId) return;
+
+    let channel: RealtimeChannel | null = null;
+    channel = subscribeToStoreUpdates((payload) => {
+      if (payload.eventType !== "INSERT") return;
+      fetchUpdates();
+    });
+
+    return () => {
+      if (channel) {
+        unsubscribeChannel(channel);
+      }
     };
   }, [userId, fetchUpdates]);
 

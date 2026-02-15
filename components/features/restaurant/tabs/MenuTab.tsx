@@ -82,6 +82,7 @@ export default function MenuTab({
 
   // Real-time sync refs
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
+  const menuItemIdsRef = useRef<Set<string>>(new Set());
 
   const fetchMenu = useCallback(async () => {
     let isMounted = true;
@@ -93,6 +94,9 @@ export default function MenuTab({
 
       if (!isMounted) return;
       setMenuCategories(menu);
+      menuItemIdsRef.current = new Set(
+        menu.flatMap((category) => category.items.map((item) => item.id)),
+      );
 
       // Load variants for items that have them - OPTIMIZED: Batch loading
       const variantsMap: Record<string, MenuItemVariant[]> = {};
@@ -282,8 +286,12 @@ export default function MenuTab({
         "[MenuTab] Menu item variant changed, refreshing menu:",
         payload.eventType,
       );
-      // Refresh menu when variants are added/updated/deleted
-      fetchMenu();
+      const variant = (payload.new || payload.old) as
+        | { menu_item_id: string }
+        | null;
+      if (variant && menuItemIdsRef.current.has(variant.menu_item_id)) {
+        fetchMenu();
+      }
     });
 
     realtimeChannelsRef.current = [

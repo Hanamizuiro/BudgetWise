@@ -9,7 +9,9 @@ import { TIMING } from "@/constants/config";
 import { useDebounce } from "@/hooks/useDebounce";
 import { isOnline } from "@/services/networkDetector";
 import {
+  subscribeToCampusServicesChanges,
   subscribeToDiningSpotsChanges,
+  subscribeToMenuItemsChanges,
   subscribeToReviewsChanges,
   unsubscribeChannel,
 } from "@/services/realtimeSync";
@@ -75,6 +77,7 @@ export function useMapData(options: UseMapDataOptions): UseMapDataReturn {
   // Refs for real-time subscriptions
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
   const fetchSpotsRef = useRef<() => Promise<void>>(() => Promise.resolve());
+  const refreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Combine dining spots and campus services into unified spots with spot_type
   const allSpots = useMemo((): UnifiedSpot[] => {
@@ -137,7 +140,6 @@ export function useMapData(options: UseMapDataOptions): UseMapDataReturn {
   const fetchSpots = useCallback(async () => {
     logger.log("[MapData] Fetching spots with filters:", {
       maxBudget,
-      budgetString: budget,
       hasUser: !!userId,
       showCampusServices,
     });
@@ -176,7 +178,7 @@ export function useMapData(options: UseMapDataOptions): UseMapDataReturn {
         logger.error("[MapData] Fallback also failed:", fallbackError);
       }
     }
-  }, [maxBudget, budget, userId, userLocationRef, showCampusServices]);
+  }, [maxBudget, userId, userLocationRef, showCampusServices]);
 
   // Keep ref updated with latest fetchSpots
   useEffect(() => {
@@ -191,21 +193,51 @@ export function useMapData(options: UseMapDataOptions): UseMapDataReturn {
   // Real-time synchronization
   useEffect(() => {
     logger.log("[MapData] Setting up real-time subscriptions");
+    const scheduleRefresh = () => {
+      if (refreshTimeoutRef.current) {
+        clearTimeout(refreshTimeoutRef.current);
+      }
+      refreshTimeoutRef.current = setTimeout(() => {
+        fetchSpotsRef.current();
+      }, 300);
+    };
 
     const diningSpotsChannel = subscribeToDiningSpotsChanges((payload) => {
       logger.log("[MapData] Food spot changed, refreshing:", payload.eventType);
-      fetchSpotsRef.current();
+      scheduleRefresh();
     });
 
     const reviewsChannel = subscribeToReviewsChanges((payload) => {
       logger.log("[MapData] Review changed, refreshing:", payload.eventType);
-      fetchSpotsRef.current();
+      scheduleRefresh();
     });
 
-    realtimeChannelsRef.current = [diningSpotsChannel, reviewsChannel];
+    const campusServicesChannel = subscribeToCampusServicesChanges((payload) => {
+      logger.log(
+        "[MapData] Campus service changed, refreshing:",
+        payload.eventType,
+      );
+      scheduleRefresh();
+    });
+
+    const menuItemsChannel = subscribeToMenuItemsChanges((payload) => {
+      logger.log("[MapData] Menu item changed, refreshing:", payload.eventType);
+      scheduleRefresh();
+    });
+
+    realtimeChannelsRef.current = [
+      diningSpotsChannel,
+      reviewsChannel,
+      campusServicesChannel,
+      menuItemsChannel,
+    ];
 
     return () => {
       logger.log("[MapData] Cleaning up real-time subscriptions");
+      if (refreshTimeoutRef.current) {
+        clearTimeout(refreshTimeoutRef.current);
+        refreshTimeoutRef.current = null;
+      }
       realtimeChannelsRef.current.forEach((channel) => {
         unsubscribeChannel(channel);
       });

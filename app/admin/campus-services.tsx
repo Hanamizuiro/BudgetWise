@@ -300,34 +300,33 @@ export default function CampusServicesScreen() {
   ): Promise<string | null> => {
     if (!localImageUri) return formData.image_url || null;
 
-    try {
-      const response = await fetch(localImageUri);
-      const blob = await response.blob();
-      const arrayBuffer = await new Response(blob).arrayBuffer();
+    const response = await fetch(localImageUri);
+    const blob = await response.blob();
+    const arrayBuffer = await new Response(blob).arrayBuffer();
 
-      const fileName = `campus-services/${serviceId}/${Date.now()}.jpg`;
+    const fileName = `campus-services/${serviceId}/${Date.now()}.jpg`;
 
-      const { error: uploadError } = await supabase.storage
-        .from("dining-spot-images")
-        .upload(fileName, arrayBuffer, {
-          contentType: "image/jpeg",
-          upsert: true,
-        });
+    const { error: uploadError } = await supabase.storage
+      .from("dining-spot-images")
+      .upload(fileName, arrayBuffer, {
+        contentType: "image/jpeg",
+        upsert: true,
+      });
 
-      if (uploadError) {
-        logger.error("[CampusServices] Upload error:", uploadError);
-        return formData.image_url || null;
-      }
-
-      const { data: urlData } = supabase.storage
-        .from("dining-spot-images")
-        .getPublicUrl(fileName);
-
-      return urlData.publicUrl;
-    } catch (error) {
-      logger.error("[CampusServices] Error uploading image:", error);
-      return formData.image_url || null;
+    if (uploadError) {
+      logger.error("[CampusServices] Upload error:", uploadError);
+      throw new Error(uploadError.message || "Image upload failed");
     }
+
+    const { data: urlData } = supabase.storage
+      .from("dining-spot-images")
+      .getPublicUrl(fileName);
+
+    if (!urlData?.publicUrl) {
+      throw new Error("Failed to get uploaded image URL");
+    }
+
+    return urlData.publicUrl;
   };
 
   const removeImage = () => {
@@ -374,8 +373,16 @@ export default function CampusServicesScreen() {
 
       // If editing, use existing ID; if creating, we'll upload after creation
       if (editingService && localImageUri) {
-        // Upload image for existing service
-        imageUrl = await uploadImageToStorage(editingService.id);
+        try {
+          imageUrl = await uploadImageToStorage(editingService.id);
+        } catch (uploadError) {
+          logger.error("[CampusServices] Image upload failed:", uploadError);
+          showToast({
+            message: "Image upload failed. Please try again.",
+            type: "error",
+          });
+          return;
+        }
       }
 
       // Build the service_category string
@@ -421,10 +428,22 @@ export default function CampusServicesScreen() {
 
         // If we created a new service and have a local image, upload it now
         if (result.success && result.id && localImageUri) {
-          const uploadedUrl = await uploadImageToStorage(result.id);
-          if (uploadedUrl) {
-            // Update the service with the uploaded image URL
-            await updateCampusService(result.id, { image_url: uploadedUrl });
+          try {
+            const uploadedUrl = await uploadImageToStorage(result.id);
+            if (uploadedUrl) {
+              // Update the service with the uploaded image URL
+              await updateCampusService(result.id, { image_url: uploadedUrl });
+            }
+          } catch (uploadError) {
+            logger.error(
+              "[CampusServices] Image upload after creation failed:",
+              uploadError,
+            );
+            showToast({
+              message:
+                "Service was created, but image upload failed. You can re-upload it by editing the service.",
+              type: "error",
+            });
           }
         }
       }

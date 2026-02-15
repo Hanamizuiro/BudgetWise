@@ -171,7 +171,7 @@ export default function SalesLoggerScreen() {
         setPendingSalesCount(pendingCount);
       } else {
         // Owner mode: first try to load owned restaurants directly
-        const ownedRestaurants = await getOwnedRestaurants(true);
+        const ownedRestaurants = await getOwnedRestaurants(true, true);
 
         if (ownedRestaurants.length > 0) {
           const selectedRestaurant = ownedRestaurants[0];
