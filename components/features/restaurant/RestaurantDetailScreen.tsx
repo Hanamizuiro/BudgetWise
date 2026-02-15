@@ -1,5 +1,5 @@
 import OptimizedImage from "@/components/common/OptimizedImage";
-import { SchoolYearBadge } from "@/components/common/SchoolYearBadge";
+import ReportModal from "@/components/common/ReportModal";
 import MenuTab from "@/components/features/restaurant/tabs/MenuTab";
 import OverviewTab from "@/components/features/restaurant/tabs/OverviewTab";
 import ReviewsTab from "@/components/features/restaurant/tabs/ReviewsTab";
@@ -34,7 +34,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 // Header animation constants
-const HEADER_MAX_HEIGHT = 280;
+const HEADER_MAX_HEIGHT = 220;
 const HEADER_MIN_HEIGHT = 120;
 const HEADER_SCROLL_DISTANCE = HEADER_MAX_HEIGHT - HEADER_MIN_HEIGHT;
 
@@ -70,6 +70,7 @@ export default function RestaurantDetailScreen({
   const [refreshKey, setRefreshKey] = useState(0);
   const [spot, setSpot] = useState<DiningSpot>(initialSpot);
   const [isTogglingFavorite, setIsTogglingFavorite] = useState(false);
+  const [reportModalVisible, setReportModalVisible] = useState(false);
 
   // Refs for async safety
   const isMountedRef = useRef(true);
@@ -492,46 +493,70 @@ export default function RestaurantDetailScreen({
               </Text>
               {!isCampusService && (
                 <View style={styles.verificationBadge}>
-                  <SchoolYearBadge variant="compact" size="small" showInfo />
+                  <Ionicons name="checkmark-circle" size={14} color="#fff" />
+                  <Text style={styles.verificationText}>SY 25-26</Text>
                 </View>
               )}
             </View>
+          </View>
 
-            <View style={styles.headerActions}>
-              {spot.foodpanda_url ? (
-                <SimplePressable
-                  style={[
-                    styles.actionButton,
-                    styles.foodpandaButton,
-                    theme.shadows.sm,
-                  ]}
-                  onPress={handleOpenFoodPanda}
-                >
-                  <Ionicons name="fast-food" size={20} color="#fff" />
-                </SimplePressable>
-              ) : null}
+          <View style={styles.actionRow}>
+            <SimplePressable
+              style={[styles.actionCard, { backgroundColor: theme.colors.surface }]}
+              onPress={handleToggleFavorite}
+              disabled={isTogglingFavorite}
+            >
+              {isTogglingFavorite ? (
+                <ActivityIndicator size="small" color={theme.colors.primary} />
+              ) : (
+                <Ionicons
+                  name={favorite ? "heart" : "heart-outline"}
+                  size={24}
+                  color={favorite ? "#FF4444" : theme.colors.textSecondary}
+                />
+              )}
+              <Text style={[styles.actionLabel, { color: theme.colors.textSecondary }]}>
+                {favorite ? "Saved" : "Save"}
+              </Text>
+            </SimplePressable>
+
+            <SimplePressable
+              style={[styles.actionCard, { backgroundColor: theme.colors.surface }]}
+              onPress={handleNavigate}
+            >
+              <Ionicons
+                name="navigate-outline"
+                size={24}
+                color={theme.colors.textSecondary}
+              />
+              <Text style={[styles.actionLabel, { color: theme.colors.textSecondary }]}>
+                Directions
+              </Text>
+            </SimplePressable>
+
+            <SimplePressable
+              style={[styles.actionCard, { backgroundColor: theme.colors.surface }]}
+              onPress={() => setReportModalVisible(true)}
+            >
+              <Ionicons
+                name="flag-outline"
+                size={24}
+                color={theme.colors.textSecondary}
+              />
+              <Text style={[styles.actionLabel, { color: theme.colors.textSecondary }]}>
+                Report
+              </Text>
+            </SimplePressable>
+
+            {spot.foodpanda_url ? (
               <SimplePressable
-                style={[
-                  styles.actionButton,
-                  { backgroundColor: theme.colors.surface },
-                ]}
-                onPress={handleToggleFavorite}
-                disabled={isTogglingFavorite}
+                style={[styles.actionCard, { backgroundColor: theme.colors.surface }]}
+                onPress={handleOpenFoodPanda}
               >
-                {isTogglingFavorite ? (
-                  <ActivityIndicator
-                    size="small"
-                    color={theme.colors.primary}
-                  />
-                ) : (
-                  <Ionicons
-                    name={favorite ? "heart" : "heart-outline"}
-                    size={24}
-                    color={favorite ? "#FF4444" : theme.colors.textSecondary}
-                  />
-                )}
+                <Ionicons name="fast-food-outline" size={24} color="#D70F64" />
+                <Text style={[styles.actionLabel, { color: "#D70F64" }]}>Order</Text>
               </SimplePressable>
-            </View>
+            ) : null}
           </View>
         </View>
 
@@ -672,37 +697,6 @@ export default function RestaurantDetailScreen({
         <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
       </SimplePressable>
 
-      {/* Floating Locate Button */}
-      <View
-        style={[
-          styles.floatingButtonContainer,
-          { paddingBottom: insets.bottom + 16 },
-        ]}
-      >
-        <SimplePressable
-          style={[
-            styles.floatingLocateButton,
-            { backgroundColor: theme.colors.primary },
-            theme.shadows.lg,
-          ]}
-          onPress={handleNavigate}
-        >
-          <Ionicons
-            name="navigate"
-            size={20}
-            color={theme.colors.textInverse}
-          />
-          <Text
-            style={[
-              styles.floatingButtonText,
-              { color: theme.colors.textInverse },
-            ]}
-          >
-            Locate on Map
-          </Text>
-        </SimplePressable>
-      </View>
-
       <ReviewForm
         visible={reviewFormVisible}
         restaurantId={spot.id}
@@ -713,6 +707,14 @@ export default function RestaurantDetailScreen({
           setEditingReview(null);
         }}
         onSuccess={handleReviewSuccess}
+      />
+
+      <ReportModal
+        visible={reportModalVisible}
+        onClose={() => setReportModalVisible(false)}
+        targetType="restaurant"
+        targetId={spot.id}
+        targetName={spot.name}
       />
     </View>
   );
@@ -831,33 +833,45 @@ const styles = StyleSheet.create({
     marginTop: 0,
     marginBottom: 8,
     alignSelf: "flex-start",
-    backgroundColor: "rgba(0,0,0,0.05)",
+    backgroundColor: "#43A047",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
     paddingHorizontal: 12, // Pill
     paddingVertical: 6,
     borderRadius: 100,
   },
-  headerActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
+  verificationText: {
+    color: "#fff",
+    fontSize: 13,
+    fontWeight: "700",
+    letterSpacing: 0.5,
   },
-  actionButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+  actionRow: {
+    flexDirection: "row",
+    gap: 12,
+    width: "100%",
+    marginBottom: 8,
+  },
+  actionCard: {
+    flex: 1,
+    height: 72,
+    borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",
-    // Background color handled in JSX or use a default here that works for light mode, but better to override in component
-    backgroundColor: "white",
-    // Premium Shadow
+    gap: 6,
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 2,
+    borderWidth: 1,
+    borderColor: "rgba(0,0,0,0.03)",
   },
-  foodpandaButton: {
-    backgroundColor: "#D70F64",
+  actionLabel: {
+    fontSize: 12,
+    fontWeight: "600",
+    letterSpacing: 0.2,
   },
   detailMetaRow: {
     flexDirection: "row",

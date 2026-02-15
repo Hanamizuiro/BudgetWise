@@ -240,7 +240,7 @@ export default function DiningSpotsScreen() {
     const fileName = `dining-spots/${spotId}/${Date.now()}.jpg`;
 
     const { error: uploadError } = await supabase.storage
-      .from("dining-spot-images")
+      .from("restaurant-images")
       .upload(fileName, arrayBuffer, {
         contentType: "image/jpeg",
         upsert: true,
@@ -252,7 +252,7 @@ export default function DiningSpotsScreen() {
     }
 
     const { data: urlData } = supabase.storage
-      .from("dining-spot-images")
+      .from("restaurant-images")
       .getPublicUrl(fileName);
 
     if (!urlData?.publicUrl) {

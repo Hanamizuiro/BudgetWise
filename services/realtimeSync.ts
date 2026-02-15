@@ -25,8 +25,8 @@ export interface RealtimePayload<T = any> {
 
 export type RealtimeCallback<T = any> = (payload: RealtimePayload<T>) => void;
 
-interface DebouncedFunction<T extends (...args: any[]) => any> {
-  (...args: Parameters<T>): void;
+interface CallbackDispatcher<T extends (...args: any[]) => any> {
+  enqueue: (...args: Parameters<T>) => void;
   cancel: () => void;
 }
 
@@ -34,9 +34,9 @@ interface DebouncedFunction<T extends (...args: any[]) => any> {
 // Internal State & Helpers
 // ============================================================================
 
-const channelDebouncedCallbacks = new Map<
+const channelCallbackDispatchers = new Map<
   RealtimeChannel,
-  DebouncedFunction<(...args: any[]) => any>
+  CallbackDispatcher<(...args: any[]) => any>
 >();
 const channelMetadata = new Map<
   RealtimeChannel,
@@ -100,28 +100,62 @@ function shouldSkipDuplicateEvent(fingerprint: string): boolean {
   return !!lastSeenAt && now - lastSeenAt < EVENT_DEDUP_WINDOW_MS;
 }
 
-function debounce<T extends (...args: any[]) => any>(
+/**
+ * Dispatches the first event immediately, then batches follow-up events
+ * during the cooldown window and flushes them in order.
+ *
+ * This keeps UI updates snappy while avoiding event loss from trailing-only
+ * debounce behavior.
+ */
+function createRealtimeDispatcher<T extends (...args: any[]) => any>(
   func: T,
   delay: number,
-): DebouncedFunction<T> {
+): CallbackDispatcher<T> {
   let timeoutId: ReturnType<typeof setTimeout> | null = null;
+  let isCoolingDown = false;
+  let queuedArgs: Array<Parameters<T>> = [];
 
-  const debouncedFn = (...args: Parameters<T>) => {
-    if (timeoutId) clearTimeout(timeoutId);
-    timeoutId = setTimeout(() => {
-      func(...args);
+  const flushQueue = () => {
+    if (queuedArgs.length === 0) {
+      isCoolingDown = false;
       timeoutId = null;
-    }, delay);
+      return;
+    }
+
+    const nextBatch = queuedArgs;
+    queuedArgs = [];
+
+    for (const args of nextBatch) {
+      func(...args);
+    }
+
+    timeoutId = setTimeout(flushQueue, delay);
   };
 
-  debouncedFn.cancel = () => {
+  const enqueue = (...args: Parameters<T>) => {
+    if (!isCoolingDown) {
+      func(...args);
+      isCoolingDown = true;
+      timeoutId = setTimeout(flushQueue, delay);
+      return;
+    }
+
+    queuedArgs.push(args);
+  };
+
+  const cancel = () => {
     if (timeoutId) {
       clearTimeout(timeoutId);
       timeoutId = null;
     }
+    queuedArgs = [];
+    isCoolingDown = false;
   };
 
-  return debouncedFn as DebouncedFunction<T>;
+  return {
+    enqueue,
+    cancel,
+  };
 }
 
 /**
@@ -138,7 +172,10 @@ export function subscribeToTable<T = any>(
     `[RealtimeSync] Subscribing to ${tableName} changes (${uniqueChannelName})`,
   );
 
-  const debouncedCallback = debounce(callback, TIMING.DEBOUNCE_DELAY);
+  const callbackDispatcher = createRealtimeDispatcher(
+    callback,
+    TIMING.DEBOUNCE_DELAY,
+  );
 
   const channel = supabase
     .channel(uniqueChannelName)
@@ -171,7 +208,7 @@ export function subscribeToTable<T = any>(
           table: tableName,
         };
 
-        debouncedCallback(realtimePayload);
+        callbackDispatcher.enqueue(realtimePayload);
       },
     )
     .subscribe((status, err) => {
@@ -191,7 +228,7 @@ export function subscribeToTable<T = any>(
       }
     });
 
-  channelDebouncedCallbacks.set(channel, debouncedCallback);
+  channelCallbackDispatchers.set(channel, callbackDispatcher);
   channelMetadata.set(channel, {
     tableName,
     baseChannelName: channelName,
@@ -312,10 +349,10 @@ export function subscribeToSalesTransactionsChanges(callback: RealtimeCallback) 
 export async function unsubscribeChannel(channel: RealtimeChannel | null) {
   if (!channel) return;
 
-  const debouncedCallback = channelDebouncedCallbacks.get(channel);
-  if (debouncedCallback) {
-    debouncedCallback.cancel();
-    channelDebouncedCallbacks.delete(channel);
+  const callbackDispatcher = channelCallbackDispatchers.get(channel);
+  if (callbackDispatcher) {
+    callbackDispatcher.cancel();
+    channelCallbackDispatchers.delete(channel);
   }
 
   try {

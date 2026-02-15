@@ -174,7 +174,7 @@ export const getDiningSpots = async (
   let query = supabase
     .from("dining_spots")
     .select(
-      "id, name, description, latitude, longitude, address, food_category, image_url, average_rating, total_reviews, price_range_text, min_price, max_price, is_visible, phone, accepts_gcash, created_at, updated_at",
+      "id, name, description, latitude, longitude, address, food_category, image_url, average_rating, total_reviews, price_range_text, min_price, max_price, is_visible, phone, website, hours, foodpanda_url, accepts_gcash, created_at, updated_at",
     );
 
   query = query.or("is_visible.eq.true,is_visible.is.null");

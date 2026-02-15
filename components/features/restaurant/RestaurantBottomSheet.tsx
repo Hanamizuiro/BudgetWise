@@ -170,11 +170,29 @@ function RestaurantBottomSheet({
       // Prefer stable field comparisons over deep stringify to avoid JS thread cost.
       const hasMeaningfulChange =
         prevSpot.updated_at !== initialSpot.updated_at ||
+        prevSpot.name !== initialSpot.name ||
+        prevSpot.description !== initialSpot.description ||
+        prevSpot.address !== initialSpot.address ||
+        ("food_category" in prevSpot ? prevSpot.food_category : undefined) !==
+          ("food_category" in initialSpot
+            ? initialSpot.food_category
+            : undefined) ||
         prevSpot.average_rating !== initialSpot.average_rating ||
         prevSpot.total_reviews !== initialSpot.total_reviews ||
         prevSpot.min_price !== initialSpot.min_price ||
         prevSpot.max_price !== initialSpot.max_price ||
         prevSpot.image_url !== initialSpot.image_url ||
+        prevSpot.logo_image !== initialSpot.logo_image ||
+        prevSpot.phone !== initialSpot.phone ||
+        prevSpot.email !== initialSpot.email ||
+        prevSpot.website !== initialSpot.website ||
+        prevSpot.hours !== initialSpot.hours ||
+        ("foodpanda_url" in prevSpot
+          ? prevSpot.foodpanda_url
+          : undefined) !==
+          ("foodpanda_url" in initialSpot
+            ? initialSpot.foodpanda_url
+            : undefined) ||
         prevSpot.accepts_gcash !== initialSpot.accepts_gcash;
 
       return hasMeaningfulChange ? initialSpot : prevSpot;

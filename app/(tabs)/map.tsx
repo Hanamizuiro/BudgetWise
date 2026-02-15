@@ -20,6 +20,7 @@ import { pathToGeoJSON } from "@/services/astarPathfinding";
 import { getDirections as getMapboxDirections } from "@/services/mapboxDirections";
 import { isOnline } from "@/services/networkDetector";
 import {
+  subscribeToCampusServicesChanges,
   subscribeToDiningSpotsChanges,
   subscribeToMenuItemsChanges,
   subscribeToReviewsChanges,
@@ -29,6 +30,7 @@ import {
   CampusService,
   DiningSpot,
   getCampusServicesForMap,
+  getDiningSpots,
   getDiningSpotsOffline,
 } from "@/services/restaurantService";
 import { useMapLayerStore, useMapStyleURL, useSearchStore } from "@/stores";
@@ -217,6 +219,7 @@ const MapScreen: React.FC = () => {
   const { showFoodSpots, showCampusServices, show3DBuildings } =
     useMapLayerStore();
   const activeFilters = useSearchStore((s) => s.activeFilters);
+  const setActiveFilters = useSearchStore((s) => s.setActiveFilters);
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null); // GPS accuracy in meters
   const [userHeading, setUserHeading] = useState<number | null>(null); // Compass heading
   const [isRerouting, setIsRerouting] = useState(false); // Show rerouting state
@@ -248,7 +251,9 @@ const MapScreen: React.FC = () => {
 
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
   const isMountedRef = useRef(true);
-  const fetchSpotsRef = useRef<() => Promise<void>>(() => Promise.resolve());
+  const fetchSpotsRef = useRef<(forceFresh?: boolean) => Promise<void>>(() =>
+    Promise.resolve(),
+  );
   const realtimeRefreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
@@ -278,12 +283,19 @@ const MapScreen: React.FC = () => {
   const lastSpeedRef = useRef<number>(0); // meters per second
   const etaSmoothingRef = useRef<number | null>(null);
   const lastRerouteTimeRef = useRef<number>(0); // Timestamp of last reroute to prevent spam
+  const arrivalAlertSuppressedRef = useRef(false); // Prevent repeated "arrived" alerts while still near destination
+  const lastArrivalDestinationIdRef = useRef<string | null>(null);
+  const arrivalHitCountRef = useRef(0); // Require consecutive near-destination hits to avoid premature alerts
   const smoothedHeadingRef = useRef<number | null>(null); // Smoothed heading for camera rotation
   const filterSheetRef = useRef<FilterSheetRef>(null); // Filter bottom sheet ref
   const compassRotation = useRef(new RNAnimated.Value(0)).current; // Compass icon rotation
   const REROUTE_COOLDOWN = 5000; // 5 seconds between reroutes
   const REROUTE_THRESHOLD = 30; // 30 meters deviation triggers reroute (tighter than before)
-  const ARRIVAL_THRESHOLD = 15; // 15 meters to consider arrived at destination
+  const ARRIVAL_THRESHOLD = 9; // Remaining route distance threshold (meters)
+  const ARRIVAL_STRAIGHT_THRESHOLD = 7; // Straight-line threshold to destination (meters)
+  const ARRIVAL_REARM_DISTANCE = 20; // Must move this far from destination before alert can show again
+  const ARRIVAL_ACCURACY_MAX = 18; // Ignore arrival trigger when GPS accuracy is too poor
+  const ARRIVAL_REQUIRED_HITS = 2; // Consecutive GPS updates inside strict threshold before showing alert
   const HEADING_SMOOTHING_ALPHA = 0.3; // Heading smoothing factor (lower = smoother)
 
   const sheetRef = useRef<BottomSheet>(null);
@@ -412,6 +424,33 @@ const MapScreen: React.FC = () => {
     activeFilters,
     isSpotOpenNow,
   ]);
+
+  // Keep persisted category filters in sync with live category options.
+  // When admins rename/remove categories, stale selected filters can hide all spots.
+  useEffect(() => {
+    const selectedCategories = activeFilters.categories;
+    if (!selectedCategories || selectedCategories.length === 0) return;
+
+    const availableCategorySet = new Set(
+      availableFoodCategories.map((category) => category.toLowerCase()),
+    );
+    const nextSelectedCategories = selectedCategories.filter((category) =>
+      availableCategorySet.has(category.toLowerCase()),
+    );
+
+    if (nextSelectedCategories.length === selectedCategories.length) return;
+
+    logger.log("[Map] Reconciling stale category filters after realtime update", {
+      previous: selectedCategories,
+      next: nextSelectedCategories,
+    });
+
+    setActiveFilters({
+      ...activeFilters,
+      categories:
+        nextSelectedCategories.length > 0 ? nextSelectedCategories : undefined,
+    });
+  }, [activeFilters, availableFoodCategories, setActiveFilters]);
 
   // Calculate spot counts for toggle badges
   const _spotCounts = useMemo(() => {
@@ -621,15 +660,19 @@ const MapScreen: React.FC = () => {
         alpha *= 0.75;
       }
 
-      // Minimum movement threshold - ignore micro-movements (GPS noise)
-      // This is the key to preventing jitter when standing still or moving slowly
-      const MIN_MOVEMENT_THRESHOLD = 2; // meters
+      // Stationary lock: ignore GPS drift when user is effectively still.
+      // Use an accuracy-aware threshold instead of a fixed number so noisy GPS
+      // doesn't move the puck around while stationary.
+      const baseThreshold = 3.5; // meters
+      const accuracyAdjustedThreshold = accuracy
+        ? Math.max(baseThreshold, Math.min(accuracy * 0.45, 12))
+        : baseThreshold;
+      const isLikelyStationary = actualSpeed < 0.45;
 
-      if (distanceMoved < MIN_MOVEMENT_THRESHOLD && actualSpeed < 0.5) {
-        // User is essentially stationary - don't update position
-        // BUG FIX: Do NOT update lastRawLocationRef here!
-        // We want to keep the old reference so distance accumulates until it passes the threshold.
-        // lastRawLocationRef.current = { ...rawLocation, timestamp: now };
+      if (isLikelyStationary && distanceMoved < accuracyAdjustedThreshold) {
+        // Keep the current rendered position and refresh raw reference so
+        // noise doesn't accumulate into artificial movement.
+        lastRawLocationRef.current = { ...rawLocation, timestamp: now };
         return smoothedLocationRef.current;
       }
 
@@ -914,23 +957,72 @@ const MapScreen: React.FC = () => {
                   // Update distance from route for UI/rerouting
                   setDistanceFromRoute(routeDeviation);
 
+                  const currentDestination = navigationDestinationRef.current;
+                  const straightLineToDestination = currentDestination
+                    ? calculateDistance(
+                        smoothedLocation.latitude,
+                        smoothedLocation.longitude,
+                        currentDestination.latitude,
+                        currentDestination.longitude,
+                      )
+                    : null;
+                  const gpsAccuracyMeters = loc.coords.accuracy ?? Number.POSITIVE_INFINITY;
+                  const isWithinStrictArrivalZone = Boolean(
+                    currentDestination &&
+                      straightLineToDestination !== null &&
+                      remainingDistance < ARRIVAL_THRESHOLD &&
+                      straightLineToDestination < ARRIVAL_STRAIGHT_THRESHOLD &&
+                      gpsAccuracyMeters <= ARRIVAL_ACCURACY_MAX,
+                  );
+
+                  // Re-arm arrival prompt only after user moves away from destination.
+                  if (
+                    currentDestination &&
+                    lastArrivalDestinationIdRef.current === currentDestination.id &&
+                    (remainingDistance > ARRIVAL_REARM_DISTANCE ||
+                      (straightLineToDestination !== null &&
+                        straightLineToDestination > ARRIVAL_REARM_DISTANCE))
+                  ) {
+                    arrivalAlertSuppressedRef.current = false;
+                    arrivalHitCountRef.current = 0;
+                  }
+
+                  if (!isWithinStrictArrivalZone) {
+                    arrivalHitCountRef.current = 0;
+                  }
+
                   // Check for arrival at destination (like Google Maps)
                   if (
-                    navigationDestinationRef.current &&
-                    remainingDistance < ARRIVAL_THRESHOLD
+                    currentDestination &&
+                    isWithinStrictArrivalZone &&
+                    (!arrivalAlertSuppressedRef.current ||
+                      lastArrivalDestinationIdRef.current !== currentDestination.id)
                   ) {
+                    arrivalHitCountRef.current += 1;
+                    if (arrivalHitCountRef.current < ARRIVAL_REQUIRED_HITS) {
+                      return;
+                    }
+
+                    arrivalHitCountRef.current = 0;
+                    arrivalAlertSuppressedRef.current = true;
+                    lastArrivalDestinationIdRef.current = currentDestination.id;
                     logger.log(
                       "[Map] Arrived at destination:",
-                      navigationDestinationRef.current.name,
+                      currentDestination.name,
                     );
                     haptics.success();
                     showAlert({
                       title: "You've Arrived! 🎉",
-                      message: `You have arrived at ${navigationDestinationRef.current.name}`,
+                      message: `You have arrived at ${currentDestination.name}`,
                       buttons: [
                         {
                           text: "End Navigation",
                           onPress: () => {
+                            isNavigatingRef.current = false;
+                            navigationDestinationRef.current = null;
+                            arrivalAlertSuppressedRef.current = false;
+                            lastArrivalDestinationIdRef.current = null;
+                            arrivalHitCountRef.current = 0;
                             setIsNavigating(false);
                             setRouteGeoJSON(null);
                             setFullRouteGeometry(null);
@@ -948,7 +1040,16 @@ const MapScreen: React.FC = () => {
                             });
                           },
                         },
-                        { text: "Continue", style: "cancel" },
+                        {
+                          text: "Continue",
+                          style: "cancel",
+                          onPress: () => {
+                            arrivalAlertSuppressedRef.current = true;
+                            lastArrivalDestinationIdRef.current =
+                              currentDestination.id;
+                            arrivalHitCountRef.current = 0;
+                          },
+                        },
                       ],
                     });
                     return; // Stop processing this update
@@ -1107,12 +1208,13 @@ const MapScreen: React.FC = () => {
 
   // Fetch data based on budget changes
   // Note: Using userLocationRef instead of userLocation state to avoid refetching on every location update
-  const fetchSpots = useCallback(async () => {
+  const fetchSpots = useCallback(async (forceFresh: boolean = false) => {
     const userId = user?.id;
 
     logger.log("[Map] Fetching spots with filters:", {
       maxBudget,
       hasUser: !!userId,
+      forceFresh,
     });
 
     try {
@@ -1121,7 +1223,9 @@ const MapScreen: React.FC = () => {
 
       // Fetch both dining spots and campus services in parallel
       const [diningData, servicesData] = await Promise.all([
-        getDiningSpotsOffline(maxBudget, "none", userLocationRef.current),
+        forceFresh && isOnline()
+          ? getDiningSpots(maxBudget, "none", userLocationRef.current)
+          : getDiningSpotsOffline(maxBudget, "none", userLocationRef.current),
         getCampusServicesForMap(),
       ]);
 
@@ -1163,12 +1267,88 @@ const MapScreen: React.FC = () => {
   // Using ref to avoid recreating subscriptions when fetchSpots changes
   useEffect(() => {
     logger.log("[Map] Setting up real-time subscriptions");
+    const shouldIncludeDiningSpot = (spot: DiningSpot) => {
+      if (spot.is_visible === false) return false;
+      if (maxBudget && maxBudget > 0) {
+        return (
+          spot.min_price !== null &&
+          spot.min_price !== undefined &&
+          spot.min_price <= maxBudget
+        );
+      }
+      return true;
+    };
+
+    const applyDiningSpotRealtimeChange = (payload: {
+      eventType: "INSERT" | "UPDATE" | "DELETE";
+      new: DiningSpot | null;
+      old: DiningSpot | null;
+    }) => {
+      const targetId = payload.new?.id || payload.old?.id;
+      if (!targetId) return;
+
+      setDiningSpots((prevSpots) => {
+        const existingIndex = prevSpots.findIndex((spot) => spot.id === targetId);
+
+        if (payload.eventType === "DELETE") {
+          if (existingIndex === -1) return prevSpots;
+          return prevSpots.filter((spot) => spot.id !== targetId);
+        }
+
+        if (!payload.new) return prevSpots;
+
+        const existingSpot =
+          existingIndex >= 0 ? prevSpots[existingIndex] : undefined;
+        const mergedSpot = {
+          ...existingSpot,
+          ...payload.new,
+        } as DiningSpot;
+
+        if (!shouldIncludeDiningSpot(mergedSpot)) {
+          if (existingIndex === -1) return prevSpots;
+          return prevSpots.filter((spot) => spot.id !== targetId);
+        }
+
+        if (existingIndex === -1) {
+          return [mergedSpot, ...prevSpots];
+        }
+
+        const nextSpots = [...prevSpots];
+        nextSpots[existingIndex] = mergedSpot;
+        return nextSpots;
+      });
+
+      setSelectedSpot((prevSpot) => {
+        if (!prevSpot || prevSpot.id !== targetId || prevSpot.spot_type !== "dining") {
+          return prevSpot;
+        }
+
+        if (payload.eventType === "DELETE") {
+          return null;
+        }
+
+        if (!payload.new) return prevSpot;
+
+        const mergedSelectedSpot = {
+          ...prevSpot,
+          ...payload.new,
+          spot_type: "dining" as const,
+        };
+
+        if (!shouldIncludeDiningSpot(mergedSelectedSpot as DiningSpot)) {
+          return null;
+        }
+
+        return mergedSelectedSpot;
+      });
+    };
+
     const scheduleRealtimeRefresh = () => {
       if (realtimeRefreshTimeoutRef.current) {
         clearTimeout(realtimeRefreshTimeoutRef.current);
       }
       realtimeRefreshTimeoutRef.current = setTimeout(() => {
-        fetchSpotsRef.current();
+        fetchSpotsRef.current(true);
       }, 300);
     };
 
@@ -1178,6 +1358,11 @@ const MapScreen: React.FC = () => {
         "[Map] Food spot changed, refreshing data:",
         payload.eventType,
       );
+      applyDiningSpotRealtimeChange({
+        eventType: payload.eventType,
+        new: payload.new as DiningSpot | null,
+        old: payload.old as DiningSpot | null,
+      });
       scheduleRealtimeRefresh();
     });
 
@@ -1192,10 +1377,19 @@ const MapScreen: React.FC = () => {
       scheduleRealtimeRefresh();
     });
 
+    const campusServicesChannel = subscribeToCampusServicesChanges((payload) => {
+      logger.log(
+        "[Map] Campus service changed, refreshing data:",
+        payload.eventType,
+      );
+      scheduleRealtimeRefresh();
+    });
+
     realtimeChannelsRef.current = [
       diningSpotsChannel,
       reviewsChannel,
       menuItemsChannel,
+      campusServicesChannel,
     ];
 
     // Cleanup subscriptions on unmount
@@ -1210,7 +1404,7 @@ const MapScreen: React.FC = () => {
       });
       realtimeChannelsRef.current = [];
     };
-  }, []); // Empty deps - subscriptions created once, use ref for latest callback
+  }, [maxBudget]); // Re-subscribe when base budget dataset changes
 
   // **OPTIMIZED: Ultra-responsive marker press handler**
   const handleMarkerPress = useCallback(
@@ -1740,6 +1934,9 @@ const MapScreen: React.FC = () => {
 
       // Apply the route - defined before use in alert callback
       const applyRoute = () => {
+        arrivalAlertSuppressedRef.current = false;
+        lastArrivalDestinationIdRef.current = null;
+        arrivalHitCountRef.current = 0;
         setRouteSteps(steps);
         setCurrentStepIndex(0);
         setTotalRouteDistance(totalDistance);
@@ -1921,6 +2118,11 @@ const MapScreen: React.FC = () => {
 
   // End navigation mode
   const handleEndNavigation = useCallback(() => {
+    arrivalAlertSuppressedRef.current = false;
+    lastArrivalDestinationIdRef.current = null;
+    arrivalHitCountRef.current = 0;
+    isNavigatingRef.current = false;
+    navigationDestinationRef.current = null;
     setRouteGeoJSON(null);
     setFullRouteGeometry(null);
     setRouteSteps([]);

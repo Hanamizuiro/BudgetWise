@@ -168,7 +168,7 @@ export default function EditRestaurantScreen() {
     const fileName = `restaurants/${restaurantId}/${Date.now()}.jpg`;
 
     const { error: uploadError } = await supabase.storage
-      .from("dining-spot-images")
+      .from("restaurant-images")
       .upload(fileName, arrayBuffer, {
         contentType: "image/jpeg",
         upsert: true,
@@ -180,7 +180,7 @@ export default function EditRestaurantScreen() {
     }
 
     const { data: urlData } = supabase.storage
-      .from("dining-spot-images")
+      .from("restaurant-images")
       .getPublicUrl(fileName);
 
     if (!urlData?.publicUrl) {
@@ -371,6 +371,12 @@ export default function EditRestaurantScreen() {
           <Ionicons name="close" size={28} color={theme.colors.text} />
         </SimplePressable>
       </View>
+      <View
+        style={[
+          styles.headerSubtleDivider,
+          { backgroundColor: theme.colors.backgroundSecondary },
+        ]}
+      />
 
       {/* Form - matching submit-spot structure */}
       <ScrollView
@@ -791,8 +797,11 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
       justifyContent: "space-between",
       paddingHorizontal: 20,
       paddingTop: 60,
-      paddingBottom: 16,
+      paddingBottom: 14,
       borderBottomWidth: 1,
+    },
+    headerSubtleDivider: {
+      height: 8,
     },
     emptyContainer: {
       flex: 1,
@@ -808,48 +817,56 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
       flex: 1,
     },
     formContent: {
-      padding: 20,
-      paddingBottom: 40,
+      paddingHorizontal: 16,
+      paddingTop: 18,
+      paddingBottom: 48,
     },
     formSection: {
-      marginBottom: 24,
+      marginBottom: 14,
+      padding: 14,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      backgroundColor: theme.colors.surface,
+      ...theme.shadows.sm,
     },
     sectionHeader: {
       flexDirection: "row",
       alignItems: "center",
       gap: 10,
-      marginBottom: 8,
+      marginBottom: 10,
     },
     sectionIcon: {
-      width: 32,
-      height: 32,
-      borderRadius: 8,
+      width: 36,
+      height: 36,
+      borderRadius: 10,
       alignItems: "center",
       justifyContent: "center",
     },
     formLabel: {
-      marginBottom: 8,
-      marginTop: 12,
+      marginBottom: 6,
+      marginTop: 10,
     },
     formHelperText: {
       fontSize: 12,
-      marginTop: 4,
+      marginTop: 6,
       fontStyle: "italic",
     },
     input: {
       borderWidth: 1,
-      borderRadius: 8,
-      padding: 12,
-      fontSize: 16,
+      borderRadius: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      fontSize: 15,
     },
     textArea: {
-      height: 100,
+      height: 108,
       textAlignVertical: "top",
     },
     coordRow: {
       flexDirection: "row",
-      gap: 12,
-      marginTop: 8,
+      gap: 10,
+      marginTop: 6,
     },
     coordInput: {
       flex: 1,
@@ -858,26 +875,29 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
       marginBottom: 4,
     },
     saveButton: {
-      marginTop: 32,
-      padding: 16,
-      borderRadius: 8,
+      marginTop: 16,
+      paddingVertical: 15,
+      borderRadius: 14,
       alignItems: "center",
+      ...theme.shadows.md,
     },
     saveButtonText: {
       color: theme.colors.textInverse,
       fontSize: 16,
-      fontWeight: "bold",
+      fontWeight: "700",
     },
     imagePreviewContainer: {
       position: "relative",
       marginBottom: 12,
-      borderRadius: 8,
+      borderRadius: 12,
       overflow: "hidden",
+      borderWidth: 1,
+      borderColor: theme.colors.border,
     },
     imagePreview: {
       width: "100%",
-      height: 200,
-      borderRadius: 8,
+      height: 180,
+      borderRadius: 12,
     },
     removeImageButton: {
       position: "absolute",
@@ -892,9 +912,10 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
       justifyContent: "center",
       paddingHorizontal: 16,
       paddingVertical: 12,
-      borderRadius: 8,
+      borderRadius: 12,
       gap: 8,
       marginBottom: 12,
+      ...theme.shadows.sm,
     },
     uploadButtonText: {
       color: theme.colors.textInverse,
@@ -914,7 +935,7 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
       paddingHorizontal: 12,
       marginBottom: 8,
       marginTop: 12,
-      borderRadius: 8,
+      borderRadius: 12,
       borderWidth: 1,
       borderColor: theme.colors.border,
     },

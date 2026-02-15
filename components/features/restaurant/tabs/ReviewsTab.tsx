@@ -431,7 +431,7 @@ export default function ReviewsTab({
         >
           <View style={styles.container}>
             {renderHeader()}
-            {reviews.length === 0
+            {reviews.length === 0 && !userReview
               ? renderEmpty()
               : reviews.map((review) => (
                   <View key={review.id}>{renderReview({ item: review })}</View>
@@ -450,7 +450,7 @@ export default function ReviewsTab({
         keyExtractor={(item: ReviewWithProfile) => item.id}
         renderItem={renderReview}
         ListHeaderComponent={renderHeader}
-        ListEmptyComponent={renderEmpty}
+        ListEmptyComponent={userReview ? null : renderEmpty}
         contentContainerStyle={styles.container}
         refreshControl={
           <RefreshControl

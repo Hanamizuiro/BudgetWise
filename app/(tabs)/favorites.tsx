@@ -240,7 +240,7 @@ const FavoritesScreen: React.FC = () => {
                   styles.descriptionText,
                   { color: theme.colors.textSecondary },
                 ]}
-                numberOfLines={2}
+                numberOfLines={1}
               >
                 {spot.description}
               </Text>
@@ -480,58 +480,58 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
 
     // Card styles - redesigned
     card: {
-      borderRadius: 20,
-      marginBottom: 20,
+      borderRadius: 16,
+      marginBottom: 12,
       overflow: "hidden",
       borderWidth: 1,
     },
     imageContainer: {
       position: "relative",
       width: "100%",
-      height: 200,
+      height: 140,
     },
     cardImage: {
       width: "100%",
-      height: 200,
+      height: 140,
       resizeMode: "cover",
     },
     favoriteOverlay: {
       position: "absolute",
       top: 12,
       right: 12,
-      width: 36,
-      height: 36,
-      borderRadius: 18,
+      width: 34,
+      height: 34,
+      borderRadius: 17,
       alignItems: "center",
       justifyContent: "center",
     },
     cardContent: {
-      padding: 16,
+      padding: 12,
     },
     cardTitle: {
-      fontSize: 18,
+      fontSize: 16,
       fontWeight: "bold",
-      marginBottom: 12,
-      lineHeight: 24,
+      marginBottom: 8,
+      lineHeight: 21,
     },
 
     // Info row with badges
     infoRow: {
       flexDirection: "row",
       alignItems: "center",
-      marginBottom: 12,
+      marginBottom: 8,
       gap: 8,
     },
     priceBadge: {
       flexDirection: "row",
       alignItems: "center",
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-      borderRadius: 12,
+      paddingHorizontal: 8,
+      paddingVertical: 5,
+      borderRadius: 10,
       gap: 4,
     },
     priceBadgeText: {
-      fontSize: 13,
+      fontSize: 12,
       fontWeight: "600",
       color: theme.colors.textInverse,
     },
@@ -541,18 +541,18 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
       gap: 4,
     },
     ratingBadgeText: {
-      fontSize: 13,
+      fontSize: 12,
       fontWeight: "600",
     },
     reviewCount: {
-      fontSize: 12,
+      fontSize: 11,
     },
 
     // Description
     descriptionText: {
-      fontSize: 14,
-      lineHeight: 20,
-      marginBottom: 8,
+      fontSize: 13,
+      lineHeight: 18,
+      marginBottom: 6,
     },
 
     // Cuisine row
@@ -562,7 +562,7 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
       gap: 6,
     },
     cuisineText: {
-      fontSize: 13,
+      fontSize: 12,
       fontStyle: "italic",
     },
 
