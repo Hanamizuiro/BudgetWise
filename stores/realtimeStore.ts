@@ -12,6 +12,7 @@ import {
   subscribeToServiceItemsChanges,
   subscribeToSubmissionsChanges,
   subscribeToSupportMessagesChanges,
+  subscribeToUserCollaborations,
   subscribeToUserNotifications,
   subscribeToUsersChanges,
   unsubscribeChannel
@@ -155,9 +156,16 @@ export const useRealtimeStore = create<RealtimeState>((set, get) => ({
     });
 
     // 5. Collaborators (optional but good for admin reactivity)
-    // We only subscribe if we have a restaurant context, but here we can just add a placeholder 
-    // or let it be handle manually if needed. 
-    // Given the generic nature, we'll stop at global ones for now.
+    const collaborationsChannel = subscribeToUserCollaborations(
+      userId,
+      (payload) => {
+        logger.log(
+          "[RealtimeStore] Collaborator membership update:",
+          payload.eventType,
+        );
+        publishRealtimeEvent(set, "restaurant_collaborators", payload);
+      },
+    );
 
     set((state) => {
       const newChannels = new Map(state.channels);
@@ -165,6 +173,7 @@ export const useRealtimeStore = create<RealtimeState>((set, get) => ({
       newChannels.set("global_dining_spots", diningSpotsChannel);
       newChannels.set("global_reviews", reviewsChannel);
       newChannels.set("global_favorites", favoritesChannel);
+      newChannels.set("global_user_collaborations", collaborationsChannel);
       return { channels: newChannels, isConnected: true };
     });
   },

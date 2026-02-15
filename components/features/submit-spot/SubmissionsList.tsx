@@ -149,8 +149,14 @@ export function SubmissionsList({
           style={[styles.resubmitButton, { backgroundColor: colors.primary }]}
           onPress={onSubmitNew}
         >
-          <Ionicons name="add-circle-outline" size={20} color="white" />
-          <Text style={styles.resubmitButtonText}>Submit New Application</Text>
+          <Ionicons
+            name="add-circle-outline"
+            size={20}
+            color={colors.textInverse}
+          />
+          <Text style={[styles.resubmitButtonText, { color: colors.textInverse }]}>
+            Submit New Application
+          </Text>
         </SimplePressable>
       ) : (
         <View
@@ -221,7 +227,6 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   resubmitButtonText: {
-    color: "white",
     fontSize: 16,
     fontWeight: "600",
   },

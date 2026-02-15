@@ -34,7 +34,7 @@ export default function DashboardTabScreen() {
       return;
     }
     try {
-      const ownedRestaurants = await getOwnedRestaurants(true);
+      const ownedRestaurants = await getOwnedRestaurants(true, true);
       setHasOwnedSpots(ownedRestaurants && ownedRestaurants.length > 0);
     } catch (error) {
       logger.error("[Dashboard] Failed to check restaurant ownership:", error);
@@ -48,7 +48,7 @@ export default function DashboardTabScreen() {
   }, [checkOwnership]);
 
   useRealtimeRefresh({
-    tables: ["dining_spots"],
+    tables: ["dining_spots", "restaurant_collaborators"],
     enabled: !!user,
     onRefresh: checkOwnership,
   });

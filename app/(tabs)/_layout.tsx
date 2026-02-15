@@ -19,7 +19,7 @@ export default function TabLayout() {
       return;
     }
     try {
-      const ownedRestaurants = await getOwnedRestaurants(true);
+      const ownedRestaurants = await getOwnedRestaurants(true, true);
       setHasOwnedStores(ownedRestaurants && ownedRestaurants.length > 0);
     } catch {
       setHasOwnedStores(false);
@@ -34,7 +34,7 @@ export default function TabLayout() {
   );
 
   useRealtimeRefresh({
-    tables: ["dining_spots"],
+    tables: ["dining_spots", "restaurant_collaborators"],
     enabled: !!user,
     onRefresh: checkOwnership,
   });

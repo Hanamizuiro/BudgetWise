@@ -408,21 +408,41 @@ export const getUserReviews = async (): Promise<ReviewWithProfile[]> => {
  * Get review statistics for a restaurant
  */
 export const getReviewStats = async (restaurantId: string) => {
-  const { data, error } = await supabase
-    .from("dining_spots")
-    .select("average_rating, total_reviews")
-    .eq("id", restaurantId)
-    .maybeSingle();
-
-  if (error || !data) {
-    logger.error("[Reviews] Error fetching review stats:", error);
+  if (!restaurantId) {
+    logger.warn("[Reviews] Missing restaurantId in getReviewStats");
     return { average_rating: 0, total_reviews: 0 };
   }
 
-  return {
-    average_rating: data.average_rating || 0,
-    total_reviews: data.total_reviews || 0,
-  };
+  try {
+    const { data, error } = await supabase
+      .from("dining_spots")
+      .select("average_rating, total_reviews")
+      .eq("id", restaurantId)
+      .maybeSingle();
+
+    if (error) {
+      logger.error("[Reviews] Error fetching review stats:", {
+        message: error.message,
+        code: error.code,
+        details: error.details,
+      });
+      return { average_rating: 0, total_reviews: 0 };
+    }
+
+    // No row is not an exception path; return safe defaults.
+    if (!data) {
+      logger.log("[Reviews] No review stats row found for restaurant:", restaurantId);
+      return { average_rating: 0, total_reviews: 0 };
+    }
+
+    return {
+      average_rating: data.average_rating || 0,
+      total_reviews: data.total_reviews || 0,
+    };
+  } catch (error) {
+    logger.error("[Reviews] Unexpected failure in getReviewStats:", error);
+    return { average_rating: 0, total_reviews: 0 };
+  }
 };
 
 // ============================================================================

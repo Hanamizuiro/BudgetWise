@@ -99,7 +99,8 @@ export default function NotificationsScreen() {
     if (
       notification.notificationType === "price_change" ||
       notification.notificationType === "new_menu_item" ||
-      notification.notificationType === "new_restaurant"
+      notification.notificationType === "new_restaurant" ||
+      notification.notificationType === "favorite_spot_update"
     ) {
       if (notification.restaurantId) {
         router.push({
@@ -181,6 +182,7 @@ export default function NotificationsScreen() {
     const isPriceChange = normalizedType === "price_change";
     const isNewMenuItem = normalizedType === "new_menu_item";
     const isNewRestaurant = normalizedType === "new_restaurant";
+    const isFavoriteSpotUpdate = normalizedType === "favorite_spot_update";
     const isPriceDrop = isPriceChange && item.changeType === "decrease";
 
     let iconName: any = "notifications";
@@ -208,6 +210,17 @@ export default function NotificationsScreen() {
       iconBg = theme.colors.teal + "20";
       title = "New Stall Open!";
       description = `${item.restaurantName} is now visible`;
+    } else if (isFavoriteSpotUpdate) {
+      iconName = "heart";
+      iconColor = theme.colors.error;
+      iconBg = theme.colors.error + "20";
+      title =
+        (typeof item.metadata?.title === "string" && item.metadata.title) ||
+        "Favorite Spot Update";
+      description =
+        (typeof item.metadata?.description === "string" &&
+          item.metadata.description) ||
+        `Update from ${item.restaurantName || "a favorite spot"}`;
     }
     const canRenderPriceRow = isPriceChange && hasValidPriceData;
 

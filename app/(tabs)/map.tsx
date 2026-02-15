@@ -51,7 +51,6 @@ import {
 } from "@/utils/mapClustering";
 import { Ionicons } from "@expo/vector-icons";
 import BottomSheet from "@gorhom/bottom-sheet";
-import MapboxModule from "@rnmapbox/maps";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import Constants from "expo-constants";
 import * as Location from "expo-location";
@@ -101,61 +100,71 @@ let MarkerView: any = null;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let FillExtrusionLayer: any = null;
 let mapboxInitializationError: Error | null = null;
+let hasAttemptedMapboxInitialization = false;
 
-try {
-  logger.log("[Map] Attempting to initialize Mapbox module");
+const initializeMapboxModule = () => {
+  if (hasAttemptedMapboxInitialization) return;
+  hasAttemptedMapboxInitialization = true;
 
-  if (!mapboxToken || mapboxToken === "pk.PLACEHOLDER") {
-    logger.error("[Map] CRITICAL: Mapbox access token is missing!");
-    logger.error(
-      "[Map] Map functionality will be limited. Check EAS Secrets configuration.",
-    );
-  } else {
-    logger.log(
-      "[Map] Mapbox token found:",
-      mapboxToken.substring(0, 10) + "...",
-    );
-  }
+  try {
+    logger.log("[Map] Attempting to initialize Mapbox module");
 
-  if (typeof MapboxModule?.setAccessToken === "function") {
-    try {
-      MapboxModule.setAccessToken(mapboxToken);
-      logger.log("[Map] Mapbox.setAccessToken() executed");
-    } catch (error) {
-      logger.error("[Map] Mapbox.setAccessToken() threw an error:", error);
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mapboxImport = require("@rnmapbox/maps");
+    const mapboxModule = mapboxImport?.default ?? mapboxImport;
+
+    if (!mapboxToken || mapboxToken === "pk.PLACEHOLDER") {
+      logger.error("[Map] CRITICAL: Mapbox access token is missing!");
+      logger.error(
+        "[Map] Map functionality will be limited. Check EAS Secrets configuration.",
+      );
+    } else {
+      logger.log(
+        "[Map] Mapbox token found:",
+        mapboxToken.substring(0, 10) + "...",
+      );
     }
-  } else {
-    logger.error("[Map] Mapbox module did not expose setAccessToken");
+
+    if (typeof mapboxModule?.setAccessToken === "function") {
+      try {
+        mapboxModule.setAccessToken(mapboxToken);
+        logger.log("[Map] Mapbox.setAccessToken() executed");
+      } catch (error) {
+        logger.error("[Map] Mapbox.setAccessToken() threw an error:", error);
+      }
+    } else {
+      logger.error("[Map] Mapbox module did not expose setAccessToken");
+    }
+
+    MapView = mapboxModule?.MapView ?? null;
+    Camera = mapboxModule?.Camera ?? null;
+    LocationPuck = mapboxModule?.LocationPuck ?? null;
+    ShapeSource = mapboxModule?.ShapeSource ?? null;
+    LineLayer = mapboxModule?.LineLayer ?? null;
+    CircleLayer = mapboxModule?.CircleLayer ?? null;
+    SymbolLayer = mapboxModule?.SymbolLayer ?? null;
+    FillLayer = mapboxModule?.FillLayer ?? null;
+    Images = mapboxModule?.Images ?? null;
+    MarkerView = mapboxModule?.MarkerView ?? null;
+    FillExtrusionLayer = mapboxModule?.FillExtrusionLayer ?? null;
+
+    logger.log("[Map] Mapbox components availability check:", {
+      MapView: !!MapView,
+      Camera: !!Camera,
+      LocationPuck: !!LocationPuck,
+      ShapeSource: !!ShapeSource,
+      LineLayer: !!LineLayer,
+      CircleLayer: !!CircleLayer,
+      SymbolLayer: !!SymbolLayer,
+      FillLayer: !!FillLayer,
+      Images: !!Images,
+      FillExtrusionLayer: !!FillExtrusionLayer,
+    });
+  } catch (error) {
+    mapboxInitializationError = error as Error;
+    logger.error("[Map] Failed to load Mapbox module:", error);
   }
-
-  MapView = MapboxModule?.MapView ?? null;
-  Camera = MapboxModule?.Camera ?? null;
-  LocationPuck = MapboxModule?.LocationPuck ?? null;
-  ShapeSource = MapboxModule?.ShapeSource ?? null;
-  LineLayer = MapboxModule?.LineLayer ?? null;
-  CircleLayer = MapboxModule?.CircleLayer ?? null;
-  SymbolLayer = MapboxModule?.SymbolLayer ?? null;
-  FillLayer = MapboxModule?.FillLayer ?? null;
-  Images = MapboxModule?.Images ?? null;
-  MarkerView = MapboxModule?.MarkerView ?? null;
-  FillExtrusionLayer = MapboxModule?.FillExtrusionLayer ?? null;
-
-  logger.log("[Map] Mapbox components availability check:", {
-    MapView: !!MapView,
-    Camera: !!Camera,
-    LocationPuck: !!LocationPuck,
-    ShapeSource: !!ShapeSource,
-    LineLayer: !!LineLayer,
-    CircleLayer: !!CircleLayer,
-    SymbolLayer: !!SymbolLayer,
-    FillLayer: !!FillLayer,
-    Images: !!Images,
-    FillExtrusionLayer: !!FillExtrusionLayer,
-  });
-} catch (error) {
-  mapboxInitializationError = error as Error;
-  logger.error("[Map] Failed to load Mapbox module:", error);
-}
+};
 
 const BSU_COORDINATES = [
   LOCATION.BSU_COORDINATES.longitude,
@@ -163,6 +172,8 @@ const BSU_COORDINATES = [
 ];
 
 const MapScreen: React.FC = () => {
+  initializeMapboxModule();
+
   const { theme } = useTheme();
   const { user } = useAuth();
   const { request: focusRequest, clearRequest } = useMapFocus();

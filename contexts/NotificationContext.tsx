@@ -93,6 +93,7 @@ export function NotificationProvider({
           break;
 
         case "new_restaurant":
+        case "favorite_spot_update":
           if (data.restaurantId) {
             router.push({
               pathname: "/(tabs)/map",
@@ -201,50 +202,70 @@ export function NotificationProvider({
 
   // Setup notification listeners
   useEffect(() => {
+    if (!user || !session) {
+      return;
+    }
+
     // Listener for notifications received while app is in foreground
-    notificationListenerRef.current = addNotificationReceivedListener(
-      (notification) => {
-        logger.log(
-          "[NotificationContext] Notification received:",
-          notification.request.content.title,
-        );
+    try {
+      notificationListenerRef.current = addNotificationReceivedListener(
+        (notification) => {
+          logger.log(
+            "[NotificationContext] Notification received:",
+            notification.request.content.title,
+          );
 
-        // Update unread count
-        setUnreadCount((prev) => prev + 1);
-        // Also refresh all notifications to get the new one
-        refreshUnreadCount();
-      },
-    );
+          // Update unread count
+          setUnreadCount((prev) => prev + 1);
+          // Also refresh all notifications to get the new one
+          refreshUnreadCount();
+        },
+      );
 
-    // Listener for when user taps on a notification
-    responseListenerRef.current = addNotificationResponseListener(
-      (response) => {
-        const data = response.notification.request.content.data;
-        logger.log("[NotificationContext] Notification tapped:", data);
+      // Listener for when user taps on a notification
+      responseListenerRef.current = addNotificationResponseListener(
+        (response) => {
+          const data = response.notification.request.content.data;
+          logger.log("[NotificationContext] Notification tapped:", data);
 
-        // Navigate based on notification type
-        handleNotificationNavigation(data);
-      },
-    );
+          // Navigate based on notification type
+          handleNotificationNavigation(data);
+        },
+      );
 
-    // Check if app was opened from a notification
-    getLastNotificationResponse().then((response) => {
-      if (response) {
-        const data = response.notification.request.content.data;
-        logger.log("[NotificationContext] App opened from notification:", data);
-        handleNotificationNavigation(data);
-      }
-    });
+      // Check if app was opened from a notification
+      getLastNotificationResponse()
+        .then((response) => {
+          if (response) {
+            const data = response.notification.request.content.data;
+            logger.log("[NotificationContext] App opened from notification:", data);
+            handleNotificationNavigation(data);
+          }
+        })
+        .catch((error) => {
+          logger.warn(
+            "[NotificationContext] Failed to get last notification response:",
+            error,
+          );
+        });
+    } catch (error) {
+      logger.error(
+        "[NotificationContext] Failed to initialize notification listeners:",
+        error,
+      );
+    }
 
     return () => {
       if (notificationListenerRef.current) {
         notificationListenerRef.current.remove();
+        notificationListenerRef.current = null;
       }
       if (responseListenerRef.current) {
         responseListenerRef.current.remove();
+        responseListenerRef.current = null;
       }
     };
-  }, [handleNotificationNavigation, refreshUnreadCount]);
+  }, [user, session, handleNotificationNavigation, refreshUnreadCount]);
 
   // Fetch unread count when user changes
   useEffect(() => {

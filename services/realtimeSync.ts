@@ -301,6 +301,18 @@ export function subscribeToCollaboratorChanges(diningSpotId: string, callback: R
   );
 }
 
+export function subscribeToUserCollaborations(
+  userId: string,
+  callback: RealtimeCallback,
+) {
+  return subscribeToTable(
+    "restaurant_collaborators",
+    `user_collaborations_${userId}`,
+    callback,
+    `user_id=eq.${userId}`,
+  );
+}
+
 export function subscribeToReviewReplies(reviewId: string, callback: RealtimeCallback) {
   return subscribeToTable(
     "review_replies",
@@ -344,6 +356,10 @@ export function subscribeToOwnerRegistrationsChanges(callback: RealtimeCallback)
 
 export function subscribeToSalesTransactionsChanges(callback: RealtimeCallback) {
   return subscribeToTable("sales_transactions", "sales_transactions_changes", callback);
+}
+
+export function subscribeToVisitFeedbackChanges(callback: RealtimeCallback) {
+  return subscribeToTable("visit_feedback", "visit_feedback_changes", callback);
 }
 
 // ============================================================================

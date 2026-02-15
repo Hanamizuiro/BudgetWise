@@ -55,8 +55,8 @@ export default function ProfileScreen() {
   const checkOwnerStatus = useCallback(async () => {
     if (!user) return;
     try {
-      // Check if user owns any restaurants directly via dining_spots.owner_id
-      const ownedRestaurants = await getOwnedRestaurants(true);
+      // Include both directly owned stores and accepted collaborator stores.
+      const ownedRestaurants = await getOwnedRestaurants(true, true);
       const hasSpot = ownedRestaurants && ownedRestaurants.length > 0;
       setHasApprovedSpot(hasSpot);
     } catch (error) {
@@ -83,7 +83,7 @@ export default function ProfileScreen() {
   }, [user, checkAdminStatus, checkOwnerStatus]);
 
   useRealtimeRefresh({
-    tables: ["dining_spots"],
+    tables: ["dining_spots", "restaurant_collaborators"],
     enabled: !!user,
     onRefresh: checkOwnerStatus,
   });

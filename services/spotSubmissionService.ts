@@ -340,14 +340,29 @@ export const getUserSubmissions = async (
       validSubmissions.push(submission);
     }
 
+    // If the user already has an active submission lifecycle, hide historical
+    // rejected entries so submit-spot shows the current state only.
+    const hasActiveSubmission = validSubmissions.some(
+      (s) =>
+        s.submission_status === "approved" ||
+        s.submission_status === "pending" ||
+        s.submission_status === "changes_requested",
+    );
+
+    const filteredSubmissions = hasActiveSubmission
+      ? validSubmissions.filter((s) => s.submission_status !== "rejected")
+      : validSubmissions;
+
     logger.log(
       "[SpotSubmission] getUserSubmissions: total=",
       data.length,
       "valid=",
       validSubmissions.length,
+      "filtered=",
+      filteredSubmissions.length,
     );
 
-    return validSubmissions;
+    return filteredSubmissions;
   } catch (error) {
     logger.error("[SpotSubmission] Error in getUserSubmissions:", error);
     return [];

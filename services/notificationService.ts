@@ -33,7 +33,13 @@ export interface NotificationPreferences {
   quietHoursEnd: string | null;
 }
 
-export type NotificationType = "price_change" | "new_menu_item" | "new_restaurant" | "promotion" | "review_reply";
+export type NotificationType =
+  | "price_change"
+  | "new_menu_item"
+  | "new_restaurant"
+  | "favorite_spot_update"
+  | "promotion"
+  | "review_reply";
 
 export interface UserNotification {
   id: string;
@@ -80,17 +86,22 @@ type RawNotificationRow = {
 // Configuration
 // ============================================================================
 
-// Configure how notifications are handled when app is in foreground
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-    shouldShowBanner: true,
-    shouldShowList: true,
-    priority: Notifications.AndroidNotificationPriority.HIGH,
-  }),
-});
+// Configure how notifications are handled when app is in foreground.
+// Guard this to avoid boot crashes on environments where notifications are unavailable.
+try {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowAlert: true,
+      shouldPlaySound: true,
+      shouldSetBadge: true,
+      shouldShowBanner: true,
+      shouldShowList: true,
+      priority: Notifications.AndroidNotificationPriority.HIGH,
+    }),
+  });
+} catch (error) {
+  logger.warn("[Notifications] Failed to set notification handler:", error);
+}
 
 // ============================================================================
 // Push Token Registration
@@ -201,21 +212,36 @@ export async function savePushToken(
   pushToken: PushToken,
 ): Promise<boolean> {
   try {
-    const { error } = await supabase.from("user_push_tokens").upsert(
-      {
-        user_id: userId,
-        push_token: pushToken.token,
-        platform: pushToken.platform,
-        updated_at: new Date().toISOString(),
-      },
-      {
-        onConflict: "user_id",
-      },
-    );
+    const { error: rpcError } = await supabase.rpc("upsert_push_token", {
+      p_user_id: userId,
+      p_push_token: pushToken.token,
+      p_platform: pushToken.platform,
+      p_device_id: null,
+    });
 
-    if (error) {
-      logger.error("[Notifications] Failed to save push token:", error);
-      return false;
+    if (rpcError) {
+      const { error: fallbackError } = await supabase
+        .from("user_push_tokens")
+        .upsert(
+          {
+            user_id: userId,
+            push_token: pushToken.token,
+            platform: pushToken.platform,
+            is_active: true,
+            updated_at: new Date().toISOString(),
+          },
+          {
+            onConflict: "user_id,push_token",
+          },
+        );
+
+      if (fallbackError) {
+        logger.error(
+          "[Notifications] Failed to save push token (rpc + fallback):",
+          { rpcError, fallbackError },
+        );
+        return false;
+      }
     }
 
     logger.log("[Notifications] Push token saved successfully");
@@ -361,6 +387,7 @@ const normalizeNotificationType = (
     candidate === "price_change" ||
     candidate === "new_menu_item" ||
     candidate === "new_restaurant" ||
+    candidate === "favorite_spot_update" ||
     candidate === "promotion" ||
     candidate === "review_reply"
   ) {
@@ -402,6 +429,8 @@ const shouldIncludeNotification = (
       return preferences.newMenuAlerts;
     case "new_restaurant":
       return preferences.newRestaurantAlerts;
+    case "favorite_spot_update":
+      return preferences.favoriteSpotAlerts;
     case "promotion":
       return preferences.promotionAlerts;
     case "review_reply":

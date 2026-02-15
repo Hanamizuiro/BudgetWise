@@ -97,16 +97,20 @@ serve(async (req: Request) => {
 
     // Prepare Expo push messages
     const messages: ExpoPushMessage[] = pendingNotifications.map(
-      (n: PendingNotification) => ({
-        to: n.push_token,
-        title: n.title,
-        body: n.body,
-        data: n.data,
-        sound: "default",
-        priority: "high",
-        channelId: "price-alerts", // Matches notificationService.ts
-        ttl: 86400, // 24 hours
-      }),
+      (n: PendingNotification) => {
+        const type =
+          typeof n.data?.type === "string" ? String(n.data.type) : "";
+        return {
+          to: n.push_token,
+          title: n.title,
+          body: n.body,
+          data: n.data,
+          sound: "default",
+          priority: "high",
+          channelId: type === "price_change" ? "price-alerts" : "general",
+          ttl: 86400, // 24 hours
+        };
+      },
     );
 
     // Send to Expo Push API in chunks of 100 (Expo's limit)
@@ -118,7 +122,9 @@ serve(async (req: Request) => {
     const sentNotificationIds: string[] = [];
     const failedNotificationIds: string[] = [];
 
-    for (const chunk of chunks) {
+    for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex++) {
+      const chunk = chunks[chunkIndex];
+      const chunkStart = chunkIndex * 100;
       try {
         const response = await fetch(EXPO_PUSH_URL, {
           method: "POST",
@@ -135,7 +141,7 @@ serve(async (req: Request) => {
         // Process results
         result.data.forEach((ticket, index) => {
           const notification = pendingNotifications[
-            index
+            chunkStart + index
           ] as PendingNotification;
           if (ticket.status === "ok") {
             sentNotificationIds.push(notification.notification_id);
@@ -165,7 +171,7 @@ serve(async (req: Request) => {
         // Mark all in this chunk as failed
         chunk.forEach((_, index) => {
           const notification = pendingNotifications[
-            index
+            chunkStart + index
           ] as PendingNotification;
           failedNotificationIds.push(notification.notification_id);
         });

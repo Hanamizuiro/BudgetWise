@@ -1595,6 +1595,43 @@ export default function OwnerDashboardScreen() {
 
           <SimplePressable
             style={[styles.actionCard, { backgroundColor: colors.surface }]}
+            onPress={() => {
+              const restaurantId = getRestaurantId(selectedRestaurant);
+              if (isAdminMode && restaurantId) {
+                safePush(
+                  `/(owner)/visit-feedback?adminMode=true&restaurantId=${restaurantId}` as any,
+                );
+              } else {
+                safePush("/(owner)/visit-feedback" as any);
+              }
+            }}
+          >
+            <View
+              style={[
+                styles.actionIconContainer,
+                { backgroundColor: "#E8EAF6" },
+              ]}
+            >
+              <Ionicons name="chatbubbles" size={28} color="#3F51B5" />
+            </View>
+            <ThemedText
+              variant="body"
+              weight="semiBold"
+              style={styles.actionTitle}
+            >
+              Visit Feedback
+            </ThemedText>
+            <ThemedText
+              variant="small"
+              color="secondary"
+              style={styles.actionSubtitle}
+            >
+              Survey insights
+            </ThemedText>
+          </SimplePressable>
+
+          <SimplePressable
+            style={[styles.actionCard, { backgroundColor: colors.surface }]}
             onPress={() =>
               safePush("/admin/menu-management?ownerOnly=true" as any)
             }
@@ -1922,6 +1959,7 @@ export default function OwnerDashboardScreen() {
             </View>
           </View>
         </View>
+
       </ScrollView>
 
       {/* Price History Bottom Sheet */}

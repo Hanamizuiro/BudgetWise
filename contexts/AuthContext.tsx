@@ -43,6 +43,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const isMountedRef = useRef(true);
 
   const isSigningOut = React.useRef(false);
 
@@ -55,6 +56,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
     sessionRef.current = session;
     userRef.current = user;
   }, [session, user]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const refreshProfile = async () => {
     if (user) {
@@ -168,20 +176,45 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
     // Listen for auth changes
     const { data: authListener } = supabase.auth.onAuthStateChange(
-      async (event, newSession) => {
+      (event, newSession) => {
         logger.log("[Auth] Auth state changed:", event);
-        setSession(newSession);
 
-        if (newSession?.user) {
-          setUser(newSession.user);
-          const userProfile = await getUserProfile(newSession.user.id);
-          setProfile(userProfile);
-        } else {
-          setUser(null);
-          setProfile(null);
+        try {
+          if (!isMountedRef.current) return;
+
+          setSession(newSession);
+
+          if (newSession?.user) {
+            setUser(newSession.user);
+            setIsLoading(false);
+
+            void (async () => {
+              try {
+                const userProfile = await getUserProfile(newSession.user.id);
+                if (isMountedRef.current) {
+                  setProfile(userProfile);
+                }
+              } catch (profileError) {
+                logger.error(
+                  "[Auth] Error loading profile after auth change:",
+                  profileError,
+                );
+              }
+            })();
+          } else {
+            setUser(null);
+            setProfile(null);
+            setIsLoading(false);
+          }
+        } catch (authStateError) {
+          logger.error(
+            "[Auth] Auth state change handler failed:",
+            authStateError,
+          );
+          if (isMountedRef.current) {
+            setIsLoading(false);
+          }
         }
-
-        setIsLoading(false);
       },
     );
 

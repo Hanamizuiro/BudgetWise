@@ -3,13 +3,16 @@ import MenuTab from "@/components/features/restaurant/tabs/MenuTab";
 import OverviewTab from "@/components/features/restaurant/tabs/OverviewTab";
 import ReviewsTab from "@/components/features/restaurant/tabs/ReviewsTab";
 import ServiceItemsTab from "@/components/features/restaurant/tabs/ServiceItemsTab";
+import VisitedSurveyModal from "@/components/features/restaurant/VisitedSurveyModal";
 import ReviewForm from "@/components/features/reviews/ReviewForm";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { useAuth } from "@/contexts/AuthContext";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import {
     subscribeToDiningSpotsChanges,
     subscribeToMenuItemsChanges,
     subscribeToReviewsChanges,
+    subscribeToVisitFeedbackChanges,
     unsubscribeChannel,
 } from "@/services/realtimeSync";
 import {
@@ -17,6 +20,7 @@ import {
     getDiningSpotById,
     getDiningSpotLivePriceRange,
 } from "@/services/restaurantService";
+import { getMyLatestVisitFeedback } from "@/services/visitFeedbackService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
     CampusServiceWithHighlight,
@@ -69,6 +73,7 @@ function RestaurantBottomSheet({
   onSpotUpdate,
 }: RestaurantBottomSheetProps) {
   const { theme } = useTheme();
+  const { user } = useAuth();
   const { isFavorite, toggleFavorite } = useFavorites();
   const [isTogglingFavorite, setIsTogglingFavorite] = useState(false);
   const [isDirectionsPending, setIsDirectionsPending] = useState(false);
@@ -76,6 +81,8 @@ function RestaurantBottomSheet({
   const [reviewFormVisible, setReviewFormVisible] = useState(false);
   const [editingReview, setEditingReview] = useState<Review | null>(null);
   const [reportModalVisible, setReportModalVisible] = useState(false);
+  const [visitedModalVisible, setVisitedModalVisible] = useState(false);
+  const [hasVisitedFeedback, setHasVisitedFeedback] = useState(false);
   const [spot, setSpot] = useState<InternalSpot>(initialSpot);
   const highlightedMenuItemId =
     initialSpot &&
@@ -172,6 +179,14 @@ function RestaurantBottomSheet({
       onSpotUpdate({ ...nextSpot, spot_type: "dining" });
     }
   }, [spotId, onSpotUpdate, safeSetSpot]);
+
+  const refreshMyVisitedState = useCallback(async () => {
+    if (!user || !spotId) return;
+    const existing = await getMyLatestVisitFeedback(user.id, spotId);
+    if (isMountedRef.current) {
+      setHasVisitedFeedback(!!existing);
+    }
+  }, [user, spotId]);
 
   // Update local spot when initialSpot changes
   useEffect(() => {
@@ -279,10 +294,20 @@ function RestaurantBottomSheet({
       }
     });
 
+    const visitFeedbackChannel = subscribeToVisitFeedbackChanges(async (payload) => {
+      const row = (payload.new || payload.old) as
+        | { dining_spot_id?: string | null; user_id?: string | null }
+        | null;
+      if (!row?.dining_spot_id || row.dining_spot_id !== spotId) return;
+      if (user?.id && row.user_id && row.user_id !== user.id) return;
+      await refreshMyVisitedState();
+    });
+
     realtimeChannelsRef.current = [
       diningSpotsChannel,
       reviewsChannel,
       menuItemsChannel,
+      visitFeedbackChannel,
     ];
 
     // Cleanup subscriptions
@@ -293,7 +318,11 @@ function RestaurantBottomSheet({
       });
       realtimeChannelsRef.current = [];
     };
-  }, [spotId, refreshSpotData]);
+  }, [spotId, refreshSpotData, refreshMyVisitedState, user?.id]);
+
+  useEffect(() => {
+    refreshMyVisitedState();
+  }, [refreshMyVisitedState]);
 
   const favorite = spot ? isFavorite(spot.id) : false;
 
@@ -485,6 +514,38 @@ function RestaurantBottomSheet({
               </Text>
             </SimplePressable>
 
+            {/* Visited Button */}
+            <SimplePressable
+              style={[
+                styles.actionCard,
+                { backgroundColor: theme.colors.surface },
+                hasVisitedFeedback && {
+                  backgroundColor: theme.colors.primary,
+                  borderColor: theme.colors.primary,
+                },
+              ]}
+              onPress={() => setVisitedModalVisible(true)}
+            >
+              <Ionicons
+                name={
+                  hasVisitedFeedback
+                    ? "checkmark-circle"
+                    : "checkmark-circle-outline"
+                }
+                size={24}
+                color={hasVisitedFeedback ? "#fff" : theme.colors.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.actionLabel,
+                  { color: hasVisitedFeedback ? "#fff" : theme.colors.textSecondary },
+                ]}
+                numberOfLines={1}
+              >
+                Visited
+              </Text>
+            </SimplePressable>
+
             {/* Directions Button */}
             {onGetDirections && spot && (
               <SimplePressable
@@ -525,6 +586,7 @@ function RestaurantBottomSheet({
                       color: hasRoute ? "#fff" : theme.colors.textSecondary,
                     },
                   ]}
+                  numberOfLines={1}
                 >
                   Directions
                 </Text>
@@ -549,6 +611,7 @@ function RestaurantBottomSheet({
                   styles.actionLabel,
                   { color: theme.colors.textSecondary },
                 ]}
+                numberOfLines={1}
               >
                 Report
               </Text>
@@ -564,7 +627,10 @@ function RestaurantBottomSheet({
                 onPress={handleOpenFoodPanda}
               >
                 <Ionicons name="fast-food-outline" size={24} color="#D70F64" />
-                <Text style={[styles.actionLabel, { color: "#D70F64" }]}>
+                <Text
+                  style={[styles.actionLabel, { color: "#D70F64" }]}
+                  numberOfLines={1}
+                >
                   Order
                 </Text>
               </SimplePressable>
@@ -679,6 +745,15 @@ function RestaurantBottomSheet({
         targetId={spot.id}
         targetName={spot.name}
       />
+
+      <VisitedSurveyModal
+        visible={visitedModalVisible}
+        onClose={() => setVisitedModalVisible(false)}
+        diningSpotId={spot.id}
+        spotName={spot.name}
+        spotType={"service_category" in spot ? "campus_service" : "dining"}
+        onSubmitted={refreshMyVisitedState}
+      />
     </>
   );
 }
@@ -733,11 +808,13 @@ const styles = StyleSheet.create({
   },
   actionRow: {
     flexDirection: "row",
-    gap: 12,
+    gap: 8,
     width: "100%",
+    flexWrap: "wrap",
   },
   actionCard: {
-    flex: 1, // Equal width for all buttons
+    flexBasis: "22%",
+    flexGrow: 1,
     height: 72,
     borderRadius: 16,
     alignItems: "center",
@@ -753,9 +830,10 @@ const styles = StyleSheet.create({
     borderColor: "rgba(0,0,0,0.03)",
   },
   actionLabel: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "600",
     letterSpacing: 0.2,
+    textAlign: "center",
   },
   // Removed foodpandaButton style as it's now integrated or handled conditionally
   tabBar: {
