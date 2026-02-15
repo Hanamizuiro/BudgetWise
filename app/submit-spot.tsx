@@ -323,9 +323,7 @@ export default function SubmitSpotScreen() {
     >
       {AlertComponent}
 
-      <PageHeader
-        title="Pop-up Stall Application"
-      />
+      <PageHeader title="Pop-up Stall Application" />
 
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
