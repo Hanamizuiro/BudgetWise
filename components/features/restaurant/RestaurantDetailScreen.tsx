@@ -809,7 +809,7 @@ export default function RestaurantDetailScreen({
         diningSpotId={spot.id}
         spotName={spot.name}
         spotType={"service_category" in spot ? "campus_service" : "dining"}
-        onSubmitted={refreshMyVisitedState}
+        onSubmitted={() => { setHasVisitedFeedback(true); refreshMyVisitedState(); }}
       />
     </View>
   );
@@ -1071,3 +1071,4 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
 });
+

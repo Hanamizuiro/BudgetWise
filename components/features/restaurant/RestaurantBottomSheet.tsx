@@ -752,7 +752,7 @@ function RestaurantBottomSheet({
         diningSpotId={spot.id}
         spotName={spot.name}
         spotType={"service_category" in spot ? "campus_service" : "dining"}
-        onSubmitted={refreshMyVisitedState}
+        onSubmitted={() => { setHasVisitedFeedback(true); refreshMyVisitedState(); }}
       />
     </>
   );
@@ -880,3 +880,4 @@ export default memo(RestaurantBottomSheet, (prevProps, nextProps) => {
     prevProps.hasRoute === nextProps.hasRoute
   );
 });
+
