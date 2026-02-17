@@ -178,59 +178,92 @@ export default function MenuTab({
   // Auto-scroll to highlighted item after menu loads
   useEffect(() => {
     if (highlightedItemId && !loading && menuCategories.length > 0) {
-      // Small delay to ensure layout is complete
-      const timer = setTimeout(() => {
-        // Only scroll if we haven't already for this highlighted item
-        if (hasScrolledRef.current) return;
-
-        const itemRef = itemRefsMap.current[highlightedItemId];
-
-        if (itemRef) {
-          hasScrolledRef.current = true;
-          if (useBottomSheet && onScrollTo && containerRef.current) {
-            // Bottom Sheet Mode: Measure relative to container and ask parent to scroll
-            itemRef.measureLayout(
-              containerRef.current,
-              (_left, top) => {
-                logger.log("[MenuTab] Scrolling to item at y:", top);
-                onScrollTo(top);
-              },
-              () => logger.warn("[MenuTab] Failed to measure highlighted item"),
-            );
-          } else if (scrollViewRef.current) {
-            // Standard ScrollView Mode
-            itemRef.measureLayout(
-              scrollViewRef.current as any,
-              (_left, top) => {
-                scrollViewRef.current?.scrollTo({
-                  y: top - 20,
-                  animated: true,
-                });
-              },
-              () => logger.warn("[MenuTab] Failed to measure highlighted item"),
-            );
-          } else if (onScrollTo) {
-            // New Detail Screen Mode: Measure relative to root container
-            const relativeRef = containerRef.current;
-            if (relativeRef) {
-              itemRef.measureLayout(
-                relativeRef,
-                (_left, top) => {
-                  logger.log("[MenuTab] Calling parent onScrollTo with y:", top);
-                  onScrollTo(top);
-                },
-                () => logger.warn("[MenuTab] Failed to measure highlighted item"),
-              );
-            }
-          }
-        }
-
-        // Clear highlight after 2 seconds
+      const clearHighlightLater = () => {
         highlightTimerRef.current = setTimeout(
           () => setHighlightedItem(null),
           2000,
         );
-      }, 600); // Slightly more delay to ensure layout stability on Android
+      };
+
+      const scrollToHighlightedItem = (attemptsLeft: number) => {
+        if (hasScrolledRef.current) return;
+
+        const itemRef = itemRefsMap.current[highlightedItemId];
+        if (!itemRef) {
+          if (attemptsLeft > 0) {
+            setTimeout(() => scrollToHighlightedItem(attemptsLeft - 1), 150);
+          } else {
+            logger.warn("[MenuTab] Highlighted item ref unavailable");
+          }
+          return;
+        }
+
+        if (useBottomSheet && onScrollTo && containerRef.current) {
+          itemRef.measureLayout(
+            containerRef.current,
+            (_left, top) => {
+              hasScrolledRef.current = true;
+              logger.log("[MenuTab] Scrolling to item at y:", top);
+              onScrollTo(Math.max(top - 12, 0));
+              clearHighlightLater();
+            },
+            () => {
+              if (attemptsLeft > 0) {
+                setTimeout(() => scrollToHighlightedItem(attemptsLeft - 1), 120);
+              } else {
+                logger.warn("[MenuTab] Failed to measure highlighted item");
+              }
+            },
+          );
+          return;
+        }
+
+        if (scrollViewRef.current) {
+          itemRef.measureLayout(
+            scrollViewRef.current as any,
+            (_left, top) => {
+              hasScrolledRef.current = true;
+              scrollViewRef.current?.scrollTo({
+                y: Math.max(top - 20, 0),
+                animated: true,
+              });
+              clearHighlightLater();
+            },
+            () => {
+              if (attemptsLeft > 0) {
+                setTimeout(() => scrollToHighlightedItem(attemptsLeft - 1), 120);
+              } else {
+                logger.warn("[MenuTab] Failed to measure highlighted item");
+              }
+            },
+          );
+          return;
+        }
+
+        if (onScrollTo && containerRef.current) {
+          itemRef.measureLayout(
+            containerRef.current,
+            (_left, top) => {
+              hasScrolledRef.current = true;
+              logger.log("[MenuTab] Calling parent onScrollTo with y:", top);
+              onScrollTo(Math.max(top - 12, 0));
+              clearHighlightLater();
+            },
+            () => {
+              if (attemptsLeft > 0) {
+                setTimeout(() => scrollToHighlightedItem(attemptsLeft - 1), 120);
+              } else {
+                logger.warn("[MenuTab] Failed to measure highlighted item");
+              }
+            },
+          );
+        }
+      };
+
+      // Delay initial attempt so layout has settled after tab switch/animation.
+      const timer = setTimeout(() => {
+        scrollToHighlightedItem(4);
+      }, 420);
 
       return () => {
         clearTimeout(timer);
@@ -241,7 +274,7 @@ export default function MenuTab({
         }
       };
     }
-  }, [highlightedItemId, loading, menuCategories]);
+  }, [highlightedItemId, loading, menuCategories, onScrollTo, useBottomSheet]);
 
   // Real-time synchronization: Refresh menu when admin updates it
   useEffect(() => {

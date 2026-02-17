@@ -33,6 +33,7 @@ import {
 } from "@/services/realtimeSync";
 import { DiningSpot, getDiningSpotById } from "@/services/restaurantService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { useNetworkCompat as useNetwork } from "@/stores/networkStore";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
@@ -59,6 +60,7 @@ const { width } = Dimensions.get('window');
  */
 const RecommendedScreen: React.FC = () => {
   const { theme } = useTheme();
+  const { isOnline } = useNetwork();
   const { user } = useAuth();
   const router = useRouter();
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -101,6 +103,20 @@ const RecommendedScreen: React.FC = () => {
       });
 
       if (isNowExpanding && !sectionFullData[sectionTitle]) {
+        if (!isOnline) {
+          const cachedSection = forYouSections.find(
+            (section) =>
+              section.type === sectionType && section.data.title === sectionTitle,
+          );
+          if (cachedSection) {
+            setSectionFullData((prev) => ({
+              ...prev,
+              [sectionTitle]: cachedSection.data.recommendations as any[],
+            }));
+          }
+          return;
+        }
+
         setLoadingSections((prev) => {
             const next = new Set(prev);
             next.add(sectionTitle);
@@ -148,7 +164,7 @@ const RecommendedScreen: React.FC = () => {
         }
       }
     },
-    [sectionFullData, user?.id],
+    [forYouSections, isOnline, sectionFullData, user?.id],
   );
 
   const handleToggleMenuSection = useCallback((title: string) => {

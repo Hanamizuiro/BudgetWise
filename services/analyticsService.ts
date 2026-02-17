@@ -85,6 +85,20 @@ export interface TrafficSource {
   percentage: number;
 }
 
+type AnalyticsRow = Partial<
+  Pick<
+    SpotAnalytics,
+    | "view_count"
+    | "unique_viewers"
+    | "favorites_added"
+    | "favorites_removed"
+    | "reviews_added"
+    | "clicks_from_map"
+    | "clicks_from_search"
+    | "clicks_from_recommendations"
+  >
+>;
+
 // ============================================================================
 // Analytics Tracking
 // ============================================================================
@@ -245,16 +259,18 @@ export const getAnalyticsSummary = async (
   }
 
   try {
+    const today = new Date();
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);
     const startDateStr = startDate.toISOString().split("T")[0];
+    const endDateStr = today.toISOString().split("T")[0];
 
     const previousStartDate = new Date();
     previousStartDate.setDate(previousStartDate.getDate() - days * 2);
     const previousStartDateStr = previousStartDate.toISOString().split("T")[0];
 
     // Current period
-    const { data: current } = await supabase
+    const { data: current, error: currentError } = await supabase
       .from("spot_analytics")
       .select(
         "view_count, unique_viewers, favorites_added, favorites_removed, reviews_added",
@@ -263,7 +279,7 @@ export const getAnalyticsSummary = async (
       .gte("date", startDateStr);
 
     // Previous period for comparison
-    const { data: previous } = await supabase
+    const { data: previous, error: previousError } = await supabase
       .from("spot_analytics")
       .select(
         "view_count, unique_viewers, favorites_added, favorites_removed, reviews_added",
@@ -272,23 +288,53 @@ export const getAnalyticsSummary = async (
       .gte("date", previousStartDateStr)
       .lt("date", startDateStr);
 
-    const currentTotals = sumAnalytics(current || []);
-    const previousTotals = sumAnalytics(previous || []);
+    // Fallback query for older schemas that only have view_count.
+    const currentRows: AnalyticsRow[] = currentError
+      ? await fetchAnalyticsRowsWithFallback(spotId, startDateStr, endDateStr)
+      : (current as AnalyticsRow[] | null) || [];
+    const previousRows: AnalyticsRow[] = previousError
+      ? await fetchAnalyticsRowsWithFallback(
+          spotId,
+          previousStartDateStr,
+          startDateStr,
+        )
+      : (previous as AnalyticsRow[] | null) || [];
+
+    const [currentFavoritesAdded, previousFavoritesAdded] = await Promise.all([
+      getFavoriteAddsCount(spotId, startDateStr, endDateStr),
+      getFavoriteAddsCount(spotId, previousStartDateStr, startDateStr),
+    ]);
+
+    const [currentReviewsAdded, previousReviewsAdded] = await Promise.all([
+      getReviewsAddsCount(spotId, startDateStr, endDateStr),
+      getReviewsAddsCount(spotId, previousStartDateStr, startDateStr),
+    ]);
+
+    const currentTotals = sumAnalytics(currentRows);
+    const previousTotals = sumAnalytics(previousRows);
+    const netFavoritesCurrent =
+      currentTotals.favorites !== 0
+        ? currentTotals.favorites
+        : currentFavoritesAdded;
+    const netFavoritesPrevious =
+      previousTotals.favorites !== 0
+        ? previousTotals.favorites
+        : previousFavoritesAdded;
+    const reviewsCurrent =
+      currentTotals.reviews !== 0 ? currentTotals.reviews : currentReviewsAdded;
+    const reviewsPrevious =
+      previousTotals.reviews !== 0
+        ? previousTotals.reviews
+        : previousReviewsAdded;
 
     return {
       totalViews: currentTotals.views,
       uniqueViewers: currentTotals.uniqueViewers,
-      totalFavorites: currentTotals.favorites,
-      totalReviews: currentTotals.reviews,
+      totalFavorites: netFavoritesCurrent,
+      totalReviews: reviewsCurrent,
       viewTrend: calculateTrend(currentTotals.views, previousTotals.views),
-      favoriteTrend: calculateTrend(
-        currentTotals.favorites,
-        previousTotals.favorites,
-      ),
-      reviewTrend: calculateTrend(
-        currentTotals.reviews,
-        previousTotals.reviews,
-      ),
+      favoriteTrend: calculateTrend(netFavoritesCurrent, netFavoritesPrevious),
+      reviewTrend: calculateTrend(reviewsCurrent, reviewsPrevious),
     };
   } catch (error) {
     logger.error("[Analytics] Error getting summary:", error);
@@ -317,29 +363,59 @@ export const getDailyAnalytics = async (
   }
 
   try {
+    const today = new Date();
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);
     const startDateStr = startDate.toISOString().split("T")[0];
+    const endDateStr = today.toISOString().split("T")[0];
 
-    // Only query view_count which is guaranteed to exist
+    // Pull all relevant columns; fallback if older schemas miss some columns.
     const { data, error } = await supabase
       .from("spot_analytics")
-      .select("date, view_count")
+      .select("date, view_count, favorites_added, favorites_removed, reviews_added")
       .eq("spot_id", spotId)
       .gte("date", startDateStr)
       .order("date", { ascending: true });
 
-    if (error) throw error;
+    let analyticsRows: {
+      date: string;
+      view_count: number | null;
+      favorites_added?: number | null;
+      favorites_removed?: number | null;
+      reviews_added?: number | null;
+    }[] = [];
+
+    if (error) {
+      const fallbackRows = await fetchDailyViewsFallback(
+        spotId,
+        startDateStr,
+        endDateStr,
+      );
+      analyticsRows = fallbackRows;
+    } else {
+      analyticsRows = data || [];
+    }
+
+    const [favoritesByDate, reviewsByDate] = await Promise.all([
+      getFavoriteAddsByDate(spotId, startDateStr, endDateStr),
+      getReviewsAddsByDate(spotId, startDateStr, endDateStr),
+    ]);
 
     // Fill in missing dates with zeros
     const result: DailyAnalytics[] = [];
     const dataMap = new Map(
-      (data || []).map((d) => [
+      analyticsRows.map((d) => [
         d.date,
         {
-          views: d.view_count,
-          favorites: 0, // Column may not exist yet
-          reviews: 0, // Column may not exist yet
+          views: d.view_count || 0,
+          favorites:
+            d.favorites_added !== undefined
+              ? (d.favorites_added || 0) - (d.favorites_removed || 0)
+              : favoritesByDate.get(d.date) || 0,
+          reviews:
+            d.reviews_added !== undefined
+              ? d.reviews_added || 0
+              : reviewsByDate.get(d.date) || 0,
         },
       ]),
     );
@@ -353,8 +429,8 @@ export const getDailyAnalytics = async (
       result.push({
         date: dateStr,
         views: existing?.views || 0,
-        favorites: existing?.favorites || 0,
-        reviews: existing?.reviews || 0,
+        favorites: existing?.favorites ?? favoritesByDate.get(dateStr) ?? 0,
+        reviews: existing?.reviews ?? reviewsByDate.get(dateStr) ?? 0,
       });
     }
 
@@ -378,36 +454,58 @@ export const getTrafficSources = async (
   }
 
   try {
+    const endDateStr = new Date().toISOString().split("T")[0];
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);
     const startDateStr = startDate.toISOString().split("T")[0];
 
-    // First check if traffic source columns exist
-    const { data: testData, error: testError } = await supabase
-      .from("spot_analytics")
-      .select("view_count")
-      .eq("spot_id", spotId)
-      .limit(1);
-
-    if (testError) throw testError;
-
-    // Try to get traffic source columns, fall back to view_count only if columns don't exist
     const { data, error } = await supabase
       .from("spot_analytics")
-      .select("view_count")
+      .select(
+        "view_count, clicks_from_map, clicks_from_search, clicks_from_recommendations",
+      )
       .eq("spot_id", spotId)
       .gte("date", startDateStr);
 
-    if (error) throw error;
+    let rows: AnalyticsRow[] = [];
+    if (error) {
+      rows = await fetchAnalyticsRowsWithFallback(spotId, startDateStr, endDateStr);
+    } else {
+      rows = (data as AnalyticsRow[] | null) || [];
+    }
 
-    // Calculate total views only (traffic source columns may not exist yet)
-    const totalViews = (data || []).reduce(
+    const totalViews = rows.reduce(
       (acc, d) => acc + (d.view_count || 0),
       0,
     );
 
-    // Return simple view-based traffic source if columns don't exist
     if (totalViews === 0) return [];
+
+    const mapClicks = rows.reduce((acc, row) => acc + (row.clicks_from_map || 0), 0);
+    const searchClicks = rows.reduce(
+      (acc, row) => acc + (row.clicks_from_search || 0),
+      0,
+    );
+    const recommendationClicks = rows.reduce(
+      (acc, row) => acc + (row.clicks_from_recommendations || 0),
+      0,
+    );
+
+    const measuredTotal = mapClicks + searchClicks + recommendationClicks;
+    if (measuredTotal > 0) {
+      const direct = Math.max(totalViews - measuredTotal, 0);
+      const sources = [
+        { source: "Map", count: mapClicks },
+        { source: "Search", count: searchClicks },
+        { source: "Recommendations", count: recommendationClicks },
+        { source: "Direct", count: direct },
+      ].filter((item) => item.count > 0);
+
+      return sources.map((item) => ({
+        ...item,
+        percentage: (item.count / totalViews) * 100,
+      }));
+    }
 
     return [
       {
@@ -439,7 +537,7 @@ function getSourceField(source: string): string | null {
   }
 }
 
-function sumAnalytics(data: SpotAnalytics[]) {
+function sumAnalytics(data: AnalyticsRow[]) {
   return data.reduce(
     (acc, d) => ({
       views: acc.views + (d.view_count || 0),
@@ -450,6 +548,105 @@ function sumAnalytics(data: SpotAnalytics[]) {
     }),
     { views: 0, uniqueViewers: 0, favorites: 0, reviews: 0 },
   );
+}
+
+async function fetchAnalyticsRowsWithFallback(
+  spotId: string,
+  startDateStr: string,
+  endDateStr: string,
+): Promise<AnalyticsRow[]> {
+  const { data } = await supabase
+    .from("spot_analytics")
+    .select("view_count, unique_viewers, date")
+    .eq("spot_id", spotId)
+    .gte("date", startDateStr)
+    .lte("date", endDateStr);
+
+  return (data as AnalyticsRow[] | null) || [];
+}
+
+async function fetchDailyViewsFallback(
+  spotId: string,
+  startDateStr: string,
+  endDateStr: string,
+): Promise<{ date: string; view_count: number }[]> {
+  const { data } = await supabase
+    .from("spot_analytics")
+    .select("date, view_count")
+    .eq("spot_id", spotId)
+    .gte("date", startDateStr)
+    .lte("date", endDateStr)
+    .order("date", { ascending: true });
+
+  return ((data || []) as { date: string; view_count: number }[]) ?? [];
+}
+
+async function getFavoriteAddsCount(
+  spotId: string,
+  startDateStr: string,
+  endDateStr: string,
+): Promise<number> {
+  const { count } = await supabase
+    .from("favorites")
+    .select("*", { count: "exact", head: true })
+    .eq("dining_spot_id", spotId)
+    .gte("created_at", startDateStr)
+    .lte("created_at", endDateStr);
+  return count || 0;
+}
+
+async function getReviewsAddsCount(
+  spotId: string,
+  startDateStr: string,
+  endDateStr: string,
+): Promise<number> {
+  const { count } = await supabase
+    .from("reviews")
+    .select("*", { count: "exact", head: true })
+    .eq("dining_spot_id", spotId)
+    .gte("created_at", startDateStr)
+    .lte("created_at", endDateStr);
+  return count || 0;
+}
+
+async function getFavoriteAddsByDate(
+  spotId: string,
+  startDateStr: string,
+  endDateStr: string,
+): Promise<Map<string, number>> {
+  const { data } = await supabase
+    .from("favorites")
+    .select("created_at")
+    .eq("dining_spot_id", spotId)
+    .gte("created_at", startDateStr)
+    .lte("created_at", endDateStr);
+
+  const map = new Map<string, number>();
+  (data || []).forEach((row) => {
+    const date = new Date(row.created_at).toISOString().split("T")[0];
+    map.set(date, (map.get(date) || 0) + 1);
+  });
+  return map;
+}
+
+async function getReviewsAddsByDate(
+  spotId: string,
+  startDateStr: string,
+  endDateStr: string,
+): Promise<Map<string, number>> {
+  const { data } = await supabase
+    .from("reviews")
+    .select("created_at")
+    .eq("dining_spot_id", spotId)
+    .gte("created_at", startDateStr)
+    .lte("created_at", endDateStr);
+
+  const map = new Map<string, number>();
+  (data || []).forEach((row) => {
+    const date = new Date(row.created_at).toISOString().split("T")[0];
+    map.set(date, (map.get(date) || 0) + 1);
+  });
+  return map;
 }
 
 function calculateTrend(current: number, previous: number): number {

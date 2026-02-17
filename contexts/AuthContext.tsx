@@ -5,8 +5,8 @@ import {
     UserProfile,
 } from "@/services/authService";
 import {
+    getNetworkStatus,
     initializeNetworkMonitoring,
-    isOnline,
 } from "@/services/networkDetector";
 import { supabase } from "@/services/supabase";
 import { withTimeout } from "@/utils/async";
@@ -109,8 +109,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
         initializeNetworkMonitoring();
 
         // Check if we're offline
-        const online = isOnline();
-        logger.log("[Auth] Initializing auth, online:", online);
+        const networkStatus = getNetworkStatus();
+        const online = networkStatus !== "offline";
+        logger.log("[Auth] Initializing auth, networkStatus:", networkStatus);
 
         if (!online) {
           // When offline, try to get cached session from local storage quickly

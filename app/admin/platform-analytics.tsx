@@ -4,7 +4,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { checkIsAdmin } from "@/services/adminService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
     ActivityIndicator,
@@ -43,6 +43,12 @@ export default function PlatformAnalyticsScreen() {
   useEffect(() => {
     checkAdminAccess();
   }, [checkAdminAccess]);
+
+  useFocusEffect(
+    useCallback(() => {
+      checkAdminAccess();
+    }, [checkAdminAccess]),
+  );
 
   if (isLoading) {
     return (

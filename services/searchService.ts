@@ -2,7 +2,7 @@ import { DiningSpot, SearchResult } from "@/types";
 import { logger } from "@/utils/logger";
 import { calculateDistance } from "./geoService";
 import { isOnline } from "./networkDetector";
-import { getCachedDiningSpots } from "./offlineCache";
+import { getCachedDiningSpotsOffline } from "./offlineCache";
 import { supabase } from "./supabase";
 
 /**
@@ -19,7 +19,7 @@ export const searchDiningSpots = async (
   try {
     // If offline, use cached data
     if (!isOnline()) {
-      const cached = await getCachedDiningSpots();
+      const cached = await getCachedDiningSpotsOffline();
       if (!cached) return [];
 
       let filtered = [...cached];
@@ -108,6 +108,51 @@ export const searchByBudget = async (
   _offset: number = 0,
 ): Promise<SearchResult[]> => {
   try {
+    if (!isOnline()) {
+      const cached = (await getCachedDiningSpotsOffline()) || [];
+      const spots = cached.filter(
+        (spot) =>
+          spot.is_visible !== false &&
+          (spot.min_price === null || spot.min_price <= budget),
+      );
+
+      let results: SearchResult[] = spots.map((spot) => ({
+        type: "restaurant",
+        relevanceScore:
+          1.0 -
+          Math.min(
+            1,
+            Math.abs((spot.min_price ?? budget) - budget) / Math.max(budget, 1),
+          ),
+        restaurant: {
+          ...spot,
+          matchReason: "Offline budget match",
+        },
+      }));
+
+      if (userLocation) {
+        results = results.map((item) => {
+          if (!item.restaurant) return item;
+          const dist = calculateDistance(
+            userLocation.latitude,
+            userLocation.longitude,
+            item.restaurant.latitude,
+            item.restaurant.longitude,
+          );
+          return { ...item, distance: dist };
+        });
+      }
+
+      results.sort((a, b) => {
+        const diffA = Math.abs((a.restaurant?.min_price ?? budget) - budget);
+        const diffB = Math.abs((b.restaurant?.min_price ?? budget) - budget);
+        if (Math.abs(diffA - diffB) > 1) return diffA - diffB;
+        return (a.distance || 999) - (b.distance || 999);
+      });
+
+      return results.slice(0, limit);
+    }
+
     const { data, error } = await supabase.rpc("search_items_by_budget", {
       max_budget: budget,
       limit_count: limit,
@@ -173,6 +218,65 @@ export const searchWithMenuItems = async (
   activeLayerMode: "food" | "services" | "both" = "food",
 ): Promise<SearchResult[]> => {
   try {
+    if (!isOnline()) {
+      const cached = (await getCachedDiningSpotsOffline()) || [];
+      const queryLower = query.toLowerCase().trim();
+      const searchFood = activeLayerMode === "food" || activeLayerMode === "both";
+
+      if (!searchFood) {
+        return [];
+      }
+
+      const filtered = cached.filter((spot) => {
+        if (spot.is_visible === false) return false;
+        if (maxBudget && spot.min_price !== null && spot.min_price > maxBudget) {
+          return false;
+        }
+        return (
+          spot.name.toLowerCase().includes(queryLower) ||
+          (spot.description || "").toLowerCase().includes(queryLower) ||
+          (spot.food_category || "").toLowerCase().includes(queryLower)
+        );
+      });
+
+      let results: SearchResult[] = filtered.map((spot) => {
+        const isNameMatch = spot.name.toLowerCase().includes(queryLower);
+        return {
+          type: "restaurant",
+          relevanceScore: isNameMatch ? 1.5 : 0.75,
+          restaurant: {
+            ...spot,
+            matchReason: isNameMatch
+              ? "Offline name match"
+              : "Offline description/category match",
+          },
+        };
+      });
+
+      if (userLocation) {
+        results = results.map((result) => {
+          if (!result.restaurant) return result;
+          return {
+            ...result,
+            distance: calculateDistance(
+              userLocation.latitude,
+              userLocation.longitude,
+              result.restaurant.latitude,
+              result.restaurant.longitude,
+            ),
+          };
+        });
+      }
+
+      results.sort((a, b) => {
+        const scoreDiff = b.relevanceScore - a.relevanceScore;
+        if (Math.abs(scoreDiff) > 0.5) return scoreDiff;
+        return (a.distance || 999) - (b.distance || 999);
+      });
+
+      return results.slice(offset, offset + limit);
+    }
+
     const results: SearchResult[] = [];
     const searchFood = activeLayerMode === "food" || activeLayerMode === "both";
     const searchServices = activeLayerMode === "services" || activeLayerMode === "both";

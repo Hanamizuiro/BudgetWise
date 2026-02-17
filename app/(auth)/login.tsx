@@ -52,15 +52,19 @@ export default function LoginScreen() {
   // Check biometric availability on mount
   const checkBiometricAvailability = useCallback(async () => {
     try {
-      const capabilities = await getBiometricCapabilities();
-      const enabled = await isBiometricEnabled();
+      const [capabilities, enabled] = await Promise.all([
+        getBiometricCapabilities(),
+        isBiometricEnabled(),
+      ]);
 
       // Only show biometric login if: hardware available, enrolled, AND user has enabled it
       if (capabilities.isAvailable && enabled) {
         // SECURITY: Check for biometric flag (not stored password)
-        const hasStoredEmail = await secureGet("biometric_user_email");
-        const biometricFlag = await secureGet("biometric_enabled");
-        
+        const [hasStoredEmail, biometricFlag] = await Promise.all([
+          secureGet("biometric_user_email"),
+          secureGet("biometric_enabled"),
+        ]);
+
         if (hasStoredEmail && biometricFlag === "true") {
           setBiometricAvailable(true);
           setBiometricName(getBiometricTypeName(capabilities.biometricTypes));
@@ -94,8 +98,10 @@ export default function LoginScreen() {
       if (result.success) {
         // SECURITY: Use Supabase session refresh instead of stored password
         // This is more secure as we're using the refresh token stored by Supabase
-        const storedEmail = await secureGet("biometric_user_email");
-        const biometricFlag = await secureGet("biometric_enabled");
+        const [storedEmail, biometricFlag] = await Promise.all([
+          secureGet("biometric_user_email"),
+          secureGet("biometric_enabled"),
+        ]);
 
         if (storedEmail && biometricFlag === "true") {
           // Try to refresh the existing session

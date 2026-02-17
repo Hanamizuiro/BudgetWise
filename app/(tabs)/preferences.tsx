@@ -3,6 +3,10 @@ import { ThemedButton, ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
 import { isOnline } from "@/services/networkDetector";
 import {
+    subscribeToDiningSpotsChanges,
+    unsubscribeChannel,
+} from "@/services/realtimeSync";
+import {
     loadPreferences,
     savePreferences,
 } from "@/services/preferencesService";
@@ -12,8 +16,9 @@ import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
+import { RealtimeChannel } from "@supabase/supabase-js";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
     ScrollView,
@@ -77,6 +82,9 @@ export default function PreferencesScreen() {
   const params = useLocalSearchParams();
   const { user, session } = useAuth();
   const isMountedRef = useRef(true);
+  const categoryRefreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
 
   const isFirstTime = params.firstTime === "true";
 
@@ -201,30 +209,65 @@ export default function PreferencesScreen() {
     loadUserPreferences();
   }, [user?.id]);
 
+  const loadCategories = useCallback(async (silent = false) => {
+    try {
+      if (!silent && isMountedRef.current) {
+        setCategoriesLoading(true);
+      }
+      const fetched = await getAvailableFoodCategories();
+      const labels = fetched.length > 0 ? fetched : FALLBACK_CATEGORY_LABELS;
+      if (isMountedRef.current) {
+        setCategories(mapLabelsToOptions(labels));
+      }
+    } catch (error) {
+      logger.error("[Preferences] Category load error:", error);
+      if (isMountedRef.current) {
+        setCategories(mapLabelsToOptions(FALLBACK_CATEGORY_LABELS));
+      }
+    } finally {
+      if (!silent && isMountedRef.current) {
+        setCategoriesLoading(false);
+      }
+    }
+  }, []);
+
   // Load available categories from restaurant service
   useEffect(() => {
-    const loadCategories = async () => {
-      try {
-        setCategoriesLoading(true);
-        const fetched = await getAvailableFoodCategories();
-        const labels = fetched.length > 0 ? fetched : FALLBACK_CATEGORY_LABELS;
-        if (isMountedRef.current) {
-          setCategories(mapLabelsToOptions(labels));
-        }
-      } catch (error) {
-        logger.error("[Preferences] Category load error:", error);
-        if (isMountedRef.current) {
-          setCategories(mapLabelsToOptions(FALLBACK_CATEGORY_LABELS));
-        }
-      } finally {
-        if (isMountedRef.current) {
-          setCategoriesLoading(false);
-        }
+    loadCategories();
+  }, [loadCategories]);
+
+  // Realtime updates: refresh category options when stalls update food categories.
+  useEffect(() => {
+    let channel: RealtimeChannel | null = null;
+
+    channel = subscribeToDiningSpotsChanges((payload) => {
+      const nextRow = payload.new as { food_category?: string | null } | null;
+      const prevRow = payload.old as { food_category?: string | null } | null;
+      const shouldRefresh =
+        payload.eventType !== "UPDATE" ||
+        (nextRow?.food_category ?? null) !== (prevRow?.food_category ?? null);
+
+      if (!shouldRefresh) return;
+
+      if (categoryRefreshTimeoutRef.current) {
+        clearTimeout(categoryRefreshTimeoutRef.current);
+      }
+
+      categoryRefreshTimeoutRef.current = setTimeout(() => {
+        loadCategories(true);
+      }, 250);
+    });
+
+    return () => {
+      if (categoryRefreshTimeoutRef.current) {
+        clearTimeout(categoryRefreshTimeoutRef.current);
+        categoryRefreshTimeoutRef.current = null;
+      }
+      if (channel) {
+        unsubscribeChannel(channel);
       }
     };
-
-    loadCategories();
-  }, []);
+  }, [loadCategories]);
 
   // Ensure previously selected categories remain visible even if not returned by service
   useEffect(() => {

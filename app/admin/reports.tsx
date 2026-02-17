@@ -20,7 +20,7 @@ import { useRealtimeTableVersion } from "@/stores/realtimeStore";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
     ActivityIndicator,
@@ -116,6 +116,12 @@ export default function ReportsScreen() {
   useEffect(() => {
     checkAdminAccess();
   }, [checkAdminAccess]);
+
+  useFocusEffect(
+    useCallback(() => {
+      checkAdminAccess();
+    }, [checkAdminAccess]),
+  );
 
   useEffect(() => {
     if (isAdmin) {

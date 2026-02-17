@@ -7,7 +7,7 @@ import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { FLATLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -66,6 +66,12 @@ export default function AuditLogsScreen() {
   useEffect(() => {
     loadLogs();
   }, [loadLogs]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadLogs();
+    }, [loadLogs]),
+  );
 
   useRealtimeRefresh({
     tables: ["admin_audit_logs"],

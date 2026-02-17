@@ -18,6 +18,7 @@ import {
 import { useNetworkCompat as useNetwork } from "@/stores/networkStore";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
+import { getVersionedImageUrl } from "@/utils/image";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { navigateToTab } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
@@ -117,6 +118,12 @@ const FavoritesScreen: React.FC = () => {
     const isCampusService = !restaurant && !!campusService;
     const showPriceBadge = !isCampusService;
     const showRating = spot.average_rating > 0;
+    const imageSource =
+      getVersionedImageUrl(
+        spot.image_url,
+        "updated_at" in spot ? (spot.updated_at as string | undefined) : null,
+      ) || "https://via.placeholder.com/400x200";
+    const recyclingKey = `${spot.id}:${"updated_at" in spot && spot.updated_at ? spot.updated_at : spot.image_url || "img"}`;
 
     // Swipe actions for removing favorite
     const spotId = spot.id;
@@ -147,13 +154,13 @@ const FavoritesScreen: React.FC = () => {
           {/* Image with gradient overlay */}
           <View style={styles.imageContainer}>
             <OptimizedImage
-              source={spot.image_url || "https://via.placeholder.com/400x200"}
+              source={imageSource}
               style={styles.cardImage}
               contentFit="cover"
               fallbackIcon={
                 isCampusService ? "construct-outline" : "restaurant-outline"
               }
-              recyclingKey={spot.id}
+              recyclingKey={recyclingKey}
             />
             {/* Favorite button overlay - tap to remove */}
             <SimplePressable

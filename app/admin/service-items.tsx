@@ -11,7 +11,7 @@ import {
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
-import { Stack, useLocalSearchParams } from "expo-router";
+import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -97,6 +97,12 @@ export default function ServiceItemsScreen() {
   useEffect(() => {
     fetchItems();
   }, [fetchItems]);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchItems();
+    }, [fetchItems]),
+  );
 
   useRealtimeRefresh({
     tables: ["service_items"],

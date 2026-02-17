@@ -15,7 +15,7 @@ import {
   updateCategoryDisplayOrders,
   updateItemDisplayOrders,
   updateMenuCategory,
-  updateMenuItem
+  updateMenuItem,
 } from "@/services/menuService";
 import {
   getNutritionWithFallback,
@@ -45,8 +45,15 @@ import {
 } from "@/utils/validation";
 import { Ionicons } from "@expo/vector-icons";
 import { RealtimeChannel } from "@supabase/supabase-js";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import React, {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -62,12 +69,14 @@ import {
 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-function useStableCallback<T extends (...args: any[]) => any>(callback: T): T {
+function useStableCallback<Args extends unknown[], ReturnValue>(
+  callback: (...args: Args) => ReturnValue,
+): (...args: Args) => ReturnValue {
   const ref = useRef(callback);
   useLayoutEffect(() => {
     ref.current = callback;
   });
-  return useCallback((...args: any[]) => (0, ref.current)(...args), []) as T;
+  return useCallback((...args: Args) => (0, ref.current)(...args), []);
 }
 
 const styles = StyleSheet.create({
@@ -82,6 +91,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   backButton: { padding: 8 },
+  headerTitleWrap: { flex: 1, alignItems: "center", gap: 2 },
   scrollView: { flex: 1 },
   section: { padding: 20 },
   sectionTitle: { fontSize: 18, fontWeight: "bold", marginBottom: 16 },
@@ -353,8 +363,24 @@ const styles = StyleSheet.create({
   saveButtonText: { fontSize: 16, fontWeight: "bold" },
 });
 
-const MenuItemRow = memo(({ 
-  item, 
+type MoveDirection = "up" | "down";
+type ThemeLike = { colors: Record<string, string> };
+
+interface MenuItemRowProps {
+  item: MenuItem;
+  isFirst: boolean;
+  isLast: boolean;
+  onMove: (item: MenuItem, direction: MoveDirection) => void;
+  theme: ThemeLike;
+  isOwnerOnly: boolean;
+  isFetchingNutrition: boolean;
+  onFetchNutrition: (item: MenuItem) => void;
+  onEdit?: (item: MenuItem) => void;
+  onDelete?: (item: MenuItem) => void;
+}
+
+const MenuItemRowComponent = ({
+  item,
   isFirst,
   isLast,
   onMove,
@@ -363,26 +389,21 @@ const MenuItemRow = memo(({
   isFetchingNutrition,
   onFetchNutrition,
   onEdit,
-  onDelete 
-}: any) => {
-  return (
+  onDelete,
+}: MenuItemRowProps) => {
+    return (
       <View
         style={[
           styles.itemCard,
-          { 
+          {
             borderTopColor: theme.colors.border,
-            backgroundColor: theme.colors.surface
+            backgroundColor: theme.colors.surface,
           },
         ]}
       >
         <View style={{ flex: 1 }}>
           <View style={styles.itemHeader}>
-            <Text
-              style={[
-                styles.itemName,
-                { color: theme.colors.text },
-              ]}
-            >
+            <Text style={[styles.itemName, { color: theme.colors.text }]}>
               {item.name}
             </Text>
             {!!item.calories && (
@@ -390,17 +411,12 @@ const MenuItemRow = memo(({
                 style={[
                   styles.nutritionBadge,
                   {
-                    backgroundColor:
-                      theme.colors.warningBackground,
+                    backgroundColor: theme.colors.warningBackground,
                     borderColor: theme.colors.warning,
                   },
                 ]}
               >
-                <Ionicons
-                  name="flame"
-                  size={10}
-                  color={theme.colors.warning}
-                />
+                <Ionicons name="flame" size={10} color={theme.colors.warning} />
                 <Text
                   style={[
                     styles.nutritionBadgeText,
@@ -411,7 +427,7 @@ const MenuItemRow = memo(({
                 </Text>
               </View>
             )}
-            {item.is_popular && (
+            {item.is_popular ? (
               <View
                 style={[
                   styles.popularBadge,
@@ -432,28 +448,20 @@ const MenuItemRow = memo(({
                   Popular
                 </Text>
               </View>
-            )}
+            ) : null}
           </View>
-          {item.description && (
+          {item.description ? (
             <Text
-              style={[
-                styles.itemDesc,
-                { color: theme.colors.textSecondary },
-              ]}
+              style={[styles.itemDesc, { color: theme.colors.textSecondary }]}
             >
               {item.description}
             </Text>
-          )}
+          ) : null}
           <View style={styles.itemMeta}>
-            <Text
-              style={[
-                styles.itemPrice,
-                { color: theme.colors.primary },
-              ]}
-            >
+            <Text style={[styles.itemPrice, { color: theme.colors.primary }]}>
               ₱{item.price.toFixed(2)}
             </Text>
-            {item.serving_size && (
+            {item.serving_size ? (
               <Text
                 style={[
                   styles.itemServing,
@@ -462,19 +470,16 @@ const MenuItemRow = memo(({
               >
                 • {item.serving_size}
               </Text>
+            ) : null}
+            {item.spice_level !== null && item.spice_level > 0 && (
+              <Text style={styles.spiceLevel}>Spice: {item.spice_level}</Text>
             )}
-            {item.spice_level !== null &&
-              item.spice_level > 0 && (
-                <Text style={styles.spiceLevel}>
-                  Spice: {item.spice_level}
-                </Text>
-              )}
           </View>
         </View>
         <View style={styles.itemActions}>
           <SimplePressable
             style={styles.iconButton}
-            onPress={() => onMove(item, 'up')}
+            onPress={() => onMove(item, "up")}
             disabled={isFirst}
           >
             <Ionicons
@@ -485,7 +490,7 @@ const MenuItemRow = memo(({
           </SimplePressable>
           <SimplePressable
             style={styles.iconButton}
-            onPress={() => onMove(item, 'down')}
+            onPress={() => onMove(item, "down")}
             disabled={isLast}
           >
             <Ionicons
@@ -513,7 +518,7 @@ const MenuItemRow = memo(({
           )}
           <SimplePressable
             style={styles.iconButton}
-            onPress={() => onEdit(item)}
+            onPress={() => onEdit?.(item)}
           >
             <Ionicons
               name="create-outline"
@@ -523,7 +528,7 @@ const MenuItemRow = memo(({
           </SimplePressable>
           <SimplePressable
             style={styles.iconButton}
-            onPress={() => onDelete(item)}
+            onPress={() => onDelete?.(item)}
           >
             <Ionicons
               name="trash-outline"
@@ -533,10 +538,35 @@ const MenuItemRow = memo(({
           </SimplePressable>
         </View>
       </View>
-  );
-});
+    );
+};
 
-const MenuSectionRow = memo(({
+MenuItemRowComponent.displayName = "MenuItemRow";
+const MenuItemRow = memo(MenuItemRowComponent);
+MenuItemRow.displayName = "MenuItemRow";
+
+interface MenuSectionRowProps {
+  section: MenuCategoryWithItems;
+  isFirst: boolean;
+  isLast: boolean;
+  onMove: (section: MenuCategoryWithItems, direction: MoveDirection) => void;
+  theme: ThemeLike;
+  isOwnerOnly: boolean;
+  onEditSection: (section: MenuCategoryWithItems) => void;
+  onDeleteSection: (section: MenuCategoryWithItems) => void;
+  onAddSection: (section: MenuCategoryWithItems) => void;
+  onMoveItem: (
+    section: MenuCategoryWithItems,
+    item: MenuItem,
+    direction: MoveDirection,
+  ) => void;
+  onEditItem?: (item: MenuItem, section: MenuCategoryWithItems) => void;
+  onDeleteItem?: (item: MenuItem) => void;
+  onFetchNutritionItem: (item: MenuItem) => void;
+  isFetchingNutrition: boolean;
+}
+
+const MenuSectionRowComponent = ({
   section,
   isFirst,
   isLast,
@@ -546,13 +576,13 @@ const MenuSectionRow = memo(({
   onEditSection,
   onDeleteSection,
   onAddSection,
-  onMoveItem, // New prop for item movement
+  onMoveItem,
   onEditItem,
   onDeleteItem,
   onFetchNutritionItem,
   isFetchingNutrition,
-}: any) => {
-  return (
+}: MenuSectionRowProps) => {
+    return (
       <View
         style={[
           styles.sectionCard,
@@ -568,15 +598,10 @@ const MenuSectionRow = memo(({
       >
         <View style={styles.sectionHeader}>
           <View style={{ flex: 1 }}>
-            <Text
-              style={[
-                styles.sectionName,
-                { color: theme.colors.text },
-              ]}
-            >
+            <Text style={[styles.sectionName, { color: theme.colors.text }]}>
               {section.name}
             </Text>
-            {section.description && (
+            {section.description ? (
               <Text
                 style={[
                   styles.sectionDesc,
@@ -585,29 +610,33 @@ const MenuSectionRow = memo(({
               >
                 {section.description}
               </Text>
-            )}
+            ) : null}
           </View>
           <View style={styles.sectionActions}>
             <SimplePressable
               style={styles.iconButton}
-              onPress={() => onMove(section, 'up')}
+              onPress={() => onMove(section, "up")}
               disabled={isFirst}
             >
               <Ionicons
                 name="chevron-up"
                 size={24}
-                color={isFirst ? theme.colors.border : theme.colors.textSecondary}
+                color={
+                  isFirst ? theme.colors.border : theme.colors.textSecondary
+                }
               />
             </SimplePressable>
             <SimplePressable
               style={styles.iconButton}
-              onPress={() => onMove(section, 'down')}
+              onPress={() => onMove(section, "down")}
               disabled={isLast}
             >
               <Ionicons
                 name="chevron-down"
                 size={24}
-                color={isLast ? theme.colors.border : theme.colors.textSecondary}
+                color={
+                  isLast ? theme.colors.border : theme.colors.textSecondary
+                }
               />
             </SimplePressable>
             <SimplePressable
@@ -646,18 +675,22 @@ const MenuSectionRow = memo(({
           </View>
         ) : (
           <View>
-            {section.items.map((item: any, index: number) => (
+            {section.items.map((item: MenuItem, index: number) => (
               <MenuItemRow
                 key={item.id}
                 item={item}
                 isFirst={index === 0}
                 isLast={index === section.items.length - 1}
-                onMove={(item: any, direction: any) => onMoveItem(section, item, direction)} // Correctly pass item and direction with section context
+                onMove={(nextItem: MenuItem, direction: MoveDirection) =>
+                  onMoveItem(section, nextItem, direction)
+                }
                 theme={theme}
                 isOwnerOnly={isOwnerOnly}
                 isFetchingNutrition={isFetchingNutrition}
                 onFetchNutrition={onFetchNutritionItem}
-                onEdit={onEditItem ? () => onEditItem(item, section) : undefined}
+                onEdit={
+                  onEditItem ? () => onEditItem(item, section) : undefined
+                }
                 onDelete={onDeleteItem}
               />
             ))}
@@ -665,10 +698,7 @@ const MenuSectionRow = memo(({
         )}
 
         <SimplePressable
-          style={[
-            styles.addItemButton,
-            { borderColor: theme.colors.primary },
-          ]}
+          style={[styles.addItemButton, { borderColor: theme.colors.primary }]}
           onPress={() => onAddSection(section)}
         >
           <Ionicons
@@ -676,19 +706,17 @@ const MenuSectionRow = memo(({
             size={20}
             color={theme.colors.primary}
           />
-          <Text
-            style={[
-              styles.addItemText,
-              { color: theme.colors.primary },
-            ]}
-          >
+          <Text style={[styles.addItemText, { color: theme.colors.primary }]}>
             Add Item to {section.name}
           </Text>
         </SimplePressable>
       </View>
-  );
-});
+    );
+};
 
+MenuSectionRowComponent.displayName = "MenuSectionRow";
+const MenuSectionRow = memo(MenuSectionRowComponent);
+MenuSectionRow.displayName = "MenuSectionRow";
 
 export default function MenuManagementScreen() {
   const { theme } = useTheme();
@@ -829,6 +857,12 @@ export default function MenuManagementScreen() {
       setIsRefreshing(false);
     }
   }, [loadMenu, loadRestaurants, selectedRestaurant]);
+
+  useFocusEffect(
+    useCallback(() => {
+      handleRefresh();
+    }, [handleRefresh]),
+  );
 
   const handleSelectRestaurant = (restaurant: DiningSpot) => {
     setSelectedRestaurant(restaurant);
@@ -1043,20 +1077,22 @@ export default function MenuManagementScreen() {
     });
   };
 
-  const handleDragEndSections = async (reorderedSections: MenuCategoryWithItems[]) => {
+  const _handleDragEndSections = async (
+    reorderedSections: MenuCategoryWithItems[],
+  ) => {
     try {
       setMenu(reorderedSections); // Optimistic update
-      
+
       // Update display orders in database
       const updates = reorderedSections.map((section, index) => ({
         id: section.id,
         display_order: index,
       }));
-      
+
       if (selectedRestaurant) {
         await updateCategoryDisplayOrders(updates, selectedRestaurant.id);
       }
-      
+
       // Refresh to ensure sync
       if (selectedRestaurant) {
         await loadMenu(selectedRestaurant);
@@ -1075,7 +1111,10 @@ export default function MenuManagementScreen() {
     }
   };
 
-  const handleDragEndItems = async (sectionId: string, reorderedItems: MenuItem[]) => {
+  const handleDragEndItems = async (
+    sectionId: string,
+    reorderedItems: MenuItem[],
+  ) => {
     try {
       // Optimistic update
       const newMenu = menu.map((section) => {
@@ -1095,7 +1134,7 @@ export default function MenuManagementScreen() {
       if (selectedRestaurant) {
         await updateItemDisplayOrders(updates, selectedRestaurant.id);
       }
-      
+
       // Refresh to ensure sync
       if (selectedRestaurant) {
         await loadMenu(selectedRestaurant);
@@ -1712,33 +1751,40 @@ export default function MenuManagementScreen() {
   // Move section up or down in display order
   const handleMoveSection = async (
     section: MenuCategoryWithItems,
-    direction: "up" | "down"
+    direction: "up" | "down",
   ) => {
     if (!selectedRestaurant) return;
-    
+
     const currentIndex = menu.findIndex((s) => s.id === section.id);
-    const targetIndex = direction === "up" ? currentIndex - 1 : currentIndex + 1;
-    
+    const targetIndex =
+      direction === "up" ? currentIndex - 1 : currentIndex + 1;
+
     // Check bounds
     if (targetIndex < 0 || targetIndex >= menu.length) return;
-    
+
     // 1. Snapshot previous state for rollback
     const previousMenu = [...menu];
 
     try {
       // Create new order array by swapping
       const newOrder = [...menu];
-      [newOrder[currentIndex], newOrder[targetIndex]] = [newOrder[targetIndex], newOrder[currentIndex]];
+      [newOrder[currentIndex], newOrder[targetIndex]] = [
+        newOrder[targetIndex],
+        newOrder[currentIndex],
+      ];
       setMenu(newOrder); // Update UI immediately
-      
+
       // Update display orders
       const orderedCategories = newOrder.map((s, index) => ({
         id: s.id,
         display_order: index,
       }));
-      
-      await updateCategoryDisplayOrders(orderedCategories, selectedRestaurant.id);
-      
+
+      await updateCategoryDisplayOrders(
+        orderedCategories,
+        selectedRestaurant.id,
+      );
+
       // Refresh menu
       // No loadMenu() needed - UI is already updated
     } catch (error) {
@@ -1757,35 +1803,41 @@ export default function MenuManagementScreen() {
   const handleMoveItem = async (
     section: MenuCategoryWithItems,
     item: MenuItem,
-    direction: "up" | "down"
+    direction: "up" | "down",
   ) => {
     if (!selectedRestaurant) return;
-    
+
     const currentIndex = section.items.findIndex((i) => i.id === item.id);
-    const targetIndex = direction === "up" ? currentIndex - 1 : currentIndex + 1;
-    
+    const targetIndex =
+      direction === "up" ? currentIndex - 1 : currentIndex + 1;
+
     // Check bounds
     if (targetIndex < 0 || targetIndex >= section.items.length) return;
-    
+
     // 1. Snapshot previous state for rollback
     const previousMenu = [...menu];
     try {
       // Create new order array by swapping
       const newOrder = [...section.items];
-      [newOrder[currentIndex], newOrder[targetIndex]] = [newOrder[targetIndex], newOrder[currentIndex]];
-      
+      [newOrder[currentIndex], newOrder[targetIndex]] = [
+        newOrder[targetIndex],
+        newOrder[currentIndex],
+      ];
+
       // 2. Optimistic Update
-      const newMenu = menu.map(s => s.id === section.id ? { ...s, items: newOrder } : s);
+      const newMenu = menu.map((s) =>
+        s.id === section.id ? { ...s, items: newOrder } : s,
+      );
       setMenu(newMenu);
-      
+
       // Update display orders
       const orderedItems = newOrder.map((i, index) => ({
         id: i.id,
         display_order: index,
       }));
-      
+
       await updateItemDisplayOrders(orderedItems, selectedRestaurant.id);
-      
+
       // Refresh menu
       // No loadMenu() needed - UI is already updated
     } catch (error) {
@@ -1804,13 +1856,13 @@ export default function MenuManagementScreen() {
   const onEditSectionStable = useStableCallback(handleEditSection);
   const onDeleteSectionStable = useStableCallback(handleDeleteSection);
   const onAddItemStable = useStableCallback(handleAddItem); // Maps to 'onAddSection' prop in MenuSectionRow
-  const onReorderItemsStable = useStableCallback(handleDragEndItems);
-  const onFetchNutritionItemStable = useStableCallback(handleFetchNutritionForExistingItem);
+  const _onReorderItemsStable = useStableCallback(handleDragEndItems);
+  const onFetchNutritionItemStable = useStableCallback(
+    handleFetchNutritionForExistingItem,
+  );
   const onEditItemStable = useStableCallback(handleEditItem);
   const onDeleteItemStable = useStableCallback(handleDeleteItem);
-  const onAddSectionStable = useStableCallback(handleAddSection); // For top-level button, if needed elsewhere
-
-
+  const _onAddSectionStable = useStableCallback(handleAddSection); // For top-level button, if needed elsewhere
 
   if (isLoading) {
     return (
@@ -1846,7 +1898,16 @@ export default function MenuManagementScreen() {
         >
           <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
         </SimplePressable>
-        <ThemedText variant="title">Menu Management</ThemedText>
+        <View style={styles.headerTitleWrap}>
+          <ThemedText variant="title">
+            {isOwnerOnly ? "Menu Management" : "Admin Menu Management"}
+          </ThemedText>
+          <ThemedText variant="small" color="secondary">
+            {isOwnerOnly
+              ? "Manage sections and items for your stall"
+              : "Choose a stall and update sections, items, and prices"}
+          </ThemedText>
+        </View>
         <View style={{ width: 40 }} />
       </View>
 
@@ -1865,11 +1926,11 @@ export default function MenuManagementScreen() {
         >
           <View style={styles.section}>
             <ThemedText variant="subtitle" style={styles.sectionTitle}>
-              Select a Restaurant
+              {isOwnerOnly ? "Select Your Stall" : "Select a Stall to Manage"}
             </ThemedText>
 
             {/* Show error message if no restaurants found */}
-            {loadError && restaurants.length === 0 && (
+            {loadError && restaurants.length === 0 ? (
               <View
                 style={[
                   styles.emptyState,
@@ -1902,7 +1963,7 @@ export default function MenuManagementScreen() {
                   </Text>
                 </SimplePressable>
               </View>
-            )}
+            ) : null}
 
             {restaurants.map((restaurant) => (
               <SimplePressable
@@ -1925,7 +1986,7 @@ export default function MenuManagementScreen() {
                   >
                     {restaurant.name}
                   </Text>
-                  {restaurant.food_category && (
+                  {restaurant.food_category ? (
                     <Text
                       style={[
                         styles.restaurantCategory,
@@ -1934,7 +1995,7 @@ export default function MenuManagementScreen() {
                     >
                       {restaurant.food_category}
                     </Text>
-                  )}
+                  ) : null}
                 </View>
                 <Ionicons
                   name="chevron-forward"
@@ -2416,7 +2477,7 @@ export default function MenuManagementScreen() {
             </SimplePressable>
 
             {/* Macronutrients Section */}
-            {showNutrients && (
+            {showNutrients ? (
               <>
                 <ThemedText
                   variant="subtitle"
@@ -2656,7 +2717,7 @@ export default function MenuManagementScreen() {
                   <View style={styles.nutritionInputWrapper} />
                 </View>
               </>
-            )}
+            ) : null}
 
             <ThemedText variant="subtitle" style={styles.label}>
               Allergens
@@ -2726,13 +2787,13 @@ export default function MenuManagementScreen() {
               <View
                 style={[styles.checkbox, { borderColor: theme.colors.border }]}
               >
-                {itemForm.is_popular && (
+                {itemForm.is_popular ? (
                   <Ionicons
                     name="checkmark"
                     size={18}
                     color={theme.colors.primary}
                   />
-                )}
+                ) : null}
               </View>
               <Text
                 style={[styles.checkboxLabel, { color: theme.colors.text }]}
@@ -2753,13 +2814,13 @@ export default function MenuManagementScreen() {
               <View
                 style={[styles.checkbox, { borderColor: theme.colors.border }]}
               >
-                {itemForm.is_available && (
+                {itemForm.is_available ? (
                   <Ionicons
                     name="checkmark"
                     size={18}
                     color={theme.colors.primary}
                   />
-                )}
+                ) : null}
               </View>
               <View style={{ flex: 1 }}>
                 <Text
@@ -2793,13 +2854,13 @@ export default function MenuManagementScreen() {
               <View
                 style={[styles.checkbox, { borderColor: theme.colors.border }]}
               >
-                {itemForm.has_variants && (
+                {itemForm.has_variants ? (
                   <Ionicons
                     name="checkmark"
                     size={18}
                     color={theme.colors.primary}
                   />
-                )}
+                ) : null}
               </View>
               <View style={{ flex: 1 }}>
                 <Text
@@ -2820,7 +2881,7 @@ export default function MenuManagementScreen() {
             </SimplePressable>
 
             {/* Show VariantManager if item has variants and is being edited */}
-            {itemForm.has_variants && editingItem && (
+            {itemForm.has_variants && editingItem ? (
               <VariantManager
                 menuItemId={editingItem.id}
                 variants={itemVariants}
@@ -2831,10 +2892,10 @@ export default function MenuManagementScreen() {
                   }
                 }}
               />
-            )}
+            ) : null}
 
             {/* Show info message if has variants enabled but not saved yet */}
-            {itemForm.has_variants && !editingItem && (
+            {itemForm.has_variants && !editingItem ? (
               <View
                 style={[
                   styles.infoBox,
@@ -2853,7 +2914,7 @@ export default function MenuManagementScreen() {
                   Save the item first, then you can add size variants
                 </Text>
               </View>
-            )}
+            ) : null}
 
             <SimplePressable
               style={[
@@ -2880,6 +2941,3 @@ export default function MenuManagementScreen() {
     </View>
   );
 }
-
-
-

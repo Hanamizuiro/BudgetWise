@@ -128,49 +128,91 @@ export default function ServiceItemsTab({
   // Auto-scroll to highlighted item after items load
   useEffect(() => {
     if (highlightedItemId && !isLoading && items.length > 0) {
-      const timer = setTimeout(() => {
-        // Only scroll if we haven't already for this highlighted item
-        if (hasScrolledRef.current) return;
-
-        const itemRef = itemRefsMap.current[highlightedItemId];
-
-        if (itemRef) {
-          hasScrolledRef.current = true;
-          if (useBottomSheet && onScrollTo && containerRef.current) {
-            itemRef.measureLayout(
-              containerRef.current,
-              (_left: number, top: number) => {
-                logger.log("[ServiceItemsTab] Scrolling to item at y:", top);
-                onScrollTo(top);
-              },
-              () => logger.warn("[ServiceItemsTab] Failed to measure item"),
-            );
-          } else if (scrollViewRef.current) {
-            itemRef.measureLayout(
-              scrollViewRef.current as any,
-              (_left: number, top: number) => {
-                scrollViewRef.current?.scrollTo({ y: top - 20, animated: true });
-              },
-              () => logger.warn("[ServiceItemsTab] Failed to measure item"),
-            );
-          } else if (onScrollTo && containerRef.current) {
-            itemRef.measureLayout(
-              containerRef.current,
-              (_left: number, top: number) => {
-                logger.log("[ServiceItemsTab] Calling parent onScrollTo with y:", top);
-                onScrollTo(top);
-              },
-              () => logger.warn("[ServiceItemsTab] Failed to measure item"),
-            );
-          }
-        }
-
-        // Clear highlight after 2 seconds
+      const clearHighlightLater = () => {
         highlightTimerRef.current = setTimeout(
           () => setHighlightedItem(null),
           2000,
         );
-      }, 300);
+      };
+
+      const scrollToHighlightedItem = (attemptsLeft: number) => {
+        if (hasScrolledRef.current) return;
+
+        const itemRef = itemRefsMap.current[highlightedItemId];
+        if (!itemRef) {
+          if (attemptsLeft > 0) {
+            setTimeout(() => scrollToHighlightedItem(attemptsLeft - 1), 120);
+          } else {
+            logger.warn("[ServiceItemsTab] Highlighted item ref unavailable");
+          }
+          return;
+        }
+
+        if (useBottomSheet && onScrollTo && containerRef.current) {
+          itemRef.measureLayout(
+            containerRef.current,
+            (_left: number, top: number) => {
+              hasScrolledRef.current = true;
+              logger.log("[ServiceItemsTab] Scrolling to item at y:", top);
+              onScrollTo(Math.max(top - 12, 0));
+              clearHighlightLater();
+            },
+            () => {
+              if (attemptsLeft > 0) {
+                setTimeout(() => scrollToHighlightedItem(attemptsLeft - 1), 120);
+              } else {
+                logger.warn("[ServiceItemsTab] Failed to measure item");
+              }
+            },
+          );
+          return;
+        }
+
+        if (scrollViewRef.current) {
+          itemRef.measureLayout(
+            scrollViewRef.current as any,
+            (_left: number, top: number) => {
+              hasScrolledRef.current = true;
+              scrollViewRef.current?.scrollTo({
+                y: Math.max(top - 20, 0),
+                animated: true,
+              });
+              clearHighlightLater();
+            },
+            () => {
+              if (attemptsLeft > 0) {
+                setTimeout(() => scrollToHighlightedItem(attemptsLeft - 1), 120);
+              } else {
+                logger.warn("[ServiceItemsTab] Failed to measure item");
+              }
+            },
+          );
+          return;
+        }
+
+        if (onScrollTo && containerRef.current) {
+          itemRef.measureLayout(
+            containerRef.current,
+            (_left: number, top: number) => {
+              hasScrolledRef.current = true;
+              logger.log("[ServiceItemsTab] Calling parent onScrollTo with y:", top);
+              onScrollTo(Math.max(top - 12, 0));
+              clearHighlightLater();
+            },
+            () => {
+              if (attemptsLeft > 0) {
+                setTimeout(() => scrollToHighlightedItem(attemptsLeft - 1), 120);
+              } else {
+                logger.warn("[ServiceItemsTab] Failed to measure item");
+              }
+            },
+          );
+        }
+      };
+
+      const timer = setTimeout(() => {
+        scrollToHighlightedItem(4);
+      }, 360);
 
       return () => {
         clearTimeout(timer);
@@ -180,7 +222,7 @@ export default function ServiceItemsTab({
         }
       };
     }
-  }, [highlightedItemId, isLoading, items]);
+  }, [highlightedItemId, isLoading, items, onScrollTo, useBottomSheet]);
 
   // Group items by category
   const groupedItems = items.reduce(

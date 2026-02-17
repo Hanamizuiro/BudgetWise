@@ -181,14 +181,27 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
     const diningSpotsChannel = subscribeToDiningSpotsChanges((payload) => {
       if (payload.eventType === "UPDATE" || payload.eventType === "INSERT") {
         const updatedSpot = payload.new as DiningSpot;
+        if (!updatedSpot?.id) return;
+
         set((s) => ({
           favorites: s.favorites.map((favorite) => {
             if (favorite.dining_spot_id === updatedSpot.id) {
-              return { ...favorite, dining_spots: updatedSpot };
+              const existingSpot = favorite.dining_spots as DiningSpot | undefined;
+              return {
+                ...favorite,
+                // Merge with existing object to avoid dropping fields if realtime payload is partial.
+                dining_spots: existingSpot
+                  ? { ...existingSpot, ...updatedSpot }
+                  : updatedSpot,
+              };
             }
             return favorite;
           }),
         }));
+
+        if (get().favoriteIds.has(updatedSpot.id)) {
+          scheduleRealtimeRefresh();
+        }
       } else if (payload.eventType === "DELETE") {
         const deletedSpot = payload.old as DiningSpot;
         set((s) => ({

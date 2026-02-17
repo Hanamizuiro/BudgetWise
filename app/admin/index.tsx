@@ -15,7 +15,7 @@ import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { AppRoute, safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
-import { Href, useRouter } from "expo-router";
+import { Href, useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -116,6 +116,12 @@ export default function AdminDashboardScreen() {
     checkAdminAccess();
   }, [checkAdminAccess]);
 
+  useFocusEffect(
+    useCallback(() => {
+      checkAdminAccess();
+    }, [checkAdminAccess]),
+  );
+
   const handleRefresh = () => {
     setIsRefreshing(true);
     loadStats();
@@ -174,7 +180,10 @@ export default function AdminDashboardScreen() {
       edges={["top", "left", "right"]}
     >
       {AlertComponent}
-      <PageHeader title="Admin Dashboard" subtitle="Management & Analytics" />
+      <PageHeader
+        title="Admin Dashboard"
+        subtitle="Operations, Moderation & Analytics"
+      />
 
       <ScrollView
         style={styles.scrollView}
@@ -307,7 +316,7 @@ export default function AdminDashboardScreen() {
               </View>
             </View>
             <View style={styles.actionRight}>
-              {stats && stats.pending_submissions > 0 && (
+              {stats && stats.pending_submissions > 0 ? (
                 <View
                   style={[
                     styles.badge,
@@ -323,7 +332,7 @@ export default function AdminDashboardScreen() {
                     {stats.pending_submissions}
                   </Text>
                 </View>
-              )}
+              ) : null}
               <Ionicons
                 name="chevron-forward"
                 size={20}
@@ -365,7 +374,7 @@ export default function AdminDashboardScreen() {
               </View>
             </View>
             <View style={styles.actionRight}>
-              {reportStats && reportStats.pending > 0 && (
+              {reportStats && reportStats.pending > 0 ? (
                 <View
                   style={[
                     styles.badge,
@@ -381,7 +390,7 @@ export default function AdminDashboardScreen() {
                     {reportStats.pending}
                   </Text>
                 </View>
-              )}
+              ) : null}
               <Ionicons
                 name="chevron-forward"
                 size={20}
@@ -588,7 +597,7 @@ export default function AdminDashboardScreen() {
                 <Text
                   style={[styles.actionTitle, { color: theme.colors.text }]}
                 >
-                  Manage Menus
+                  Menu Management
                 </Text>
                 <Text
                   style={[
@@ -596,7 +605,7 @@ export default function AdminDashboardScreen() {
                     { color: theme.colors.textSecondary },
                   ]}
                 >
-                  Add sections and items to store menus
+                  Manage sections, items, and pricing
                 </Text>
               </View>
             </View>
@@ -612,7 +621,12 @@ export default function AdminDashboardScreen() {
               styles.actionCard,
               { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
             ]}
-            onPress={() => safePush("/(owner)/dashboard?adminMode=true" as any)}
+            onPress={() =>
+              safePush({
+                pathname: "/(owner)/dashboard",
+                params: { adminMode: "true" },
+              })
+            }
           >
             <View style={styles.actionLeft}>
               <View
@@ -631,7 +645,7 @@ export default function AdminDashboardScreen() {
                 <Text
                   style={[styles.actionTitle, { color: theme.colors.text }]}
                 >
-                  Owner Dashboard
+                  Dashboard
                 </Text>
                 <Text
                   style={[
@@ -639,7 +653,7 @@ export default function AdminDashboardScreen() {
                     { color: theme.colors.textSecondary },
                   ]}
                 >
-                  Manage stores & view price history
+                  Open operations view for any restaurant
                 </Text>
               </View>
             </View>
@@ -827,7 +841,7 @@ export default function AdminDashboardScreen() {
         </View>
 
         {/* Quick Stats */}
-        {stats && (
+        {stats ? (
           <View style={styles.section}>
             <ThemedText variant="h3" style={styles.sectionTitle}>
               Submission Statistics
@@ -900,7 +914,7 @@ export default function AdminDashboardScreen() {
               </View>
             </View>
           </View>
-        )}
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );

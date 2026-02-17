@@ -1,4 +1,5 @@
 import { LIMITS } from "@/constants/config";
+import { trackReviewAdded } from "@/services/analyticsService";
 import {
     Review,
     ReviewSortOption,
@@ -242,6 +243,9 @@ export const createReview = async (
     }
     logger.error("[Reviews] Error creating review:", error);
     return { success: false, error: error.message };
+  }
+  if (spotType === "dining") {
+    void trackReviewAdded(restaurantId);
   }
 
   return { success: true, reviewId: data?.id };

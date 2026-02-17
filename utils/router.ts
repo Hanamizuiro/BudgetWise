@@ -5,8 +5,7 @@
  * @module utils/router
  */
 
-import type { Href } from "expo-router";
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
 
 // ============================================================================
 // Route Type Definitions
@@ -48,6 +47,7 @@ export type AppRoute =
   | "/(owner)/edit-restaurant"
   | "/(owner)/sales-logger"
   | "/(owner)/sales-history"
+  | "/(owner)/visit-feedback"
   | "/(owner)/join-team"
   | "/(owner)/manage-collaborators"
 
@@ -88,7 +88,10 @@ export type RoutesWithParams = {
   "/(tabs)/preferences": { firstTime?: "true" | "false" };
   "/admin/menu-management": { ownerOnly?: "true" };
   "/(owner)/edit-restaurant": { restaurantId?: string };
-  "/(owner)/sales-history": { restaurantId?: string };
+  "/(owner)/sales-logger": { restaurantId?: string; adminMode?: "true" };
+  "/(owner)/sales-history": { restaurantId?: string; adminMode?: "true" };
+  "/(owner)/visit-feedback": { restaurantId?: string; adminMode?: "true" };
+  "/(owner)/dashboard": { adminMode?: "true" };
 };
 
 /**

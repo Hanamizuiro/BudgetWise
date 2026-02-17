@@ -108,6 +108,36 @@ const TILE_SIZE_ESTIMATES: Record<number, number> = {
   18: 50,
 };
 
+function normalizePackState(
+  rawState: unknown,
+  percentage?: number,
+): OfflinePackProgress["state"] {
+  if (typeof rawState === "string") {
+    const lowered = rawState.toLowerCase();
+    if (
+      lowered === "inactive" ||
+      lowered === "active" ||
+      lowered === "complete" ||
+      lowered === "invalid"
+    ) {
+      return lowered;
+    }
+  }
+
+  if (typeof rawState === "number") {
+    if (rawState === 0) return "inactive";
+    if (rawState === 1) return "active";
+    if (rawState === 2) return "complete";
+    if (rawState === 3) return "invalid";
+  }
+
+  if (typeof percentage === "number" && percentage >= 100) {
+    return "complete";
+  }
+
+  return "unknown";
+}
+
 // ============================================================================
 // Helper Functions
 // ============================================================================
@@ -184,25 +214,31 @@ export async function getOfflinePacks(): Promise<OfflinePack[]> {
     }
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return (packs as any[]).map((pack) => ({
+    return (packs as any[]).map((pack) => {
+      const rawStatus = pack.status || {};
+      const statusPercentage =
+        typeof rawStatus.percentage === "number" ? rawStatus.percentage : 0;
+
+      return {
       name: pack.name || "unknown",
       bounds: pack.bounds || { ne: [0, 0], sw: [0, 0] },
       metadata:
         typeof pack.metadata === "string"
           ? JSON.parse(pack.metadata)
           : pack.metadata || {},
-      status: pack.status || {
-        name: pack.name || "unknown",
-        state: "unknown" as const,
-        percentage: 0,
-        completedResourceCount: 0,
-        completedResourceSize: 0,
-        completedTileCount: 0,
-        completedTileSize: 0,
-        requiredResourceCount: 0,
-        requiredResourceSize: 0,
+      status: {
+        name: rawStatus.name || pack.name || "unknown",
+        state: normalizePackState(rawStatus.state, statusPercentage),
+        percentage: statusPercentage,
+        completedResourceCount: rawStatus.completedResourceCount || 0,
+        completedResourceSize: rawStatus.completedResourceSize || 0,
+        completedTileCount: rawStatus.completedTileCount || 0,
+        completedTileSize: rawStatus.completedTileSize || 0,
+        requiredResourceCount: rawStatus.requiredResourceCount || 0,
+        requiredResourceSize: rawStatus.requiredResourceSize || 0,
       },
-    }));
+      };
+    });
   } catch (error) {
     logger.error("[OfflineMaps] Error getting packs:", error);
     return [];
@@ -231,7 +267,7 @@ export async function getBSUPackProgress(): Promise<number> {
     const packs = await getOfflinePacks();
     const bsuPack = packs.find((p) => p.name === BSU_PACK_NAME);
     return bsuPack?.status?.percentage ?? 0;
-  } catch (error) {
+  } catch (_error) {
     return 0;
   }
 }
@@ -322,14 +358,14 @@ export async function downloadOfflinePack(
           state: status.state,
         });
         // Convert to our OfflinePackProgress type
+        const normalizedState = normalizePackState(
+          status.state,
+          status.percentage,
+        );
+
         const progress: OfflinePackProgress = {
           name: status.name || name,
-          state:
-            status.state === 1
-              ? "active"
-              : status.state === 2
-                ? "complete"
-                : "unknown",
+          state: normalizedState,
           percentage: status.percentage || 0,
           completedResourceCount: status.completedResourceCount || 0,
           completedResourceSize: status.completedResourceSize || 0,

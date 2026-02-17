@@ -4,8 +4,33 @@ import NetInfo from '@react-native-community/netinfo';
 export type NetworkStatus = 'online' | 'offline' | 'unknown';
 
 let currentStatus: NetworkStatus = 'unknown';
-let listeners: Set<(status: NetworkStatus) => void> = new Set();
+const listeners: Set<(status: NetworkStatus) => void> = new Set();
 let unsubscribeNetInfo: (() => void) | null = null;
+
+function resolveNetworkStatus(state: {
+  isConnected: boolean | null;
+  isInternetReachable: boolean | null;
+}): NetworkStatus {
+  // `null` means unknown state from NetInfo startup - don't force offline.
+  if (state.isConnected === null) return 'unknown';
+  if (state.isConnected === false) return 'offline';
+
+  // Connected to a transport; if explicit unreachable then offline.
+  if (state.isInternetReachable === false) return 'offline';
+
+  // Reachability can be null briefly on boot/network transitions.
+  return 'online';
+}
+
+function notifyListeners(status: NetworkStatus): void {
+  listeners.forEach((listener) => {
+    try {
+      listener(status);
+    } catch (error) {
+      logger.error('[Network] Error in listener callback:', error);
+    }
+  });
+}
 
 /**
  * Initialize network monitoring
@@ -19,28 +44,27 @@ export function initializeNetworkMonitoring(): void {
   }
 
   unsubscribeNetInfo = NetInfo.addEventListener((state) => {
-    const newStatus: NetworkStatus = state.isConnected ? 'online' : 'offline';
+    const newStatus: NetworkStatus = resolveNetworkStatus(state);
     
     if (newStatus !== currentStatus) {
       logger.log(`[Network] Status changed: ${currentStatus} -> ${newStatus}`);
       currentStatus = newStatus;
-      
-      // Notify all listeners using Set iterator (safe during iteration)
-      listeners.forEach((listener) => {
-        try {
-          listener(newStatus);
-        } catch (error) {
-          logger.error('[Network] Error in listener callback:', error);
-        }
-      });
+      notifyListeners(newStatus);
     }
   });
 
   // Get initial state
   NetInfo.fetch()
     .then((state) => {
-      currentStatus = state.isConnected ? 'online' : 'offline';
+      const fetchedStatus = resolveNetworkStatus(state);
+      const previousStatus = currentStatus;
+      currentStatus = fetchedStatus;
       logger.log(`[Network] Initial status: ${currentStatus}`);
+
+      // Ensure subscribers are updated even if listener callback hasn't fired yet.
+      if (fetchedStatus !== previousStatus || previousStatus === 'unknown') {
+        notifyListeners(fetchedStatus);
+      }
     })
     .catch((error) => {
       logger.error('[Network] Error fetching initial status:', error);
@@ -74,7 +98,8 @@ export function getNetworkStatus(): NetworkStatus {
  * Check if device is online
  */
 export function isOnline(): boolean {
-  return currentStatus === 'online';
+  // Unknown should not hard-block the app into offline mode.
+  return currentStatus !== 'offline';
 }
 
 /**
@@ -85,6 +110,13 @@ export function subscribeToNetworkChanges(
   callback: (status: NetworkStatus) => void
 ): () => void {
   listeners.add(callback);
+  if (currentStatus !== 'unknown') {
+    try {
+      callback(currentStatus);
+    } catch (error) {
+      logger.error('[Network] Error in initial listener callback:', error);
+    }
+  }
 
   // Return unsubscribe function - using Set.delete for O(1) removal
   return () => {

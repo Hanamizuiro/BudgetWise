@@ -3,6 +3,7 @@ import {
   RealtimeChannel,
   RealtimePostgresChangesPayload,
 } from "@supabase/supabase-js";
+import { trackFavoriteAdded, trackFavoriteRemoved } from "./analyticsService";
 import { isOnline } from "./networkDetector";
 import { cacheFavorites, getCachedFavorites, syncQueue } from "./offlineCache";
 import { CampusService, DiningSpot } from "./restaurantService";
@@ -139,6 +140,9 @@ export const addFavorite = async (
     const cached = (await getCachedFavorites(userId)) || [];
     cached.unshift(favoriteWithDetails);
     await cacheFavorites(userId, cached);
+    if (spotType === "dining") {
+      void trackFavoriteAdded(spotId);
+    }
 
     return { data: favoriteWithDetails, error: null };
   } catch (error) {
@@ -224,6 +228,9 @@ export const removeFavorite = async (
         : f.campus_service_id !== spotId,
     );
     await cacheFavorites(userId, filtered as unknown as Favorite[]);
+    if (spotType === "dining") {
+      void trackFavoriteRemoved(spotId);
+    }
 
     return { error: null };
   } catch (error) {

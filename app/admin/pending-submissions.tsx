@@ -17,7 +17,7 @@ import { logger } from "@/utils/logger";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
     ActivityIndicator,
@@ -75,6 +75,12 @@ export default function PendingSubmissionsScreen() {
   useEffect(() => {
     loadSubmissions();
   }, [loadSubmissions]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadSubmissions();
+    }, [loadSubmissions]),
+  );
 
   // Reload list when submissions table changes.
   useEffect(() => {

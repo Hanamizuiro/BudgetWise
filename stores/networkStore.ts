@@ -11,6 +11,9 @@
  */
 
 import {
+  cleanupNetworkMonitoring,
+  getNetworkStatus,
+  initializeNetworkMonitoring,
   isOnline as checkIsOnline,
   NetworkStatus,
   subscribeToNetworkChanges,
@@ -83,7 +86,14 @@ export const useNetworkStore = create<NetworkStore>()(
     },
 
     refreshNetworkStatus: () => {
-      const online = checkIsOnline();
+      const status = getNetworkStatus();
+      if (status === "unknown") {
+        set({ lastChecked: Date.now() });
+        logger.log("[NetworkStore] Status refresh skipped (unknown)");
+        return;
+      }
+
+      const online = status === "online";
       set({ isOnline: online, lastChecked: Date.now() });
       logger.log("[NetworkStore] Status refreshed:", online ? "online" : "offline");
     },
@@ -120,8 +130,11 @@ let syncIntervalId: ReturnType<typeof setInterval> | null = null;
 export function initializeNetworkStore(): () => void {
   const store = useNetworkStore.getState();
 
+  initializeNetworkMonitoring();
+
   // Mark as initialized
   store.initialize();
+  store.refreshNetworkStatus();
 
   // Subscribe to network changes
   networkUnsubscribe = subscribeToNetworkChanges((status: NetworkStatus) => {
@@ -170,6 +183,7 @@ export function initializeNetworkStore(): () => void {
       syncIntervalId = null;
     }
     unsubscribeOfflineCheck();
+    cleanupNetworkMonitoring();
     logger.log("[NetworkStore] Cleaned up subscriptions");
   };
 }

@@ -8,6 +8,7 @@ import ReviewForm from "@/components/features/reviews/ReviewForm";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useAuth } from "@/contexts/AuthContext";
 import { useFavorites } from "@/contexts/FavoritesContext";
+import { trackSpotView } from "@/services/analyticsService";
 import {
     subscribeToDiningSpotsChanges,
     subscribeToMenuItemsChanges,
@@ -83,6 +84,11 @@ function RestaurantBottomSheet({
   const [reportModalVisible, setReportModalVisible] = useState(false);
   const [visitedModalVisible, setVisitedModalVisible] = useState(false);
   const [hasVisitedFeedback, setHasVisitedFeedback] = useState(false);
+  const lastTrackedSpotIdRef = useRef<string | null>(null);
+  const visitedAccent = theme.colors.success || theme.colors.primary;
+  const visitedSoftBackground =
+    theme.colors.successBackground || `${visitedAccent}22`;
+  const visitedOnAccent = theme.isDark ? "#052E16" : "#FFFFFF";
   const [spot, setSpot] = useState<InternalSpot>(initialSpot);
   const highlightedMenuItemId =
     initialSpot &&
@@ -324,6 +330,13 @@ function RestaurantBottomSheet({
     refreshMyVisitedState();
   }, [refreshMyVisitedState]);
 
+  useEffect(() => {
+    if (!spot?.id) return;
+    if (lastTrackedSpotIdRef.current === spot.id) return;
+    lastTrackedSpotIdRef.current = spot.id;
+    void trackSpotView(spot.id, "map");
+  }, [spot?.id]);
+
   const favorite = spot ? isFavorite(spot.id) : false;
 
   const handleOpenFoodPanda = async () => {
@@ -386,7 +399,7 @@ function RestaurantBottomSheet({
       // Scroll to tabContentY + itemY - offset (header height approx)
       if (bottomSheetRef.current) {
         bottomSheetRef.current.scrollTo({
-          y: tabContentY + y,
+          y: Math.max(tabContentY + y - 12, 0),
           animated: true,
         });
       }
@@ -520,8 +533,9 @@ function RestaurantBottomSheet({
                 styles.actionCard,
                 { backgroundColor: theme.colors.surface },
                 hasVisitedFeedback && {
-                  backgroundColor: theme.colors.primary,
-                  borderColor: theme.colors.primary,
+                  backgroundColor: visitedSoftBackground,
+                  borderColor: visitedAccent,
+                  borderWidth: 1.5,
                 },
               ]}
               onPress={() => setVisitedModalVisible(true)}
@@ -533,12 +547,16 @@ function RestaurantBottomSheet({
                     : "checkmark-circle-outline"
                 }
                 size={24}
-                color={hasVisitedFeedback ? "#fff" : theme.colors.textSecondary}
+                color={hasVisitedFeedback ? visitedAccent : theme.colors.textSecondary}
               />
               <Text
                 style={[
                   styles.actionLabel,
-                  { color: hasVisitedFeedback ? "#fff" : theme.colors.textSecondary },
+                  {
+                    color: hasVisitedFeedback
+                      ? visitedOnAccent
+                      : theme.colors.textSecondary,
+                  },
                 ]}
                 numberOfLines={1}
               >

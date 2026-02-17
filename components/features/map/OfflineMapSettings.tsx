@@ -7,9 +7,11 @@
 
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { useOfflineMaps } from "@/hooks/useOfflineMaps";
+import { useOfflineRoutePacks } from "@/hooks/useOfflineRoutePacks";
+import { getLastSyncTime } from "@/services/offlineCache";
 import { haptics } from "@/utils/haptics";
 import { Ionicons } from "@expo/vector-icons";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, StyleSheet, Text, View } from "react-native";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import Animated, {
@@ -72,12 +74,79 @@ const OfflineMapSettings: React.FC<OfflineMapSettingsProps> = ({
   } = useOfflineMaps();
 
   const [isDeleting, setIsDeleting] = useState(false);
+  const [selectedZoneId, setSelectedZoneId] = useState<string>("core");
+  const [isDeletingRoutePack, setIsDeletingRoutePack] = useState(false);
+  const [lastSyncAt, setLastSyncAt] = useState<number | null>(null);
+  const {
+    zones,
+    statuses,
+    estimates,
+    downloadZone,
+    deleteZone,
+    refresh: refreshRoutePacks,
+  } = useOfflineRoutePacks();
+
+  const selectedZone = zones.find((zone) => zone.id === selectedZoneId) || zones[0];
+  const selectedStatus = selectedZone
+    ? statuses[selectedZone.id]
+    : undefined;
+  const selectedEstimate = selectedZone
+    ? estimates[selectedZone.id]
+    : { sizeMB: 0, tiles: 0 };
+
+  const refreshSyncMeta = useCallback(async () => {
+    const lastSync = await getLastSyncTime();
+    setLastSyncAt(lastSync);
+  }, []);
+
+  useEffect(() => {
+    void refreshSyncMeta();
+  }, [refreshSyncMeta]);
+
+  const fallbackEstimatedMB =
+    (isDownloaded ? estimatedSizeMB : 0) +
+    zones.reduce(
+      (sum, zone) =>
+        sum + (statuses[zone.id]?.isDownloaded ? estimates[zone.id].sizeMB : 0),
+      0,
+    );
+
+  const downloadedPacksCount = packs.filter(
+    (pack) => pack.status.state === "complete",
+  ).length;
+
+  const totalDownloadedMB = (() => {
+    const actual = packs
+      .filter((pack) => pack.status.state === "complete")
+      .reduce((sum, pack) => sum + (pack.status.completedResourceSize || 0), 0);
+    const actualMb = actual / (1024 * 1024);
+    return actualMb > 0 ? actualMb : fallbackEstimatedMB;
+  })();
+
+  const lastSyncText = useMemo(() => {
+    if (!lastSyncAt) return "Not synced yet";
+    const now = Date.now();
+    const minutes = Math.max(1, Math.floor((now - lastSyncAt) / 60000));
+    if (minutes < 60) return `${minutes}m ago`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours}h ago`;
+    const days = Math.floor(hours / 24);
+    return `${days}d ago`;
+  }, [lastSyncAt]);
 
   // Handle download button press
   const handleDownload = useCallback(async () => {
     haptics.light();
     await downloadBSU();
-  }, [downloadBSU]);
+    await refreshSyncMeta();
+  }, [downloadBSU, refreshSyncMeta]);
+
+  const handleDownloadRoutePack = useCallback(async () => {
+    if (!selectedZone) return;
+    haptics.light();
+    await downloadZone(selectedZone.id);
+    await refreshSyncMeta();
+  }, [downloadZone, refreshSyncMeta, selectedZone]);
 
   // Handle pause/resume
   const handlePauseResume = useCallback(async () => {
@@ -106,12 +175,38 @@ const OfflineMapSettings: React.FC<OfflineMapSettingsProps> = ({
           onPress: async () => {
             setIsDeleting(true);
             await deleteBSU();
+            await refreshSyncMeta();
             setIsDeleting(false);
           },
         },
       ],
     );
-  }, [deleteBSU]);
+  }, [deleteBSU, refreshSyncMeta]);
+
+  const handleDeleteRoutePack = useCallback(async () => {
+    if (!selectedZone) return;
+    haptics.warning();
+    Alert.alert(
+      "Delete Offline Route Pack",
+      `Delete ${selectedZone.name} route pack and its saved map tiles?`,
+      [
+        {
+          text: "Cancel",
+          style: "cancel",
+        },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            setIsDeletingRoutePack(true);
+            await deleteZone(selectedZone.id);
+            await refreshSyncMeta();
+            setIsDeletingRoutePack(false);
+          },
+        },
+      ],
+    );
+  }, [deleteZone, refreshSyncMeta, selectedZone]);
 
   // Get status text
   const getStatusText = () => {
@@ -194,7 +289,9 @@ const OfflineMapSettings: React.FC<OfflineMapSettingsProps> = ({
           </View>
         </View>
         <SimplePressable
-          onPress={refresh}
+          onPress={async () => {
+            await Promise.all([refresh(), refreshRoutePacks(), refreshSyncMeta()]);
+          }}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
           <Ionicons
@@ -317,6 +414,170 @@ const OfflineMapSettings: React.FC<OfflineMapSettingsProps> = ({
         Download the campus map for offline use. Works without internet
         connection.
       </Text>
+
+      <View
+        style={[
+          styles.summaryCard,
+          {
+            borderColor: theme.colors.border,
+            backgroundColor: theme.colors.background,
+          },
+        ]}
+      >
+        <View style={styles.summaryHeader}>
+          <Ionicons name="analytics" size={16} color={theme.colors.primary} />
+          <Text style={[styles.summaryTitle, { color: theme.colors.text }]}>
+            Downloaded Packs Summary
+          </Text>
+        </View>
+        <View style={styles.summaryRow}>
+          <Text style={[styles.summaryLabel, { color: theme.colors.textSecondary }]}>
+            Total saved data
+          </Text>
+          <Text style={[styles.summaryValue, { color: theme.colors.text }]}>
+            {totalDownloadedMB.toFixed(1)} MB
+          </Text>
+        </View>
+        <View style={styles.summaryRow}>
+          <Text style={[styles.summaryLabel, { color: theme.colors.textSecondary }]}>
+            Packs downloaded
+          </Text>
+          <Text style={[styles.summaryValue, { color: theme.colors.text }]}>
+            {downloadedPacksCount}
+          </Text>
+        </View>
+        <View style={styles.summaryRow}>
+          <Text style={[styles.summaryLabel, { color: theme.colors.textSecondary }]}>
+            Last synced
+          </Text>
+          <Text style={[styles.summaryValue, { color: theme.colors.text }]}>
+            {lastSyncText}
+          </Text>
+        </View>
+      </View>
+
+      <View
+        style={[
+          styles.routePackSection,
+          { borderTopColor: theme.colors.border },
+        ]}
+      >
+        <View style={styles.routePackHeader}>
+          <Text style={[styles.routePackTitle, { color: theme.colors.text }]}>
+            Offline Route Packs
+          </Text>
+          {selectedStatus?.isDownloading ? (
+            <Text
+              style={[styles.routePackStatus, { color: theme.colors.primary }]}
+            >
+              Downloading {Math.round(selectedStatus.progress)}%
+            </Text>
+          ) : (
+            <Text
+              style={[
+                styles.routePackStatus,
+                {
+                  color: selectedStatus?.isDownloaded
+                    ? theme.colors.success
+                    : theme.colors.textSecondary,
+                },
+              ]}
+            >
+              {selectedStatus?.isDownloaded ? "Ready Offline" : "Not Downloaded"}
+            </Text>
+          )}
+        </View>
+
+        <View style={styles.zoneChips}>
+          {zones.map((zone) => {
+            const active = zone.id === selectedZone?.id;
+            const zoneStatus = statuses[zone.id];
+            return (
+              <SimplePressable
+                key={zone.id}
+                style={[
+                  styles.zoneChip,
+                  {
+                    borderColor: active
+                      ? theme.colors.primary
+                      : theme.colors.border,
+                    backgroundColor: active
+                      ? `${theme.colors.primary}1A`
+                      : theme.colors.surface,
+                  },
+                ]}
+                onPress={() => setSelectedZoneId(zone.id)}
+              >
+                <Text
+                  style={[
+                    styles.zoneChipText,
+                    {
+                      color: active ? theme.colors.primary : theme.colors.text,
+                    },
+                  ]}
+                >
+                  {zone.name}
+                </Text>
+                {zoneStatus?.isDownloaded ? (
+                  <Ionicons
+                    name="checkmark-circle"
+                    size={14}
+                    color={theme.colors.success}
+                  />
+                ) : null}
+              </SimplePressable>
+            );
+          })}
+        </View>
+
+        <View style={styles.routePackInfoRow}>
+          <Text style={[styles.routePackInfoText, { color: theme.colors.textSecondary }]}>
+            {Math.round(selectedEstimate.sizeMB)} MB est.
+          </Text>
+          <Text style={[styles.routePackInfoText, { color: theme.colors.textSecondary }]}>
+            Includes favorites and menus
+          </Text>
+        </View>
+
+        <View style={styles.actions}>
+          {!selectedStatus?.isDownloaded && !selectedStatus?.isDownloading ? (
+            <SimplePressable
+              style={[
+                styles.primaryButton,
+                { backgroundColor: theme.colors.primary },
+              ]}
+              onPress={handleDownloadRoutePack}
+            >
+              <Ionicons name="download" size={18} color="#fff" />
+              <Text style={styles.primaryButtonText}>Download Zone</Text>
+            </SimplePressable>
+          ) : null}
+
+          {selectedStatus?.isDownloaded ? (
+            <SimplePressable
+              style={[styles.deleteButton, { borderColor: theme.colors.error }]}
+              onPress={handleDeleteRoutePack}
+              disabled={isDeletingRoutePack}
+            >
+              {isDeletingRoutePack ? (
+                <ActivityIndicator size="small" color={theme.colors.error} />
+              ) : (
+                <>
+                  <Ionicons name="trash" size={18} color={theme.colors.error} />
+                  <Text
+                    style={[
+                      styles.deleteButtonText,
+                      { color: theme.colors.error },
+                    ]}
+                  >
+                    Delete Zone
+                  </Text>
+                </>
+              )}
+            </SimplePressable>
+          ) : null}
+        </View>
+      </View>
     </View>
   );
 };
@@ -441,6 +702,78 @@ const styles = StyleSheet.create({
   helpText: {
     fontSize: 12,
     lineHeight: 16,
+  },
+  routePackSection: {
+    marginTop: 4,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    gap: 10,
+  },
+  routePackHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  routePackTitle: {
+    fontSize: 15,
+    fontWeight: "600",
+  },
+  routePackStatus: {
+    fontSize: 12,
+    fontWeight: "500",
+  },
+  zoneChips: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  zoneChip: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  zoneChipText: {
+    fontSize: 12,
+    fontWeight: "500",
+  },
+  routePackInfoRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  routePackInfoText: {
+    fontSize: 12,
+  },
+  summaryCard: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    gap: 8,
+  },
+  summaryHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  summaryTitle: {
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  summaryRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  summaryLabel: {
+    fontSize: 12,
+  },
+  summaryValue: {
+    fontSize: 12,
+    fontWeight: "600",
   },
 });
 

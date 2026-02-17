@@ -21,7 +21,7 @@ import { compressImage } from "@/utils/imageCompression";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -164,6 +164,12 @@ export default function CampusServicesScreen() {
   useEffect(() => {
     checkAdminAccess();
   }, [checkAdminAccess]);
+
+  useFocusEffect(
+    useCallback(() => {
+      checkAdminAccess();
+    }, [checkAdminAccess]),
+  );
 
   // Reload list when campus services table changes.
   useEffect(() => {

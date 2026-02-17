@@ -18,7 +18,7 @@ import { logger } from "@/utils/logger";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -112,6 +112,12 @@ export default function ManageAdminsScreen() {
   useEffect(() => {
     checkAccess();
   }, [checkAccess]);
+
+  useFocusEffect(
+    useCallback(() => {
+      checkAccess();
+    }, [checkAccess]),
+  );
 
   // Reload list when user/admin tables change.
   useEffect(() => {

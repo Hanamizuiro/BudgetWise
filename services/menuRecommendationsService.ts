@@ -7,16 +7,61 @@
  */
 
 import { logger } from "@/utils/logger";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { MenuItem } from "./menuService";
+import { isOnline } from "./networkDetector";
 import { loadPreferences } from "./preferencesService";
 import { DiningSpot } from "./restaurantService";
 import { supabase } from "./supabase";
 
 const RECOMMENDATION_QUERY_CACHE_TTL_MS = 45 * 1000;
+const FOR_YOU_CACHE_KEY_PREFIX = "@budgetwise_cache_for_you_sections_";
 const recommendationQueryCache = new Map<
   string,
   { timestamp: number; data: unknown }
 >();
+
+type CachedForYouSections = {
+  sections: ForYouSection[];
+  timestamp: number;
+  version: string;
+};
+
+function getForYouCacheKey(userId?: string): string {
+  return `${FOR_YOU_CACHE_KEY_PREFIX}${userId ?? "anonymous"}`;
+}
+
+async function readForYouSectionsCache(userId?: string): Promise<ForYouSection[]> {
+  try {
+    const raw = await AsyncStorage.getItem(getForYouCacheKey(userId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as CachedForYouSections;
+    if (!parsed || parsed.version !== "1.0.0" || !Array.isArray(parsed.sections)) {
+      return [];
+    }
+    return parsed.sections;
+  } catch (error) {
+    logger.error("[MenuRecommendations] Failed to read For You cache:", error);
+    return [];
+  }
+}
+
+async function writeForYouSectionsCache(
+  userId: string | undefined,
+  sections: ForYouSection[],
+): Promise<void> {
+  if (!sections.length) return;
+  try {
+    const payload: CachedForYouSections = {
+      sections,
+      timestamp: Date.now(),
+      version: "1.0.0",
+    };
+    await AsyncStorage.setItem(getForYouCacheKey(userId), JSON.stringify(payload));
+  } catch (error) {
+    logger.error("[MenuRecommendations] Failed to write For You cache:", error);
+  }
+}
 
 function getCachedQueryResult<T>(key: string): T | null {
   const cached = recommendationQueryCache.get(key);
@@ -735,6 +780,14 @@ export async function getAllMenuRecommendationSections(
 export async function getAllForYouSections(
   userId?: string,
 ): Promise<ForYouSection[]> {
+  if (!isOnline()) {
+    const cachedSections = await readForYouSectionsCache(userId);
+    if (cachedSections.length > 0) {
+      logger.log("[MenuRecommendations] Offline - using cached For You sections");
+      return cachedSections;
+    }
+  }
+
   const sections: ForYouSection[] = [];
 
   try {
@@ -856,6 +909,7 @@ export async function getAllForYouSections(
       });
     }
 
+    await writeForYouSectionsCache(userId, sections);
     return sections;
   } catch (error) {
     logger.error(
@@ -863,6 +917,7 @@ export async function getAllForYouSections(
       error instanceof Error ? error.message : JSON.stringify(error) || error,
       { stack: error instanceof Error ? error.stack : undefined },
     );
-    return [];
+    const cachedSections = await readForYouSectionsCache(userId);
+    return cachedSections.length > 0 ? cachedSections : [];
   }
 }

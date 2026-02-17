@@ -4,6 +4,7 @@ import PriceHistoryCharts from "@/components/features/dashboard/PriceHistoryChar
 import { SalesAnalytics } from "@/components/features/dashboard/SalesAnalytics";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { deleteDiningSpot } from "@/services/adminService";
@@ -14,6 +15,8 @@ import {
   removeCollaborator,
 } from "@/services/collaboratorService";
 import { getRestaurantFavoritesCount } from "@/services/favoritesService";
+import { isOnline } from "@/services/networkDetector";
+import { getCachedDiningSpotsOffline } from "@/services/offlineCache";
 import {
   getMenuItemsStability,
   getPriceHistory,
@@ -36,6 +39,7 @@ import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
 import BottomSheet, {
   BottomSheetBackdrop,
+  type BottomSheetBackdropProps,
   BottomSheetScrollView,
 } from "@gorhom/bottom-sheet";
 import * as Clipboard from "expo-clipboard";
@@ -60,7 +64,6 @@ import {
   Text,
   View,
 } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 type RestaurantStats = {
@@ -98,7 +101,6 @@ export default function OwnerDashboardScreen() {
   // Collaborator state
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
   const [inviteCode, setInviteCode] = useState<string | null>(null);
-  const [loadingCollaborators, setLoadingCollaborators] = useState(false);
   const [generatingCode, setGeneratingCode] = useState(false);
 
   // Bottom sheet for price history
@@ -133,6 +135,73 @@ export default function OwnerDashboardScreen() {
   const canManageOwnerSettings =
     !isAdminMode && isRestaurantOwnedByCurrentUser(selectedRestaurant);
 
+  const loadRestaurantDetails = useCallback(
+    async (restaurant: RestaurantData) => {
+      const restaurantId = getRestaurantId(restaurant);
+      if (!restaurantId) return;
+
+      if (!isOnline()) {
+        const fallbackRating =
+          "average_rating" in restaurant &&
+          typeof restaurant.average_rating === "number"
+            ? restaurant.average_rating
+            : 0;
+        const fallbackReviews =
+          "total_reviews" in restaurant &&
+          typeof restaurant.total_reviews === "number"
+            ? restaurant.total_reviews
+            : 0;
+        const fallbackVisible =
+          "is_visible" in restaurant &&
+          typeof restaurant.is_visible === "boolean"
+            ? restaurant.is_visible
+            : true;
+
+        setIsVisible(fallbackVisible);
+        setRestaurantStats({
+          averageRating: fallbackRating,
+          totalReviews: fallbackReviews,
+          favoritesCount: 0,
+        });
+        setCollaborators([]);
+        setInviteCode(null);
+        return;
+      }
+
+      const shouldLoadCollaborators =
+        !isAdminMode && isRestaurantOwnedByCurrentUser(restaurant);
+
+      const [
+        { isVisible: visible },
+        reviewStats,
+        { count: favCount },
+        collabs,
+      ] = await Promise.all([
+        getDiningSpotVisibility(restaurantId),
+        getReviewStats(restaurantId),
+        getRestaurantFavoritesCount(restaurantId),
+        shouldLoadCollaborators
+          ? getCollaborators(restaurantId)
+          : Promise.resolve<Collaborator[] | null>(null),
+      ]);
+
+      setIsVisible(visible ?? true);
+      setRestaurantStats({
+        averageRating: reviewStats.average_rating,
+        totalReviews: reviewStats.total_reviews,
+        favoritesCount: favCount,
+      });
+
+      if (shouldLoadCollaborators) {
+        setCollaborators(collabs ?? []);
+      } else {
+        setCollaborators([]);
+        setInviteCode(null);
+      }
+    },
+    [isAdminMode, isRestaurantOwnedByCurrentUser],
+  );
+
   const loadRestaurants = useCallback(async () => {
     if (!user) return;
 
@@ -142,6 +211,29 @@ export default function OwnerDashboardScreen() {
         const allRestaurants = await getOwnedRestaurants(false); // false = admin sees all
         setRestaurants(allRestaurants);
         // Don't auto-select in admin mode - let them choose
+        setIsLoading(false);
+        setIsRefreshing(false);
+        return;
+      }
+
+      if (!isOnline()) {
+        const cachedSpots = await getCachedDiningSpotsOffline();
+        const ownedFromCache =
+          cachedSpots?.filter((spot) => spot.owner_id === user.id) || [];
+
+        setRestaurants(ownedFromCache);
+        if (ownedFromCache.length > 0) {
+          const currentSelectedId = getRestaurantId(selectedRestaurant);
+          const activeRestaurant =
+            ownedFromCache.find((r) => r.id === currentSelectedId) ||
+            ownedFromCache[0];
+          setSelectedRestaurant(activeRestaurant);
+          await loadRestaurantDetails(activeRestaurant);
+        } else {
+          setSelectedRestaurant(null);
+          setRestaurantStats(null);
+        }
+
         setIsLoading(false);
         setIsRefreshing(false);
         return;
@@ -157,33 +249,7 @@ export default function OwnerDashboardScreen() {
           ownedRestaurants[0];
         setRestaurants(ownedRestaurants);
         setSelectedRestaurant(activeRestaurant);
-
-        // Load visibility status for selected restaurant
-        const restaurantId = activeRestaurant.id;
-        if (restaurantId) {
-          const { isVisible: visible } =
-            await getDiningSpotVisibility(restaurantId);
-          setIsVisible(visible ?? true);
-
-          // Load restaurant stats (rating, reviews, favorites)
-          const reviewStats = await getReviewStats(restaurantId);
-          const { count: favCount } =
-            await getRestaurantFavoritesCount(restaurantId);
-          setRestaurantStats({
-            averageRating: reviewStats.average_rating,
-            totalReviews: reviewStats.total_reviews,
-            favoritesCount: favCount,
-          });
-
-          // Load collaborators only when the selected store is owned by the current user.
-          if (activeRestaurant.owner_id === user.id) {
-            const collabs = await getCollaborators(restaurantId);
-            setCollaborators(collabs);
-          } else {
-            setCollaborators([]);
-            setInviteCode(null);
-          }
-        }
+        await loadRestaurantDetails(activeRestaurant);
 
         setIsLoading(false);
         setIsRefreshing(false);
@@ -212,23 +278,7 @@ export default function OwnerDashboardScreen() {
 
       // Load visibility status for selected restaurant
       if (approved.length > 0) {
-        const restaurantId =
-          approved[0].dining_spot_id || approved[0].restaurant_id;
-        if (restaurantId) {
-          const { isVisible: visible } =
-            await getDiningSpotVisibility(restaurantId);
-          setIsVisible(visible ?? true);
-
-          // Load restaurant stats (rating, reviews, favorites)
-          const reviewStats = await getReviewStats(restaurantId);
-          const { count: favCount } =
-            await getRestaurantFavoritesCount(restaurantId);
-          setRestaurantStats({
-            averageRating: reviewStats.average_rating,
-            totalReviews: reviewStats.total_reviews,
-            favoritesCount: favCount,
-          });
-        }
+        await loadRestaurantDetails(approved[0]);
       }
     } catch (error) {
       logger.error("[OwnerDashboard] Error loading restaurants:", error);
@@ -236,45 +286,22 @@ export default function OwnerDashboardScreen() {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [user, selectedRestaurant, isAdminMode]);
+  }, [user, selectedRestaurant, isAdminMode, loadRestaurantDetails]);
 
   // Load restaurant details when selected in admin mode
   const handleSelectRestaurant = useCallback(
     async (restaurant: RestaurantData) => {
       setSelectedRestaurant(restaurant);
-
-      const restaurantId = getRestaurantId(restaurant);
-      if (restaurantId) {
-        try {
-          const { isVisible: visible } =
-            await getDiningSpotVisibility(restaurantId);
-          setIsVisible(visible ?? true);
-
-          const reviewStats = await getReviewStats(restaurantId);
-          const { count: favCount } =
-            await getRestaurantFavoritesCount(restaurantId);
-          setRestaurantStats({
-            averageRating: reviewStats.average_rating,
-            totalReviews: reviewStats.total_reviews,
-            favoritesCount: favCount,
-          });
-
-          if (!isAdminMode && isRestaurantOwnedByCurrentUser(restaurant)) {
-            const collabs = await getCollaborators(restaurantId);
-            setCollaborators(collabs);
-          } else {
-            setCollaborators([]);
-            setInviteCode(null);
-          }
-        } catch (error) {
-          logger.error(
-            "[OwnerDashboard] Error loading restaurant details:",
-            error,
-          );
-        }
+      try {
+        await loadRestaurantDetails(restaurant);
+      } catch (error) {
+        logger.error(
+          "[OwnerDashboard] Error loading restaurant details:",
+          error,
+        );
       }
     },
-    [isAdminMode, isRestaurantOwnedByCurrentUser],
+    [loadRestaurantDetails],
   );
 
   useEffect(() => {
@@ -550,18 +577,6 @@ export default function OwnerDashboardScreen() {
     const changedItems = menuStability.filter((m) => m.status === "changed");
     const volatileItems = menuStability.filter((m) => m.status === "volatile");
 
-    const totalIncreases = priceHistory.filter(
-      (r) => r.price_change > 0,
-    ).length;
-    const totalDecreases = priceHistory.filter(
-      (r) => r.price_change < 0,
-    ).length;
-    const avgChange =
-      priceHistory.length > 0
-        ? priceHistory.reduce((sum, r) => sum + r.price_change_percent, 0) /
-          priceHistory.length
-        : 0;
-
     // Group by item for the chart - calculate net change from oldest to newest price
     const itemChanges = priceHistory.reduce(
       (acc, record) => {
@@ -601,7 +616,7 @@ export default function OwnerDashboardScreen() {
         string,
         {
           name: string;
-          changes: any[];
+          changes: PriceHistoryRecord[];
           oldestPrice: number;
           newestPrice: number;
           oldestDate: string;
@@ -647,7 +662,6 @@ export default function OwnerDashboardScreen() {
 
     // Generate SVG line graphs for each menu item showing price trends over time
     const generateLineGraphs = () => {
-      const graphs: string[] = [];
       const colors = [
         "#4F46E5",
         "#10B981",
@@ -1242,7 +1256,7 @@ export default function OwnerDashboardScreen() {
   };
 
   const renderBackdrop = useCallback(
-    (props: any) => (
+    (props: BottomSheetBackdropProps) => (
       <BottomSheetBackdrop
         {...props}
         disappearsOnIndex={-1}
@@ -1346,7 +1360,7 @@ export default function OwnerDashboardScreen() {
         {AlertComponent}
         <View style={[styles.header, { borderBottomColor: colors.border }]}>
           <ThemedText variant="h3" weight="bold">
-            Dashboard
+            {isAdminMode ? "Dashboard" : "Dashboard"}
           </ThemedText>
         </View>
         <View style={styles.emptyContainer}>
@@ -1359,16 +1373,21 @@ export default function OwnerDashboardScreen() {
             No Approved Eateries
           </ThemedText>
           <ThemedText variant="body" color="secondary" style={styles.emptyText}>
-            You don't have any approved eateries yet. Submit an eatery to get
-            started!
+            {isAdminMode
+              ? "No approved eateries are available yet. Approve submissions to populate this dashboard."
+              : "You don't have any approved stall yet. Submit a stall to get started!"}
           </ThemedText>
-          <SimplePressable
-            style={[styles.submitButton, { backgroundColor: colors.primary }]}
-            onPress={() => safePush("/submit-spot")}
-          >
-            <Ionicons name="add-circle-outline" size={24} color="white" />
-            <Text style={styles.submitButtonText}>Pop-Up Stall Application</Text>
-          </SimplePressable>
+          {!isAdminMode ? (
+            <SimplePressable
+              style={[styles.submitButton, { backgroundColor: colors.primary }]}
+              onPress={() => safePush("/submit-spot")}
+            >
+              <Ionicons name="add-circle-outline" size={24} color="white" />
+              <Text style={styles.submitButtonText}>
+                Pop-Up Stall Application
+              </Text>
+            </SimplePressable>
+          ) : null}
         </View>
       </SafeAreaView>
     );
@@ -1387,7 +1406,7 @@ export default function OwnerDashboardScreen() {
 
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
         <ThemedText variant="h3" weight="bold">
-          {isAdminMode ? "Restaurant Dashboard" : "Dashboard"}
+          {isAdminMode ? "Dashboard" : "Dashboard"}
         </ThemedText>
       </View>
 
@@ -1455,66 +1474,69 @@ export default function OwnerDashboardScreen() {
 
         {/* Visibility Toggle - Owner Only */}
         {canManageOwnerSettings ? (
-        <View style={[styles.card, { backgroundColor: colors.surface }]}>
-          <ThemedText
-            variant="body"
-            weight="semiBold"
-            style={styles.sectionLabel}
-          >
-            Store Visibility
-          </ThemedText>
-          <View
-            style={[
-              styles.visibilityContainer,
-              {
-                backgroundColor: colors.background,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            <View style={styles.visibilityLeft}>
-              <Ionicons
-                name={isVisible ? "eye" : "eye-off"}
-                size={24}
-                color={isVisible ? colors.primary : colors.textSecondary}
-              />
-              <View style={styles.visibilityTextContainer}>
-                <ThemedText variant="body" weight="semiBold">
-                  {isVisible ? "Visible to Users" : "Hidden from Users"}
-                </ThemedText>
-                <ThemedText variant="small" color="secondary">
-                  {isVisible
-                    ? "Your store is visible on the map"
-                    : "Your store is hidden from the map"}
-                </ThemedText>
-              </View>
-            </View>
-            {togglingVisibility ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <Switch
-                value={isVisible}
-                onValueChange={handleToggleVisibility}
-                trackColor={{ false: "#767577", true: colors.primary + "80" }}
-                thumbColor={isVisible ? colors.primary : "#f4f3f4"}
-              />
-            )}
-          </View>
-          {!isVisible && (
+          <View style={[styles.card, { backgroundColor: colors.surface }]}>
+            <ThemedText
+              variant="body"
+              weight="semiBold"
+              style={styles.sectionLabel}
+            >
+              Store Visibility
+            </ThemedText>
             <View
               style={[
-                styles.warningBanner,
-                { backgroundColor: "#FFF3E0", borderColor: "#FF9800" },
+                styles.visibilityContainer,
+                {
+                  backgroundColor: colors.background,
+                  borderColor: colors.border,
+                },
               ]}
             >
-              <Ionicons name="warning" size={20} color="#FF9800" />
-              <ThemedText variant="small" style={{ color: "#FF9800", flex: 1 }}>
-                Your restaurant is currently hidden and won't appear in search
-                results
-              </ThemedText>
+              <View style={styles.visibilityLeft}>
+                <Ionicons
+                  name={isVisible ? "eye" : "eye-off"}
+                  size={24}
+                  color={isVisible ? colors.primary : colors.textSecondary}
+                />
+                <View style={styles.visibilityTextContainer}>
+                  <ThemedText variant="body" weight="semiBold">
+                    {isVisible ? "Visible to Users" : "Hidden from Users"}
+                  </ThemedText>
+                  <ThemedText variant="small" color="secondary">
+                    {isVisible
+                      ? "Your store is visible on the map"
+                      : "Your store is hidden from the map"}
+                  </ThemedText>
+                </View>
+              </View>
+              {togglingVisibility ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <Switch
+                  value={isVisible}
+                  onValueChange={handleToggleVisibility}
+                  trackColor={{ false: "#767577", true: colors.primary + "80" }}
+                  thumbColor={isVisible ? colors.primary : "#f4f3f4"}
+                />
+              )}
             </View>
-          )}
-        </View>
+            {!isVisible && (
+              <View
+                style={[
+                  styles.warningBanner,
+                  { backgroundColor: "#FFF3E0", borderColor: "#FF9800" },
+                ]}
+              >
+                <Ionicons name="warning" size={20} color="#FF9800" />
+                <ThemedText
+                  variant="small"
+                  style={{ color: "#FF9800", flex: 1 }}
+                >
+                  Your stall is currently hidden and will not appear in search
+                  results
+                </ThemedText>
+              </View>
+            )}
+          </View>
         ) : null}
 
         {/* Quick Actions */}
@@ -1525,10 +1547,16 @@ export default function OwnerDashboardScreen() {
               const restaurantId = getRestaurantId(selectedRestaurant);
               if (isAdminMode && restaurantId) {
                 safePush(
-                  `/(owner)/sales-logger?adminMode=true&restaurantId=${restaurantId}` as any,
+                  {
+                    pathname: "/(owner)/sales-logger",
+                    params: {
+                      adminMode: "true",
+                      restaurantId,
+                    },
+                  },
                 );
               } else {
-                safePush("/(owner)/sales-logger" as any);
+                safePush("/(owner)/sales-logger");
               }
             }}
           >
@@ -1562,10 +1590,16 @@ export default function OwnerDashboardScreen() {
               const restaurantId = getRestaurantId(selectedRestaurant);
               if (isAdminMode && restaurantId) {
                 safePush(
-                  `/(owner)/sales-history?adminMode=true&restaurantId=${restaurantId}` as any,
+                  {
+                    pathname: "/(owner)/sales-history",
+                    params: {
+                      adminMode: "true",
+                      restaurantId,
+                    },
+                  },
                 );
               } else {
-                safePush("/(owner)/sales-history" as any);
+                safePush("/(owner)/sales-history");
               }
             }}
           >
@@ -1599,10 +1633,16 @@ export default function OwnerDashboardScreen() {
               const restaurantId = getRestaurantId(selectedRestaurant);
               if (isAdminMode && restaurantId) {
                 safePush(
-                  `/(owner)/visit-feedback?adminMode=true&restaurantId=${restaurantId}` as any,
+                  {
+                    pathname: "/(owner)/visit-feedback",
+                    params: {
+                      adminMode: "true",
+                      restaurantId,
+                    },
+                  },
                 );
               } else {
-                safePush("/(owner)/visit-feedback" as any);
+                safePush("/(owner)/visit-feedback");
               }
             }}
           >
@@ -1633,7 +1673,10 @@ export default function OwnerDashboardScreen() {
           <SimplePressable
             style={[styles.actionCard, { backgroundColor: colors.surface }]}
             onPress={() =>
-              safePush("/admin/menu-management?ownerOnly=true" as any)
+              safePush({
+                pathname: "/admin/menu-management",
+                params: { ownerOnly: "true" },
+              })
             }
           >
             <View
@@ -1691,7 +1734,7 @@ export default function OwnerDashboardScreen() {
           {canManageOwnerSettings ? (
             <SimplePressable
               style={[styles.actionCard, { backgroundColor: colors.surface }]}
-              onPress={() => safePush("/(owner)/edit-restaurant" as any)}
+              onPress={() => safePush("/(owner)/edit-restaurant")}
             >
               <View
                 style={[
@@ -1959,7 +2002,6 @@ export default function OwnerDashboardScreen() {
             </View>
           </View>
         </View>
-
       </ScrollView>
 
       {/* Price History Bottom Sheet */}

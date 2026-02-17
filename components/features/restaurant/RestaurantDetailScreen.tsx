@@ -11,6 +11,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { TIMING } from "@/constants/config";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { useMapFocus } from "@/contexts/MapFocusContext";
+import { trackSpotView } from "@/services/analyticsService";
 import {
   subscribeToDiningSpotsChanges,
   subscribeToMenuItemsChanges,
@@ -27,6 +28,7 @@ import { getMyLatestVisitFeedback } from "@/services/visitFeedbackService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { navigateToTab } from "@/utils/router";
+import { getVersionedImageUrl } from "@/utils/image";
 import { isValidImageUrl } from "@/utils/validation";
 import { Ionicons } from "@expo/vector-icons";
 import { RealtimeChannel } from "@supabase/supabase-js";
@@ -82,6 +84,11 @@ export default function RestaurantDetailScreen({
   const [reportModalVisible, setReportModalVisible] = useState(false);
   const [visitedModalVisible, setVisitedModalVisible] = useState(false);
   const [hasVisitedFeedback, setHasVisitedFeedback] = useState(false);
+  const lastTrackedSpotIdRef = useRef<string | null>(null);
+  const visitedAccent = theme.colors.success || theme.colors.primary;
+  const visitedSoftBackground =
+    theme.colors.successBackground || `${visitedAccent}22`;
+  const visitedOnAccent = theme.isDark ? "#052E16" : "#FFFFFF";
 
   // Refs for async safety
   const isMountedRef = useRef(true);
@@ -301,6 +308,13 @@ export default function RestaurantDetailScreen({
     refreshMyVisitedState();
   }, [refreshMyVisitedState]);
 
+  useEffect(() => {
+    if (!spot?.id) return;
+    if (lastTrackedSpotIdRef.current === spot.id) return;
+    lastTrackedSpotIdRef.current = spot.id;
+    void trackSpotView(spot.id, "direct");
+  }, [spot?.id]);
+
   const handleToggleFavorite = async () => {
     setIsTogglingFavorite(true);
     try {
@@ -512,12 +526,14 @@ export default function RestaurantDetailScreen({
               <OptimizedImage
                 source={
                   isValidImageUrl(spot.image_url)
-                    ? spot.image_url!
+                    ? (getVersionedImageUrl(spot.image_url, spot.updated_at) ??
+                      spot.image_url!)
                     : require("@/assets/images/logo-bg.png")
                 }
                 style={styles.heroImage}
                 contentFit="cover"
                 fallbackIcon="restaurant"
+                recyclingKey={`${spot.id}:${spot.updated_at || spot.image_url || "img"}`}
               />
             </Animated.View>
           </Animated.View>
@@ -572,8 +588,9 @@ export default function RestaurantDetailScreen({
                 styles.actionCard,
                 { backgroundColor: theme.colors.surface },
                 hasVisitedFeedback && {
-                  backgroundColor: theme.colors.primary,
-                  borderColor: theme.colors.primary,
+                  backgroundColor: visitedSoftBackground,
+                  borderColor: visitedAccent,
+                  borderWidth: 1.5,
                 },
               ]}
               onPress={() => setVisitedModalVisible(true)}
@@ -581,12 +598,16 @@ export default function RestaurantDetailScreen({
               <Ionicons
                 name={hasVisitedFeedback ? "checkmark-circle" : "checkmark-circle-outline"}
                 size={24}
-                color={hasVisitedFeedback ? "#fff" : theme.colors.textSecondary}
+                color={hasVisitedFeedback ? visitedAccent : theme.colors.textSecondary}
               />
               <Text
                 style={[
                   styles.actionLabel,
-                  { color: hasVisitedFeedback ? "#fff" : theme.colors.textSecondary },
+                  {
+                    color: hasVisitedFeedback
+                      ? visitedOnAccent
+                      : theme.colors.textSecondary,
+                  },
                 ]}
                 numberOfLines={1}
               >

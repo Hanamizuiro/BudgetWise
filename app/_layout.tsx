@@ -40,6 +40,10 @@ import {
   initializeErrorTracking,
   wrapWithSentry,
 } from "@/services/errorTrackingService";
+import {
+  cleanupSyncManager,
+  initializeSyncManager,
+} from "@/services/networkSyncManager";
 import { secureGet, secureRemove } from "@/services/secureStorage";
 import { supabase } from "@/services/supabase";
 import { initializeNetworkStore } from "@/stores/networkStore";
@@ -513,10 +517,12 @@ function RootLayout() {
   useEffect(() => {
     const cleanupTheme = initializeThemeStore();
     const cleanupNetwork = initializeNetworkStore();
+    initializeSyncManager();
 
     return () => {
       cleanupTheme();
       cleanupNetwork();
+      cleanupSyncManager();
     };
   }, []);
 

@@ -50,6 +50,10 @@ export default function VisitedSurveyModal({
 }: VisitedSurveyModalProps) {
   const { theme } = useTheme();
   const { user } = useAuth();
+  const visitedAccent = theme.colors.success || theme.colors.primary;
+  const visitedSoftBackground =
+    theme.colors.successBackground || `${visitedAccent}1F`;
+  const visitedOnAccent = theme.isDark ? "#052E16" : "#FFFFFF";
 
   const [step, setStep] = useState<Step>(1);
   const [submitting, setSubmitting] = useState(false);
@@ -147,8 +151,8 @@ export default function VisitedSurveyModal({
           styles.choiceButton,
           { borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
           value === true && {
-            borderColor: theme.colors.primary,
-            backgroundColor: theme.colors.primary + "22",
+            borderColor: visitedAccent,
+            backgroundColor: visitedSoftBackground,
           },
         ]}
         onPress={() => onChange(true)}
@@ -160,8 +164,8 @@ export default function VisitedSurveyModal({
           styles.choiceButton,
           { borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
           value === false && {
-            borderColor: theme.colors.primary,
-            backgroundColor: theme.colors.primary + "22",
+            borderColor: visitedAccent,
+            backgroundColor: visitedSoftBackground,
           },
         ]}
         onPress={() => onChange(false)}
@@ -186,8 +190,8 @@ export default function VisitedSurveyModal({
               styles.ratingButton,
               { borderColor: theme.colors.border, backgroundColor: theme.colors.background },
               value === r && {
-                borderColor: theme.colors.primary,
-                backgroundColor: theme.colors.primary + "1f",
+                borderColor: visitedAccent,
+                backgroundColor: visitedSoftBackground,
               },
             ]}
             onPress={() => onChange(r)}
@@ -204,7 +208,12 @@ export default function VisitedSurveyModal({
       <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
         <View style={styles.topRow}>
           <View style={[styles.progressTrack, { backgroundColor: theme.colors.border }]}>
-            <View style={[styles.progressFill, { width: progressWidth, backgroundColor: theme.colors.text }]} />
+            <View
+              style={[
+                styles.progressFill,
+                { width: progressWidth, backgroundColor: visitedAccent },
+              ]}
+            />
           </View>
           <SimplePressable onPress={onClose} style={styles.closeBtn}>
             <Ionicons name="close" size={26} color={theme.colors.text} />
@@ -263,12 +272,16 @@ export default function VisitedSurveyModal({
                 <SimplePressable
                   style={[
                     styles.primaryButton,
-                    { backgroundColor: canProceedStep1 ? theme.colors.text : theme.colors.border },
+                    {
+                      backgroundColor: canProceedStep1
+                        ? visitedAccent
+                        : theme.colors.border,
+                    },
                   ]}
                   disabled={!canProceedStep1}
                   onPress={() => setStep(2)}
                 >
-                  <Text style={[styles.primaryButtonText, { color: theme.colors.textInverse }]}>
+                  <Text style={[styles.primaryButtonText, { color: visitedOnAccent }]}>
                     Next
                   </Text>
                 </SimplePressable>
@@ -333,23 +346,30 @@ export default function VisitedSurveyModal({
 
                 <View style={styles.buttonRow}>
                   <SimplePressable
-                    style={[styles.secondaryButton, { borderColor: theme.colors.border }]}
+                    style={[styles.secondaryButton, { borderColor: visitedAccent }]}
                     onPress={() => setStep(1)}
                   >
-                    <Text style={[styles.secondaryButtonText, { color: theme.colors.text }]}>Back</Text>
+                    <Text style={[styles.secondaryButtonText, { color: visitedAccent }]}>
+                      Back
+                    </Text>
                   </SimplePressable>
                   <SimplePressable
                     style={[
                       styles.primaryButton,
-                      { flex: 1, backgroundColor: canSubmit ? theme.colors.text : theme.colors.border },
+                      {
+                        flex: 1,
+                        backgroundColor: canSubmit
+                          ? visitedAccent
+                          : theme.colors.border,
+                      },
                     ]}
                     disabled={!canSubmit || submitting}
                     onPress={handleSubmit}
                   >
                     {submitting ? (
-                      <ActivityIndicator color={theme.colors.textInverse} />
+                      <ActivityIndicator color={visitedOnAccent} />
                     ) : (
-                      <Text style={[styles.primaryButtonText, { color: theme.colors.textInverse }]}>
+                      <Text style={[styles.primaryButtonText, { color: visitedOnAccent }]}>
                         Submit
                       </Text>
                     )}
@@ -365,10 +385,10 @@ export default function VisitedSurveyModal({
                   Thanks for sharing your feedback.
                 </Text>
                 <SimplePressable
-                  style={[styles.primaryButton, { backgroundColor: theme.colors.text }]}
+                  style={[styles.primaryButton, { backgroundColor: visitedAccent }]}
                   onPress={onClose}
                 >
-                  <Text style={[styles.primaryButtonText, { color: theme.colors.textInverse }]}>
+                  <Text style={[styles.primaryButtonText, { color: visitedOnAccent }]}>
                     Close
                   </Text>
                 </SimplePressable>

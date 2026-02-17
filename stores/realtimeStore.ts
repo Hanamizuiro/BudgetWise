@@ -110,7 +110,12 @@ export const useRealtimeStore = create<RealtimeState>((set, get) => ({
           useFavoritesStore.setState((s) => ({
             favorites: s.favorites.map((f) => 
               f.dining_spot_id === updatedSpot.id 
-                ? { ...f, dining_spots: updatedSpot } 
+                ? {
+                    ...f,
+                    dining_spots: f.dining_spots
+                      ? { ...(f.dining_spots as Record<string, unknown>), ...(updatedSpot as Record<string, unknown>) }
+                      : updatedSpot,
+                  }
                 : f
             )
           }));

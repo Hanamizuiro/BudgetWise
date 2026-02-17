@@ -7,10 +7,12 @@ import {
 import { logger } from "@/utils/logger";
 import { isOnline } from "./networkDetector";
 import {
+  cacheCampusServices,
   cacheDiningSpots,
   cacheRecommendations,
-  getCachedDiningSpots,
-  getCachedRecommendations,
+  getCachedCampusServicesOffline,
+  getCachedDiningSpotsOffline,
+  getCachedRecommendationsOffline,
   updateLastSyncTime,
 } from "./offlineCache";
 import { supabase } from "./supabase";
@@ -227,6 +229,11 @@ export const getDiningSpots = async (
 export const getDiningSpotById = async (
   id: string,
 ): Promise<DiningSpot | null> => {
+  if (!isOnline()) {
+    const cachedSpots = await getCachedDiningSpotsOffline();
+    return cachedSpots?.find((spot) => spot.id === id) ?? null;
+  }
+
   const { data, error } = await supabase
     .from("dining_spots")
     .select(
@@ -237,7 +244,8 @@ export const getDiningSpotById = async (
 
   if (error) {
     logger.error("Error fetching dining spot:", error);
-    return null;
+    const cachedSpots = await getCachedDiningSpotsOffline();
+    return cachedSpots?.find((spot) => spot.id === id) ?? null;
   }
 
   return data;
@@ -315,7 +323,7 @@ export const getDiningSpotsOffline = async (
     });
 
     // STEP 1: Try cache first for instant load
-    const cached = await getCachedDiningSpots();
+    const cached = await getCachedDiningSpotsOffline();
 
     if (cached && cached.length > 0) {
       logger.log("[Offline] Using cached dining spots:", cached.length);
@@ -380,7 +388,7 @@ export const getDiningSpotsOffline = async (
     logger.error("[Offline] Error in getDiningSpotsOffline:", error);
 
     // Fallback to cache on error
-    const cached = await getCachedDiningSpots();
+    const cached = await getCachedDiningSpotsOffline();
     return cached || [];
   }
 };
@@ -510,6 +518,16 @@ function applyFiltersToSpots(
  */
 export const getCampusServicesForMap = async (): Promise<CampusService[]> => {
   try {
+    if (!isOnline()) {
+      const cached = await getCachedCampusServicesOffline();
+      if (cached && cached.length > 0) {
+        logger.log("[CampusServices] Offline - using cached campus services");
+        return cached.filter((service) => service.is_visible !== false);
+      }
+      logger.warn("[CampusServices] Offline with no cached campus services");
+      return [];
+    }
+
     logger.log("[CampusServices] Fetching visible campus services for map");
 
     const { data, error } = await supabase
@@ -525,11 +543,18 @@ export const getCampusServicesForMap = async (): Promise<CampusService[]> => {
       throw error;
     }
 
-    logger.log("[CampusServices] Fetched campus services:", data?.length ?? 0);
-    return data || [];
+    const services = (data || []) as CampusService[];
+    logger.log("[CampusServices] Fetched campus services:", services.length);
+
+    if (services.length > 0) {
+      await cacheCampusServices(services);
+    }
+
+    return services;
   } catch (error) {
     logger.error("[CampusServices] Error in getCampusServicesForMap:", error);
-    return [];
+    const cached = await getCachedCampusServicesOffline();
+    return cached?.filter((service) => service.is_visible !== false) || [];
   }
 };
 
@@ -551,7 +576,7 @@ export const getPersonalizedRecommendationsOffline = async (
 
   try {
     // Try cache first
-    const cached = await getCachedRecommendations();
+    const cached = await getCachedRecommendationsOffline();
 
     if (cached && cached.length > 0) {
       logger.log("[Offline] Using cached recommendations:", cached.length);
@@ -599,7 +624,7 @@ export const getPersonalizedRecommendationsOffline = async (
     );
 
     // Fallback to cache or top reviewed
-    const cached = await getCachedRecommendations();
+    const cached = await getCachedRecommendationsOffline();
     return cached || getTopReviewedRestaurants(limit);
   }
 };
@@ -629,7 +654,7 @@ export const getAvailableFoodCategories = async (): Promise<string[]> => {
     const categories = new Set<string>();
 
     // Try cached dining spots first for instant/offline availability
-    const cachedSpots = await getCachedDiningSpots();
+    const cachedSpots = await getCachedDiningSpotsOffline();
     if (cachedSpots && cachedSpots.length > 0) {
       cachedSpots.forEach((spot) => {
         // Parse comma-separated food_category values

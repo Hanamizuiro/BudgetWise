@@ -4,7 +4,12 @@ import {
     getNutritionWithFallback,
     parseServingSizeToGrams,
 } from "./nutritionService";
-import { cacheMenu, clearMenuCache, getCachedMenu } from "./offlineCache";
+import {
+  cacheMenu,
+  clearMenuCache,
+  getCachedMenu,
+  getCachedMenuOffline,
+} from "./offlineCache";
 import { recordPriceChange } from "./priceHistoryService";
 import { supabase } from "./supabase";
 
@@ -235,7 +240,7 @@ export async function getRestaurantMenu(
   } catch (error) {
     logger.error("[Menu] Error fetching restaurant menu:", error);
     // Try to return cached data on error
-    const cached = await getCachedMenu(restaurantId);
+    const cached = await getCachedMenuOffline(restaurantId);
     if (cached) {
       logger.log("[Menu] Returning cached menu after error");
       return cached.categories.map((category: MenuCategory) => ({
@@ -915,7 +920,7 @@ export async function getRestaurantMenuOffline(
 ): Promise<MenuCategoryWithItems[]> {
   try {
     // STEP 1: Try cache first
-    const cached = await getCachedMenu(restaurantId);
+    const cached = await getCachedMenuOffline(restaurantId);
 
     if (cached && cached.categories && cached.categories.length > 0) {
       logger.log("[Offline] Using cached menu for restaurant:", restaurantId);

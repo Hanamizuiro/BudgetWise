@@ -3,6 +3,7 @@ import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { DiningSpot } from "@/services/restaurantService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { CampusService } from "@/types";
+import { getVersionedImageUrl } from "@/utils/image";
 import { logger } from "@/utils/logger";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -90,10 +91,18 @@ export default function OverviewTab({
       {useBottomSheet && spot.image_url && (
         <View style={styles.imageContainer}>
           <OptimizedImage
-            source={spot.image_url}
+            source={
+              getVersionedImageUrl(
+                spot.image_url,
+                "updated_at" in spot
+                  ? (spot.updated_at as string | undefined)
+                  : null,
+              ) ?? spot.image_url
+            }
             style={styles.image}
             contentFit="cover"
             fallbackIcon="restaurant"
+            recyclingKey={`${spot.id}:${"updated_at" in spot ? (spot.updated_at as string | undefined) || spot.image_url || "img" : spot.image_url || "img"}`}
           />
           <LinearGradient
             colors={["transparent", "rgba(0,0,0,0.3)"]}

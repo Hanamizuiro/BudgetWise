@@ -1,4 +1,4 @@
-import { Favorite, Review } from "@/types";
+import { CampusService, Favorite, Review } from "@/types";
 import { logger } from "@/utils/logger";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { MenuCategory, MenuItem } from "./menuService";
@@ -11,6 +11,7 @@ const CACHE_KEYS = {
   MENU: "@budgetwise_cache_menu_",
   REVIEWS: "@budgetwise_cache_reviews_",
   RECOMMENDATIONS: "@budgetwise_cache_recommendations",
+  CAMPUS_SERVICES: "@budgetwise_cache_campus_services",
   LAST_SYNC: "@budgetwise_last_sync",
 };
 
@@ -20,6 +21,7 @@ const CACHE_EXPIRATION = {
   MENU: 10 * 60 * 1000, // 10 minutes
   REVIEWS: 5 * 60 * 1000, // 5 minutes
   RECOMMENDATIONS: 15 * 60 * 1000, // 15 minutes
+  CAMPUS_SERVICES: 10 * 60 * 1000, // 10 minutes
 };
 
 interface CachedData<T> {
@@ -174,6 +176,11 @@ export async function getCachedDiningSpots(): Promise<DiningSpot[] | null> {
   );
 }
 
+export async function getCachedDiningSpotsOffline(): Promise<DiningSpot[] | null> {
+  // Keep stale cache accessible while offline.
+  return await getFromCache<DiningSpot[]>(CACHE_KEYS.DINING_SPOTS, Infinity);
+}
+
 // ============================================================================
 // Menu Cache (per restaurant)
 // ============================================================================
@@ -192,6 +199,13 @@ export async function getCachedMenu(
     CACHE_KEYS.MENU + restaurantId,
     CACHE_EXPIRATION.MENU,
   );
+}
+
+export async function getCachedMenuOffline(
+  restaurantId: string,
+): Promise<{ categories: MenuCategory[]; items: MenuItem[] } | null> {
+  // Keep stale cache accessible while offline.
+  return await getFromCache(CACHE_KEYS.MENU + restaurantId, Infinity);
 }
 
 // ============================================================================
@@ -239,6 +253,33 @@ export async function getCachedRecommendations(): Promise<DiningSpot[] | null> {
     CACHE_KEYS.RECOMMENDATIONS,
     CACHE_EXPIRATION.RECOMMENDATIONS,
   );
+}
+
+export async function getCachedRecommendationsOffline(): Promise<DiningSpot[] | null> {
+  // Keep stale cache accessible while offline.
+  return await getFromCache<DiningSpot[]>(CACHE_KEYS.RECOMMENDATIONS, Infinity);
+}
+
+// ============================================================================
+// Campus Services Cache
+// ============================================================================
+
+export async function cacheCampusServices(
+  services: CampusService[],
+): Promise<void> {
+  await saveToCache(CACHE_KEYS.CAMPUS_SERVICES, services);
+}
+
+export async function getCachedCampusServices(): Promise<CampusService[] | null> {
+  return await getFromCache<CampusService[]>(
+    CACHE_KEYS.CAMPUS_SERVICES,
+    CACHE_EXPIRATION.CAMPUS_SERVICES,
+  );
+}
+
+export async function getCachedCampusServicesOffline(): Promise<CampusService[] | null> {
+  // Keep stale cache accessible while offline.
+  return await getFromCache<CampusService[]>(CACHE_KEYS.CAMPUS_SERVICES, Infinity);
 }
 
 export async function clearRecommendationsCache(): Promise<void> {
