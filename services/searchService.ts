@@ -5,6 +5,26 @@ import { isOnline } from "./networkDetector";
 import { getCachedDiningSpotsOffline } from "./offlineCache";
 import { supabase } from "./supabase";
 
+type CursorState = { score: number; id: string };
+type CursorRpcResult = SearchResult & {
+  cursorScore?: number;
+  cursorId?: string;
+};
+
+const budgetCursorState = new Map<string, CursorState>();
+const smartSearchCursorState = new Map<string, CursorState>();
+let supportsBudgetCursorRpc = true;
+let supportsSmartSearchCursorRpc = true;
+
+const makeBudgetCursorKey = (budget: number, includeServices: boolean) =>
+  `${budget}|${includeServices ? "with-services" : "food-only"}`;
+
+const makeSmartCursorKey = (
+  query: string,
+  maxBudget: number | undefined,
+  activeLayerMode: "food" | "services" | "both",
+) => `${query.trim().toLowerCase()}|${maxBudget ?? "none"}|${activeLayerMode}`;
+
 /**
  * Search dining spots by name, price range, and minimum rating
  * Supports offline search using cached data
@@ -105,9 +125,10 @@ export const searchByBudget = async (
   userLocation?: { latitude: number; longitude: number },
   limit: number = 50,
   includeServices: boolean = false,
-  _offset: number = 0,
+  offset: number = 0,
 ): Promise<SearchResult[]> => {
   try {
+    const cursorKey = makeBudgetCursorKey(budget, includeServices);
     if (!isOnline()) {
       const cached = (await getCachedDiningSpotsOffline()) || [];
       const spots = cached.filter(
@@ -150,12 +171,92 @@ export const searchByBudget = async (
         return (a.distance || 999) - (b.distance || 999);
       });
 
-      return results.slice(0, limit);
+      return results.slice(offset, offset + limit);
+    }
+
+    if (supportsBudgetCursorRpc) {
+      const cursor = offset > 0 ? budgetCursorState.get(cursorKey) : undefined;
+      if (offset > 0 && !cursor) {
+        return [];
+      }
+
+      const { data: cursorData, error: cursorError } = await supabase.rpc(
+        "search_items_by_budget_cursor",
+        {
+          max_budget: budget,
+          limit_count: limit,
+          include_services: includeServices,
+          cursor_score: cursor?.score ?? null,
+          cursor_id: cursor?.id ?? null,
+        },
+      );
+
+      if (!cursorError && cursorData) {
+        const cursorRows = (cursorData as CursorRpcResult[]) || [];
+        const mappedResults = cursorRows.map((row) => ({
+          type: row.type,
+          relevanceScore: row.relevanceScore,
+          menuItem: row.menuItem,
+          serviceItem: row.serviceItem,
+          restaurant: row.restaurant,
+        })) as SearchResult[];
+
+        const lastRow =
+          cursorRows.length > 0 ? cursorRows[cursorRows.length - 1] : undefined;
+        if (
+          cursorRows.length >= limit &&
+          lastRow?.cursorScore !== undefined &&
+          lastRow?.cursorId
+        ) {
+          budgetCursorState.set(cursorKey, {
+            score: Number(lastRow.cursorScore),
+            id: String(lastRow.cursorId),
+          });
+        } else {
+          budgetCursorState.delete(cursorKey);
+        }
+
+        let results = mappedResults;
+        if (userLocation) {
+          results = results.map((item) => {
+            if (item.restaurant) {
+              const dist = calculateDistance(
+                userLocation.latitude,
+                userLocation.longitude,
+                item.restaurant.latitude,
+                item.restaurant.longitude,
+              );
+              return { ...item, distance: dist };
+            }
+            return item;
+          });
+
+          results.sort((a, b) => {
+            if (a.menuItem && b.menuItem) {
+              const diffA = Math.abs((a.menuItem.price || 0) - budget);
+              const diffB = Math.abs((b.menuItem.price || 0) - budget);
+              if (Math.abs(diffA - diffB) > 1) {
+                return diffA - diffB;
+              }
+            }
+            return (a.distance || 999) - (b.distance || 999);
+          });
+        }
+
+        return results;
+      }
+
+      if (cursorError?.code === "42883") {
+        supportsBudgetCursorRpc = false;
+      } else if (cursorError) {
+        logger.warn("[Search] Budget cursor RPC failed, using fallback:", cursorError);
+      }
     }
 
     const { data, error } = await supabase.rpc("search_items_by_budget", {
       max_budget: budget,
-      limit_count: limit,
+      // RPC does not support offset directly, so fetch enough rows then slice client-side.
+      limit_count: Math.max(limit + offset, limit),
       include_services: includeServices,
     });
 
@@ -198,7 +299,11 @@ export const searchByBudget = async (
       });
     }
 
-    return results;
+    const paged = results.slice(offset, offset + limit);
+    if (paged.length < limit) {
+      budgetCursorState.delete(cursorKey);
+    }
+    return paged;
   } catch (error) {
     logger.error("[Search] Budget search failed:", error);
     return [];
@@ -218,6 +323,7 @@ export const searchWithMenuItems = async (
   activeLayerMode: "food" | "services" | "both" = "food",
 ): Promise<SearchResult[]> => {
   try {
+    const cursorKey = makeSmartCursorKey(query, maxBudget, activeLayerMode);
     if (!isOnline()) {
       const cached = (await getCachedDiningSpotsOffline()) || [];
       const queryLower = query.toLowerCase().trim();
@@ -280,6 +386,91 @@ export const searchWithMenuItems = async (
       });
 
       return results.slice(offset, offset + limit);
+    }
+
+    if (supportsSmartSearchCursorRpc) {
+      const cursor = offset > 0 ? smartSearchCursorState.get(cursorKey) : undefined;
+      if (offset > 0 && !cursor) {
+        return [];
+      }
+
+      const { data: cursorData, error: cursorError } = await supabase.rpc(
+        "search_with_menu_items_cursor",
+        {
+          search_query: query,
+          max_budget: maxBudget ?? null,
+          limit_count: limit,
+          active_layer_mode: activeLayerMode,
+          cursor_score: cursor?.score ?? null,
+          cursor_id: cursor?.id ?? null,
+        },
+      );
+
+      if (!cursorError && cursorData) {
+        const cursorRows = (cursorData as CursorRpcResult[]) || [];
+        const mappedResults = cursorRows.map((row) => ({
+          type: row.type,
+          relevanceScore: row.relevanceScore,
+          menuItem: row.menuItem,
+          serviceItem: row.serviceItem,
+          restaurant: row.restaurant,
+        })) as SearchResult[];
+
+        const lastRow =
+          cursorRows.length > 0 ? cursorRows[cursorRows.length - 1] : undefined;
+        if (
+          cursorRows.length >= limit &&
+          lastRow?.cursorScore !== undefined &&
+          lastRow?.cursorId
+        ) {
+          smartSearchCursorState.set(cursorKey, {
+            score: Number(lastRow.cursorScore),
+            id: String(lastRow.cursorId),
+          });
+        } else {
+          smartSearchCursorState.delete(cursorKey);
+        }
+
+        if (userLocation) {
+          for (const result of mappedResults) {
+            if (
+              result.restaurant &&
+              result.restaurant.latitude !== undefined &&
+              result.restaurant.longitude !== undefined &&
+              result.restaurant.latitude !== null &&
+              result.restaurant.longitude !== null
+            ) {
+              result.distance = calculateDistance(
+                userLocation.latitude,
+                userLocation.longitude,
+                result.restaurant.latitude,
+                result.restaurant.longitude,
+              );
+            }
+          }
+
+          mappedResults.sort((a, b) => {
+            const scoreDiff = b.relevanceScore - a.relevanceScore;
+            if (Math.abs(scoreDiff) > 0.5) return scoreDiff;
+            if (a.distance !== undefined && b.distance !== undefined) {
+              const distDiff = a.distance - b.distance;
+              if (Math.abs(distDiff) > 0.01) return distDiff;
+            }
+            return scoreDiff;
+          });
+        }
+
+        return mappedResults;
+      }
+
+      if (cursorError?.code === "42883") {
+        supportsSmartSearchCursorRpc = false;
+      } else if (cursorError) {
+        logger.warn(
+          "[Search] Smart search cursor RPC failed, using fallback:",
+          cursorError,
+        );
+      }
     }
 
     const results: SearchResult[] = [];

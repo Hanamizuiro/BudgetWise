@@ -21,6 +21,9 @@ interface NavigationPanelProps {
   onRecenter?: () => void;
   onCompassPress?: () => void;
   compassBearing?: number;
+  followMode?: "follow" | "free";
+  snapConfidenceLabel?: string;
+  rerouteThresholdMeters?: number;
 }
 
 const stripHtml = (text?: string) => {
@@ -90,6 +93,9 @@ function NavigationPanel({
   onRecenter,
   onCompassPress,
   compassBearing = 0,
+  followMode = "follow",
+  snapConfidenceLabel,
+  rerouteThresholdMeters,
 }: NavigationPanelProps) {
   const { theme } = useTheme();
   const bannerColor =
@@ -143,7 +149,11 @@ function NavigationPanel({
             color="#FFFFFF"
             style={styles.reroutingIcon}
           />
-          <Text style={styles.reroutingText}>Rerouting...</Text>
+          <Text style={styles.reroutingText}>
+            {rerouteThresholdMeters
+              ? `Rerouting... (>${Math.round(rerouteThresholdMeters)}m off route)`
+              : "Rerouting..."}
+          </Text>
         </View>
       </View>
     );
@@ -240,6 +250,23 @@ function NavigationPanel({
           <Text style={styles.etaDetails}>
             {formatDistance(distanceToDestination)} • {arrivalTime}
           </Text>
+          <View style={styles.metaRow}>
+            <View
+              style={[
+                styles.followBadge,
+                followMode === "follow" ? styles.followBadgeOn : styles.followBadgeOff,
+              ]}
+            >
+              <Text style={styles.followBadgeText}>
+                {followMode === "follow" ? "Following" : "Free browse"}
+              </Text>
+            </View>
+            {snapConfidenceLabel ? (
+              <Text style={styles.snapConfidenceText} numberOfLines={1}>
+                {snapConfidenceLabel}
+              </Text>
+            ) : null}
+          </View>
           {hasDestination ? (
             <Text style={styles.destinationText} numberOfLines={1}>
               to {destinationName}
@@ -395,6 +422,34 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "600",
     marginTop: 2,
+  },
+  metaRow: {
+    marginTop: 4,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  followBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+  },
+  followBadgeOn: {
+    backgroundColor: "#E8F5E9",
+  },
+  followBadgeOff: {
+    backgroundColor: "#FFF3E0",
+  },
+  followBadgeText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#202124",
+  },
+  snapConfidenceText: {
+    fontSize: 11,
+    color: "#5F6368",
+    fontWeight: "600",
+    flexShrink: 1,
   },
   destinationText: {
     marginTop: 2,

@@ -558,6 +558,65 @@ export const getCampusServicesForMap = async (): Promise<CampusService[]> => {
   }
 };
 
+const normalizeDietaryTag = (tag: string): string => {
+  const normalized = tag.trim().toLowerCase().replace(/[_\s]+/g, "-");
+  if (normalized === "glutenfree") return "gluten-free";
+  return normalized;
+};
+
+/**
+ * Load dietary tags per dining spot based on menu_items.dietary_tags.
+ * This is the source of truth used by map dietary filters.
+ */
+export const getDiningSpotDietaryProfiles = async (
+  diningSpotIds: string[],
+): Promise<Record<string, string[]>> => {
+  if (!diningSpotIds.length) return {};
+
+  try {
+    const { data, error } = await supabase
+      .from("menu_items")
+      .select("dining_spot_id, dietary_tags")
+      .in("dining_spot_id", diningSpotIds)
+      .eq("is_available", true)
+      .not("dietary_tags", "is", null);
+
+    if (error) {
+      logger.error(
+        "[RestaurantService] Error loading dietary profiles for map:",
+        error,
+      );
+      return {};
+    }
+
+    const bySpot = new Map<string, Set<string>>();
+    for (const row of data || []) {
+      const spotId = row.dining_spot_id as string | null;
+      const tags = row.dietary_tags as string[] | null;
+      if (!spotId || !tags || tags.length === 0) continue;
+
+      const current = bySpot.get(spotId) || new Set<string>();
+      tags
+        .map(normalizeDietaryTag)
+        .filter(Boolean)
+        .forEach((tag) => current.add(tag));
+      bySpot.set(spotId, current);
+    }
+
+    const result: Record<string, string[]> = {};
+    for (const [spotId, tags] of bySpot.entries()) {
+      result[spotId] = Array.from(tags);
+    }
+    return result;
+  } catch (error) {
+    logger.error(
+      "[RestaurantService] Failed to load dietary profiles for map:",
+      error,
+    );
+    return {};
+  }
+};
+
 /**
  * Get personalized recommendations with offline support
  *

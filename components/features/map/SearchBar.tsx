@@ -56,6 +56,9 @@ export default function SearchBar({
   onToggleSuggestions,
   dismissOverlaySignal = 0,
 }: SearchBarProps) {
+  const PAGE_SIZE = 15;
+  const SEARCH_CACHE_TTL_MS = 2 * 60 * 1000;
+  const SEARCH_CACHE_MAX_ENTRIES = 30;
   const { searchHistory, addToHistory, removeFromHistory, clearHistory } =
     useSearch();
   const { activeLayerMode, showCampusServices } = useMapLayerStore();
@@ -73,6 +76,92 @@ export default function SearchBar({
   const [displayLimit, setDisplayLimit] = useState(15);
   const [hasMoreResults, setHasMoreResults] = useState(false);
   const isLoadingMoreRef = useRef(false);
+  const searchCacheRef = useRef(
+    new Map<
+      string,
+      {
+        createdAt: number;
+        suggestions: SearchResult[];
+        geocodeResults: GeocodingFeature[];
+        hasMoreResults: boolean;
+      }
+    >(),
+  );
+
+  const getSearchResultKey = useCallback((result: SearchResult): string => {
+    if (result.type === "menu_item" && result.menuItem) {
+      return `menu_item:${result.menuItem.id}`;
+    }
+    if (result.type === "service_item" && result.serviceItem) {
+      return `service_item:${result.serviceItem.id}`;
+    }
+    if (result.restaurant?.id) {
+      return `restaurant:${result.restaurant.id}`;
+    }
+    return `unknown:${result.type}:${result.relevanceScore}`;
+  }, []);
+
+  const appendUniqueResults = useCallback(
+    (prev: SearchResult[], incoming: SearchResult[]) => {
+      if (incoming.length === 0) return prev;
+      const seen = new Set(prev.map(getSearchResultKey));
+      const uniqueIncoming = incoming.filter((item) => {
+        const key = getSearchResultKey(item);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      return uniqueIncoming.length > 0 ? [...prev, ...uniqueIncoming] : prev;
+    },
+    [getSearchResultKey],
+  );
+
+  const getSearchCacheKey = useCallback(
+    (query: string) => {
+      const normalizedQuery = query.trim().toLowerCase();
+      const userKey = userLocation
+        ? `${userLocation.latitude.toFixed(3)},${userLocation.longitude.toFixed(3)}`
+        : "no-location";
+      return `${activeLayerMode}|${showCampusServices ? "svc-on" : "svc-off"}|${maxBudget ?? "none"}|${userKey}|${normalizedQuery}`;
+    },
+    [activeLayerMode, showCampusServices, maxBudget, userLocation],
+  );
+
+  const getCachedSearch = useCallback(
+    (cacheKey: string) => {
+      const entry = searchCacheRef.current.get(cacheKey);
+      if (!entry) return null;
+      if (Date.now() - entry.createdAt > SEARCH_CACHE_TTL_MS) {
+        searchCacheRef.current.delete(cacheKey);
+        return null;
+      }
+      return entry;
+    },
+    [SEARCH_CACHE_TTL_MS],
+  );
+
+  const setCachedSearch = useCallback(
+    (
+      cacheKey: string,
+      nextEntry: {
+        suggestions: SearchResult[];
+        geocodeResults: GeocodingFeature[];
+        hasMoreResults: boolean;
+      },
+    ) => {
+      if (searchCacheRef.current.size >= SEARCH_CACHE_MAX_ENTRIES) {
+        const oldestKey = searchCacheRef.current.keys().next().value;
+        if (oldestKey) {
+          searchCacheRef.current.delete(oldestKey);
+        }
+      }
+      searchCacheRef.current.set(cacheKey, {
+        ...nextEntry,
+        createdAt: Date.now(),
+      });
+    },
+    [SEARCH_CACHE_MAX_ENTRIES],
+  );
 
   // Notify parent when any search overlay (suggestions, history, or no results) is visible
   useEffect(() => {
@@ -306,6 +395,8 @@ export default function SearchBar({
         setShowSuggestions(false);
         setIsSearching(false);
         setNoResults(false);
+        setDisplayLimit(PAGE_SIZE);
+        setHasMoreResults(false);
         return;
       }
 
@@ -316,6 +407,26 @@ export default function SearchBar({
 
       try {
         const trimmedQuery = query.trim();
+        const cacheKey = getSearchCacheKey(trimmedQuery);
+
+        if (!isLoadMore) {
+          const cached = getCachedSearch(cacheKey);
+          if (cached) {
+            setSuggestions(cached.suggestions);
+            setGeocodeResults(cached.geocodeResults);
+            setShowSuggestions(
+              cached.suggestions.length > 0 || cached.geocodeResults.length > 0,
+            );
+            setNoResults(
+              cached.suggestions.length === 0 &&
+                cached.geocodeResults.length === 0,
+            );
+            setDisplayLimit(PAGE_SIZE);
+            setHasMoreResults(cached.hasMoreResults);
+            setIsSearching(false);
+            return;
+          }
+        }
 
         // Services-only mode: keyword search for service spots
         if (activeLayerMode === "services") {
@@ -329,7 +440,7 @@ export default function SearchBar({
             undefined,
             userLocation,
             100,
-            50,
+            PAGE_SIZE,
             offset,
             "services"
           );
@@ -341,15 +452,22 @@ export default function SearchBar({
 
           const combinedResults = offset === 0 ? [...serviceItemResults, ...uniqueStoreResults] : serviceItemResults;
 
-          setSuggestions((prev) => isLoadMore ? [...prev, ...combinedResults] : combinedResults);
+          setSuggestions((prev) =>
+            isLoadMore ? appendUniqueResults(prev, combinedResults) : combinedResults,
+          );
           
           if (offset === 0) {
              setGeocodeResults([]);
              setShowSuggestions(combinedResults.length > 0);
              setNoResults(combinedResults.length === 0);
+             setCachedSearch(cacheKey, {
+               suggestions: combinedResults,
+               geocodeResults: [],
+               hasMoreResults: serviceItemResults.length >= PAGE_SIZE,
+             });
           }
           
-          setHasMoreResults(serviceItemResults.length >= 10);
+          setHasMoreResults(serviceItemResults.length >= PAGE_SIZE);
           setIsSearching(false);
           return;
         }
@@ -365,14 +483,10 @@ export default function SearchBar({
           // User entered just a budget amount - search for meals within that budget
           const budgetAmount = parseFloat(budgetOnlyMatch![1]);
           
-          // In food mode (which this block is after services early-return),
-          // don't include services in budget search
-          const includeServices = false;
-
           results = await searchByBudget(
             budgetAmount,
             userLocation,
-            50, // More results for budget search
+            PAGE_SIZE,
             showCampusServices,
             offset // Pass offset
           );
@@ -392,7 +506,7 @@ export default function SearchBar({
             searchBudget,
             userLocation,
             100,
-            50,
+            PAGE_SIZE,
             offset, // Pass offset
             activeLayerMode,
           );
@@ -431,15 +545,22 @@ export default function SearchBar({
            results = performLocalSearch(query);
         }
 
-        setSuggestions((prev) => isLoadMore ? [...prev, ...results] : results);
+        setSuggestions((prev) =>
+          isLoadMore ? appendUniqueResults(prev, results) : results,
+        );
         
         if (offset === 0) {
            setShowSuggestions(results.length > 0 || places.length > 0);
            setNoResults(results.length === 0 && places.length === 0);
-           setDisplayLimit(15); // Reset display limit
+           setDisplayLimit(PAGE_SIZE); // Reset display limit
+           setCachedSearch(cacheKey, {
+             suggestions: results,
+             geocodeResults: places,
+             hasMoreResults: results.length >= PAGE_SIZE,
+           });
         }
         
-        setHasMoreResults(results.length >= 10);
+        setHasMoreResults(results.length >= PAGE_SIZE);
 
       } catch (_error) {
         if (!isLoadMore) {
@@ -462,6 +583,14 @@ export default function SearchBar({
       maxBudget,
       activeLayerMode,
       onLocationSelect,
+      performServiceSearch,
+      performLocalSearch,
+      showCampusServices,
+      PAGE_SIZE,
+      appendUniqueResults,
+      getSearchCacheKey,
+      getCachedSearch,
+      setCachedSearch,
     ],
   );
 
@@ -491,6 +620,21 @@ export default function SearchBar({
       }
     };
   }, [budget, performSearch]);
+
+  // Keep search results in sync with live map data updates.
+  // When spots/menu data changes, clear stale cache and refresh current query.
+  useEffect(() => {
+    searchCacheRef.current.clear();
+
+    if (!budget.trim()) return;
+
+    // Re-run search so realtime map/menu updates are reflected immediately.
+    const refreshTimer = setTimeout(() => {
+      performSearch(budget, 0);
+    }, 120);
+
+    return () => clearTimeout(refreshTimer);
+  }, [allSpots, budget, performSearch]);
 
   const handleSuggestionPress = async (result: SearchResult) => {
     isSelectingRef.current = true;
@@ -558,8 +702,14 @@ export default function SearchBar({
     // Prevent multiple simultaneous fetches
     if (isLoadingMoreRef.current) return;
     
-    // Don't load if we know there are no more results
-    if (suggestions.length < displayLimit && !hasMoreResults) return;
+    // Reveal already-fetched hidden items first
+    if (suggestions.length > displayLimit) {
+      setDisplayLimit((prev) => prev + PAGE_SIZE);
+      return;
+    }
+    
+    // Don't fetch if backend has no more pages
+    if (!hasMoreResults) return;
 
     isLoadingMoreRef.current = true;
     const currentCount = suggestions.length;
@@ -567,13 +717,20 @@ export default function SearchBar({
     try {
       await performSearch(budget, currentCount);
       // Only increase display limit after successful fetch
-      setDisplayLimit((prev) => prev + 15);
+      setDisplayLimit((prev) => prev + PAGE_SIZE);
     } catch (error) {
       logger.error("Error loading more results", error);
     } finally {
       isLoadingMoreRef.current = false;
     }
-  }, [suggestions.length, displayLimit, hasMoreResults, budget, performSearch]);
+  }, [
+    suggestions.length,
+    displayLimit,
+    hasMoreResults,
+    budget,
+    performSearch,
+    PAGE_SIZE,
+  ]);
 
   const handleHistoryItemPress = (query: string) => {
     isSelectingRef.current = true;

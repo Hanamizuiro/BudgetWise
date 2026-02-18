@@ -1,10 +1,11 @@
 import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { FlashList, ListRenderItem } from "@shopify/flash-list";
 import { GeocodingFeature } from "@/services/mapboxGeocoding";
 import { SearchResult } from "@/services/restaurantService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useMemo } from "react";
-import { Dimensions, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Dimensions, StyleSheet, Text, View } from "react-native";
 import SuggestionItem from "./SuggestionItem";
 
 interface SearchSuggestionsProps {
@@ -61,7 +62,7 @@ export default function SearchSuggestions({
     return items;
   }, [suggestions, displayLimit, geocodeResults]);
 
-  const renderItem = useCallback(({ item, index }: { item: SearchListItem; index: number }) => {
+  const renderItem = useCallback<ListRenderItem<SearchListItem>>(({ item, index }) => {
     if (item.type === "suggestion") {
       return (
         <SuggestionItem
@@ -220,115 +221,17 @@ export default function SearchSuggestions({
         </View>
       </View>
 
-      <ScrollView
+      <FlashList
+        data={listData}
         style={styles.list}
         contentContainerStyle={styles.listContent}
+        estimatedItemSize={72}
         showsVerticalScrollIndicator={true}
-        persistentScrollbar={true}
         keyboardShouldPersistTaps="handled"
         nestedScrollEnabled={true}
-      >
-        {listData.map((item, index) => {
-          if (item.type === "suggestion") {
-            return (
-              <SuggestionItem
-                key={`suggestion-${index}`}
-                result={item.data}
-                onPress={onSuggestionPress}
-                isFirst={index === 0}
-              />
-            );
-          }
-
-          if (item.type === "place") {
-            return (
-              <SimplePressable
-                key={`place-${index}`}
-                style={[
-                  styles.suggestionItem,
-                  { borderBottomColor: theme.colors.border },
-                ]}
-                onPress={() => onPlaceSelect(item.data)}
-              >
-                <View
-                  style={[
-                    styles.suggestionIcon,
-                    { backgroundColor: theme.colors.info + "15" },
-                  ]}
-                >
-                  <Ionicons
-                    name={
-                      item.data.place_type.includes("poi")
-                        ? "business"
-                        : item.data.place_type.includes("address")
-                          ? "home"
-                          : "location"
-                    }
-                    size={18}
-                    color={theme.colors.info}
-                  />
-                </View>
-                <View style={styles.suggestionContent}>
-                  <Text
-                    style={[styles.suggestionName, { color: theme.colors.text }]}
-                    numberOfLines={1}
-                  >
-                    {item.data.text}
-                  </Text>
-                  <Text
-                    style={[styles.restaurantName, { color: theme.colors.textSecondary }]}
-                    numberOfLines={2}
-                  >
-                    {item.data.place_name}
-                  </Text>
-                </View>
-                <Ionicons name="navigate" size={18} color={theme.colors.info} />
-              </SimplePressable>
-            );
-          }
-
-          if (item.type === "header") {
-            return (
-              <View
-                key={`header-${index}`}
-                style={[
-                  styles.resultsHeader,
-                  {
-                    borderBottomColor: theme.colors.border,
-                    marginTop: 8,
-                  },
-                ]}
-              >
-                <View style={styles.resultsHeaderLeft}>
-                  <Ionicons name={item.icon} size={16} color={theme.colors.info} />
-                  <Text
-                    style={[styles.resultsHeaderTitle, { color: theme.colors.text }]}
-                  >
-                    {item.title}
-                  </Text>
-                </View>
-              </View>
-            );
-          }
-
-          if (item.type === "loadMore") {
-            return (
-              <SimplePressable
-                key="load-more"
-                style={[styles.loadMoreButton, { borderColor: theme.colors.border }]}
-                onPress={onLoadMore}
-              >
-                <Ionicons name="chevron-down" size={18} color={theme.colors.primary} />
-                <Text style={[styles.loadMoreText, { color: theme.colors.primary }]}>
-                  Show more ({suggestions.length - displayLimit} remaining)
-                </Text>
-              </SimplePressable>
-            );
-          }
-
-          return null;
-        })}
-      </ScrollView>
+        renderItem={renderItem}
+        keyExtractor={keyExtractor}
+      />
     </View>
   );
 }

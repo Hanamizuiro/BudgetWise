@@ -29,6 +29,7 @@ import {
 import {
   CampusService,
   DiningSpot,
+  getDiningSpotDietaryProfiles,
   getCampusServicesForMap,
   getDiningSpots,
   getDiningSpotsOffline,
@@ -224,6 +225,9 @@ const MapScreen: React.FC = () => {
   const [totalRouteDistance, setTotalRouteDistance] = useState<number>(0);
   const [isMapReady, setIsMapReady] = useState(false);
   const [, setIsOfflineMode] = useState(!isOnline());
+  const [dietaryTagsByDiningSpot, setDietaryTagsByDiningSpot] = useState<
+    Record<string, Set<string>>
+  >({});
   const mapStyleURL = useMapStyleURL();
   const navigationStyleURL = "mapbox://styles/mapbox/navigation-day-v1";
   const activeMapStyleURL = isNavigating ? navigationStyleURL : mapStyleURL;
@@ -235,9 +239,14 @@ const MapScreen: React.FC = () => {
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null); // GPS accuracy in meters
   const [userHeading, setUserHeading] = useState<number | null>(null); // Compass heading
   const [isRerouting, setIsRerouting] = useState(false); // Show rerouting state
+  const [isNavigationCameraFollowEnabled, setIsNavigationCameraFollowEnabled] =
+    useState(true);
+  const [rerouteThresholdMeters, setRerouteThresholdMeters] =
+    useState<number>(30);
+  const [snapConfidenceLabel, setSnapConfidenceLabel] = useState<string>("");
   const [navigationDestination, setNavigationDestination] =
     useState<UnifiedSpot | null>(null); // Current navigation target
-  const [_distanceFromRoute, setDistanceFromRoute] = useState<number>(0); // Distance from closest point on route
+  const [distanceFromRoute, setDistanceFromRoute] = useState<number>(0); // Distance from closest point on route
   const [longPressLocation, setLongPressLocation] =
     useState<LongPressLocation | null>(null); // Long-press dropped pin
   const [showLongPressPopup, setShowLongPressPopup] = useState(false); // Show dropped pin popup
@@ -310,6 +319,7 @@ const MapScreen: React.FC = () => {
   const ARRIVAL_ACCURACY_MAX = 18; // Ignore arrival trigger when GPS accuracy is too poor
   const ARRIVAL_REQUIRED_HITS = 2; // Consecutive GPS updates inside strict threshold before showing alert
   const HEADING_SMOOTHING_ALPHA = 0.3; // Heading smoothing factor (lower = smoother)
+  const headingReliableStreakRef = useRef(0);
 
   const sheetRef = useRef<BottomSheet>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -381,6 +391,12 @@ const MapScreen: React.FC = () => {
     return currentTime >= openTime && currentTime <= closeTime;
   }, []);
 
+  const normalizeDietaryFilterTag = useCallback((tag: string): string => {
+    const normalized = tag.trim().toLowerCase().replace(/[_\s]+/g, "-");
+    if (normalized === "glutenfree") return "gluten-free";
+    return normalized;
+  }, []);
+
   const availableFoodCategories = useMemo(() => {
     const categories = new Set<string>();
     diningSpots.forEach((spot) => {
@@ -395,16 +411,57 @@ const MapScreen: React.FC = () => {
     return Array.from(categories).sort((a, b) => a.localeCompare(b));
   }, [diningSpots]);
 
+  useEffect(() => {
+    let isCancelled = false;
+
+    const loadDietaryProfiles = async () => {
+      const diningIds = diningSpots.map((spot) => spot.id).filter(Boolean);
+      if (diningIds.length === 0) {
+        setDietaryTagsByDiningSpot({});
+        return;
+      }
+
+      const profiles = await getDiningSpotDietaryProfiles(diningIds);
+      if (isCancelled) return;
+
+      const mapped: Record<string, Set<string>> = {};
+      Object.entries(profiles).forEach(([spotId, tags]) => {
+        mapped[spotId] = new Set(tags.map(normalizeDietaryFilterTag));
+      });
+      setDietaryTagsByDiningSpot(mapped);
+    };
+
+    loadDietaryProfiles();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [diningSpots, normalizeDietaryFilterTag]);
+
   // Filter spots based on layer toggles + active search filters
   const filteredSpots = useMemo(() => {
     const selectedCategories = (activeFilters.categories || []).map((category) =>
       category.toLowerCase(),
+    );
+    const selectedDietary = (activeFilters.dietary || []).map(
+      normalizeDietaryFilterTag,
     );
     return allSpots.filter((spot) => {
       // Layer-level visibility
       if (spot.spot_type === "dining" && !showFoodSpots) return false;
       if (spot.spot_type === "campus_service" && !showCampusServices)
         return false;
+
+      // Dietary filters are based on nutrition/menu dietary_tags in the database.
+      if (selectedDietary.length > 0) {
+        if (spot.spot_type !== "dining") return false;
+        const spotDietaryTags = dietaryTagsByDiningSpot[spot.id];
+        if (!spotDietaryTags || spotDietaryTags.size === 0) return false;
+        const matchesDietary = selectedDietary.every((tag) =>
+          spotDietaryTags.has(tag),
+        );
+        if (!matchesDietary) return false;
+      }
 
       // Dining-only filters
       if (spot.spot_type === "dining") {
@@ -436,6 +493,8 @@ const MapScreen: React.FC = () => {
     showCampusServices,
     activeFilters,
     isSpotOpenNow,
+    normalizeDietaryFilterTag,
+    dietaryTagsByDiningSpot,
   ]);
 
   // Keep persisted category filters in sync with live category options.
@@ -681,10 +740,31 @@ const MapScreen: React.FC = () => {
         ? Math.max(baseThreshold, Math.min(accuracy * 0.45, 12))
         : baseThreshold;
       const isLikelyStationary = actualSpeed < 0.45;
+      const distanceFromSmoothed = calculateDistance(
+        smoothedLocationRef.current.latitude,
+        smoothedLocationRef.current.longitude,
+        rawLat,
+        rawLng,
+      );
+
+      // Ignore noisy low-confidence fixes while stationary.
+      if (isLikelyStationary && accuracy && accuracy > 35) {
+        lastRawLocationRef.current = { ...rawLocation, timestamp: now };
+        return smoothedLocationRef.current;
+      }
 
       if (isLikelyStationary && distanceMoved < accuracyAdjustedThreshold) {
         // Keep the current rendered position and refresh raw reference so
         // noise doesn't accumulate into artificial movement.
+        lastRawLocationRef.current = { ...rawLocation, timestamp: now };
+        return smoothedLocationRef.current;
+      }
+
+      // Deadband against drift around the current rendered puck location.
+      if (
+        isLikelyStationary &&
+        distanceFromSmoothed < accuracyAdjustedThreshold * 1.25
+      ) {
         lastRawLocationRef.current = { ...rawLocation, timestamp: now };
         return smoothedLocationRef.current;
       }
@@ -886,25 +966,37 @@ const MapScreen: React.FC = () => {
                 loc.coords.heading !== null &&
                 loc.coords.heading >= 0
               ) {
-                const rawHeading = loc.coords.heading;
+                const speedForHeading =
+                  loc.coords.speed ?? lastSpeedRef.current ?? 0;
+                const headingAccuracyOk = (loc.coords.accuracy ?? 999) <= 20;
+                const canUseHeading = speedForHeading >= 0.8 && headingAccuracyOk;
 
-                // Apply heading smoothing to prevent jerky camera rotation
-                if (smoothedHeadingRef.current === null) {
-                  smoothedHeadingRef.current = rawHeading;
+                if (canUseHeading) {
+                  headingReliableStreakRef.current += 1;
+                  const rawHeading = loc.coords.heading;
+
+                  // Apply heading smoothing to prevent jerky camera rotation
+                  if (smoothedHeadingRef.current === null) {
+                    smoothedHeadingRef.current = rawHeading;
+                  } else {
+                    // Handle wrap-around at 360 degrees for smooth interpolation
+                    let diff = rawHeading - smoothedHeadingRef.current;
+                    if (diff > 180) diff -= 360;
+                    if (diff < -180) diff += 360;
+
+                    smoothedHeadingRef.current =
+                      (smoothedHeadingRef.current +
+                        diff * HEADING_SMOOTHING_ALPHA +
+                        360) %
+                      360;
+                  }
+
+                  if (headingReliableStreakRef.current >= 2) {
+                    setUserHeading(smoothedHeadingRef.current);
+                  }
                 } else {
-                  // Handle wrap-around at 360 degrees for smooth interpolation
-                  let diff = rawHeading - smoothedHeadingRef.current;
-                  if (diff > 180) diff -= 360;
-                  if (diff < -180) diff += 360;
-
-                  smoothedHeadingRef.current =
-                    (smoothedHeadingRef.current +
-                      diff * HEADING_SMOOTHING_ALPHA +
-                      360) %
-                    360;
+                  headingReliableStreakRef.current = 0;
                 }
-
-                setUserHeading(smoothedHeadingRef.current);
               }
 
               // Apply GPS smoothing to filter jitter (like Google Maps)
@@ -969,6 +1061,23 @@ const MapScreen: React.FC = () => {
 
                   // Update distance from route for UI/rerouting
                   setDistanceFromRoute(routeDeviation);
+                  const dynamicRerouteThreshold = Math.max(
+                    REROUTE_THRESHOLD,
+                    Math.min((loc.coords.accuracy ?? 20) * 1.8, 80),
+                  );
+                  setRerouteThresholdMeters(dynamicRerouteThreshold);
+                  if (routeDeviation <= 6 && (loc.coords.accuracy ?? 99) <= 10) {
+                    setSnapConfidenceLabel("Snap: High confidence");
+                  } else if (
+                    routeDeviation <= 14 &&
+                    (loc.coords.accuracy ?? 99) <= 20
+                  ) {
+                    setSnapConfidenceLabel("Snap: Moderate confidence");
+                  } else {
+                    setSnapConfidenceLabel(
+                      `Snap: Low confidence (${Math.round(routeDeviation)}m off route)`,
+                    );
+                  }
 
                   const currentDestination = navigationDestinationRef.current;
                   const straightLineToDestination = currentDestination
@@ -1071,13 +1180,13 @@ const MapScreen: React.FC = () => {
                   // Check if user has deviated too far from route - set flag for reroute
                   const now = Date.now();
                   if (
-                    routeDeviation > REROUTE_THRESHOLD &&
+                    routeDeviation > dynamicRerouteThreshold &&
                     now - lastRerouteTimeRef.current > REROUTE_COOLDOWN &&
                     navigationDestinationRef.current &&
                     !isReroutingRef.current
                   ) {
                     logger.log(
-                      `[Map] User deviated ${routeDeviation.toFixed(0)}m from route, triggering reroute`,
+                      `[Map] User deviated ${routeDeviation.toFixed(0)}m from route (threshold ${dynamicRerouteThreshold.toFixed(0)}m), triggering reroute`,
                     );
                     lastRerouteTimeRef.current = now;
                     setIsRerouting(true);
@@ -1133,6 +1242,7 @@ const MapScreen: React.FC = () => {
                 }
               } else {
                 setDistanceToNextTurn(null);
+                setSnapConfidenceLabel("");
                 etaSmoothingRef.current = null;
               }
             }
@@ -1166,7 +1276,12 @@ const MapScreen: React.FC = () => {
 
   // Camera follow mode during navigation - rotates to match user heading (like Google Maps)
   useEffect(() => {
-    if (!isNavigating || !isMapReady || smoothedHeadingRef.current === null) {
+    if (
+      !isNavigating ||
+      !isMapReady ||
+      !isNavigationCameraFollowEnabled ||
+      smoothedHeadingRef.current === null
+    ) {
       return;
     }
 
@@ -1185,6 +1300,7 @@ const MapScreen: React.FC = () => {
   }, [
     isNavigating,
     isMapReady,
+    isNavigationCameraFollowEnabled,
     userHeading,
     userLocation,
     safeSetCamera,
@@ -1324,6 +1440,11 @@ const MapScreen: React.FC = () => {
         const existingIndex = prevSpots.findIndex((spot) => spot.id === targetId);
 
         if (payload.eventType === "DELETE") {
+          setDietaryTagsByDiningSpot((prev) => {
+            const next = { ...prev };
+            delete next[targetId];
+            return next;
+          });
           if (existingIndex === -1) return prevSpots;
           return prevSpots.filter((spot) => spot.id !== targetId);
         }
@@ -1376,6 +1497,21 @@ const MapScreen: React.FC = () => {
       });
     };
 
+    const refreshDietaryProfileForSpot = async (spotId?: string | null) => {
+      if (!spotId) return;
+      const profile = await getDiningSpotDietaryProfiles([spotId]);
+      setDietaryTagsByDiningSpot((prev) => {
+        const next = { ...prev };
+        const tags = profile[spotId];
+        if (!tags || tags.length === 0) {
+          delete next[spotId];
+        } else {
+          next[spotId] = new Set(tags.map(normalizeDietaryFilterTag));
+        }
+        return next;
+      });
+    };
+
     const scheduleRealtimeRefresh = () => {
       if (realtimeRefreshTimeoutRef.current) {
         clearTimeout(realtimeRefreshTimeoutRef.current);
@@ -1407,6 +1543,13 @@ const MapScreen: React.FC = () => {
 
     const menuItemsChannel = subscribeToMenuItemsChanges((payload) => {
       logger.log("[Map] Menu item changed, refreshing data:", payload.eventType);
+      const maybePayload = payload as {
+        new?: { dining_spot_id?: string | null };
+        old?: { dining_spot_id?: string | null };
+      };
+      const changedDiningSpotId =
+        maybePayload.new?.dining_spot_id || maybePayload.old?.dining_spot_id;
+      void refreshDietaryProfileForSpot(changedDiningSpotId);
       scheduleRealtimeRefresh();
     });
 
@@ -1437,7 +1580,7 @@ const MapScreen: React.FC = () => {
       });
       realtimeChannelsRef.current = [];
     };
-  }, [maxBudget]); // Re-subscribe when base budget dataset changes
+  }, [maxBudget, normalizeDietaryFilterTag]); // Re-subscribe when base budget dataset changes
 
   // **OPTIMIZED: Ultra-responsive marker press handler**
   const handleMarkerPress = useCallback(
@@ -1697,21 +1840,6 @@ const MapScreen: React.FC = () => {
       setSelectedSpot(null);
     }
   }, [selectedSpot, allSpots, budget]);
-  // Auto-follow user during navigation with smooth camera updates
-  useEffect(() => {
-    if (!isNavigating) {
-      return;
-    }
-
-    safeSetCamera({
-      centerCoordinate: [userLocation.longitude, userLocation.latitude],
-      zoomLevel: 19,
-      pitch: 60,
-      heading: 0,
-      animationDuration: 750,
-    });
-  }, [userLocation, isNavigating, safeSetCamera]);
-
   // Fetch directions using Mapbox SDK
   const handleGetDirections = useCallback(
     async (targetSpot: UnifiedSpot) => {
@@ -1982,6 +2110,7 @@ const MapScreen: React.FC = () => {
         setRouteGeoJSON(routeFeature);
         setNavigationDestination(destinationSpot);
         setIsNavigating(true);
+        setIsNavigationCameraFollowEnabled(true);
         setDistanceFromRoute(0);
 
         sheetRef.current?.close();
@@ -2163,13 +2292,16 @@ const MapScreen: React.FC = () => {
     setDistanceToDestination(null);
     setDistanceToNextTurn(null);
     setEstimatedTimeRemaining(0);
+    setSnapConfidenceLabel("");
     etaSmoothingRef.current = null;
     setTotalRouteDistance(0);
     setTotalRouteDuration(0);
     setSelectedSpot(null);
     setNavigationDestination(null); // Clear navigation destination
     setDistanceFromRoute(0);
+    setRerouteThresholdMeters(REROUTE_THRESHOLD);
     setIsRerouting(false);
+    setIsNavigationCameraFollowEnabled(true);
     sheetRef.current?.close();
 
     safeSetCamera({
@@ -2186,6 +2318,7 @@ const MapScreen: React.FC = () => {
   // Recenter map on user location during navigation
   const handleRecenter = useCallback(() => {
     haptics.light();
+    setIsNavigationCameraFollowEnabled(true);
     safeSetCamera({
       centerCoordinate: [userLocation.longitude, userLocation.latitude],
       zoomLevel: 19,
@@ -2198,6 +2331,9 @@ const MapScreen: React.FC = () => {
   // Align map heading with user travel direction during navigation
   const handleCompassPress = useCallback(() => {
     haptics.light();
+    if (isNavigating) {
+      setIsNavigationCameraFollowEnabled(true);
+    }
     const cameraConfig: Record<string, unknown> = {
       heading: isNavigating && userHeading !== null ? userHeading : 0,
       animationDuration: 350,
@@ -2270,6 +2406,16 @@ const MapScreen: React.FC = () => {
               duration: 150,
               useNativeDriver: true,
             }).start();
+          }
+
+          if (
+            isNavigating &&
+            event &&
+            "gestures" in event &&
+            (event as { gestures?: { isGestureActive?: boolean } }).gestures
+              ?.isGestureActive
+          ) {
+            setIsNavigationCameraFollowEnabled(false);
           }
         }}
       >
@@ -2640,6 +2786,14 @@ const MapScreen: React.FC = () => {
           }
           nextInstructionDistance={routeSteps[currentStepIndex + 1]?.distance}
           isRerouting={isRerouting}
+          rerouteThresholdMeters={rerouteThresholdMeters}
+          followMode={isNavigationCameraFollowEnabled ? "follow" : "free"}
+          snapConfidenceLabel={
+            snapConfidenceLabel ||
+            (distanceFromRoute > 0
+              ? `Snap: ${Math.round(distanceFromRoute)}m from route`
+              : undefined)
+          }
           destinationName={navigationDestination?.name}
         />
       ) : null}
