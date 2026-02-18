@@ -3,7 +3,13 @@
  * Helpers for creating accessible React Native components
  */
 
-import { AccessibilityRole, AccessibilityState, Platform } from "react-native";
+import {
+  AccessibilityRole,
+  AccessibilityState,
+  Insets,
+  Platform,
+  ViewStyle,
+} from "react-native";
 import { logger } from "./logger";
 
 // ============================================================================
@@ -18,6 +24,14 @@ export interface AccessibilityProps {
   accessible?: boolean;
   importantForAccessibility?: "auto" | "yes" | "no" | "no-hide-descendants";
 }
+
+export const MIN_TOUCH_TARGET_SIZE = 44;
+export const DEFAULT_TOUCH_HIT_SLOP: Insets = {
+  top: 10,
+  bottom: 10,
+  left: 10,
+  right: 10,
+};
 
 // ============================================================================
 // Accessibility Label Generators
@@ -106,6 +120,7 @@ export const reviewLabel = (
  * Generate accessibility label for price display
  */
 export const priceLabel = (price: number, currency: string = "₱"): string => {
+  void currency;
   return `${price} pesos`;
 };
 
@@ -221,7 +236,7 @@ export const switchA11yProps = (
 /**
  * Build props for a header/title
  */
-export const headerA11yProps = (level?: number): AccessibilityProps => ({
+export const headerA11yProps = (_level?: number): AccessibilityProps => ({
   accessible: true,
   accessibilityRole: "header",
 });
@@ -419,4 +434,102 @@ export const getPlatformHint = (
  */
 export const combineLabels = (...labels: (string | undefined)[]): string => {
   return labels.filter(Boolean).join(", ");
+};
+
+/**
+ * Enforce minimum touch target size (WCAG / mobile a11y guidance)
+ */
+export const minTouchTargetStyle = (
+  size: number = MIN_TOUCH_TARGET_SIZE
+): ViewStyle => ({
+  minWidth: size,
+  minHeight: size,
+});
+
+// ============================================================================
+// Contrast helpers
+// ============================================================================
+
+const clamp = (n: number, min: number, max: number) =>
+  Math.min(Math.max(n, min), max);
+
+const parseRgbString = (color: string): [number, number, number] | null => {
+  const match = color
+    .trim()
+    .match(/^rgba?\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)/i);
+
+  if (!match) return null;
+
+  return [
+    clamp(Number(match[1]), 0, 255),
+    clamp(Number(match[2]), 0, 255),
+    clamp(Number(match[3]), 0, 255),
+  ];
+};
+
+const parseHexColor = (color: string): [number, number, number] | null => {
+  const hex = color.trim().replace("#", "");
+  if (![3, 6].includes(hex.length)) return null;
+
+  const fullHex =
+    hex.length === 3
+      ? `${hex[0]}${hex[0]}${hex[1]}${hex[1]}${hex[2]}${hex[2]}`
+      : hex;
+
+  const r = Number.parseInt(fullHex.slice(0, 2), 16);
+  const g = Number.parseInt(fullHex.slice(2, 4), 16);
+  const b = Number.parseInt(fullHex.slice(4, 6), 16);
+
+  if ([r, g, b].some((v) => Number.isNaN(v))) return null;
+  return [r, g, b];
+};
+
+const parseColorToRgb = (color: string): [number, number, number] | null => {
+  if (!color) return null;
+  return parseHexColor(color) ?? parseRgbString(color);
+};
+
+const toRelativeLuminance = (channel: number): number => {
+  const c = channel / 255;
+  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+};
+
+export const getContrastRatio = (
+  foreground: string,
+  background: string
+): number | null => {
+  const fg = parseColorToRgb(foreground);
+  const bg = parseColorToRgb(background);
+  if (!fg || !bg) return null;
+
+  const fgLum =
+    0.2126 * toRelativeLuminance(fg[0]) +
+    0.7152 * toRelativeLuminance(fg[1]) +
+    0.0722 * toRelativeLuminance(fg[2]);
+  const bgLum =
+    0.2126 * toRelativeLuminance(bg[0]) +
+    0.7152 * toRelativeLuminance(bg[1]) +
+    0.0722 * toRelativeLuminance(bg[2]);
+
+  const lighter = Math.max(fgLum, bgLum);
+  const darker = Math.min(fgLum, bgLum);
+  return (lighter + 0.05) / (darker + 0.05);
+};
+
+export const warnIfLowContrast = (
+  foreground: string,
+  background: string,
+  context: string,
+  minRatio: number = 4.5
+): void => {
+  if (!__DEV__) return;
+  const ratio = getContrastRatio(foreground, background);
+  if (ratio === null) return;
+
+  if (ratio < minRatio) {
+    logger.warn(
+      `[A11y Contrast] ${context} has low contrast ratio ${ratio.toFixed(2)} (< ${minRatio}).`,
+      { foreground, background },
+    );
+  }
 };

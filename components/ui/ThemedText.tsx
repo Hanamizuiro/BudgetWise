@@ -28,6 +28,8 @@ interface ThemedTextProps {
   weight?: "regular" | "medium" | "semiBold" | "bold";
   align?: "left" | "center" | "right";
   numberOfLines?: number;
+  allowFontScaling?: boolean;
+  maxFontSizeMultiplier?: number;
 }
 
 export function ThemedText({
@@ -38,6 +40,8 @@ export function ThemedText({
   weight = "regular",
   align = "left",
   numberOfLines,
+  allowFontScaling = true,
+  maxFontSizeMultiplier = 1.8,
 }: ThemedTextProps) {
   const { theme } = useTheme();
 
@@ -114,6 +118,8 @@ export function ThemedText({
         style,
       ]}
       numberOfLines={numberOfLines}
+      allowFontScaling={allowFontScaling}
+      maxFontSizeMultiplier={maxFontSizeMultiplier}
     >
       {children}
     </RNText>

@@ -14,7 +14,11 @@ import { supabase } from "@/services/supabase";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { compressImage } from "@/utils/imageCompression";
 import { logger } from "@/utils/logger";
-import { getValidImageUrl } from "@/utils/validation";
+import {
+  getValidImageUrl,
+  normalizePhilippinePhone,
+  validateBusinessHours,
+} from "@/utils/validation";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
@@ -211,6 +215,25 @@ export default function EditRestaurantScreen() {
       showAlert({
         title: "Validation Error",
         message: "Address is required",
+        buttons: [{ text: "OK" }],
+      });
+      return;
+    }
+
+    if (formData.phone.trim() && !normalizePhilippinePhone(formData.phone)) {
+      showAlert({
+        title: "Validation Error",
+        message: "Please enter a valid Philippine phone number.",
+        buttons: [{ text: "OK" }],
+      });
+      return;
+    }
+
+    if (formData.hours.trim() && !validateBusinessHours(formData.hours)) {
+      showAlert({
+        title: "Validation Error",
+        message:
+          "Please enter valid operating hours (e.g., Mon-Sat 7:00 AM-8:00 PM, Sun Closed).",
         buttons: [{ text: "OK" }],
       });
       return;

@@ -17,6 +17,10 @@
  */
 
 import { z } from "zod";
+import {
+  validateBusinessHours,
+  validatePhilippinePhone,
+} from "@/utils/validation";
 
 // ============================================================================
 // Auth Schemas
@@ -210,8 +214,7 @@ export const submitSpotSchema = z.object({
     .string()
     .optional()
     .refine(
-      (val) =>
-        !val || /^(?:\+63|0)[2-9]\d{1,2}\d{7}$|^[+]?[\d\s-]{10,}$/.test(val),
+      (val) => !val || validatePhilippinePhone(val),
       "Please enter a valid phone number",
     ),
   website: z
@@ -462,6 +465,10 @@ export const spotSubmissionSchema = z.object({
   hours: z
     .string()
     .max(200, "Operating hours description is too long")
+    .refine(
+      (val) => !val || validateBusinessHours(val),
+      "Please enter valid hours (e.g., Mon-Sat 7:00 AM-8:00 PM, Sun Closed)",
+    )
     .optional(),
   accepts_gcash: z.boolean(),
 });

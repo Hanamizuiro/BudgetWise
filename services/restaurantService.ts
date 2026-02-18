@@ -5,6 +5,12 @@ import {
   SortOption as SortOptionType,
 } from "@/types";
 import { logger } from "@/utils/logger";
+import {
+  normalizeBusinessName,
+  normalizePhilippinePhone,
+  sanitizeInput,
+  validateBusinessHours,
+} from "@/utils/validation";
 import { isOnline } from "./networkDetector";
 import {
   cacheCampusServices,
@@ -19,6 +25,33 @@ import { supabase } from "./supabase";
 export type DiningSpot = DiningSpotType;
 export type CampusService = CampusServiceType;
 export type SortOption = SortOptionType;
+
+const hasDuplicateDiningSpotName = async (
+  name: string,
+  excludeId?: string,
+): Promise<boolean> => {
+  const normalizedName = normalizeBusinessName(name);
+  if (!normalizedName) {
+    return false;
+  }
+
+  let query = supabase
+    .from("dining_spots")
+    .select("id, name")
+    .ilike("name", `%${name.trim()}%`)
+    .limit(30);
+
+  if (excludeId) {
+    query = query.neq("id", excludeId);
+  }
+
+  const { data, error } = await query;
+  if (error || !data) {
+    return false;
+  }
+
+  return data.some((spot) => normalizeBusinessName(spot.name) === normalizedName);
+};
 
 const formatPeso = (value: number) =>
   `₱${Math.round(value).toLocaleString("en-PH")}`;
@@ -954,9 +987,64 @@ export const updateDiningSpot = async (
       };
     }
 
+    const sanitizedUpdates = { ...updates };
+
+    if (typeof sanitizedUpdates.name === "string") {
+      const normalizedName = sanitizeInput(sanitizedUpdates.name);
+      if (!normalizedName || normalizedName.length < 3) {
+        return {
+          success: false,
+          error: "Restaurant name must be at least 3 characters",
+        };
+      }
+
+      const hasDuplicate = await hasDuplicateDiningSpotName(
+        normalizedName,
+        restaurantId,
+      );
+      if (hasDuplicate) {
+        return {
+          success: false,
+          error:
+            "A stall with a very similar name already exists. Please use a unique name.",
+        };
+      }
+
+      sanitizedUpdates.name = normalizedName;
+    }
+
+    if (sanitizedUpdates.phone !== undefined) {
+      if (!sanitizedUpdates.phone || !sanitizedUpdates.phone.trim()) {
+        sanitizedUpdates.phone = null;
+      } else {
+        const normalizedPhone = normalizePhilippinePhone(sanitizedUpdates.phone);
+        if (!normalizedPhone) {
+          return {
+            success: false,
+            error: "Please provide a valid Philippine phone number.",
+          };
+        }
+        sanitizedUpdates.phone = normalizedPhone;
+      }
+    }
+
+    if (sanitizedUpdates.hours !== undefined) {
+      if (!sanitizedUpdates.hours || !sanitizedUpdates.hours.trim()) {
+        sanitizedUpdates.hours = null;
+      } else if (!validateBusinessHours(sanitizedUpdates.hours)) {
+        return {
+          success: false,
+          error:
+            "Please provide valid operating hours (e.g., Mon-Sat 7:00 AM-8:00 PM).",
+        };
+      } else {
+        sanitizedUpdates.hours = sanitizeInput(sanitizedUpdates.hours);
+      }
+    }
+
     const { error } = await supabase
       .from("dining_spots")
-      .update(updates)
+      .update(sanitizedUpdates)
       .eq("id", restaurantId);
 
     if (error) {

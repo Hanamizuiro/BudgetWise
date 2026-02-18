@@ -1,5 +1,10 @@
 import { logger } from "@/utils/logger";
 import { sanitizeInput } from "@/utils/security";
+import {
+  normalizeBusinessName,
+  normalizePhilippinePhone,
+  validateBusinessHours,
+} from "@/utils/validation";
 import { isOnline } from "./networkDetector";
 import { clearDiningSpotsCache } from "./offlineCache";
 import { supabase } from "./supabase";
@@ -15,6 +20,39 @@ const checkOnline = (
     };
   }
   return null;
+};
+
+const hasDuplicateSpotName = async (
+  name: string,
+  excludeSubmissionId?: string,
+): Promise<boolean> => {
+  const normalizedName = normalizeBusinessName(name);
+  if (!normalizedName) return false;
+
+  const [spotsResult, submissionsResult] = await Promise.all([
+    supabase.from("dining_spots").select("id, name").limit(100),
+    (excludeSubmissionId
+      ? supabase
+          .from("restaurant_submissions")
+          .select("id, name, submission_status")
+          .neq("id", excludeSubmissionId)
+      : supabase
+          .from("restaurant_submissions")
+          .select("id, name, submission_status")
+    ).not("submission_status", "in", "(rejected,deleted)"),
+  ]);
+
+  const spotDuplicate =
+    spotsResult.data?.some(
+      (spot) => normalizeBusinessName(spot.name) === normalizedName,
+    ) ?? false;
+  if (spotDuplicate) return true;
+
+  return (
+    submissionsResult.data?.some(
+      (submission) => normalizeBusinessName(submission.name) === normalizedName,
+    ) ?? false
+  );
 };
 
 export type SpotSubmissionStatus =
@@ -190,6 +228,38 @@ export const submitDiningSpot = async (data: {
   if (offlineError) return offlineError;
 
   try {
+    const normalizedName = sanitizeInput(data.name || "");
+    if (normalizedName.length < 3) {
+      return {
+        success: false,
+        error: "Spot name must be at least 3 characters.",
+      };
+    }
+
+    if (data.phone && !normalizePhilippinePhone(data.phone)) {
+      return {
+        success: false,
+        error: "Please enter a valid Philippine phone number.",
+      };
+    }
+
+    if (data.hours && !validateBusinessHours(data.hours)) {
+      return {
+        success: false,
+        error:
+          "Please enter valid hours (e.g., Mon-Sat 7:00 AM-8:00 PM, Sun Closed).",
+      };
+    }
+
+    const hasDuplicateName = await hasDuplicateSpotName(normalizedName);
+    if (hasDuplicateName) {
+      return {
+        success: false,
+        error:
+          "A stall with a very similar name already exists. Please use a unique name.",
+      };
+    }
+
     // Check if user already has an active submission (limit to 1 per user)
     // Exclude rejected and deleted submissions so users can resubmit
     const { data: existingSubmissions, error: checkError } = await supabase
@@ -250,6 +320,9 @@ export const submitDiningSpot = async (data: {
       .from("restaurant_submissions")
       .insert({
         ...data,
+        name: normalizedName,
+        phone: data.phone ? normalizePhilippinePhone(data.phone) : null,
+        hours: data.hours ? sanitizeInput(data.hours) : null,
         price_range: data.price_range ?? 1,
         submission_status: "pending",
       })
@@ -419,6 +492,59 @@ export const updateSubmission = async (
   if (offlineError) return offlineError;
 
   try {
+    if (typeof updates.name === "string") {
+      const normalizedName = sanitizeInput(updates.name);
+      if (normalizedName.length < 3) {
+        return {
+          success: false,
+          error: "Spot name must be at least 3 characters.",
+        };
+      }
+
+      const hasDuplicateName = await hasDuplicateSpotName(
+        normalizedName,
+        submissionId,
+      );
+      if (hasDuplicateName) {
+        return {
+          success: false,
+          error:
+            "A stall with a very similar name already exists. Please use a unique name.",
+        };
+      }
+
+      updates.name = normalizedName;
+    }
+
+    if (updates.phone !== undefined) {
+      if (!updates.phone) {
+        updates.phone = null;
+      } else {
+        const normalizedPhone = normalizePhilippinePhone(updates.phone);
+        if (!normalizedPhone) {
+          return {
+            success: false,
+            error: "Please enter a valid Philippine phone number.",
+          };
+        }
+        updates.phone = normalizedPhone;
+      }
+    }
+
+    if (updates.hours !== undefined) {
+      if (!updates.hours) {
+        updates.hours = null;
+      } else if (!validateBusinessHours(updates.hours)) {
+        return {
+          success: false,
+          error:
+            "Please enter valid hours (e.g., Mon-Sat 7:00 AM-8:00 PM, Sun Closed).",
+        };
+      } else {
+        updates.hours = sanitizeInput(updates.hours);
+      }
+    }
+
     const { error } = await supabase
       .from("restaurant_submissions")
       .update({

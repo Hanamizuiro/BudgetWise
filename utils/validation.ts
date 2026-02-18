@@ -79,6 +79,13 @@ export const sanitizeInput = (input: string): string => {
   return input.trim().replace(/\s+/g, " ");
 };
 
+/**
+ * Normalize business name for duplicate checks
+ */
+export const normalizeBusinessName = (name: string): string => {
+  return sanitizeInput(name).toLowerCase();
+};
+
 // ============================================================================
 // Phone Number Validation (using libphonenumber-js)
 // ============================================================================
@@ -120,6 +127,48 @@ export const validatePhoneNumber = (
  */
 export const validatePhilippinePhone = (phone: string): boolean => {
   return validatePhoneNumber(phone, "PH");
+};
+
+/**
+ * Normalize Philippine phone to E.164 format (+63...) when possible
+ */
+export const normalizePhilippinePhone = (phone: string): string | null => {
+  if (!phone || typeof phone !== "string") {
+    return null;
+  }
+
+  const parsed = parsePhone(phone, "PH");
+  if (!parsed?.isValid || !parsed.e164) {
+    return null;
+  }
+
+  return parsed.e164;
+};
+
+/**
+ * Basic business hours validation (supports common free-text patterns)
+ */
+export const validateBusinessHours = (hours: string): boolean => {
+  if (!hours || !hours.trim()) {
+    return true;
+  }
+
+  const normalized = sanitizeInput(hours);
+  if (normalized.length > 200) {
+    return false;
+  }
+
+  const hasDayToken =
+    /\b(mon|tue|wed|thu|fri|sat|sun|daily|weekdays|weekends)\b/i.test(
+      normalized,
+    );
+  const hasSpecialCase = /\b(closed|24\/7|24 hours)\b/i.test(normalized);
+  const hasTimeRange =
+    /(\d{1,2}(:\d{2})?\s?(am|pm)?)\s?-\s?(\d{1,2}(:\d{2})?\s?(am|pm)?)/i.test(
+      normalized,
+    );
+
+  return hasSpecialCase || hasDayToken || hasTimeRange;
 };
 
 /**

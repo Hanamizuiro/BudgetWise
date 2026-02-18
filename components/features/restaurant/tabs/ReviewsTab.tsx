@@ -1,6 +1,7 @@
 import EmptyState from "@/components/common/EmptyState";
 import FeatureSyncBadge from "@/components/features/offline/FeatureSyncBadge";
 import OptimizedImage from "@/components/common/OptimizedImage";
+import ReportModal from "@/components/common/ReportModal";
 import ReviewSortSelector from "@/components/features/reviews/ReviewSortSelector";
 import ReviewVoteButtons from "@/components/features/reviews/ReviewVoteButtons";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
@@ -56,6 +57,8 @@ export default function ReviewsTab({
   const [userReview, setUserReview] = useState<ReviewWithProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [sortBy, setSortBy] = useState<ReviewSortOption>("newest");
+  const [selectedReviewForReport, setSelectedReviewForReport] =
+    useState<ReviewWithProfile | null>(null);
 
   // Real-time sync refs
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
@@ -270,6 +273,21 @@ export default function ReviewsTab({
               </SimplePressable>
             </View>
           )}
+          {!isUserReview && (
+            <View style={styles.reviewActions}>
+              <SimplePressable
+                onPress={() => setSelectedReviewForReport(item)}
+                style={styles.actionIcon}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Ionicons
+                  name="flag-outline"
+                  size={18}
+                  color={theme.colors.textSecondary}
+                />
+              </SimplePressable>
+            </View>
+          )}
         </View>
 
         <View style={styles.ratingRow}>
@@ -448,6 +466,17 @@ export default function ReviewsTab({
                 ))}
           </View>
         </ScrollView>
+        <ReportModal
+          visible={!!selectedReviewForReport}
+          onClose={() => setSelectedReviewForReport(null)}
+          targetType="review"
+          targetId={selectedReviewForReport?.id || ""}
+          targetName={
+            selectedReviewForReport?.title ||
+            selectedReviewForReport?.comment ||
+            "Review"
+          }
+        />
       </>
     );
   }
@@ -471,6 +500,17 @@ export default function ReviewsTab({
         }
         scrollEnabled={scrollEnabled}
         {...FLASHLIST_CONFIG}
+      />
+      <ReportModal
+        visible={!!selectedReviewForReport}
+        onClose={() => setSelectedReviewForReport(null)}
+        targetType="review"
+        targetId={selectedReviewForReport?.id || ""}
+        targetName={
+          selectedReviewForReport?.title ||
+          selectedReviewForReport?.comment ||
+          "Review"
+        }
       />
     </>
   );

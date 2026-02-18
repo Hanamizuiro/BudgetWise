@@ -3,6 +3,7 @@
 
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { warnIfLowContrast } from "@/utils/accessibility";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import {
@@ -41,6 +42,13 @@ export function ThemedButton({
   ...props
 }: ThemedButtonProps) {
   const { theme } = useTheme();
+
+  const textLabel =
+    typeof children === "string"
+      ? children
+      : typeof children === "number"
+        ? String(children)
+        : "Button";
 
   const sizeStyles: Record<string, ViewStyle> = {
     small: {
@@ -84,6 +92,20 @@ export function ThemedButton({
         ? theme.colors.primary
         : theme.colors.text;
 
+  const backgroundForContrast =
+    variant === "primary"
+      ? theme.colors.primary
+      : variant === "outline" || variant === "ghost"
+        ? theme.colors.surface
+        : theme.colors.backgroundSecondary;
+
+  warnIfLowContrast(
+    textColor,
+    backgroundForContrast,
+    `ThemedButton (${variant})`,
+    4.5,
+  );
+
   const renderLeftIcon = () => {
     if (leftIcon) return leftIcon;
     if (icon && iconPosition === "left") {
@@ -122,6 +144,7 @@ export function ThemedButton({
           alignItems: "center",
           justifyContent: "center",
           borderRadius: theme.borderRadius.md,
+          minHeight: 44,
           opacity: disabled || loading ? 0.5 : 1,
         },
         sizeStyles[size],
@@ -129,8 +152,16 @@ export function ThemedButton({
         fullWidth && { width: "100%" },
         style,
       ]}
-      disabled={disabled || loading}
       {...props}
+      disabled={disabled || loading}
+      accessibilityLabel={props.accessibilityLabel ?? textLabel}
+      accessibilityHint={props.accessibilityHint ?? "Activates this action"}
+      accessibilityRole={props.accessibilityRole ?? "button"}
+      accessibilityState={{
+        ...props.accessibilityState,
+        disabled: disabled || loading || props.accessibilityState?.disabled,
+        busy: loading || props.accessibilityState?.busy,
+      }}
     >
       {loading ? (
         <ActivityIndicator color={textColor} />

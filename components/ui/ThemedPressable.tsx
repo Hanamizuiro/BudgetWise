@@ -11,7 +11,10 @@
  * - Future-proof (TouchableOpacity is legacy)
  */
 
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import {
+  DEFAULT_TOUCH_HIT_SLOP,
+  minTouchTargetStyle,
+} from "@/utils/accessibility";
 import React from "react";
 import {
   GestureResponderEvent,
@@ -43,6 +46,8 @@ interface ThemedPressableProps extends Omit<PressableProps, "style"> {
   animated?: boolean;
   /** Scale when pressed (only when animated=true) */
   pressScale?: number;
+  /** Enforce minimum touch target for accessibility */
+  minTouchTarget?: boolean;
 }
 
 /**
@@ -71,11 +76,11 @@ export const ThemedPressable = React.forwardRef<View, ThemedPressableProps>(
       pressScale = 0.98,
       onPressIn,
       onPressOut,
+      minTouchTarget = true,
       ...props
     },
     ref,
   ) => {
-    const { theme } = useTheme();
     const scale = useSharedValue(1);
     const opacity = useSharedValue(1);
 
@@ -103,10 +108,24 @@ export const ThemedPressable = React.forwardRef<View, ThemedPressableProps>(
     return (
       <AnimatedPressable
         ref={ref}
-        style={[styles.base, style, animatedStyle, disabled && styles.disabled]}
+        style={[
+          styles.base,
+          minTouchTarget && minTouchTargetStyle(),
+          style,
+          animatedStyle,
+          disabled && styles.disabled,
+        ]}
         disabled={disabled}
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
+        accessible={props.accessible ?? true}
+        focusable={props.focusable ?? true}
+        accessibilityRole={props.accessibilityRole ?? (props.onPress ? "button" : undefined)}
+        accessibilityState={{
+          ...props.accessibilityState,
+          disabled: disabled || props.accessibilityState?.disabled,
+        }}
+        hitSlop={props.hitSlop ?? DEFAULT_TOUCH_HIT_SLOP}
         {...props}
       >
         {children}
@@ -115,29 +134,53 @@ export const ThemedPressable = React.forwardRef<View, ThemedPressableProps>(
   },
 );
 
+ThemedPressable.displayName = "ThemedPressable";
+
 /**
  * Simple non-animated version for maximum performance in lists
  */
 export const SimplePressable = React.forwardRef<
   View,
   Omit<ThemedPressableProps, "animated" | "pressScale">
->(({ style, activeOpacity = 0.7, disabled = false, children, ...props }, ref) => {
+>(
+  (
+    {
+      style,
+      activeOpacity = 0.7,
+      disabled = false,
+      children,
+      minTouchTarget = true,
+      ...props
+    },
+    ref,
+  ) => {
   return (
     <Pressable
       ref={ref}
       style={({ pressed }) => [
         styles.base,
+        minTouchTarget && minTouchTargetStyle(),
         style as ViewStyle,
         pressed && { opacity: activeOpacity },
         disabled && styles.disabled,
       ]}
       disabled={disabled}
+      accessible={props.accessible ?? true}
+      focusable={props.focusable ?? true}
+      accessibilityRole={props.accessibilityRole ?? (props.onPress ? "button" : undefined)}
+      accessibilityState={{
+        ...props.accessibilityState,
+        disabled: disabled || props.accessibilityState?.disabled,
+      }}
+      hitSlop={props.hitSlop ?? DEFAULT_TOUCH_HIT_SLOP}
       {...props}
     >
       {children}
     </Pressable>
   );
 });
+
+SimplePressable.displayName = "SimplePressable";
 
 const styles = StyleSheet.create({
   base: {

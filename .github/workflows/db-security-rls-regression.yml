@@ -1,0 +1,35 @@
+name: DB Security RLS Regression
+
+on:
+  pull_request:
+    paths:
+      - "supabase/**"
+      - ".github/workflows/db-security-rls-regression.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "supabase/**"
+      - ".github/workflows/db-security-rls-regression.yml"
+
+jobs:
+  rls-regression:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start local Supabase
+        run: supabase db start
+
+      - name: Reset DB with migrations
+        run: supabase db reset --local --no-seed
+
+      - name: Run policy/RPC regression checks
+        run: supabase db connect --local < supabase/tests/policy_regression.sql

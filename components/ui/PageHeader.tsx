@@ -1,6 +1,7 @@
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { buttonA11yProps } from "@/utils/accessibility";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React from "react";
@@ -38,13 +39,17 @@ export function PageHeader({
         borderBottomColor: colors.border 
       }, 
       containerStyle
-    ]}>
+    ]}
+    accessibilityElementsHidden={false}
+    importantForAccessibility="yes"
+    >
       <View style={styles.leftContainer}>
         {showBackButton && (
           <SimplePressable
             onPress={() => router.back()}
             style={styles.backButton}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            {...buttonA11yProps("Go back", "Navigates to the previous screen")}
           >
             <Ionicons name="arrow-back" size={24} color={colors.text} />
           </SimplePressable>

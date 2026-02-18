@@ -18,6 +18,7 @@ import {
   ReportTargetType,
   submitReport,
 } from "@/services/reportService";
+import { buttonA11yProps, textInputA11yProps } from "@/utils/accessibility";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { Ionicons } from "@expo/vector-icons";
@@ -173,6 +174,10 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                 },
               ]}
               onPress={() => handleCategorySelect(category)}
+              {...buttonA11yProps(
+                config.label,
+                config.description,
+              )}
               >
               <View style={styles.categoryContent}>
                 <Text
@@ -224,6 +229,10 @@ export const ReportModal: React.FC<ReportModalProps> = ({
               maxLength={500}
               value={description}
               onChangeText={setDescription}
+              {...textInputA11yProps(
+                "Additional report details",
+                "Optional context to help moderators review this report",
+              )}
             />
             <Text
               style={[styles.charCount, { color: theme.colors.textSecondary }]}
@@ -242,6 +251,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
               { backgroundColor: theme.colors.primary },
             ]}
             onPress={handleSubmit}
+            {...buttonA11yProps("Submit report", "Sends this report for moderation review")}
             >
             <Text style={styles.submitButtonText}>Submit Report</Text>
           </SimplePressable>
@@ -274,6 +284,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
       <SimplePressable
         style={[styles.doneButton, { backgroundColor: theme.colors.primary }]}
         onPress={handleClose}
+        {...buttonA11yProps("Done", "Close report dialog")}
         >
         <Text style={styles.doneButtonText}>Done</Text>
       </SimplePressable>
@@ -295,6 +306,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
         <SimplePressable
           style={[styles.retryButton, { borderColor: theme.colors.primary }]}
           onPress={() => setModalState("select")}
+          {...buttonA11yProps("Try again", "Return to report options")}
           >
           <Text
             style={[styles.retryButtonText, { color: theme.colors.primary }]}
@@ -305,6 +317,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
         <SimplePressable
           style={[styles.doneButton, { backgroundColor: theme.colors.primary }]}
           onPress={handleClose}
+          {...buttonA11yProps("Close", "Dismiss report dialog")}
           >
           <Text style={styles.doneButtonText}>Close</Text>
         </SimplePressable>
@@ -318,10 +331,12 @@ export const ReportModal: React.FC<ReportModalProps> = ({
       animationType="slide"
       presentationStyle="pageSheet"
       onRequestClose={handleClose}
+      accessibilityViewIsModal
     >
       <KeyboardAvoidingView
         style={[styles.container, { backgroundColor: theme.colors.background }]}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
+        importantForAccessibility="yes"
       >
         {modalState === "select" && renderSelectState()}
         {modalState === "submitting" && renderSubmittingState()}
