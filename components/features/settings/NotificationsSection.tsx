@@ -13,7 +13,10 @@ import Animated, { FadeInDown } from "react-native-reanimated";
 
 interface NotificationsSectionProps {
   preferences: NotificationPreferences;
-  onPreferenceChange: (key: keyof NotificationPreferences, value: boolean) => void;
+  onPreferenceChange: (
+    key: keyof NotificationPreferences,
+    value: boolean,
+  ) => void;
   onDigestModeChange: (mode: NotificationPreferences["digestMode"]) => void;
   pushSupported: boolean;
   loading: boolean;
@@ -30,7 +33,10 @@ export default function NotificationsSection({
   const colors = theme.colors;
 
   return (
-    <Animated.View entering={FadeInDown.delay(150).springify()} style={styles.section}>
+    <Animated.View
+      entering={FadeInDown.delay(150).springify()}
+      style={styles.section}
+    >
       <ThemedText
         variant="small"
         weight="semiBold"
@@ -165,7 +171,11 @@ export default function NotificationsSection({
                 { backgroundColor: colors.infoBackground },
               ]}
             >
-              <Ionicons name="chatbubble-ellipses" size={20} color={colors.info} />
+              <Ionicons
+                name="chatbubble-ellipses"
+                size={20}
+                color={colors.info}
+              />
             </View>
             <View style={styles.settingContent}>
               <ThemedText variant="body" weight="medium">
@@ -186,7 +196,12 @@ export default function NotificationsSection({
 
       <ThemedCard variant="default" style={styles.card}>
         <View style={styles.digestHeader}>
-          <View style={[styles.iconCircle, { backgroundColor: colors.primary + "1A" }]}>
+          <View
+            style={[
+              styles.iconCircle,
+              { backgroundColor: colors.primary + "1A" },
+            ]}
+          >
             <Ionicons name="notifications" size={20} color={colors.primary} />
           </View>
           <View style={styles.settingContent}>
