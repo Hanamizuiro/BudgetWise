@@ -19,15 +19,17 @@ import {
   subscribeFavorites,
   unsubscribeFavorites,
 } from "@/services/favoritesService";
+import { trackFirstValueEvent } from "@/services/activationService";
 import { isOnline } from "@/services/networkDetector";
 import { cacheFavorites, getCachedFavorites } from "@/services/offlineCache";
 import {
+  subscribeToCampusServicesChanges,
   subscribeToDiningSpotsChanges,
   subscribeToMenuItemsChanges,
   subscribeToReviewsChanges,
   unsubscribeChannel,
 } from "@/services/realtimeSync";
-import { DiningSpot } from "@/services/restaurantService";
+import { CampusService, DiningSpot } from "@/services/restaurantService";
 import { UnifiedSpot } from "@/types";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import { create } from "zustand";
@@ -60,6 +62,7 @@ interface FavoritesState {
   // Realtime channels (internal)
   _favoritesChannel: RealtimeChannel | null;
   _diningSpotsChannel: RealtimeChannel | null;
+  _campusServicesChannel: RealtimeChannel | null;
   _menuItemsChannel: RealtimeChannel | null;
   _reviewsChannel: RealtimeChannel | null;
   _realtimeRefreshTimeout: ReturnType<typeof setTimeout> | null;
@@ -116,6 +119,7 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
   userId: null,
   _favoritesChannel: null,
   _diningSpotsChannel: null,
+  _campusServicesChannel: null,
   _menuItemsChannel: null,
   _reviewsChannel: null,
   _realtimeRefreshTimeout: null,
@@ -237,9 +241,50 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
       }
     });
 
+    const campusServicesChannel = subscribeToCampusServicesChanges(
+      (payload) => {
+        if (payload.eventType === "UPDATE" || payload.eventType === "INSERT") {
+          const updatedService = payload.new as CampusService;
+          if (!updatedService?.id) return;
+
+          set((s) => ({
+            favorites: s.favorites.map((favorite) => {
+              if (favorite.campus_service_id === updatedService.id) {
+                const existingService = favorite.campus_services as
+                  | CampusService
+                  | undefined;
+                return {
+                  ...favorite,
+                  campus_services: existingService
+                    ? { ...existingService, ...updatedService }
+                    : updatedService,
+                };
+              }
+              return favorite;
+            }),
+          }));
+
+          if (get().favoriteIds.has(updatedService.id)) {
+            scheduleRealtimeRefresh();
+          }
+        } else if (payload.eventType === "DELETE") {
+          const deletedService = payload.old as CampusService;
+          if (!deletedService?.id) return;
+
+          set((s) => ({
+            favorites: s.favorites.filter(
+              (f) => f.campus_service_id !== deletedService.id,
+            ),
+            favoriteIds: deleteFromSet(s.favoriteIds, deletedService.id),
+          }));
+        }
+      },
+    );
+
     set({
       _favoritesChannel: favoritesChannel,
       _diningSpotsChannel: diningSpotsChannel,
+      _campusServicesChannel: campusServicesChannel,
       _menuItemsChannel: menuItemsChannel,
       _reviewsChannel: reviewsChannel,
     });
@@ -258,6 +303,9 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
     if (state._menuItemsChannel) {
       await unsubscribeChannel(state._menuItemsChannel);
     }
+    if (state._campusServicesChannel) {
+      await unsubscribeChannel(state._campusServicesChannel);
+    }
     if (state._reviewsChannel) {
       await unsubscribeChannel(state._reviewsChannel);
     }
@@ -272,6 +320,7 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
       userId: null,
       _favoritesChannel: null,
       _diningSpotsChannel: null,
+      _campusServicesChannel: null,
       _menuItemsChannel: null,
       _reviewsChannel: null,
       _realtimeRefreshTimeout: null,
@@ -473,6 +522,11 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
           totalCount: s.totalCount + 1, // Increment count after successful add
         }));
       }
+
+      void trackFirstValueEvent(userId, "first_favorite", {
+        spotId,
+        spotType,
+      });
 
       return true;
     } catch (err) {

@@ -13,6 +13,7 @@
 
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
+import { getImagePolicy, ImageUsage } from "@/utils/imagePolicy";
 import { Ionicons } from "@expo/vector-icons";
 import { Image, ImageContentFit, ImageSource, ImageStyle } from "expo-image";
 import React, { useState } from "react";
@@ -49,6 +50,8 @@ interface OptimizedImageProps {
   transition?: number;
   /** Cache policy */
   cachePolicy?: CachePolicy;
+  /** Image usage type to apply default cache/sizing policy */
+  usage?: ImageUsage;
   /** Called when image finishes loading */
   onLoad?: () => void;
   /** Called when image fails to load */
@@ -73,19 +76,21 @@ const OptimizedImage: React.FC<OptimizedImageProps> = ({
   placeholder = DEFAULT_BLURHASH,
   showLoadingSpinner = false,
   showPlaceholder = true,
-  transition = 200,
-  cachePolicy = "memory-disk",
+  transition,
+  cachePolicy,
+  usage = "thumbnail",
   onLoad,
   onError,
   alt,
   recyclingKey,
-  priority = "normal",
+  priority,
   fallbackIcon = "image-outline",
   fallbackIconSize = 32,
 }) => {
   const { theme } = useTheme();
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
+  const policy = getImagePolicy(usage);
 
   // Convert string URL to ImageSource format
   const imageSource: ImageSource | number =
@@ -142,14 +147,15 @@ const OptimizedImage: React.FC<OptimizedImageProps> = ({
         contentFit={contentFit}
         placeholder={showPlaceholder ? { blurhash: placeholder } : undefined}
         placeholderContentFit="cover"
-        transition={transition}
-        cachePolicy={cachePolicy}
+        transition={transition ?? policy.transition}
+        cachePolicy={cachePolicy ?? policy.cachePolicy}
         onLoadStart={handleLoadStart}
         onLoad={handleLoad}
         onError={handleError}
         accessibilityLabel={alt}
         recyclingKey={recyclingKey}
-        priority={priority}
+        priority={priority ?? policy.priority}
+        allowDownscaling={policy.allowDownscaling}
       />
 
       {/* Loading spinner overlay */}
@@ -191,13 +197,8 @@ export const clearImageCache = async (): Promise<void> => {
  * Get cache size information
  */
 export const getCacheSize = async (): Promise<number> => {
-  try {
-    // expo-image doesn't expose cache size directly
-    // This is a placeholder for future implementation
-    return 0;
-  } catch {
-    return 0;
-  }
+  // expo-image doesn't expose cache size directly.
+  return 0;
 };
 
 const styles = StyleSheet.create({

@@ -10,6 +10,7 @@
  */
 
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { getImagePolicy } from "@/utils/imagePolicy";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import React from "react";
@@ -55,6 +56,7 @@ export default function ImageUploadProgress({
   size = 80,
 }: ImageUploadProgressProps) {
   const { theme } = useTheme();
+  const imagePolicy = getImagePolicy("uploadPreview");
   const progressValue = useSharedValue(0);
 
   // Update progress animation
@@ -131,6 +133,10 @@ export default function ImageUploadProgress({
         source={{ uri: imageUri }}
         style={[styles.thumbnail, { borderRadius: size * 0.1 }]}
         contentFit="cover"
+        cachePolicy={imagePolicy.cachePolicy}
+        transition={imagePolicy.transition}
+        priority={imagePolicy.priority}
+        allowDownscaling={imagePolicy.allowDownscaling}
       />
 
       {/* Progress bar (for uploading state) */}

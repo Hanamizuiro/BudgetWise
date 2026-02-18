@@ -14,7 +14,7 @@
 import { logger } from "@/utils/logger";
 import { addFavorite, removeFavorite } from "./favoritesService";
 import { isOnline, subscribeToNetworkChanges } from "./networkDetector";
-import { SyncQueueItem, syncQueue } from "./offlineCache";
+import { conflictResolver, SyncQueueItem, syncQueue } from "./offlineCache";
 import { createReview, deleteReview, updateReview } from "./reviewsService";
 
 /**
@@ -27,14 +27,20 @@ interface SyncResult {
   pending: number;
 }
 
+type SyncOperationCounts = Record<string, number>;
+
+export interface SyncStatusSnapshot {
+  isSyncing: boolean;
+  pendingCount: number;
+  conflictCount: number;
+  operationsByType: SyncOperationCounts;
+  lastSyncResult?: SyncResult;
+}
+
 /**
  * Sync status listener type
  */
-type SyncStatusListener = (status: {
-  isSyncing: boolean;
-  pendingCount: number;
-  lastSyncResult?: SyncResult;
-}) => void;
+type SyncStatusListener = (status: SyncStatusSnapshot) => void;
 
 /**
  * NetworkSyncManager class
@@ -45,6 +51,7 @@ class NetworkSyncManager {
   private isInitialized = false;
   private isSyncing = false;
   private unsubscribeNetwork: (() => void) | null = null;
+  private unsubscribeConflicts: (() => void) | null = null;
   private syncListeners: SyncStatusListener[] = [];
   private lastSyncResult?: SyncResult;
   private syncDebounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -89,6 +96,11 @@ class NetworkSyncManager {
       }
     });
 
+    // Keep conflict listeners in sync with UI status subscribers.
+    this.unsubscribeConflicts = conflictResolver.subscribe(() => {
+      this.notifyListeners();
+    });
+
     // Check if we should sync on startup (if online)
     if (isOnline()) {
       this.debouncedSync();
@@ -104,6 +116,11 @@ class NetworkSyncManager {
     if (this.unsubscribeNetwork) {
       this.unsubscribeNetwork();
       this.unsubscribeNetwork = null;
+    }
+
+    if (this.unsubscribeConflicts) {
+      this.unsubscribeConflicts();
+      this.unsubscribeConflicts = null;
     }
 
     if (this.syncDebounceTimer) {
@@ -350,8 +367,11 @@ class NetworkSyncManager {
     listener({
       isSyncing: this.isSyncing,
       pendingCount: 0, // Will be updated on next sync
+      conflictCount: conflictResolver.getPendingConflicts().length,
+      operationsByType: {},
       lastSyncResult: this.lastSyncResult,
     });
+    this.notifyListeners();
 
     return () => {
       this.syncListeners = this.syncListeners.filter((l) => l !== listener);
@@ -362,13 +382,19 @@ class NetworkSyncManager {
    * Notify all listeners of status change
    */
   private async notifyListeners(): Promise<void> {
-    const pendingCount = await syncQueue.getPendingCount();
+    const [pendingCount, queueStats] = await Promise.all([
+      syncQueue.getPendingCount(),
+      syncQueue.getStats(),
+    ]);
+    const conflictCount = conflictResolver.getPendingConflicts().length;
 
     this.syncListeners.forEach((listener) => {
       try {
         listener({
           isSyncing: this.isSyncing,
           pendingCount,
+          conflictCount,
+          operationsByType: queueStats.byOperation,
           lastSyncResult: this.lastSyncResult,
         });
       } catch (error) {
@@ -390,11 +416,13 @@ class NetworkSyncManager {
   getStatus(): {
     isSyncing: boolean;
     pendingCount: Promise<number>;
+    conflictCount: number;
     lastSyncResult?: SyncResult;
   } {
     return {
       isSyncing: this.isSyncing,
       pendingCount: syncQueue.getPendingCount(),
+      conflictCount: conflictResolver.getPendingConflicts().length,
       lastSyncResult: this.lastSyncResult,
     };
   }
@@ -425,6 +453,10 @@ export function subscribeSyncStatus(listener: SyncStatusListener): () => void {
  */
 export async function getPendingOperationsCount(): Promise<number> {
   return syncQueue.getPendingCount();
+}
+
+export function getPendingConflictCount(): number {
+  return conflictResolver.getPendingConflicts().length;
 }
 
 export default networkSyncManager;

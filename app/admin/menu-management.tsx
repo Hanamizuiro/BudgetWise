@@ -1,4 +1,5 @@
 import VariantManager from "@/components/features/admin/VariantManager";
+import FeatureSyncBadge from "@/components/features/offline/FeatureSyncBadge";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
@@ -115,6 +116,7 @@ const styles = StyleSheet.create({
   },
   selectedName: { fontSize: 16, fontWeight: "bold" },
   selectedSubtext: { fontSize: 13, marginTop: 2 },
+  selectedStatusRow: { marginTop: 6 },
   addButton: {
     flexDirection: "row",
     alignItems: "center",
@@ -321,6 +323,29 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "600",
   },
+  bulkActionRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 12,
+    marginBottom: 12,
+  },
+  bulkChip: {
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  bulkSectionList: {
+    marginTop: 8,
+    gap: 8,
+  },
+  bulkSectionOption: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
   nutritionGrid: {
     flexDirection: "row",
     gap: 10,
@@ -377,6 +402,11 @@ interface MenuItemRowProps {
   onFetchNutrition: (item: MenuItem) => void;
   onEdit?: (item: MenuItem) => void;
   onDelete?: (item: MenuItem) => void;
+  onToggleAvailability?: (item: MenuItem) => void;
+  isAvailabilityUpdating?: boolean;
+  bulkMode?: boolean;
+  isSelected?: boolean;
+  onToggleSelect?: (item: MenuItem) => void;
 }
 
 const MenuItemRowComponent = ({
@@ -390,6 +420,11 @@ const MenuItemRowComponent = ({
   onFetchNutrition,
   onEdit,
   onDelete,
+  onToggleAvailability,
+  isAvailabilityUpdating = false,
+  bulkMode = false,
+  isSelected = false,
+  onToggleSelect,
 }: MenuItemRowProps) => {
     return (
       <View
@@ -403,9 +438,40 @@ const MenuItemRowComponent = ({
       >
         <View style={{ flex: 1 }}>
           <View style={styles.itemHeader}>
+            {bulkMode ? (
+              <SimplePressable
+                style={styles.iconButton}
+                onPress={() => onToggleSelect?.(item)}
+              >
+                <Ionicons
+                  name={isSelected ? "checkbox" : "square-outline"}
+                  size={18}
+                  color={
+                    isSelected ? theme.colors.primary : theme.colors.textSecondary
+                  }
+                />
+              </SimplePressable>
+            ) : null}
             <Text style={[styles.itemName, { color: theme.colors.text }]}>
               {item.name}
             </Text>
+            {!item.is_available ? (
+              <View
+                style={[
+                  styles.popularBadge,
+                  { backgroundColor: theme.colors.error + "20" },
+                ]}
+              >
+                <Ionicons
+                  name="eye-off-outline"
+                  size={12}
+                  color={theme.colors.error}
+                />
+                <Text style={[styles.popularText, { color: theme.colors.error }]}>
+                  Hidden
+                </Text>
+              </View>
+            ) : null}
             {!!item.calories && (
               <View
                 style={[
@@ -477,6 +543,23 @@ const MenuItemRowComponent = ({
           </View>
         </View>
         <View style={styles.itemActions}>
+          <SimplePressable
+            style={styles.iconButton}
+            onPress={() => onToggleAvailability?.(item)}
+            disabled={isAvailabilityUpdating}
+          >
+            <Ionicons
+              name={item.is_available ? "eye-outline" : "eye-off-outline"}
+              size={18}
+              color={
+                isAvailabilityUpdating
+                  ? theme.colors.border
+                  : item.is_available
+                    ? theme.colors.success
+                    : theme.colors.warning
+              }
+            />
+          </SimplePressable>
           <SimplePressable
             style={styles.iconButton}
             onPress={() => onMove(item, "up")}
@@ -562,6 +645,11 @@ interface MenuSectionRowProps {
   ) => void;
   onEditItem?: (item: MenuItem, section: MenuCategoryWithItems) => void;
   onDeleteItem?: (item: MenuItem) => void;
+  onToggleItemAvailability?: (item: MenuItem) => void;
+  pendingAvailabilityItemIds?: Set<string>;
+  bulkMode?: boolean;
+  selectedItemIds?: Set<string>;
+  onToggleItemSelection?: (item: MenuItem) => void;
   onFetchNutritionItem: (item: MenuItem) => void;
   isFetchingNutrition: boolean;
 }
@@ -579,6 +667,11 @@ const MenuSectionRowComponent = ({
   onMoveItem,
   onEditItem,
   onDeleteItem,
+  onToggleItemAvailability,
+  pendingAvailabilityItemIds,
+  bulkMode,
+  selectedItemIds,
+  onToggleItemSelection,
   onFetchNutritionItem,
   isFetchingNutrition,
 }: MenuSectionRowProps) => {
@@ -692,6 +785,11 @@ const MenuSectionRowComponent = ({
                   onEditItem ? () => onEditItem(item, section) : undefined
                 }
                 onDelete={onDeleteItem}
+                onToggleAvailability={onToggleItemAvailability}
+                isAvailabilityUpdating={!!pendingAvailabilityItemIds?.has(item.id)}
+                bulkMode={bulkMode}
+                isSelected={!!selectedItemIds?.has(item.id)}
+                onToggleSelect={onToggleItemSelection}
               />
             ))}
           </View>
@@ -733,6 +831,23 @@ export default function MenuManagementScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMenu, setIsLoadingMenu] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isBulkMode, setIsBulkMode] = useState(false);
+  const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(new Set());
+  const [bulkModalVisible, setBulkModalVisible] = useState(false);
+  const [bulkActionType, setBulkActionType] = useState<
+    "price" | "availability" | "move_category"
+  >("price");
+  const [bulkPriceMode, setBulkPriceMode] = useState<"amount" | "percent">(
+    "amount",
+  );
+  const [bulkPriceValue, setBulkPriceValue] = useState("");
+  const [bulkAvailabilityValue, setBulkAvailabilityValue] = useState<
+    "available" | "unavailable"
+  >("available");
+  const [bulkTargetSectionId, setBulkTargetSectionId] = useState<string>("");
+  const [pendingAvailabilityItemIds, setPendingAvailabilityItemIds] = useState<
+    Set<string>
+  >(new Set());
 
   // Real-time sync refs
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
@@ -868,6 +983,12 @@ export default function MenuManagementScreen() {
     setSelectedRestaurant(restaurant);
     loadMenu(restaurant);
   };
+
+  useEffect(() => {
+    setIsBulkMode(false);
+    setSelectedItemIds(new Set());
+    setBulkTargetSectionId("");
+  }, [selectedRestaurant?.id]);
 
   // Real-time synchronization: Refresh menu when changes detected
   useEffect(() => {
@@ -1055,15 +1176,17 @@ export default function MenuManagementScreen() {
           text: "Delete",
           style: "destructive",
           onPress: async () => {
+            const previousMenu = [...menu];
             try {
+              setMenu((prev) => prev.filter((candidate) => candidate.id !== section.id));
               await deleteMenuCategory(section.id);
               showAlert({
                 title: "Section Deleted",
                 message: `"${section.name}" and all its items have been removed.`,
                 buttons: [{ text: "OK" }],
               });
-              if (selectedRestaurant) loadMenu(selectedRestaurant);
             } catch (error) {
+              setMenu(previousMenu);
               logger.error("[MenuManagement] Error deleting section:", error);
               showAlert({
                 title: "Couldn't Delete Section",
@@ -1726,15 +1849,22 @@ export default function MenuManagementScreen() {
           text: "Delete",
           style: "destructive",
           onPress: async () => {
+            const previousMenu = [...menu];
             try {
+              setMenu((prev) =>
+                prev.map((section) => ({
+                  ...section,
+                  items: section.items.filter((candidate) => candidate.id !== item.id),
+                })),
+              );
               await deleteMenuItem(item.id);
               showAlert({
                 title: "Item Deleted",
                 message: `"${item.name}" has been removed from the menu.`,
                 buttons: [{ text: "OK" }],
               });
-              if (selectedRestaurant) loadMenu(selectedRestaurant);
             } catch (error) {
+              setMenu(previousMenu);
               logger.error("[MenuManagement] Error deleting item:", error);
               showAlert({
                 title: "Couldn't Delete Item",
@@ -1747,6 +1877,224 @@ export default function MenuManagementScreen() {
       ],
     });
   };
+
+  const toggleItemSelection = useCallback((item: MenuItem) => {
+    setSelectedItemIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(item.id)) {
+        next.delete(item.id);
+      } else {
+        next.add(item.id);
+      }
+      return next;
+    });
+  }, []);
+
+  const toggleItemAvailability = useCallback(
+    async (item: MenuItem) => {
+      const previousMenu = [...menu];
+      const nextValue = !item.is_available;
+
+      setPendingAvailabilityItemIds((prev) => {
+        const next = new Set(prev);
+        next.add(item.id);
+        return next;
+      });
+
+      setMenu((prev) =>
+        prev.map((section) => ({
+          ...section,
+          items: section.items.map((candidate) =>
+            candidate.id === item.id
+              ? { ...candidate, is_available: nextValue }
+              : candidate,
+          ),
+        })),
+      );
+
+      try {
+        await updateMenuItem(item.id, { is_available: nextValue });
+      } catch (error) {
+        setMenu(previousMenu);
+        logger.error("[MenuManagement] Error toggling availability:", error);
+        showAlert({
+          title: "Couldn't Update Visibility",
+          message: "Something went wrong. Please try again.",
+          buttons: [{ text: "OK" }],
+        });
+      } finally {
+        setPendingAvailabilityItemIds((prev) => {
+          const next = new Set(prev);
+          next.delete(item.id);
+          return next;
+        });
+      }
+    },
+    [menu, showAlert],
+  );
+
+  const applyBulkAction = useCallback(async () => {
+    if (!selectedRestaurant) return;
+    if (selectedItemIds.size === 0) {
+      showAlert({
+        title: "No Items Selected",
+        message: "Select at least one item first.",
+        buttons: [{ text: "OK" }],
+      });
+      return;
+    }
+
+    const selectedIds = new Set(selectedItemIds);
+    const selectedItems = menu
+      .flatMap((section) => section.items)
+      .filter((item) => selectedIds.has(item.id));
+
+    if (selectedItems.length === 0) return;
+
+    if (bulkActionType === "price") {
+      const parsed = parseFloat(bulkPriceValue);
+      if (Number.isNaN(parsed)) {
+        showAlert({
+          title: "Invalid Price Value",
+          message: "Enter a valid number for bulk price update.",
+          buttons: [{ text: "OK" }],
+        });
+        return;
+      }
+    }
+
+    if (bulkActionType === "move_category" && !bulkTargetSectionId) {
+      showAlert({
+        title: "Select Target Section",
+        message: "Choose a destination section before moving items.",
+        buttons: [{ text: "OK" }],
+      });
+      return;
+    }
+
+    const previousMenu = [...menu];
+
+    const computeNewPrice = (price: number): number => {
+      const parsed = parseFloat(bulkPriceValue);
+      if (bulkPriceMode === "percent") {
+        const adjusted = price + price * (parsed / 100);
+        return Math.max(0, Number(adjusted.toFixed(2)));
+      }
+      return Math.max(0, Number((price + parsed).toFixed(2)));
+    };
+
+    let optimisticMenu = [...menu];
+
+    if (bulkActionType === "price") {
+      optimisticMenu = optimisticMenu.map((section) => ({
+        ...section,
+        items: section.items.map((item) =>
+          selectedIds.has(item.id)
+            ? { ...item, price: computeNewPrice(item.price) }
+            : item,
+        ),
+      }));
+    } else if (bulkActionType === "availability") {
+      const nextAvailability = bulkAvailabilityValue === "available";
+      optimisticMenu = optimisticMenu.map((section) => ({
+        ...section,
+        items: section.items.map((item) =>
+          selectedIds.has(item.id)
+            ? { ...item, is_available: nextAvailability }
+            : item,
+        ),
+      }));
+    } else if (bulkActionType === "move_category") {
+      const movedItems = optimisticMenu
+        .flatMap((section) => section.items)
+        .filter((item) => selectedIds.has(item.id));
+      optimisticMenu = optimisticMenu.map((section) => ({
+        ...section,
+        items:
+          section.id === bulkTargetSectionId
+            ? [
+                ...section.items,
+                ...movedItems.map((item) => ({
+                  ...item,
+                  section_id: bulkTargetSectionId,
+                })),
+              ]
+            : section.items.filter((item) => !selectedIds.has(item.id)),
+      }));
+    }
+
+    setMenu(optimisticMenu);
+    setBulkModalVisible(false);
+
+    try {
+      if (bulkActionType === "price") {
+        await Promise.all(
+          selectedItems.map((item) =>
+            updateMenuItem(item.id, { price: computeNewPrice(item.price) }),
+          ),
+        );
+      } else if (bulkActionType === "availability") {
+        const nextAvailability = bulkAvailabilityValue === "available";
+        await Promise.all(
+          selectedItems.map((item) =>
+            updateMenuItem(item.id, { is_available: nextAvailability }),
+          ),
+        );
+      } else if (bulkActionType === "move_category") {
+        const targetSection = optimisticMenu.find(
+          (section) => section.id === bulkTargetSectionId,
+        );
+        const movedItems = targetSection
+          ? targetSection.items.filter((item) => selectedIds.has(item.id))
+          : [];
+
+        await Promise.all(
+          movedItems.map((item, index) =>
+            updateMenuItem(item.id, {
+              section_id: bulkTargetSectionId,
+              display_order:
+                (targetSection?.items.length || movedItems.length) -
+                movedItems.length +
+                index,
+            }),
+          ),
+        );
+
+        await Promise.all(
+          optimisticMenu.map((section) =>
+            updateItemDisplayOrders(
+              section.items.map((item, index) => ({
+                id: item.id,
+                display_order: index,
+              })),
+              selectedRestaurant.id,
+            ),
+          ),
+        );
+      }
+
+      setSelectedItemIds(new Set());
+      setIsBulkMode(false);
+    } catch (error) {
+      setMenu(previousMenu);
+      logger.error("[MenuManagement] Error applying bulk action:", error);
+      showAlert({
+        title: "Bulk Action Failed",
+        message: "Some changes could not be saved. Nothing was applied.",
+        buttons: [{ text: "OK" }],
+      });
+    }
+  }, [
+    bulkActionType,
+    bulkAvailabilityValue,
+    bulkPriceMode,
+    bulkPriceValue,
+    bulkTargetSectionId,
+    menu,
+    selectedItemIds,
+    selectedRestaurant,
+    showAlert,
+  ]);
 
   // Move section up or down in display order
   const handleMoveSection = async (
@@ -2029,9 +2377,9 @@ export default function MenuManagementScreen() {
                 />
               </SimplePressable>
             )}
-            <View
-              style={{ flex: 1, marginLeft: restaurants.length > 1 ? 12 : 0 }}
-            >
+          <View
+            style={{ flex: 1, marginLeft: restaurants.length > 1 ? 12 : 0 }}
+          >
               <Text style={[styles.selectedName, { color: theme.colors.text }]}>
                 {selectedRestaurant.name}
               </Text>
@@ -2043,25 +2391,100 @@ export default function MenuManagementScreen() {
               >
                 {menu.length} sections,{" "}
                 {menu.reduce((sum, s) => sum + s.items.length, 0)} items
+                {isBulkMode ? ` • ${selectedItemIds.size} selected` : ""}
               </Text>
+              <View style={styles.selectedStatusRow}>
+                <FeatureSyncBadge
+                  label="Menu"
+                  trackedOperations={["UPDATE_MENU_ITEM"]}
+                />
+              </View>
             </View>
-            <SimplePressable
-              style={[
-                styles.addButton,
-                { backgroundColor: theme.colors.primary },
-              ]}
-              onPress={handleAddSection}
-            >
-              <Ionicons name="add" size={20} color={theme.colors.textInverse} />
-              <Text
+            <View style={styles.sectionActions}>
+              <SimplePressable
                 style={[
-                  styles.addButtonText,
-                  { color: theme.colors.textInverse },
+                  styles.addButton,
+                  {
+                    backgroundColor: isBulkMode
+                      ? theme.colors.surface
+                      : theme.colors.primary,
+                    borderWidth: isBulkMode ? 1 : 0,
+                    borderColor: theme.colors.border,
+                  },
                 ]}
+                onPress={() => {
+                  if (isBulkMode) {
+                    setIsBulkMode(false);
+                    setSelectedItemIds(new Set());
+                    return;
+                  }
+                  setIsBulkMode(true);
+                }}
               >
-                Section
-              </Text>
-            </SimplePressable>
+                <Ionicons
+                  name={isBulkMode ? "close" : "layers-outline"}
+                  size={18}
+                  color={isBulkMode ? theme.colors.text : theme.colors.textInverse}
+                />
+                <Text
+                  style={[
+                    styles.addButtonText,
+                    {
+                      color: isBulkMode
+                        ? theme.colors.text
+                        : theme.colors.textInverse,
+                    },
+                  ]}
+                >
+                  {isBulkMode ? "Cancel" : "Bulk"}
+                </Text>
+              </SimplePressable>
+              {isBulkMode && selectedItemIds.size > 0 ? (
+                <SimplePressable
+                  style={[
+                    styles.addButton,
+                    { backgroundColor: theme.colors.primary },
+                  ]}
+                  onPress={() => {
+                    if (!bulkTargetSectionId && menu.length > 0) {
+                      setBulkTargetSectionId(menu[0].id);
+                    }
+                    setBulkModalVisible(true);
+                  }}
+                >
+                  <Ionicons
+                    name="options-outline"
+                    size={18}
+                    color={theme.colors.textInverse}
+                  />
+                  <Text
+                    style={[
+                      styles.addButtonText,
+                      { color: theme.colors.textInverse },
+                    ]}
+                  >
+                    Apply
+                  </Text>
+                </SimplePressable>
+              ) : null}
+              <SimplePressable
+                style={[
+                  styles.addButton,
+                  { backgroundColor: theme.colors.primary },
+                ]}
+                onPress={handleAddSection}
+              >
+                <Ionicons name="add" size={20} color={theme.colors.textInverse} />
+                <Text
+                  style={[
+                    styles.addButtonText,
+                    { color: theme.colors.textInverse },
+                  ]}
+                >
+                  Section
+                </Text>
+              </SimplePressable>
+            </View>
           </View>
 
           {isLoadingMenu ? (
@@ -2122,6 +2545,11 @@ export default function MenuManagementScreen() {
                     onAddSection={onAddItemStable}
                     onFetchNutritionItem={onFetchNutritionItemStable}
                     isFetchingNutrition={isFetchingNutrition}
+                    onToggleItemAvailability={toggleItemAvailability}
+                    pendingAvailabilityItemIds={pendingAvailabilityItemIds}
+                    bulkMode={isBulkMode}
+                    selectedItemIds={selectedItemIds}
+                    onToggleItemSelection={toggleItemSelection}
                     onEditItem={onEditItemStable}
                     onDeleteItem={onDeleteItemStable}
                   />
@@ -2930,6 +3358,225 @@ export default function MenuManagementScreen() {
                 ]}
               >
                 {editingItem ? "Update Item" : "Create Item"}
+              </Text>
+            </SimplePressable>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      <Modal
+        visible={bulkModalVisible}
+        animationType="slide"
+        presentationStyle="pageSheet"
+      >
+        <KeyboardAvoidingView
+          style={[
+            styles.modalContainer,
+            { backgroundColor: theme.colors.background },
+          ]}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
+          <View
+            style={[
+              styles.modalHeader,
+              {
+                backgroundColor: theme.colors.surface,
+                paddingTop: insets.top + 16,
+                borderBottomColor: theme.colors.border,
+              },
+            ]}
+          >
+            <ThemedText variant="title">Bulk Action</ThemedText>
+            <SimplePressable
+              onPress={() => setBulkModalVisible(false)}
+              hitSlop={16}
+              style={{ padding: 4 }}
+            >
+              <Ionicons name="close" size={28} color={theme.colors.text} />
+            </SimplePressable>
+          </View>
+
+          <ScrollView
+            style={styles.modalScroll}
+            contentContainerStyle={styles.modalContent}
+            keyboardShouldPersistTaps="handled"
+          >
+            <ThemedText variant="subtitle" style={styles.label}>
+              Selected Items: {selectedItemIds.size}
+            </ThemedText>
+
+            <View style={styles.bulkActionRow}>
+              <SimplePressable
+                style={[
+                  styles.bulkChip,
+                  {
+                    borderColor: theme.colors.border,
+                    backgroundColor:
+                      bulkActionType === "price"
+                        ? theme.colors.primary + "20"
+                        : theme.colors.surface,
+                  },
+                ]}
+                onPress={() => setBulkActionType("price")}
+              >
+                <Text style={{ color: theme.colors.text }}>Price</Text>
+              </SimplePressable>
+              <SimplePressable
+                style={[
+                  styles.bulkChip,
+                  {
+                    borderColor: theme.colors.border,
+                    backgroundColor:
+                      bulkActionType === "availability"
+                        ? theme.colors.primary + "20"
+                        : theme.colors.surface,
+                  },
+                ]}
+                onPress={() => setBulkActionType("availability")}
+              >
+                <Text style={{ color: theme.colors.text }}>Availability</Text>
+              </SimplePressable>
+              <SimplePressable
+                style={[
+                  styles.bulkChip,
+                  {
+                    borderColor: theme.colors.border,
+                    backgroundColor:
+                      bulkActionType === "move_category"
+                        ? theme.colors.primary + "20"
+                        : theme.colors.surface,
+                  },
+                ]}
+                onPress={() => setBulkActionType("move_category")}
+              >
+                <Text style={{ color: theme.colors.text }}>Move Category</Text>
+              </SimplePressable>
+            </View>
+
+            {bulkActionType === "price" ? (
+              <>
+                <View style={styles.bulkActionRow}>
+                  <SimplePressable
+                    style={[
+                      styles.bulkChip,
+                      {
+                        borderColor: theme.colors.border,
+                        backgroundColor:
+                          bulkPriceMode === "amount"
+                            ? theme.colors.primary + "20"
+                            : theme.colors.surface,
+                      },
+                    ]}
+                    onPress={() => setBulkPriceMode("amount")}
+                  >
+                    <Text style={{ color: theme.colors.text }}>By Amount</Text>
+                  </SimplePressable>
+                  <SimplePressable
+                    style={[
+                      styles.bulkChip,
+                      {
+                        borderColor: theme.colors.border,
+                        backgroundColor:
+                          bulkPriceMode === "percent"
+                            ? theme.colors.primary + "20"
+                            : theme.colors.surface,
+                      },
+                    ]}
+                    onPress={() => setBulkPriceMode("percent")}
+                  >
+                    <Text style={{ color: theme.colors.text }}>By Percent</Text>
+                  </SimplePressable>
+                </View>
+                <TextInput
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: theme.colors.surface,
+                      color: theme.colors.text,
+                      borderColor: theme.colors.border,
+                    },
+                  ]}
+                  value={bulkPriceValue}
+                  onChangeText={setBulkPriceValue}
+                  keyboardType="decimal-pad"
+                  placeholder={
+                    bulkPriceMode === "percent"
+                      ? "e.g. 10 or -5"
+                      : "e.g. 5 or -2.5"
+                  }
+                  placeholderTextColor={theme.colors.textSecondary}
+                />
+              </>
+            ) : null}
+
+            {bulkActionType === "availability" ? (
+              <View style={styles.bulkActionRow}>
+                <SimplePressable
+                  style={[
+                    styles.bulkChip,
+                    {
+                      borderColor: theme.colors.border,
+                      backgroundColor:
+                        bulkAvailabilityValue === "available"
+                          ? theme.colors.primary + "20"
+                          : theme.colors.surface,
+                    },
+                  ]}
+                  onPress={() => setBulkAvailabilityValue("available")}
+                >
+                  <Text style={{ color: theme.colors.text }}>Set Available</Text>
+                </SimplePressable>
+                <SimplePressable
+                  style={[
+                    styles.bulkChip,
+                    {
+                      borderColor: theme.colors.border,
+                      backgroundColor:
+                        bulkAvailabilityValue === "unavailable"
+                          ? theme.colors.primary + "20"
+                          : theme.colors.surface,
+                    },
+                  ]}
+                  onPress={() => setBulkAvailabilityValue("unavailable")}
+                >
+                  <Text style={{ color: theme.colors.text }}>Set Hidden</Text>
+                </SimplePressable>
+              </View>
+            ) : null}
+
+            {bulkActionType === "move_category" ? (
+              <View style={styles.bulkSectionList}>
+                {menu.map((section) => (
+                  <SimplePressable
+                    key={section.id}
+                    style={[
+                      styles.bulkSectionOption,
+                      {
+                        borderColor: theme.colors.border,
+                        backgroundColor:
+                          bulkTargetSectionId === section.id
+                            ? theme.colors.primary + "20"
+                            : theme.colors.surface,
+                      },
+                    ]}
+                    onPress={() => setBulkTargetSectionId(section.id)}
+                  >
+                    <Text style={{ color: theme.colors.text, fontWeight: "600" }}>
+                      {section.name}
+                    </Text>
+                  </SimplePressable>
+                ))}
+              </View>
+            ) : null}
+
+            <SimplePressable
+              style={[styles.saveButton, { backgroundColor: theme.colors.primary }]}
+              onPress={applyBulkAction}
+            >
+              <Text
+                style={[styles.saveButtonText, { color: theme.colors.textInverse }]}
+              >
+                Apply To {selectedItemIds.size} Items
               </Text>
             </SimplePressable>
           </ScrollView>

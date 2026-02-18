@@ -31,6 +31,7 @@ export default function OfflineBanner({
   const [isDismissed, setIsDismissed] = useState(false);
   const [slideAnim] = useState(new Animated.Value(-60));
   const [pendingCount, setPendingCount] = useState(0);
+  const [conflictCount, setConflictCount] = useState(0);
   const [isSyncing, setIsSyncing] = useState(false);
 
   useEffect(() => {
@@ -57,6 +58,7 @@ export default function OfflineBanner({
     const unsubscribe = subscribeSyncStatus((status) => {
       setIsSyncing(status.isSyncing);
       setPendingCount(status.pendingCount);
+      setConflictCount(status.conflictCount);
     });
 
     // Initial check
@@ -69,21 +71,30 @@ export default function OfflineBanner({
 
   // Animate banner in/out
   useEffect(() => {
-    const shouldShow = isOffline && !isDismissed;
+    const shouldShow = (isOffline || conflictCount > 0) && !isDismissed;
     Animated.timing(slideAnim, {
       toValue: shouldShow ? 0 : -60,
       duration: 300,
       useNativeDriver: true,
     }).start();
-  }, [isOffline, isDismissed, slideAnim]);
+  }, [isOffline, conflictCount, isDismissed, slideAnim]);
 
-  // Don't render anything if online or dismissed
-  if (!isOffline && !isDismissed) {
+  useEffect(() => {
+    if (conflictCount > 0) {
+      setIsDismissed(false);
+    }
+  }, [conflictCount]);
+
+  // Don't render anything if not needed.
+  if (!(isOffline || conflictCount > 0) || isDismissed) {
     return null;
   }
 
   // Generate message based on sync status
   const getMessage = () => {
+    if (conflictCount > 0) {
+      return `${conflictCount} sync conflict${conflictCount > 1 ? "s" : ""} need review.`;
+    }
     if (isSyncing) {
       return "Syncing changes...";
     }
@@ -98,15 +109,20 @@ export default function OfflineBanner({
       style={[
         styles.container,
         {
-          backgroundColor: isSyncing 
-            ? theme.colors.info || "#3B82F6"
-            : theme.colors.warning || "#F59E0B",
+          backgroundColor:
+            conflictCount > 0
+              ? theme.colors.error || "#DC2626"
+              : isSyncing
+                ? theme.colors.info || "#3B82F6"
+                : theme.colors.warning || "#F59E0B",
           transform: [{ translateY: slideAnim }],
         },
       ]}
     >
       <View style={styles.content}>
-        {isSyncing ? (
+        {conflictCount > 0 ? (
+          <Ionicons name="alert-circle" size={18} color="#FFFFFF" />
+        ) : isSyncing ? (
           <ActivityIndicator size="small" color="#FFFFFF" />
         ) : (
           <Ionicons 

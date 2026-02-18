@@ -12,6 +12,7 @@
 
 import { isOnline } from '@/services/networkDetector';
 import { syncQueue } from '@/services/offlineCache';
+import { trackFirstValueEvent } from '@/services/activationService';
 import {
   createReview as createReviewService,
   deleteReview as deleteReviewService,
@@ -200,6 +201,10 @@ export const useReviewsStore = create<ReviewsState>()((set, get) => ({
           pendingCount: s.pendingCount + 1,
           isSubmitting: false,
         }));
+        void trackFirstValueEvent(userId, "first_review", {
+          restaurantId,
+          mode: "offline_queued",
+        });
         return { success: true };
       }
 
@@ -233,6 +238,11 @@ export const useReviewsStore = create<ReviewsState>()((set, get) => ({
         userReview: s.userReview ? { ...s.userReview, id: result.reviewId! } : null,
         isSubmitting: false,
       }));
+
+      void trackFirstValueEvent(userId, "first_review", {
+        restaurantId,
+        mode: "online",
+      });
 
       return { success: true };
     } catch (err) {

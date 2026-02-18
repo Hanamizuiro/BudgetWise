@@ -165,6 +165,7 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
               styles.image,
               { backgroundColor: theme.colors.surfaceVariant },
             ]}
+            usage="thumbnail"
             contentFit="cover"
             fallbackIcon="restaurant-outline"
             recyclingKey={spot.id}

@@ -1,4 +1,5 @@
 import EmptyState from "@/components/common/EmptyState";
+import FeatureSyncBadge from "@/components/features/offline/FeatureSyncBadge";
 import OptimizedImage from "@/components/common/OptimizedImage";
 import ReviewSortSelector from "@/components/features/reviews/ReviewSortSelector";
 import ReviewVoteButtons from "@/components/features/reviews/ReviewVoteButtons";
@@ -212,6 +213,7 @@ export default function ReviewsTab({
               <OptimizedImage
                 source={item.user_avatar}
                 style={styles.avatar}
+                usage="avatar"
                 recyclingKey={`avatar-${item.id}`}
                 fallbackIcon="person"
               />
@@ -311,6 +313,7 @@ export default function ReviewsTab({
                 key={index}
                 source={photoUrl}
                 style={styles.reviewPhoto}
+                usage="thumbnail"
                 contentFit="cover"
                 recyclingKey={`review-photo-${item.id}-${index}`}
                 fallbackIcon="image-outline"
@@ -337,21 +340,28 @@ export default function ReviewsTab({
     <EmptyState
       icon="chatbox-outline"
       title="No reviews yet"
-      description="Be the first to share your experience!"
-      action={
+      description={
         user
-          ? {
-              label: "Write a Review",
-              onPress: () => onWriteReview(),
-              icon: "create-outline",
-            }
-          : undefined
+          ? "Be the first to share your experience!"
+          : "Sign in to add the first review for this spot."
       }
+      action={{
+        label: user ? "Write a Review" : "Sign In to Review",
+        onPress: () => onWriteReview(),
+        icon: user ? "create-outline" : "log-in-outline",
+      }}
     />
   );
 
   const renderHeader = () => (
     <>
+      <View style={styles.statusBadgeWrap}>
+        <FeatureSyncBadge
+          label="Reviews"
+          trackedOperations={["CREATE_REVIEW", "UPDATE_REVIEW", "DELETE_REVIEW"]}
+        />
+      </View>
+
       {user && !userReview && reviews.length > 0 && (
         <SimplePressable
           style={[
@@ -471,6 +481,9 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 120,
     backgroundColor: '#FAFAFA', // Light bg
+  },
+  statusBadgeWrap: {
+    marginBottom: 12,
   },
   loadingContainer: {
     flex: 1,

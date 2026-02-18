@@ -16,6 +16,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useMapFocus } from "@/contexts/MapFocusContext";
 import { useAStarPathfinding } from "@/hooks/useAStarPathfinding";
 import { useDebounce } from "@/hooks/useDebounce";
+import { useRenderProfiler } from "@/hooks/useRenderProfiler";
+import { trackFirstValueEvent } from "@/services/activationService";
 import { pathToGeoJSON } from "@/services/astarPathfinding";
 import { getDirections as getMapboxDirections } from "@/services/mapboxDirections";
 import { isOnline } from "@/services/networkDetector";
@@ -174,6 +176,7 @@ const BSU_COORDINATES = [
 
 const MapScreen: React.FC = () => {
   initializeMapboxModule();
+  useRenderProfiler("MapScreen");
 
   const { theme } = useTheme();
   const { user } = useAuth();
@@ -232,7 +235,7 @@ const MapScreen: React.FC = () => {
   const navigationStyleURL = "mapbox://styles/mapbox/navigation-day-v1";
   const activeMapStyleURL = isNavigating ? navigationStyleURL : mapStyleURL;
   // Layer visibility from store - persisted via MMKV
-  const { showFoodSpots, showCampusServices, show3DBuildings } =
+  const { showFoodSpots, showCampusServices, show3DBuildings, setActiveLayerMode } =
     useMapLayerStore();
   const activeFilters = useSearchStore((s) => s.activeFilters);
   const setActiveFilters = useSearchStore((s) => s.setActiveFilters);
@@ -496,6 +499,15 @@ const MapScreen: React.FC = () => {
     normalizeDietaryFilterTag,
     dietaryTagsByDiningSpot,
   ]);
+
+  const hasActiveMapFilters = useMemo(
+    () =>
+      Boolean(activeFilters.openNow) ||
+      Boolean(activeFilters.minRating) ||
+      (activeFilters.categories?.length || 0) > 0 ||
+      (activeFilters.dietary?.length || 0) > 0,
+    [activeFilters],
+  );
 
   // Keep persisted category filters in sync with live category options.
   // When admins rename/remove categories, stale selected filters can hide all spots.
@@ -2110,6 +2122,10 @@ const MapScreen: React.FC = () => {
         setRouteGeoJSON(routeFeature);
         setNavigationDestination(destinationSpot);
         setIsNavigating(true);
+        void trackFirstValueEvent(user?.id, "first_route", {
+          destinationId: destinationSpot.id,
+          destinationType: destinationSpot.spot_type,
+        });
         setIsNavigationCameraFollowEnabled(true);
         setDistanceFromRoute(0);
 
@@ -2191,6 +2207,7 @@ const MapScreen: React.FC = () => {
       isAStarReady,
       calculateAStarPath,
       navCameraPadding,
+      user?.id,
     ],
   );
 
@@ -2991,9 +3008,80 @@ const MapScreen: React.FC = () => {
               Enable at least one layer using the toggles above to see spots on
               the map.
             </Text>
+            <SimplePressable
+              onPress={() => setActiveLayerMode("both")}
+              style={[
+                styles.emptyStateActionButton,
+                { backgroundColor: theme.colors.primary },
+              ]}
+            >
+              <Ionicons name="layers" size={16} color={theme.colors.textInverse} />
+              <Text
+                style={[
+                  styles.emptyStateActionLabel,
+                  { color: theme.colors.textInverse },
+                ]}
+              >
+                Show All Layers
+              </Text>
+            </SimplePressable>
           </View>
         </View>
       )}
+
+      {!isNavigating &&
+        (showFoodSpots || showCampusServices) &&
+        hasActiveMapFilters &&
+        filteredSpots.length === 0 && (
+          <View style={styles.emptyStateOverlay}>
+            <View
+              style={[
+                styles.emptyStateCard,
+                { backgroundColor: theme.colors.surface, ...theme.shadows.lg },
+              ]}
+            >
+              <Ionicons
+                name="funnel-outline"
+                size={42}
+                color={theme.colors.textSecondary}
+              />
+              <Text
+                style={[styles.emptyStateTitle, { color: theme.colors.text }]}
+              >
+                No Matches For Filters
+              </Text>
+              <Text
+                style={[
+                  styles.emptyStateMessage,
+                  { color: theme.colors.textSecondary },
+                ]}
+              >
+                Try widening your filters to see more spots nearby.
+              </Text>
+              <SimplePressable
+                onPress={() => setActiveFilters({})}
+                style={[
+                  styles.emptyStateActionButton,
+                  { backgroundColor: theme.colors.primary },
+                ]}
+              >
+                <Ionicons
+                  name="refresh-outline"
+                  size={16}
+                  color={theme.colors.textInverse}
+                />
+                <Text
+                  style={[
+                    styles.emptyStateActionLabel,
+                    { color: theme.colors.textInverse },
+                  ]}
+                >
+                  Clear Filters
+                </Text>
+              </SimplePressable>
+            </View>
+          </View>
+        )}
 
       {/* Long Press Location Popup - Shows reverse geocoded address */}
       <LongPressLocationPopup
@@ -3102,6 +3190,19 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: "center",
     lineHeight: 20,
+  },
+  emptyStateActionButton: {
+    marginTop: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  emptyStateActionLabel: {
+    fontSize: 13,
+    fontWeight: "700",
   },
   // Map controls container (walk radius, offline maps)
   mapControlsContainer: {

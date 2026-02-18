@@ -5,7 +5,9 @@
  */
 
 import { NotificationItemSkeleton } from "@/components/common/SkeletonLoader";
+import FeatureSyncBadge from "@/components/features/offline/FeatureSyncBadge";
 import { useAuth } from "@/contexts/AuthContext";
+import { useRenderProfiler } from "@/hooks/useRenderProfiler";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
@@ -25,7 +27,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import { useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   RefreshControl,
   StyleSheet,
@@ -40,9 +42,78 @@ export default function NotificationsScreen() {
   const { theme } = useTheme();
   const { user } = useAuth();
   const router = useRouter();
+  useRenderProfiler("NotificationsScreen");
 
   const [notifications, setNotifications] = useState<UserNotification[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const realtimeReloadTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+
+  const mapRealtimeType = (value: unknown): UserNotification["notificationType"] => {
+    const normalized = typeof value === "string" ? value.toLowerCase() : "";
+    if (
+      normalized === "price_change" ||
+      normalized === "new_menu_item" ||
+      normalized === "new_restaurant" ||
+      normalized === "favorite_spot_update" ||
+      normalized === "promotion" ||
+      normalized === "review_reply"
+    ) {
+      return normalized;
+    }
+    return "new_restaurant";
+  };
+
+  const mapRealtimeNotification = useCallback(
+    (row: Record<string, unknown> | null): UserNotification | null => {
+      if (!row || typeof row.id !== "string" || typeof row.user_id !== "string") {
+        return null;
+      }
+
+      return {
+        id: row.id,
+        userId: row.user_id,
+        restaurantId:
+          typeof row.restaurant_id === "string" ? row.restaurant_id : "",
+        restaurantName:
+          typeof row.restaurant_name === "string" && row.restaurant_name.length > 0
+            ? row.restaurant_name
+            : "Store Update",
+        notificationType: mapRealtimeType(row.notification_type ?? row.type),
+        menuItemId:
+          typeof row.menu_item_id === "string" ? row.menu_item_id : undefined,
+        menuItemName:
+          typeof row.menu_item_name === "string"
+            ? row.menu_item_name
+            : undefined,
+        oldPrice:
+          typeof row.old_price === "number" ? row.old_price : undefined,
+        newPrice:
+          typeof row.new_price === "number" ? row.new_price : undefined,
+        changePercent:
+          typeof row.change_percent === "number" ? row.change_percent : undefined,
+        changeType:
+          row.change_type === "increase" || row.change_type === "decrease"
+            ? row.change_type
+            : undefined,
+        isRead: Boolean(row.is_read),
+        readAt: typeof row.read_at === "string" ? row.read_at : null,
+        pushSent: Boolean(row.push_sent),
+        pushSentAt:
+          typeof row.push_sent_at === "string" ? row.push_sent_at : null,
+        createdAt:
+          typeof row.created_at === "string"
+            ? row.created_at
+            : new Date().toISOString(),
+        metadata:
+          row.metadata && typeof row.metadata === "object"
+            ? (row.metadata as Record<string, unknown>)
+            : undefined,
+      };
+    },
+    [],
+  );
 
   const loadNotifications = useCallback(async () => {
     if (!user?.id) return;
@@ -57,6 +128,19 @@ export default function NotificationsScreen() {
     }
   }, [user?.id]);
 
+  const scheduleNotificationsReload = useCallback(
+    (delayMs = 500) => {
+      if (realtimeReloadTimeoutRef.current) {
+        clearTimeout(realtimeReloadTimeoutRef.current);
+      }
+      realtimeReloadTimeoutRef.current = setTimeout(() => {
+        realtimeReloadTimeoutRef.current = null;
+        loadNotifications();
+      }, delayMs);
+    },
+    [loadNotifications],
+  );
+
   const { isRefreshing, handleRefresh } = usePullToRefresh(loadNotifications);
 
   useEffect(() => {
@@ -67,18 +151,54 @@ export default function NotificationsScreen() {
     if (!user?.id) return;
 
     let channel: RealtimeChannel | null = null;
-    channel = subscribeToUserNotifications(user.id, () => {
-      loadNotifications();
+    channel = subscribeToUserNotifications(user.id, (payload) => {
+      if (payload.eventType === "INSERT") {
+        const nextNotification = mapRealtimeNotification(
+          payload.new as Record<string, unknown> | null,
+        );
+        if (nextNotification) {
+          setNotifications((prev) => {
+            const deduped = prev.filter((n) => n.id !== nextNotification.id);
+            return [nextNotification, ...deduped];
+          });
+        }
+      } else if (payload.eventType === "UPDATE") {
+        const updatedNotification = mapRealtimeNotification(
+          payload.new as Record<string, unknown> | null,
+        );
+        if (updatedNotification) {
+          setNotifications((prev) =>
+            prev.map((item) =>
+              item.id === updatedNotification.id ? updatedNotification : item,
+            ),
+          );
+        }
+      } else if (payload.eventType === "DELETE") {
+        const deletedId =
+          payload.old &&
+          typeof (payload.old as Record<string, unknown>).id === "string"
+            ? ((payload.old as Record<string, unknown>).id as string)
+            : null;
+        if (deletedId) {
+          setNotifications((prev) => prev.filter((item) => item.id !== deletedId));
+        }
+      }
+
+      scheduleNotificationsReload();
     });
 
     return () => {
+      if (realtimeReloadTimeoutRef.current) {
+        clearTimeout(realtimeReloadTimeoutRef.current);
+        realtimeReloadTimeoutRef.current = null;
+      }
       if (channel) {
         unsubscribeChannel(channel);
       }
     };
-  }, [user?.id, loadNotifications]);
+  }, [mapRealtimeNotification, scheduleNotificationsReload, user?.id]);
 
-  const handleNotificationPress = async (notification: UserNotification) => {
+  const handleNotificationPress = useCallback(async (notification: UserNotification) => {
     haptics.light();
 
     // Mark as read if not already
@@ -116,7 +236,7 @@ export default function NotificationsScreen() {
         });
       }
     }
-  };
+  }, [router]);
 
   const handleMarkAllRead = async () => {
     if (!user?.id) return;
@@ -130,9 +250,12 @@ export default function NotificationsScreen() {
     }
   };
 
-  const unreadCount = notifications.filter((n) => !n.isRead).length;
+  const unreadCount = useMemo(
+    () => notifications.filter((n) => !n.isRead).length,
+    [notifications],
+  );
 
-  const formatTimeAgo = (dateString: string): string => {
+  const formatTimeAgo = useCallback((dateString: string): string => {
     const date = new Date(dateString);
     const now = new Date();
     const diffMs = now.getTime() - date.getTime();
@@ -145,9 +268,9 @@ export default function NotificationsScreen() {
     if (diffHours < 24) return `${diffHours}h ago`;
     if (diffDays < 7) return `${diffDays}d ago`;
     return date.toLocaleDateString();
-  };
+  }, []);
 
-  const renderNotification = ({
+  const renderNotification = useCallback(({
     item,
     index,
   }: {
@@ -344,32 +467,43 @@ export default function NotificationsScreen() {
         </SimplePressable>
       </Animated.View>
     );
-  };
+  }, [formatTimeAgo, handleNotificationPress, theme.colors]);
 
-  const renderEmpty = () => (
-    <Animated.View entering={FadeIn} style={styles.emptyContainer}>
-      <Ionicons
-        name="notifications-off-outline"
-        size={64}
-        color={theme.colors.textSecondary}
-      />
-      <Text style={[styles.emptyTitle, { color: theme.colors.text }]}>
-        No Notifications
-      </Text>
-      <Text
-        style={[styles.emptySubtitle, { color: theme.colors.textSecondary }]}
-      >
-        {"You'll be notified when menu prices change or new stall open!"}
-      </Text>
-    </Animated.View>
+  const renderEmpty = useCallback(
+    () => (
+      <Animated.View entering={FadeIn} style={styles.emptyContainer}>
+        <Ionicons
+          name="notifications-off-outline"
+          size={64}
+          color={theme.colors.textSecondary}
+        />
+        <Text style={[styles.emptyTitle, { color: theme.colors.text }]}>
+          No Notifications
+        </Text>
+        <Text
+          style={[styles.emptySubtitle, { color: theme.colors.textSecondary }]}
+        >
+          {"You'll be notified when menu prices change or new stall open!"}
+        </Text>
+      </Animated.View>
+    ),
+    [theme.colors.text, theme.colors.textSecondary],
   );
 
-  const renderLoading = () => (
-    <View style={styles.loadingContainer}>
-      {[1, 2, 3, 4, 5].map((_, index) => (
-        <NotificationItemSkeleton key={index} />
-      ))}
-    </View>
+  const renderLoading = useCallback(
+    () => (
+      <View style={styles.loadingContainer}>
+        {[1, 2, 3, 4, 5].map((_, index) => (
+          <NotificationItemSkeleton key={index} />
+        ))}
+      </View>
+    ),
+    [],
+  );
+
+  const notificationKeyExtractor = useCallback(
+    (item: UserNotification) => item.id,
+    [],
   );
 
   return (
@@ -408,6 +542,10 @@ export default function NotificationsScreen() {
         )}
       </View>
 
+      <View style={styles.featureStatusWrap}>
+        <FeatureSyncBadge label="Notifications" />
+      </View>
+
       {/* Unread count badge */}
       {unreadCount > 0 && (
         <View
@@ -432,7 +570,7 @@ export default function NotificationsScreen() {
         <FlashList
           data={notifications}
           renderItem={renderNotification}
-          keyExtractor={(item) => item.id}
+          keyExtractor={notificationKeyExtractor}
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={renderEmpty}
           refreshControl={
@@ -478,6 +616,10 @@ const styles = StyleSheet.create({
   markAllText: {
     fontSize: 14,
     fontWeight: "600",
+  },
+  featureStatusWrap: {
+    marginHorizontal: 16,
+    marginTop: 8,
   },
   unreadBanner: {
     flexDirection: "row",

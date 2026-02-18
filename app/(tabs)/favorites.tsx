@@ -289,10 +289,15 @@ const FavoritesScreen: React.FC = () => {
     <EmptyState
       icon="heart-outline"
       title="No Favorites Yet"
-      description="Start exploring and tap the heart icon to save your favorite food spots"
+      description={
+        isOnline
+          ? "Save spots you love to build your quick-access list."
+          : "You're offline. Reconnect to sync favorites and find new spots."
+      }
       action={{
-        label: "Explore Food Spots",
-        onPress: () => navigateToTab("/(tabs)/map"),
+        label: isOnline ? "Explore Food Spots" : "Retry Sync",
+        onPress: () =>
+          isOnline ? navigateToTab("/(tabs)/map") : refreshFavorites(),
       }}
     />
   );

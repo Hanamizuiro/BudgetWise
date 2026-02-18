@@ -1,4 +1,9 @@
-import { ThemedCard, ThemedSwitch, ThemedText } from "@/components/ui/ThemedComponents";
+import {
+  ThemedCard,
+  ThemedRadioGroup,
+  ThemedSwitch,
+  ThemedText,
+} from "@/components/ui/ThemedComponents";
 import { NotificationPreferences } from "@/services/notificationService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
@@ -9,6 +14,7 @@ import Animated, { FadeInDown } from "react-native-reanimated";
 interface NotificationsSectionProps {
   preferences: NotificationPreferences;
   onPreferenceChange: (key: keyof NotificationPreferences, value: boolean) => void;
+  onDigestModeChange: (mode: NotificationPreferences["digestMode"]) => void;
   pushSupported: boolean;
   loading: boolean;
 }
@@ -16,7 +22,8 @@ interface NotificationsSectionProps {
 export default function NotificationsSection({
   preferences,
   onPreferenceChange,
-  pushSupported,
+  onDigestModeChange,
+  pushSupported: _pushSupported,
   loading,
 }: NotificationsSectionProps) {
   const { theme } = useTheme();
@@ -46,10 +53,10 @@ export default function NotificationsSection({
             </View>
             <View style={styles.settingContent}>
               <ThemedText variant="body" weight="medium">
-                Price Change Alerts
+                Price Increase Alerts
               </ThemedText>
               <ThemedText variant="small" color="secondary">
-                Get notified when prices change
+                Notify when prices go up
               </ThemedText>
             </View>
           </View>
@@ -62,29 +69,29 @@ export default function NotificationsSection({
 
         <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
-        {/* Favorite Spot Alerts */}
+        {/* Price Drop Alerts */}
         <View style={styles.settingRow}>
           <View style={styles.settingLeft}>
             <View
               style={[
                 styles.iconCircle,
-                { backgroundColor: colors.errorBackground },
+                { backgroundColor: colors.successBackground },
               ]}
             >
-              <Ionicons name="heart" size={20} color={colors.error} />
+              <Ionicons name="trending-down" size={20} color={colors.success} />
             </View>
             <View style={styles.settingContent}>
               <ThemedText variant="body" weight="medium">
-                Favorite Spot Updates
+                Price Drop Alerts
               </ThemedText>
               <ThemedText variant="small" color="secondary">
-                General updates from your favorite spots
+                Notify when prices go down
               </ThemedText>
             </View>
           </View>
           <ThemedSwitch
-            value={preferences.favoriteSpotAlerts}
-            onValueChange={(v) => onPreferenceChange("favoriteSpotAlerts", v)}
+            value={preferences.priceDropAlerts}
+            onValueChange={(v) => onPreferenceChange("priceDropAlerts", v)}
             disabled={loading}
           />
         </View>
@@ -107,7 +114,7 @@ export default function NotificationsSection({
                 New Menu Items
               </ThemedText>
               <ThemedText variant="small" color="secondary">
-                When your favorite spots add new food
+                When spots add new food
               </ThemedText>
             </View>
           </View>
@@ -146,6 +153,75 @@ export default function NotificationsSection({
             disabled={loading}
           />
         </View>
+
+        <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+        {/* Review replies */}
+        <View style={styles.settingRow}>
+          <View style={styles.settingLeft}>
+            <View
+              style={[
+                styles.iconCircle,
+                { backgroundColor: colors.infoBackground },
+              ]}
+            >
+              <Ionicons name="chatbubble-ellipses" size={20} color={colors.info} />
+            </View>
+            <View style={styles.settingContent}>
+              <ThemedText variant="body" weight="medium">
+                Review Replies
+              </ThemedText>
+              <ThemedText variant="small" color="secondary">
+                Notify when owners reply to your reviews
+              </ThemedText>
+            </View>
+          </View>
+          <ThemedSwitch
+            value={preferences.reviewReplies}
+            onValueChange={(v) => onPreferenceChange("reviewReplies", v)}
+            disabled={loading}
+          />
+        </View>
+      </ThemedCard>
+
+      <ThemedCard variant="default" style={styles.card}>
+        <View style={styles.digestHeader}>
+          <View style={[styles.iconCircle, { backgroundColor: colors.primary + "1A" }]}>
+            <Ionicons name="notifications" size={20} color={colors.primary} />
+          </View>
+          <View style={styles.settingContent}>
+            <ThemedText variant="body" weight="medium">
+              Digest Mode
+            </ThemedText>
+            <ThemedText variant="small" color="secondary">
+              Reduce notification churn with scheduled delivery
+            </ThemedText>
+          </View>
+        </View>
+        <ThemedRadioGroup
+          value={preferences.digestMode}
+          onValueChange={(value) =>
+            onDigestModeChange(value as NotificationPreferences["digestMode"])
+          }
+          disabled={loading}
+          options={[
+            {
+              value: "instant",
+              label: "Instant",
+              description: "Send notifications immediately",
+            },
+            {
+              value: "daily",
+              label: "Daily Digest",
+              description: "Batch notifications roughly once per day",
+            },
+            {
+              value: "weekly",
+              label: "Weekly Digest",
+              description: "Batch notifications roughly once per week",
+            },
+          ]}
+        />
       </ThemedCard>
     </Animated.View>
   );
@@ -162,6 +238,7 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: 16,
     overflow: "hidden",
+    marginBottom: 12,
   },
   settingRow: {
     flexDirection: "row",
@@ -188,5 +265,12 @@ const styles = StyleSheet.create({
   divider: {
     height: 1,
     marginLeft: 68,
+  },
+  digestHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 12,
   },
 });

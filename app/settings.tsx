@@ -73,6 +73,7 @@ export default function SettingsScreen() {
   const { mapStyle: currentMapStyle, setMapStyle } = useAppSettingsStore();
   const [notifPrefs, setNotifPrefs] = useState<NotificationPreferences>({
     priceChangeAlerts: true,
+    priceDropAlerts: true,
     priceDropOnly: false,
     minPriceChangePercent: 5.0,
     favoriteSpotAlerts: true,
@@ -80,6 +81,7 @@ export default function SettingsScreen() {
     newRestaurantAlerts: true,
     promotionAlerts: true,
     reviewReplies: true,
+    digestMode: "instant",
     quietHoursStart: null,
     quietHoursEnd: null,
   });
@@ -122,21 +124,43 @@ export default function SettingsScreen() {
   const handleNotifPrefChange = useCallback(
     async (key: keyof NotificationPreferences, value: boolean) => {
       if (!user) return;
+      const prevValue = notifPrefs[key];
       setNotifPrefs((prev) => ({ ...prev, [key]: value }));
       try {
         const success = await updateNotificationPreferences(user.id, {
           [key]: value,
         });
         if (!success) {
-          setNotifPrefs((prev) => ({ ...prev, [key]: !value }));
+          setNotifPrefs((prev) => ({ ...prev, [key]: prevValue }));
           showToast({ message: "Failed to update preference", type: "error" });
         }
       } catch (_error) {
-        setNotifPrefs((prev) => ({ ...prev, [key]: !value }));
+        setNotifPrefs((prev) => ({ ...prev, [key]: prevValue }));
         showToast({ message: "Failed to update preference", type: "error" });
       }
     },
-    [user, showToast],
+    [notifPrefs, user, showToast],
+  );
+
+  const handleDigestModeChange = useCallback(
+    async (mode: NotificationPreferences["digestMode"]) => {
+      if (!user) return;
+      const prevMode = notifPrefs.digestMode;
+      setNotifPrefs((prev) => ({ ...prev, digestMode: mode }));
+      try {
+        const success = await updateNotificationPreferences(user.id, {
+          digestMode: mode,
+        });
+        if (!success) {
+          setNotifPrefs((prev) => ({ ...prev, digestMode: prevMode }));
+          showToast({ message: "Failed to update digest mode", type: "error" });
+        }
+      } catch (_error) {
+        setNotifPrefs((prev) => ({ ...prev, digestMode: prevMode }));
+        showToast({ message: "Failed to update digest mode", type: "error" });
+      }
+    },
+    [notifPrefs.digestMode, user, showToast],
   );
 
   const handleMapStyleChange = useCallback(
@@ -374,6 +398,7 @@ export default function SettingsScreen() {
         <NotificationsSection
           preferences={notifPrefs}
           onPreferenceChange={handleNotifPrefChange}
+          onDigestModeChange={handleDigestModeChange}
           pushSupported={pushSupported}
           loading={loadingPrefs}
         />

@@ -21,7 +21,8 @@ export interface PushToken {
 }
 
 export interface NotificationPreferences {
-  priceChangeAlerts: boolean;
+  priceChangeAlerts: boolean; // Price increase alerts
+  priceDropAlerts: boolean; // Price drop alerts
   priceDropOnly: boolean; // Only notify on price drops, not increases
   minPriceChangePercent: number; // Minimum % change to notify (default: 5.0)
   favoriteSpotAlerts: boolean;
@@ -29,6 +30,7 @@ export interface NotificationPreferences {
   newRestaurantAlerts: boolean;
   promotionAlerts: boolean;
   reviewReplies: boolean;
+  digestMode: "instant" | "daily" | "weekly";
   quietHoursStart: string | null; // Time format: "HH:MM:SS"
   quietHoursEnd: string | null;
 }
@@ -270,6 +272,7 @@ export async function removePushToken(userId: string): Promise<void> {
 
 const DEFAULT_PREFERENCES: NotificationPreferences = {
   priceChangeAlerts: true,
+  priceDropAlerts: true,
   priceDropOnly: false,
   minPriceChangePercent: 5.0,
   favoriteSpotAlerts: true,
@@ -277,6 +280,7 @@ const DEFAULT_PREFERENCES: NotificationPreferences = {
   newRestaurantAlerts: true,
   promotionAlerts: true,
   reviewReplies: true,
+  digestMode: "instant",
   quietHoursStart: null,
   quietHoursEnd: null,
 };
@@ -300,6 +304,7 @@ export async function getNotificationPreferences(
 
     return {
       priceChangeAlerts: data.price_change_alerts ?? true,
+      priceDropAlerts: data.price_drop_alerts ?? true,
       priceDropOnly: data.price_drop_only ?? false,
       minPriceChangePercent: data.min_price_change_percent ?? 5.0,
       favoriteSpotAlerts: data.favorite_spot_alerts ?? true,
@@ -307,6 +312,10 @@ export async function getNotificationPreferences(
       newRestaurantAlerts: data.new_restaurant_alerts ?? true,
       promotionAlerts: data.promotion_alerts ?? true,
       reviewReplies: data.review_replies ?? true,
+      digestMode:
+        data.digest_mode === "daily" || data.digest_mode === "weekly"
+          ? data.digest_mode
+          : "instant",
       quietHoursStart: data.quiet_hours_start ?? null,
       quietHoursEnd: data.quiet_hours_end ?? null,
     };
@@ -330,6 +339,7 @@ export async function updateNotificationPreferences(
         {
           user_id: userId,
           price_change_alerts: preferences.priceChangeAlerts,
+          price_drop_alerts: preferences.priceDropAlerts,
           price_drop_only: preferences.priceDropOnly,
           min_price_change_percent: preferences.minPriceChangePercent,
           favorite_spot_alerts: preferences.favoriteSpotAlerts,
@@ -337,6 +347,7 @@ export async function updateNotificationPreferences(
           new_restaurant_alerts: preferences.newRestaurantAlerts,
           promotion_alerts: preferences.promotionAlerts,
           review_replies: preferences.reviewReplies,
+          digest_mode: preferences.digestMode,
           quiet_hours_start: preferences.quietHoursStart,
           quiet_hours_end: preferences.quietHoursEnd,
           updated_at: new Date().toISOString(),
@@ -409,7 +420,18 @@ const shouldIncludeNotification = (
 ): boolean => {
   switch (item.notificationType) {
     case "price_change": {
-      if (!preferences.priceChangeAlerts) return false;
+      const isDrop = item.changeType === "decrease";
+      const isIncrease = item.changeType === "increase";
+      if (isDrop && !preferences.priceDropAlerts) return false;
+      if (isIncrease && !preferences.priceChangeAlerts) return false;
+      if (
+        !isDrop &&
+        !isIncrease &&
+        !preferences.priceChangeAlerts &&
+        !preferences.priceDropAlerts
+      ) {
+        return false;
+      }
       if (
         preferences.priceDropOnly &&
         item.changeType &&
@@ -536,9 +558,39 @@ export async function getUserNotifications(
       } as UserNotification;
     });
 
-    return normalized.filter((item) =>
+    const byPreferences = normalized.filter((item) =>
       shouldIncludeNotification(item, preferences),
     );
+
+    if (preferences.digestMode === "instant") {
+      return byPreferences;
+    }
+
+    // Digest mode reduces notification churn in-app by keeping only the latest
+    // notification per category + store within the digest window.
+    const digestWindowMs =
+      preferences.digestMode === "weekly"
+        ? 7 * 24 * 60 * 60 * 1000
+        : 24 * 60 * 60 * 1000;
+    const digestThreshold = Date.now() - digestWindowMs;
+    const recent = byPreferences.filter((item) => {
+      const timestamp = new Date(item.createdAt).getTime();
+      return Number.isFinite(timestamp) && timestamp >= digestThreshold;
+    });
+
+    const dedupedMap = new Map<string, UserNotification>();
+    for (const item of recent) {
+      const key = `${item.notificationType}:${item.restaurantId || "unknown"}`;
+      if (!dedupedMap.has(key)) {
+        dedupedMap.set(key, item);
+      }
+    }
+
+    return Array.from(dedupedMap.values()).sort((a, b) => {
+      return (
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+    });
   } catch (error) {
     logger.error("[Notifications] Error fetching notifications:", error);
     return [];

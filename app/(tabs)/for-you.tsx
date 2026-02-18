@@ -6,6 +6,7 @@ import SpotRecommendationSectionComponent from "@/components/features/recommenda
 import RestaurantDetailScreen from "@/components/features/restaurant/RestaurantDetailScreen";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useAuth } from "@/contexts/AuthContext";
+import { useRenderProfiler } from "@/hooks/useRenderProfiler";
 import { useMenuRecommendations } from "@/hooks/useMenuRecommendations";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useStoreUpdates } from "@/hooks/useStoreUpdates";
@@ -40,7 +41,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { FlashList, ListRenderItem } from "@shopify/flash-list";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     Dimensions,
     Modal,
@@ -83,6 +84,56 @@ const RecommendedScreen: React.FC = () => {
   );
   const [loadingSections, setLoadingSections] = useState<Set<string>>(
     new Set(),
+  );
+  const {
+    sections: forYouSections,
+    isLoading: isSectionsLoading,
+    refresh: refreshSections,
+  } = useMenuRecommendations(user?.id);
+  useRenderProfiler("ForYouScreen");
+
+  const invalidateExpandedCacheForTable = useCallback(
+    (tableName?: string) => {
+      if (!tableName) {
+        setSectionFullData({});
+        return;
+      }
+
+      const affectsMenuSections =
+        tableName === "menu_items" ||
+        tableName === "menu_item_variants" ||
+        tableName === "menu_sections";
+      const affectsSpotSections =
+        tableName === "dining_spots" || tableName === "reviews";
+
+      if (!affectsMenuSections && !affectsSpotSections) {
+        return;
+      }
+
+      setSectionFullData((prev) => {
+        const next = { ...prev };
+        const titlesToInvalidate = new Set(
+          forYouSections
+            .filter((section) => {
+              if (affectsMenuSections && section.type === "menu") return true;
+              if (affectsSpotSections && section.type === "spot") return true;
+              return false;
+            })
+            .map((section) => section.data.title),
+        );
+
+        let didChange = false;
+        titlesToInvalidate.forEach((title) => {
+          if (title in next) {
+            delete next[title];
+            didChange = true;
+          }
+        });
+
+        return didChange ? next : prev;
+      });
+    },
+    [forYouSections],
   );
 
   const handleToggleSection = useCallback(
@@ -176,12 +227,6 @@ const RecommendedScreen: React.FC = () => {
   }, [handleToggleSection]);
 
   const {
-    sections: forYouSections,
-    isLoading: isSectionsLoading,
-    refresh: refreshSections,
-  } = useMenuRecommendations(user?.id);
-
-  const {
     updates: storeUpdates,
     showModal: showUpdatesModal,
     setShowModal: setShowUpdatesModal,
@@ -259,17 +304,26 @@ const RecommendedScreen: React.FC = () => {
 
   useEffect(() => {
     if (!user) return;
-    const spotsChannel = subscribeToDiningSpotsChanges(() => scheduleRefresh());
-    const reviewsChannel = subscribeToReviewsChanges(() => scheduleRefresh());
-    const menuItemsChannel = subscribeToMenuItemsChanges(() =>
-      scheduleRefresh(),
-    );
-    const menuSectionsChannel = subscribeToMenuCategoriesChanges(() =>
-      scheduleRefresh(),
-    );
-    const menuVariantsChannel = subscribeToMenuItemVariantsChanges(() =>
-      scheduleRefresh(),
-    );
+    const spotsChannel = subscribeToDiningSpotsChanges((payload) => {
+      invalidateExpandedCacheForTable(payload.table);
+      scheduleRefresh();
+    });
+    const reviewsChannel = subscribeToReviewsChanges((payload) => {
+      invalidateExpandedCacheForTable(payload.table);
+      scheduleRefresh();
+    });
+    const menuItemsChannel = subscribeToMenuItemsChanges((payload) => {
+      invalidateExpandedCacheForTable(payload.table);
+      scheduleRefresh();
+    });
+    const menuSectionsChannel = subscribeToMenuCategoriesChanges((payload) => {
+      invalidateExpandedCacheForTable(payload.table);
+      scheduleRefresh();
+    });
+    const menuVariantsChannel = subscribeToMenuItemVariantsChanges((payload) => {
+      invalidateExpandedCacheForTable(payload.table);
+      scheduleRefresh();
+    });
     realtimeChannelsRef.current = [
       spotsChannel,
       reviewsChannel,
@@ -286,7 +340,7 @@ const RecommendedScreen: React.FC = () => {
       }
       realtimeChannelsRef.current = [];
     };
-  }, [scheduleRefresh, user]);
+  }, [invalidateExpandedCacheForTable, scheduleRefresh, user]);
 
   const handleMenuItemPress = useCallback(
     async (item: MenuItem, spotId: string, _spotName: string) => {
@@ -328,28 +382,49 @@ const RecommendedScreen: React.FC = () => {
   );
 
   // Modern Header Component - Adopted from old-foryou.ts editorial style
-  const StickyHeader = () => (
-    <View style={[styles.header, { backgroundColor: theme.colors.background, borderBottomColor: theme.colors.border }]}>
+  const headerComponent = useMemo(
+    () => (
+      <View
+        style={[
+          styles.header,
+          {
+            backgroundColor: theme.colors.background,
+            borderBottomColor: theme.colors.border,
+          },
+        ]}
+      >
         <View style={styles.headerContent}>
-            <View style={{ flex: 1 }}>
-                <Text style={[styles.headerTitle, { color: theme.colors.text }]}>
-                    {hasPreferences ? "For You" : "Discover"}
-                </Text>
-                <Text style={[styles.headerSubtitle, { color: theme.colors.textSecondary }]}>
-                    {hasPreferences ? "Based on your preferences" : "Explore local favorites"}
-                </Text>
-            </View>
-            {user && (
-                <SimplePressable
-                    onPress={() => router.push("/(tabs)/preferences")}
-                    style={[styles.editButton, { backgroundColor: theme.colors.surface }]}
-                >
-                    <Ionicons name="options-outline" size={20} color={theme.colors.primary} />
-                    <Text style={[styles.editButtonText, { color: theme.colors.primary }]}>Edit</Text>
-                </SimplePressable>
-            )}
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.headerTitle, { color: theme.colors.text }]}>
+              {hasPreferences ? "For You" : "Discover"}
+            </Text>
+            <Text
+              style={[styles.headerSubtitle, { color: theme.colors.textSecondary }]}
+            >
+              {hasPreferences
+                ? "Based on your preferences"
+                : "Explore local favorites"}
+            </Text>
+          </View>
+          {user ? (
+            <SimplePressable
+              onPress={() => router.push("/(tabs)/preferences")}
+              style={[styles.editButton, { backgroundColor: theme.colors.surface }]}
+            >
+              <Ionicons
+                name="options-outline"
+                size={20}
+                color={theme.colors.primary}
+              />
+              <Text style={[styles.editButtonText, { color: theme.colors.primary }]}>
+                Edit
+              </Text>
+            </SimplePressable>
+          ) : null}
         </View>
-    </View>
+      </View>
+    ),
+    [hasPreferences, router, theme.colors, user],
   );
 
   const renderSectionItem: ListRenderItem<ForYouSection> = useCallback(({ item }) => {
@@ -380,15 +455,21 @@ const RecommendedScreen: React.FC = () => {
     );
   }, [expandedSections, loadingSections, sectionFullData, handleMenuItemPress, handleToggleMenuSection, handleSpotPress, handleToggleSpotSection]);
 
+  // Filter out empty sections
+  const visibleSections = useMemo(
+    () =>
+      forYouSections.filter((section) => section.data.recommendations?.length > 0),
+    [forYouSections],
+  );
+
+  const sectionKeyExtractor = useCallback(
+    (item: ForYouSection) => `${item.type}-${item.data.title}`,
+    [],
+  );
 
   if (isSectionsLoading && forYouSections.length === 0) {
     return <ForYouSkeleton />;
   }
-
-  // Filter out empty sections
-  const visibleSections = forYouSections.filter(
-      (section) => section.data.recommendations?.length > 0
-  );
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
@@ -397,9 +478,9 @@ const RecommendedScreen: React.FC = () => {
         renderItem={renderSectionItem}
         estimatedItemSize={200}
         drawDistance={700}
-        keyExtractor={(item) => `${item.type}-${item.data.title}`}
+        keyExtractor={sectionKeyExtractor}
         contentContainerStyle={styles.listContent}
-        ListHeaderComponent={<StickyHeader />}
+        ListHeaderComponent={headerComponent}
         ListEmptyComponent={
             <EmptyState
                 icon="restaurant-outline"
