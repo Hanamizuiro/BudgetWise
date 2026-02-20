@@ -285,6 +285,9 @@ const MapScreen: React.FC = () => {
   const realtimeRefreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
+  const maxBudgetRef = useRef<number | undefined>(undefined);
+  const lastRealtimeRefreshAtRef = useRef(0);
+  const lastMapBearingRef = useRef(0);
   const userLocationRef = useRef<{ latitude: number; longitude: number }>({
     latitude: BSU_COORDINATES[1],
     longitude: BSU_COORDINATES[0],
@@ -1370,6 +1373,10 @@ const MapScreen: React.FC = () => {
     }
   }, [debouncedBudget]);
 
+  useEffect(() => {
+    maxBudgetRef.current = maxBudget;
+  }, [maxBudget]);
+
   // Fetch data based on budget changes
   // Note: Using userLocationRef instead of userLocation state to avoid refetching on every location update
   const fetchSpots = useCallback(async (forceFresh: boolean = false) => {
@@ -1459,11 +1466,12 @@ const MapScreen: React.FC = () => {
     logger.log("[Map] Setting up real-time subscriptions");
     const shouldIncludeDiningSpot = (spot: DiningSpot) => {
       if (spot.is_visible === false) return false;
-      if (maxBudget && maxBudget > 0) {
+      const currentMaxBudget = maxBudgetRef.current;
+      if (currentMaxBudget && currentMaxBudget > 0) {
         return (
           spot.min_price !== null &&
           spot.min_price !== undefined &&
-          spot.min_price <= maxBudget
+          spot.min_price <= currentMaxBudget
         );
       }
       return true;
@@ -1628,6 +1636,11 @@ const MapScreen: React.FC = () => {
     };
 
     const scheduleRealtimeRefresh = () => {
+      const now = Date.now();
+      if (now - lastRealtimeRefreshAtRef.current < 1200) {
+        return;
+      }
+      lastRealtimeRefreshAtRef.current = now;
       if (realtimeRefreshTimeoutRef.current) {
         clearTimeout(realtimeRefreshTimeoutRef.current);
       }
@@ -1700,7 +1713,7 @@ const MapScreen: React.FC = () => {
       });
       realtimeChannelsRef.current = [];
     };
-  }, [maxBudget, normalizeDietaryFilterTag]); // Re-subscribe when base budget dataset changes
+  }, [normalizeDietaryFilterTag]);
 
   // **OPTIMIZED: Ultra-responsive marker press handler**
   const handleMarkerPress = useCallback(
@@ -2528,7 +2541,14 @@ const MapScreen: React.FC = () => {
         }) => {
           if (event?.properties?.heading !== undefined) {
             const bearing = event.properties.heading;
-            setMapBearing(bearing);
+            const prevBearing = lastMapBearingRef.current;
+            const normalizedDiff = Math.abs(
+              ((bearing - prevBearing + 540) % 360) - 180,
+            );
+            if (normalizedDiff >= 1) {
+              lastMapBearingRef.current = bearing;
+              setMapBearing(bearing);
+            }
             // Animate compass rotation (negative to counter-rotate)
             RNAnimated.timing(compassRotation, {
               toValue: -bearing,
