@@ -23,6 +23,7 @@ import {
   SpotSubmission,
 } from "@/services/spotSubmissionService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { formatPickupSchedule } from "@/utils/pickupDateTime";
 import { logger } from "@/utils/logger";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
@@ -43,6 +44,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 type RestaurantData = SpotSubmission | DiningSpot;
 type StatusFilter = PickupOrderStatus | "all";
+type ActionTone = "success" | "danger" | "primary";
 
 const STATUS_FILTERS: StatusFilter[] = [
   "all",
@@ -69,12 +71,16 @@ export default function OwnerPickupOrdersScreen() {
   const styles = useMemo(() => createStyles(theme), [theme]);
   const { showToast } = useToast();
   const router = useRouter();
-  const params = useLocalSearchParams<{ adminMode?: string; restaurantId?: string }>();
+  const params = useLocalSearchParams<{
+    adminMode?: string;
+    restaurantId?: string;
+    focusOrderId?: string;
+  }>();
   const isAdminMode = params.adminMode === "true";
 
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isSaving, setIsSaving] = useState<string | null>(null);
+  const [activeActionKey, setActiveActionKey] = useState<string | null>(null);
   const [restaurant, setRestaurant] = useState<RestaurantData | null>(null);
   const [orders, setOrders] = useState<OwnerPickupOrder[]>([]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -82,13 +88,15 @@ export default function OwnerPickupOrdersScreen() {
     {},
   );
   const pickupOrdersChannelRef = useRef<RealtimeChannel | null>(null);
+  const scrollViewRef = useRef<ScrollView>(null);
+  const orderPositionsRef = useRef<Record<string, number>>({});
   const isRealtimeRefreshInProgressRef = useRef(false);
   const hasPendingRealtimeRefreshRef = useRef(false);
   const statusColors: Record<PickupOrderStatus, string> = useMemo(
     () => ({
       pending: colors.warning || "#FF9800",
       accepted: colors.info || colors.primary,
-      ready: colors.secondary || "#9C27B0",
+      ready: colors.primaryDark || colors.primary,
       completed: colors.success || "#4CAF50",
       denied: colors.error || "#F44336",
       cancelled: colors.textSecondary || "#9E9E9E",
@@ -223,17 +231,48 @@ export default function OwnerPickupOrdersScreen() {
     await loadData();
   };
 
+  const getActionKey = useCallback(
+    (orderId: string, action: string) => `${orderId}:${action}`,
+    [],
+  );
+
+  const isActionLoading = useCallback(
+    (orderId: string, action: string) =>
+      activeActionKey === getActionKey(orderId, action),
+    [activeActionKey, getActionKey],
+  );
+
+  const focusedOrderId =
+    typeof params.focusOrderId === "string" ? params.focusOrderId : undefined;
+
+  useEffect(() => {
+    if (!focusedOrderId || orders.length === 0) return;
+    const orderExists = orders.some((order) => order.id === focusedOrderId);
+    if (!orderExists) return;
+
+    const y = orderPositionsRef.current[focusedOrderId];
+    if (typeof y !== "number") return;
+
+    const timer = setTimeout(() => {
+      scrollViewRef.current?.scrollTo({ y: Math.max(y - 18, 0), animated: true });
+    }, 180);
+
+    return () => clearTimeout(timer);
+  }, [focusedOrderId, orders]);
+
   const applyOrderUpdate = async (orderId: string, payload: {
     status?: PickupOrderStatus;
     ownerNotes?: string;
+    actionKey?: string;
   }) => {
-    setIsSaving(orderId);
+    const actionKey = getActionKey(orderId, payload.actionKey || "update");
+    setActiveActionKey(actionKey);
     const result = await updateOwnerPickupOrder({
       orderId,
       status: payload.status,
       ownerNotes: payload.ownerNotes,
     });
-    setIsSaving(null);
+    setActiveActionKey(null);
 
     if (!result.success) {
       showToast({
@@ -253,55 +292,134 @@ export default function OwnerPickupOrdersScreen() {
   };
 
   const renderActionButtons = (order: OwnerPickupOrder) => {
-    const loading = isSaving === order.id;
+    const accepting = isActionLoading(order.id, "accept");
+    const denying = isActionLoading(order.id, "deny");
+    const markingReady = isActionLoading(order.id, "ready");
+    const markingCompleted = isActionLoading(order.id, "completed");
+
+    const getActionTone = (tone: ActionTone) => {
+      if (tone === "success") {
+        return {
+          background: colors.success || "#43A047",
+          border: colors.successDark || colors.success || "#2E7D32",
+        };
+      }
+      if (tone === "danger") {
+        return {
+          background: colors.error || "#E53935",
+          border: colors.errorDark || colors.error || "#C62828",
+        };
+      }
+      return {
+        background: colors.primary,
+        border: colors.primaryDark || colors.primary,
+      };
+    };
 
     if (order.status === "pending") {
+      const acceptTone = getActionTone("success");
+      const denyTone = getActionTone("danger");
       return (
         <View style={styles.actionsRow}>
           <SimplePressable
-            style={[styles.actionBtn, { backgroundColor: colors.success || "#4CAF50" }]}
-            onPress={() => applyOrderUpdate(order.id, { status: "accepted" })}
-            disabled={loading}
+            style={[
+              styles.actionBtnPremium,
+              {
+                backgroundColor: acceptTone.background,
+                borderColor: acceptTone.border,
+                opacity: accepting ? 0.7 : 1,
+              },
+            ]}
+            onPress={() =>
+              applyOrderUpdate(order.id, {
+                status: "accepted",
+                actionKey: "accept",
+              })
+            }
+            disabled={accepting}
           >
-            <Text style={styles.actionBtnText}>Accept</Text>
+            <Ionicons name="checkmark-circle-outline" size={16} color={theme.colors.textInverse} />
+            <Text style={styles.actionBtnText}>{accepting ? "Accepting..." : "Accept"}</Text>
           </SimplePressable>
           <SimplePressable
-            style={[styles.actionBtn, { backgroundColor: colors.error || "#F44336" }]}
-            onPress={() => applyOrderUpdate(order.id, { status: "denied" })}
-            disabled={loading}
+            style={[
+              styles.actionBtnPremium,
+              {
+                backgroundColor: denyTone.background,
+                borderColor: denyTone.border,
+                opacity: denying ? 0.7 : 1,
+              },
+            ]}
+            onPress={() =>
+              applyOrderUpdate(order.id, {
+                status: "denied",
+                actionKey: "deny",
+              })
+            }
+            disabled={denying}
           >
-            <Text style={styles.actionBtnText}>Deny</Text>
+            <Ionicons name="close-circle-outline" size={16} color={theme.colors.textInverse} />
+            <Text style={styles.actionBtnText}>{denying ? "Denying..." : "Deny"}</Text>
           </SimplePressable>
         </View>
       );
     }
 
     if (order.status === "accepted") {
+      const readyTone = getActionTone("primary");
       return (
         <View style={styles.actionsRow}>
           <SimplePressable
             style={[
-              styles.actionBtnWide,
-              { backgroundColor: colors.secondary || colors.primary },
+              styles.actionBtnPremiumWide,
+              {
+                backgroundColor: readyTone.background,
+                borderColor: readyTone.border,
+                opacity: markingReady ? 0.7 : 1,
+              },
             ]}
-            onPress={() => applyOrderUpdate(order.id, { status: "ready" })}
-            disabled={loading}
+            onPress={() =>
+              applyOrderUpdate(order.id, {
+                status: "ready",
+                actionKey: "ready",
+              })
+            }
+            disabled={markingReady}
           >
-            <Text style={styles.actionBtnText}>Mark Ready</Text>
+            <Ionicons name="time-outline" size={16} color={theme.colors.textInverse} />
+            <Text style={styles.actionBtnText}>
+              {markingReady ? "Updating..." : "Mark Ready"}
+            </Text>
           </SimplePressable>
         </View>
       );
     }
 
     if (order.status === "ready") {
+      const completeTone = getActionTone("success");
       return (
         <View style={styles.actionsRow}>
           <SimplePressable
-            style={[styles.actionBtnWide, { backgroundColor: colors.success || "#4CAF50" }]}
-            onPress={() => applyOrderUpdate(order.id, { status: "completed" })}
-            disabled={loading}
+            style={[
+              styles.actionBtnPremiumWide,
+              {
+                backgroundColor: completeTone.background,
+                borderColor: completeTone.border,
+                opacity: markingCompleted ? 0.7 : 1,
+              },
+            ]}
+            onPress={() =>
+              applyOrderUpdate(order.id, {
+                status: "completed",
+                actionKey: "completed",
+              })
+            }
+            disabled={markingCompleted}
           >
-            <Text style={styles.actionBtnText}>Mark Completed</Text>
+            <Ionicons name="checkmark-done-outline" size={16} color={theme.colors.textInverse} />
+            <Text style={styles.actionBtnText}>
+              {markingCompleted ? "Updating..." : "Mark Completed"}
+            </Text>
           </SimplePressable>
         </View>
       );
@@ -334,6 +452,7 @@ export default function OwnerPickupOrdersScreen() {
       </View>
 
       <ScrollView
+        ref={scrollViewRef}
         contentContainerStyle={styles.content}
         refreshControl={
           <RefreshControl
@@ -353,7 +472,7 @@ export default function OwnerPickupOrdersScreen() {
                   styles.filterChip,
                   {
                     borderColor: isActive ? colors.primary : colors.border,
-                    backgroundColor: isActive ? colors.primary + "22" : colors.surface,
+                    backgroundColor: isActive ? colors.primary : colors.surface,
                   },
                 ]}
                 onPress={() => setStatusFilter(filter)}
@@ -361,7 +480,7 @@ export default function OwnerPickupOrdersScreen() {
                 <Text
                   style={[
                     styles.filterChipText,
-                    { color: isActive ? colors.primary : colors.textSecondary },
+                    { color: isActive ? colors.textInverse : colors.textSecondary },
                   ]}
                 >
                   {filter === "all" ? "All" : filter}
@@ -382,12 +501,19 @@ export default function OwnerPickupOrdersScreen() {
         ) : (
           orders.map((order) => {
             const statusColor = statusColors[order.status];
-            const isRowSaving = isSaving === order.id;
+            const isNoteSaving = isActionLoading(order.id, "note");
+            const noteDraft = ownerNotesDrafts[order.id] || "";
+            const originalNote = order.owner_notes || "";
+            const hasUnsavedNoteChanges =
+              noteDraft.trim() !== originalNote.trim();
             const createdAt = format(new Date(order.created_at), "MMM d, h:mm a");
 
             return (
               <View
                 key={order.id}
+                onLayout={(event) => {
+                  orderPositionsRef.current[order.id] = event.nativeEvent.layout.y;
+                }}
                 style={[
                   styles.orderCard,
                   {
@@ -396,6 +522,7 @@ export default function OwnerPickupOrdersScreen() {
                     shadowColor: colors.shadow || "#000",
                     shadowOpacity: theme.isDark ? 0.2 : 0.06,
                   },
+                  focusedOrderId === order.id && styles.focusedOrderCard,
                 ]}
               >
                 <View style={styles.orderTopRow}>
@@ -415,7 +542,7 @@ export default function OwnerPickupOrdersScreen() {
                 </View>
 
                 <Text style={[styles.orderMeta, { color: colors.textSecondary }]}>
-                  Pickup: {order.pickup_date} at {order.pickup_time}
+                  Pickup: {formatPickupSchedule(order.pickup_date, order.pickup_time)}
                 </Text>
                 <Text style={[styles.orderMeta, { color: colors.textSecondary }]}>
                   {order.items_count} items • ₱{Number(order.total_amount).toFixed(2)}
@@ -446,7 +573,7 @@ export default function OwnerPickupOrdersScreen() {
                     styles.ownerNotesInput,
                     { borderColor: colors.border, color: colors.text },
                   ]}
-                  value={ownerNotesDrafts[order.id] || ""}
+                  value={noteDraft}
                   onChangeText={(text) =>
                     setOwnerNotesDrafts((prev) => ({ ...prev, [order.id]: text }))
                   }
@@ -454,21 +581,36 @@ export default function OwnerPickupOrdersScreen() {
                   placeholderTextColor={colors.textSecondary}
                   multiline
                 />
+                {hasUnsavedNoteChanges ? (
+                  <Text style={[styles.unsavedNoteText, { color: colors.warning || colors.primary }]}>
+                    Unsaved owner note changes
+                  </Text>
+                ) : null}
 
                 <View style={styles.actionsRow}>
                   <SimplePressable
                     style={[
-                      styles.actionBtnWide,
-                      { backgroundColor: colors.primary, opacity: isRowSaving ? 0.6 : 1 },
+                      styles.actionBtnPremiumWide,
+                      {
+                        backgroundColor: colors.primary,
+                        borderColor: colors.primaryDark || colors.primary,
+                        opacity: isNoteSaving ? 0.7 : 1,
+                      },
                     ]}
                     onPress={() =>
-                      applyOrderUpdate(order.id, {
-                        ownerNotes: ownerNotesDrafts[order.id] || "",
-                      })
+                      hasUnsavedNoteChanges
+                        ? applyOrderUpdate(order.id, {
+                            ownerNotes: noteDraft,
+                            actionKey: "note",
+                          })
+                        : undefined
                     }
-                    disabled={isRowSaving}
+                    disabled={isNoteSaving || !hasUnsavedNoteChanges}
                   >
-                    <Text style={styles.actionBtnText}>Save Note</Text>
+                    <Ionicons name="document-text-outline" size={16} color={theme.colors.textInverse} />
+                    <Text style={styles.actionBtnText}>
+                      {isNoteSaving ? "Saving..." : "Save Note"}
+                    </Text>
                   </SimplePressable>
                 </View>
 
@@ -563,6 +705,10 @@ const createStyles = (theme: ReturnType<typeof useTheme>["theme"]) =>
       borderWidth: 1,
       borderColor: "transparent",
     },
+    focusedOrderCard: {
+      borderColor: theme.colors.primary,
+      borderWidth: 2,
+    },
     orderTopRow: {
       flexDirection: "row",
       alignItems: "center",
@@ -618,6 +764,11 @@ const createStyles = (theme: ReturnType<typeof useTheme>["theme"]) =>
       textAlignVertical: "top",
       fontSize: 13,
     },
+    unsavedNoteText: {
+      marginTop: 6,
+      fontSize: 12,
+      fontWeight: "600",
+    },
     actionsRow: {
       flexDirection: "row",
       gap: 8,
@@ -634,6 +785,38 @@ const createStyles = (theme: ReturnType<typeof useTheme>["theme"]) =>
       borderRadius: 10,
       paddingVertical: 10,
       alignItems: "center",
+    },
+    actionBtnPremium: {
+      flex: 1,
+      borderRadius: 12,
+      borderWidth: 1,
+      paddingVertical: 11,
+      paddingHorizontal: 10,
+      alignItems: "center",
+      justifyContent: "center",
+      flexDirection: "row",
+      gap: 6,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 3 },
+      shadowOpacity: theme.isDark ? 0.24 : 0.1,
+      shadowRadius: 6,
+      elevation: 2,
+    },
+    actionBtnPremiumWide: {
+      flex: 1,
+      borderRadius: 12,
+      borderWidth: 1,
+      paddingVertical: 11,
+      paddingHorizontal: 12,
+      alignItems: "center",
+      justifyContent: "center",
+      flexDirection: "row",
+      gap: 6,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 3 },
+      shadowOpacity: theme.isDark ? 0.24 : 0.1,
+      shadowRadius: 6,
+      elevation: 2,
     },
     actionBtnText: {
       color: theme.colors.textInverse,

@@ -83,8 +83,41 @@ export async function updateOwnerPickupOrder(params: {
     });
 
     if (error) {
-      logger.error("[OwnerPickup] Failed to update pickup order:", error);
-      return { success: false, message: error.message };
+      const message = error.message || "";
+      const isMissingRpc =
+        message.includes("Could not find the function public.update_pickup_order_owner_action") ||
+        message.includes("function public.update_pickup_order_owner_action") ||
+        message.includes("schema cache");
+
+      if (!isMissingRpc) {
+        logger.error("[OwnerPickup] Failed to update pickup order:", error);
+        return { success: false, message: message || "Update failed" };
+      }
+
+      // Fallback for environments where RPC is not yet migrated: direct row update.
+      const nextValues: {
+        status?: PickupOrderStatus;
+        owner_notes?: string | null;
+      } = {};
+
+      if (params.status) {
+        nextValues.status = params.status;
+      }
+      if (typeof params.ownerNotes === "string") {
+        nextValues.owner_notes = params.ownerNotes.trim() || null;
+      }
+
+      const { error: fallbackError } = await supabase
+        .from("pickup_orders")
+        .update(nextValues)
+        .eq("id", params.orderId);
+
+      if (fallbackError) {
+        logger.error("[OwnerPickup] Fallback update failed:", fallbackError);
+        return { success: false, message: fallbackError.message || "Update failed" };
+      }
+
+      return { success: true };
     }
 
     const row = data?.[0];

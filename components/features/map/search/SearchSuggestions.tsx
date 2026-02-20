@@ -188,8 +188,6 @@ export default function SearchSuggestions({
           maxHeight: SCREEN_HEIGHT * (keyboardVisible ? 0.44 : 0.58),
         },
       ]}
-      onStartShouldSetResponder={() => true}
-      onMoveShouldSetResponder={() => true}
     >
       {/* Search results header - Keep fixed at top */}
       <View
@@ -234,7 +232,7 @@ export default function SearchSuggestions({
         scrollEnabled
         showsVerticalScrollIndicator={true}
         removeClippedSubviews={false}
-        keyboardShouldPersistTaps="handled"
+        keyboardShouldPersistTaps="always"
         nestedScrollEnabled={true}
         renderItem={renderItem}
         keyExtractor={keyExtractor}

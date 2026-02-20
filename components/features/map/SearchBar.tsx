@@ -78,6 +78,13 @@ export default function SearchBar({
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   const isLoadingMoreRef = useRef(false);
   const latestSearchRequestIdRef = useRef(0);
+  const allSpotsById = useMemo(() => {
+    const mapped = new Map<string, UnifiedSpot>();
+    allSpots.forEach((spot) => {
+      mapped.set(spot.id, spot);
+    });
+    return mapped;
+  }, [allSpots]);
   const searchCacheRef = useRef(
     new Map<
       string,
@@ -645,20 +652,49 @@ export default function SearchBar({
     };
   }, [budget, performSearch]);
 
-  // Keep search results in sync with live map data updates.
-  // When spots/menu data changes, clear stale cache and refresh current query.
+  // Keep cache fresh when map data changes without force-refreshing user scroll state.
   useEffect(() => {
     searchCacheRef.current.clear();
+  }, [allSpots]);
 
+  // Soft-sync visible results with latest spot fields to reflect realtime map updates
+  // without resetting list pagination/scroll position.
+  useEffect(() => {
     if (!budget.trim()) return;
 
-    // Re-run search so realtime map/menu updates are reflected immediately.
-    const refreshTimer = setTimeout(() => {
-      performSearch(budget, 0);
-    }, 120);
+    setSuggestions((prev) => {
+      let hasChanges = false;
+      const next = prev.map((result): SearchResult => {
+        if (!result.restaurant?.id) return result;
 
-    return () => clearTimeout(refreshTimer);
-  }, [allSpots, budget, performSearch]);
+        const latestSpot = allSpotsById.get(result.restaurant.id);
+        if (!latestSpot) return result;
+
+        const nextRestaurant = {
+          ...result.restaurant,
+          ...latestSpot,
+          matchReason: result.restaurant.matchReason,
+        } as DiningSpot & { matchReason: string };
+
+        if (
+          nextRestaurant.name === result.restaurant.name &&
+          nextRestaurant.min_price === result.restaurant.min_price &&
+          nextRestaurant.average_rating === result.restaurant.average_rating &&
+          nextRestaurant.is_visible === result.restaurant.is_visible
+        ) {
+          return result;
+        }
+
+        hasChanges = true;
+        return {
+          ...result,
+          restaurant: nextRestaurant,
+        };
+      });
+
+      return hasChanges ? next : prev;
+    });
+  }, [allSpotsById, budget]);
 
   const handleSuggestionPress = async (result: SearchResult) => {
     isSelectingRef.current = true;

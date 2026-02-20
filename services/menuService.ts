@@ -1258,7 +1258,7 @@ export async function updateMenuItemVariant(
       .from("menu_item_variants")
       .update(sanitizedUpdates)
       .eq("id", variantId)
-      .select("*, menu_item:menu_items(dining_spot_id)")
+      .select()
       .single();
 
     if (error) throw error;
@@ -1268,11 +1268,6 @@ export async function updateMenuItemVariant(
     // Clear menu cache for this restaurant
     if (diningSpotId) {
       clearMenuCache(diningSpotId);
-    } else {
-      const menuItemData = data.menu_item as { dining_spot_id: string } | null;
-      if (menuItemData?.dining_spot_id) {
-        clearMenuCache(menuItemData.dining_spot_id);
-      }
     }
 
     logger.log("[MenuService] Updated variant:", data);

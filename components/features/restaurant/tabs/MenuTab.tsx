@@ -24,10 +24,13 @@ import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
 import { RealtimeChannel } from "@supabase/supabase-js";
+import { Picker } from "@react-native-picker/picker";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -55,6 +58,42 @@ type CartLine = {
 };
 
 type KioskStep = 1 | 2 | 3;
+
+const formatPickupDate = (date: Date) => {
+  const year = date.getFullYear();
+  const month = `${date.getMonth() + 1}`.padStart(2, "0");
+  const day = `${date.getDate()}`.padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const formatPickupTime = (date: Date) => {
+  const hour = `${date.getHours()}`.padStart(2, "0");
+  const minute = `${date.getMinutes()}`.padStart(2, "0");
+  return `${hour}:${minute}`;
+};
+
+const formatPickupTimeDisplay = (time24: string) => {
+  const match = time24.match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return time24;
+  const rawHour = Number(match[1]);
+  const minute = match[2];
+  const meridiem = rawHour >= 12 ? "PM" : "AM";
+  const hour12 = rawHour % 12 || 12;
+  return `${hour12}:${minute} ${meridiem}`;
+};
+
+const getRoundedPickupDateTime = (now: Date) => {
+  const rounded = new Date(now);
+  const nextQuarterHour = Math.ceil(rounded.getMinutes() / 15) * 15;
+  rounded.setMinutes(nextQuarterHour, 0, 0);
+  return rounded;
+};
+
+const PICKUP_TIME_OPTIONS = Array.from({ length: 96 }, (_, index) => {
+  const hour = `${Math.floor(index / 4)}`.padStart(2, "0");
+  const minute = `${(index % 4) * 15}`.padStart(2, "0");
+  return `${hour}:${minute}`;
+});
 
 export default function MenuTab({
   restaurantId,
@@ -104,6 +143,7 @@ export default function MenuTab({
   const [pickupAlertVisible, setPickupAlertVisible] = useState(false);
   const [pickupAlertTitle, setPickupAlertTitle] = useState("");
   const [pickupAlertMessage, setPickupAlertMessage] = useState("");
+  const pickupTimeOptions = useMemo(() => PICKUP_TIME_OPTIONS, []);
   const scrollViewRef = useRef<ScrollView>(null);
   const containerRef = useRef<View>(null);
   const itemRefsMap = useRef<Record<string, View | null>>({});
@@ -480,7 +520,11 @@ export default function MenuTab({
   };
 
   const openPickupFlow = () => {
+    const now = new Date();
+    const roundedDateTime = getRoundedPickupDateTime(now);
     setKioskStep(1);
+    setPickupDate(formatPickupDate(roundedDateTime));
+    setPickupTime(formatPickupTime(roundedDateTime));
     setPickupModalVisible(true);
   };
 
@@ -522,7 +566,7 @@ export default function MenuTab({
     if (!dateIsValid || !timeIsValid) {
       showPickupAlert(
         "Pickup Details Required",
-        "Use date format YYYY-MM-DD and time format HH:MM.",
+        "Pickup date and time are required before placing the order.",
       );
       return;
     }
@@ -1114,8 +1158,18 @@ export default function MenuTab({
           transparent
           onRequestClose={() => setPickupModalVisible(false)}
         >
-        <View style={styles.kioskBackdrop}>
+        <KeyboardAvoidingView
+          style={styles.kioskBackdrop}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          keyboardVerticalOffset={Platform.OS === "ios" ? 24 : 0}
+        >
           <View style={[styles.kioskModal, { backgroundColor: kioskPalette.footer, borderColor: kioskPalette.subtleBorder }]}>
+            <ScrollView
+              style={styles.kioskModalScroll}
+              contentContainerStyle={styles.kioskModalScrollContent}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
             <View style={styles.kioskHeader}>
               <Text style={[styles.kioskTitle, { color: theme.colors.text }]}>
                 Pickup Kiosk
@@ -1168,25 +1222,42 @@ export default function MenuTab({
             {kioskStep === 2 && (
               <View style={styles.kioskBody}>
                 <Text style={[styles.kioskFieldLabel, { color: theme.colors.textSecondary }]}>
-                  Pickup Date (YYYY-MM-DD)
+                  Pickup Date
                 </Text>
-                <TextInput
-                  value={pickupDate}
-                  onChangeText={setPickupDate}
-                  placeholder="2026-02-20"
-                  placeholderTextColor={theme.colors.textSecondary}
-                  style={[styles.kioskInput, { borderColor: theme.colors.border, color: theme.colors.text }]}
-                />
+                <View
+                  style={[
+                    styles.kioskStaticField,
+                    { borderColor: theme.colors.border, backgroundColor: kioskPalette.subtle },
+                  ]}
+                >
+                  <Ionicons name="calendar-outline" size={16} color={theme.colors.textSecondary} />
+                  <Text style={[styles.kioskStaticFieldText, { color: theme.colors.text }]}>
+                    {pickupDate}
+                  </Text>
+                </View>
                 <Text style={[styles.kioskFieldLabel, { color: theme.colors.textSecondary }]}>
-                  Pickup Time (HH:MM)
+                  Pickup Time
                 </Text>
-                <TextInput
-                  value={pickupTime}
-                  onChangeText={setPickupTime}
-                  placeholder="14:30"
-                  placeholderTextColor={theme.colors.textSecondary}
-                  style={[styles.kioskInput, { borderColor: theme.colors.border, color: theme.colors.text }]}
-                />
+                <View
+                  style={[
+                    styles.kioskPickerWrapper,
+                    { borderColor: theme.colors.border, backgroundColor: kioskPalette.subtle },
+                  ]}
+                >
+                  <Picker
+                    selectedValue={pickupTime}
+                    onValueChange={(value) => setPickupTime(value)}
+                    style={[styles.kioskPicker, { color: theme.colors.text }]}
+                  >
+                    {pickupTimeOptions.map((timeOption) => (
+                      <Picker.Item
+                        key={timeOption}
+                        label={formatPickupTimeDisplay(timeOption)}
+                        value={timeOption}
+                      />
+                    ))}
+                  </Picker>
+                </View>
                 <Text style={[styles.kioskFieldLabel, { color: theme.colors.textSecondary }]}>
                   Notes (optional)
                 </Text>
@@ -1210,7 +1281,7 @@ export default function MenuTab({
                   {cartItemsCount} items • ₱{cartTotal.toFixed(0)}
                 </Text>
                 <Text style={[styles.kioskConfirmMeta, { color: theme.colors.textSecondary }]}>
-                  {pickupDate || "--"} at {pickupTime || "--"}
+                  {pickupDate || "--"} at {pickupTime ? formatPickupTimeDisplay(pickupTime) : "--"}
                 </Text>
                 {pickupNotes ? (
                   <Text style={[styles.kioskConfirmMeta, { color: theme.colors.textSecondary }]}>
@@ -1265,8 +1336,9 @@ export default function MenuTab({
                 </SimplePressable>
               )}
             </View>
+            </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
         </Modal>
       ) : null}
       <CustomAlert
@@ -1591,6 +1663,13 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 22,
     padding: 16,
     minHeight: 420,
+    maxHeight: "90%",
+  },
+  kioskModalScroll: {
+    flexGrow: 0,
+  },
+  kioskModalScrollContent: {
+    paddingBottom: 8,
   },
   kioskHeader: {
     flexDirection: "row",
@@ -1608,7 +1687,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   kioskBody: {
-    minHeight: 210,
+    minHeight: 180,
     gap: 10,
   },
   kioskEmptyText: {
@@ -1651,6 +1730,28 @@ const styles = StyleSheet.create({
   kioskInputMultiline: {
     minHeight: 82,
     textAlignVertical: "top",
+  },
+  kioskStaticField: {
+    borderWidth: 1,
+    borderRadius: 10,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  kioskStaticFieldText: {
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  kioskPickerWrapper: {
+    borderWidth: 1,
+    borderRadius: 10,
+    overflow: "hidden",
+    minHeight: 44,
+  },
+  kioskPicker: {
+    height: 48,
   },
   kioskConfirmText: {
     fontSize: 18,

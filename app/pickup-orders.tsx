@@ -10,6 +10,7 @@ import {
   unsubscribeChannel,
 } from "@/services/realtimeSync";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { formatPickupSchedule } from "@/utils/pickupDateTime";
 import { Ionicons } from "@expo/vector-icons";
 import { format } from "date-fns";
 import { useRouter } from "expo-router";
@@ -41,7 +42,7 @@ export default function PickupOrdersScreen() {
   const { user } = useAuth();
   const { theme } = useTheme();
   const colors = theme.colors;
-  const styles = useMemo(() => createStyles(), []);
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const router = useRouter();
 
   const [isLoading, setIsLoading] = useState(true);
@@ -158,7 +159,7 @@ export default function PickupOrdersScreen() {
                   styles.filterChip,
                   {
                     borderColor: isActive ? colors.primary : colors.border,
-                    backgroundColor: isActive ? colors.primary + "22" : colors.surface,
+                    backgroundColor: isActive ? colors.primary : colors.surface,
                   },
                 ]}
                 onPress={() => setStatusFilter(filter)}
@@ -166,7 +167,7 @@ export default function PickupOrdersScreen() {
                 <Text
                   style={[
                     styles.filterChipText,
-                    { color: isActive ? colors.primary : colors.textSecondary },
+                    { color: isActive ? colors.textInverse : colors.textSecondary },
                   ]}
                 >
                   {filter === "all" ? "All" : filter}
@@ -189,7 +190,17 @@ export default function PickupOrdersScreen() {
             const statusColor = statusColors[order.status];
             const createdAt = format(new Date(order.created_at), "MMM d, h:mm a");
             return (
-              <View key={order.id} style={[styles.orderCard, { backgroundColor: colors.surface }]}>
+              <View
+                key={order.id}
+                style={[
+                  styles.orderCard,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.border,
+                    shadowColor: colors.shadow || "#000",
+                  },
+                ]}
+              >
                 <View style={styles.orderTopRow}>
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.orderId, { color: colors.text }]}>
@@ -199,7 +210,8 @@ export default function PickupOrdersScreen() {
                       Submitted {createdAt}
                     </Text>
                   </View>
-                  <View style={[styles.statusPill, { backgroundColor: statusColor + "22" }]}>
+                  <View style={[styles.statusPill, { backgroundColor: statusColor + "18", borderColor: statusColor + "55" }]}>
+                    <Ionicons name="time-outline" size={12} color={statusColor} />
                     <Text style={[styles.statusText, { color: statusColor }]}>
                       {order.status.toUpperCase()}
                     </Text>
@@ -207,7 +219,7 @@ export default function PickupOrdersScreen() {
                 </View>
 
                 <Text style={[styles.orderMeta, { color: colors.textSecondary }]}>
-                  Pickup: {order.pickup_date} at {order.pickup_time}
+                  Pickup: {formatPickupSchedule(order.pickup_date, order.pickup_time)}
                 </Text>
                 <Text style={[styles.orderMeta, { color: colors.textSecondary }]}>
                   {order.items_count} items • ₱{Number(order.total_amount).toFixed(2)}
@@ -252,7 +264,7 @@ export default function PickupOrdersScreen() {
   );
 }
 
-const createStyles = () =>
+const createStyles = (theme: ReturnType<typeof useTheme>["theme"]) =>
   StyleSheet.create({
     container: { flex: 1 },
     header: {
@@ -282,7 +294,7 @@ const createStyles = () =>
       borderWidth: 1,
       borderRadius: 999,
       paddingHorizontal: 12,
-      paddingVertical: 7,
+      paddingVertical: 8,
     },
     filterChipText: {
       fontSize: 12,
@@ -307,11 +319,12 @@ const createStyles = () =>
       borderRadius: 14,
       padding: 14,
       marginBottom: 12,
+      borderWidth: 1,
       shadowColor: "#000",
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.06,
-      shadowRadius: 6,
-      elevation: 2,
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: theme.isDark ? 0.22 : 0.08,
+      shadowRadius: 10,
+      elevation: 3,
     },
     orderTopRow: {
       flexDirection: "row",
@@ -324,8 +337,12 @@ const createStyles = () =>
     orderMeta: { fontSize: 12, marginBottom: 2 },
     statusPill: {
       borderRadius: 999,
+      borderWidth: 1,
       paddingHorizontal: 10,
       paddingVertical: 5,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
     },
     statusText: {
       fontSize: 11,

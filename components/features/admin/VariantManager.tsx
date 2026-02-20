@@ -110,7 +110,6 @@ export default function VariantManager({
           name: variantForm.name.trim(),
           price: price,
           size_value: normalizedSizeValue.length > 0 ? normalizedSizeValue : null,
-          is_default: variantForm.isDefault ? undefined : false,
         });
 
         if (variantForm.isDefault) {
@@ -142,10 +141,41 @@ export default function VariantManager({
       onVariantsChange();
     } catch (error) {
       logger.error("[VariantManager] Error saving variant:", error);
+      const resolveVariantErrorMessage = (err: unknown) => {
+        const fallback =
+          "Something went wrong while saving. Please check your connection and try again.";
+        const raw = err instanceof Error ? err.message : "";
+        const lowered = raw.toLowerCase();
+
+        if (!raw) return fallback;
+        if (
+          lowered.includes("duplicate key value") ||
+          lowered.includes("variant_name_unique") ||
+          lowered.includes("variant name already exists")
+        ) {
+          return "A variant with the same name already exists for this item.";
+        }
+        if (
+          lowered.includes("permission denied") ||
+          lowered.includes("row-level security") ||
+          lowered.includes("not allowed")
+        ) {
+          return "You do not have permission to update this variant.";
+        }
+        if (lowered.includes("network") || lowered.includes("fetch")) {
+          return "Network issue detected while saving. Please try again.";
+        }
+        if (lowered.includes("maximum 10 variants")) {
+          return "This item already has the maximum of 10 variants.";
+        }
+
+        return raw;
+      };
+
+      const message = resolveVariantErrorMessage(error);
       showAlert({
         title: "Couldn't Save Variant",
-        message:
-          "Something went wrong while saving. Please check your connection and try again.",
+        message,
       });
     } finally {
       setIsSaving(false);
