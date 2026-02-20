@@ -627,10 +627,37 @@ export const toggleDiningSpotVisibility = async (
   if (offlineError) return offlineError;
 
   try {
+    const { data: currentSpot, error: readError } = await supabase
+      .from("dining_spots")
+      .select("phone, hours")
+      .eq("id", diningSpotId)
+      .maybeSingle();
+
+    if (readError) {
+      logger.error(
+        "[SpotSubmission] Error reading dining spot before visibility update:",
+        readError,
+      );
+      return {
+        success: false,
+        error: readError.message || "Failed to load restaurant details",
+      };
+    }
+
+    const normalizedPhone = currentSpot?.phone
+      ? normalizePhilippinePhone(currentSpot.phone)
+      : null;
+    const normalizedHours =
+      currentSpot?.hours && validateBusinessHours(currentSpot.hours)
+        ? sanitizeInput(currentSpot.hours)
+        : null;
+
     const { data, error } = await supabase
       .from("dining_spots")
       .update({
         is_visible: isVisible,
+        phone: normalizedPhone,
+        hours: normalizedHours,
         updated_at: new Date().toISOString(),
       })
       .eq("id", diningSpotId)
@@ -641,7 +668,9 @@ export const toggleDiningSpotVisibility = async (
       logger.error("[SpotSubmission] Error toggling visibility:", error);
       return {
         success: false,
-        error: error.message || "Failed to update visibility",
+        error:
+          error.message ||
+          "Failed to update visibility. Please check contact fields in Edit Info.",
       };
     }
 

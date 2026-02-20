@@ -193,6 +193,80 @@ export function useMapData(options: UseMapDataOptions): UseMapDataReturn {
   // Real-time synchronization
   useEffect(() => {
     logger.log("[MapData] Setting up real-time subscriptions");
+    const shouldIncludeCampusService = (service: CampusService) => {
+      return service.is_visible !== false;
+    };
+
+    const applyCampusServiceRealtimeChange = (payload: {
+      eventType: "INSERT" | "UPDATE" | "DELETE";
+      new: CampusService | null;
+      old: CampusService | null;
+    }) => {
+      const targetId = payload.new?.id || payload.old?.id;
+      if (!targetId) return;
+
+      setCampusServices((prevServices) => {
+        const existingIndex = prevServices.findIndex(
+          (service) => service.id === targetId,
+        );
+
+        if (payload.eventType === "DELETE") {
+          if (existingIndex === -1) return prevServices;
+          return prevServices.filter((service) => service.id !== targetId);
+        }
+
+        if (!payload.new) return prevServices;
+
+        const existingService =
+          existingIndex >= 0 ? prevServices[existingIndex] : undefined;
+        const mergedService = {
+          ...existingService,
+          ...payload.new,
+        } as CampusService;
+
+        if (!shouldIncludeCampusService(mergedService)) {
+          if (existingIndex === -1) return prevServices;
+          return prevServices.filter((service) => service.id !== targetId);
+        }
+
+        if (existingIndex === -1) {
+          return [mergedService, ...prevServices];
+        }
+
+        const nextServices = [...prevServices];
+        nextServices[existingIndex] = mergedService;
+        return nextServices;
+      });
+
+      setSelectedSpot((prevSpot) => {
+        if (
+          !prevSpot ||
+          prevSpot.id !== targetId ||
+          prevSpot.spot_type !== "campus_service"
+        ) {
+          return prevSpot;
+        }
+
+        if (payload.eventType === "DELETE") {
+          return null;
+        }
+
+        if (!payload.new) return prevSpot;
+
+        const mergedSelectedSpot = {
+          ...prevSpot,
+          ...payload.new,
+          spot_type: "campus_service" as const,
+        };
+
+        if (!shouldIncludeCampusService(mergedSelectedSpot as CampusService)) {
+          return null;
+        }
+
+        return mergedSelectedSpot;
+      });
+    };
+
     const scheduleRefresh = () => {
       if (refreshTimeoutRef.current) {
         clearTimeout(refreshTimeoutRef.current);
@@ -217,6 +291,11 @@ export function useMapData(options: UseMapDataOptions): UseMapDataReturn {
         "[MapData] Campus service changed, refreshing:",
         payload.eventType,
       );
+      applyCampusServiceRealtimeChange({
+        eventType: payload.eventType,
+        new: payload.new as CampusService | null,
+        old: payload.old as CampusService | null,
+      });
       scheduleRefresh();
     });
 

@@ -83,96 +83,126 @@ export default function MenuTab({
   // Real-time sync refs
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
   const menuItemIdsRef = useRef<Set<string>>(new Set());
-
-  const fetchMenu = useCallback(async () => {
-    let isMounted = true;
-
-    try {
-      setLoading(true);
-      // Use offline-enabled function
-      const menu = await getRestaurantMenuOffline(restaurantId);
-
-      if (!isMounted) return;
-      setMenuCategories(menu);
-      menuItemIdsRef.current = new Set(
-        menu.flatMap((category) => category.items.map((item) => item.id)),
-      );
-
-      // Load variants for items that have them - OPTIMIZED: Batch loading
-      const variantsMap: Record<string, MenuItemVariant[]> = {};
-      const defaultSelectionsMap: Record<string, string> = {};
-
-      // Collect all items with variants
-      const itemsWithVariants: { id: string }[] = [];
-      for (const category of menu) {
-        for (const item of category.items) {
-          if (item.has_variants) {
-            itemsWithVariants.push({ id: item.id });
-          }
-        }
-      }
-
-      // Batch load all variants in a single query
-      if (itemsWithVariants.length > 0) {
-        try {
-          const itemIds = itemsWithVariants.map((item) => item.id);
-          const { data: allVariants, error } = await supabase
-            .from("menu_item_variants")
-            .select("*")
-            .in("menu_item_id", itemIds)
-            .order("sort_order", { ascending: true });
-
-          if (error) throw error;
-
-          if (!isMounted) return;
-
-          // Group variants by menu_item_id
-          if (allVariants) {
-            for (const variant of allVariants) {
-              if (!variantsMap[variant.menu_item_id]) {
-                variantsMap[variant.menu_item_id] = [];
-              }
-              variantsMap[variant.menu_item_id].push(variant);
-
-              // Set default selections
-              if (variant.is_default) {
-                defaultSelectionsMap[variant.menu_item_id] = variant.id;
-              }
-            }
-
-            // If no default was set, use first variant
-            for (const itemId in variantsMap) {
-              if (
-                !defaultSelectionsMap[itemId] &&
-                variantsMap[itemId].length > 0
-              ) {
-                defaultSelectionsMap[itemId] = variantsMap[itemId][0].id;
-              }
-            }
-          }
-        } catch (error) {
-          logger.error("[MenuTab] Error loading variants in batch:", error);
-        }
-      }
-
-      if (!isMounted) return;
-      setItemVariants(variantsMap);
-      setSelectedVariants(defaultSelectionsMap);
-    } catch (error) {
-      logger.error("[MenuTab] Error fetching menu:", error);
-    } finally {
-      if (isMounted) {
-        setLoading(false);
-      }
-    }
-
-    return () => {
-      isMounted = false;
-    };
-  }, [restaurantId]);
+  const isMountedRef = useRef(true);
+  const refreshInFlightRef = useRef(false);
+  const refreshQueuedRef = useRef(false);
 
   useEffect(() => {
-    fetchMenu();
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const fetchMenu = useCallback(
+    async ({ showLoader = false }: { showLoader?: boolean } = {}) => {
+      if (refreshInFlightRef.current) {
+        refreshQueuedRef.current = true;
+        return;
+      }
+
+      refreshInFlightRef.current = true;
+      let shouldShowLoader = showLoader;
+
+      try {
+        do {
+          refreshQueuedRef.current = false;
+          if (shouldShowLoader && isMountedRef.current) {
+            setLoading(true);
+          }
+
+          // Use offline-enabled function
+          const menu = await getRestaurantMenuOffline(restaurantId);
+
+          if (!isMountedRef.current) {
+            return;
+          }
+
+          setMenuCategories(menu);
+          menuItemIdsRef.current = new Set(
+            menu.flatMap((category) => category.items.map((item) => item.id)),
+          );
+
+          // Load variants for items that have them - OPTIMIZED: Batch loading
+          const variantsMap: Record<string, MenuItemVariant[]> = {};
+          const defaultSelectionsMap: Record<string, string> = {};
+
+          // Collect all items with variants
+          const itemsWithVariants: { id: string }[] = [];
+          for (const category of menu) {
+            for (const item of category.items) {
+              if (item.has_variants) {
+                itemsWithVariants.push({ id: item.id });
+              }
+            }
+          }
+
+          // Batch load all variants in a single query
+          if (itemsWithVariants.length > 0) {
+            try {
+              const itemIds = itemsWithVariants.map((item) => item.id);
+              const { data: allVariants, error } = await supabase
+                .from("menu_item_variants")
+                .select("*")
+                .in("menu_item_id", itemIds)
+                .order("sort_order", { ascending: true });
+
+              if (error) throw error;
+
+              if (!isMountedRef.current) {
+                return;
+              }
+
+              // Group variants by menu_item_id
+              if (allVariants) {
+                for (const variant of allVariants) {
+                  if (!variantsMap[variant.menu_item_id]) {
+                    variantsMap[variant.menu_item_id] = [];
+                  }
+                  variantsMap[variant.menu_item_id].push(variant);
+
+                  // Set default selections
+                  if (variant.is_default) {
+                    defaultSelectionsMap[variant.menu_item_id] = variant.id;
+                  }
+                }
+
+                // If no default was set, use first variant
+                for (const itemId in variantsMap) {
+                  if (
+                    !defaultSelectionsMap[itemId] &&
+                    variantsMap[itemId].length > 0
+                  ) {
+                    defaultSelectionsMap[itemId] = variantsMap[itemId][0].id;
+                  }
+                }
+              }
+            } catch (error) {
+              logger.error("[MenuTab] Error loading variants in batch:", error);
+            }
+          }
+
+          if (!isMountedRef.current) {
+            return;
+          }
+
+          setItemVariants(variantsMap);
+          setSelectedVariants(defaultSelectionsMap);
+          shouldShowLoader = false;
+        } while (refreshQueuedRef.current);
+      } catch (error) {
+        logger.error("[MenuTab] Error fetching menu:", error);
+      } finally {
+        refreshInFlightRef.current = false;
+        if (isMountedRef.current) {
+          setLoading(false);
+        }
+      }
+    },
+    [restaurantId],
+  );
+
+  useEffect(() => {
+    fetchMenu({ showLoader: true });
   }, [fetchMenu]);
 
   // Auto-scroll to highlighted item after menu loads
@@ -284,34 +314,28 @@ export default function MenuTab({
     );
 
     // Subscribe to menu items changes
-    const menuItemsChannel = subscribeToMenuItemsChanges((payload) => {
-      logger.log(
-        "[MenuTab] Menu item changed, refreshing menu:",
-        payload.eventType,
-      );
-      // Only refresh if the change is for this restaurant
-      const item = (payload.new || payload.old) as {
-        dining_spot_id: string;
-      } | null;
-      if (item && item.dining_spot_id === restaurantId) {
+    const menuItemsChannel = subscribeToMenuItemsChanges(
+      (payload) => {
+        logger.log(
+          "[MenuTab] Menu item changed, refreshing menu:",
+          payload.eventType,
+        );
         fetchMenu();
-      }
-    });
+      },
+      restaurantId,
+    );
 
     // Subscribe to menu categories changes
-    const categoriesChannel = subscribeToMenuCategoriesChanges((payload) => {
-      logger.log(
-        "[MenuTab] Menu category changed, refreshing menu:",
-        payload.eventType,
-      );
-      // Only refresh if the change is for this restaurant
-      const category = (payload.new || payload.old) as {
-        dining_spot_id: string;
-      } | null;
-      if (category && category.dining_spot_id === restaurantId) {
+    const categoriesChannel = subscribeToMenuCategoriesChanges(
+      (payload) => {
+        logger.log(
+          "[MenuTab] Menu category changed, refreshing menu:",
+          payload.eventType,
+        );
         fetchMenu();
-      }
-    });
+      },
+      restaurantId,
+    );
 
     // Subscribe to menu item variants changes
     const variantsChannel = subscribeToMenuItemVariantsChanges((payload) => {

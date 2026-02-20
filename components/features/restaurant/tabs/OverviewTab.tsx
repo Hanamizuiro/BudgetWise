@@ -9,12 +9,12 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
 import {
-    Linking,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
+  Linking,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 
 // Union type for either dining spot or campus service
@@ -88,21 +88,21 @@ export default function OverviewTab({
   const content = (
     <View>
       {/* Restaurant Image - Only show in BottomSheet context and if image exists */}
-      {useBottomSheet && spot.image_url && (
+      {useBottomSheet && "image_url" in spot && (spot as any).image_url && (
         <View style={styles.imageContainer}>
           <OptimizedImage
             source={
               getVersionedImageUrl(
-                spot.image_url,
+                (spot as any).image_url,
                 "updated_at" in spot
                   ? (spot.updated_at as string | undefined)
                   : null,
-              ) ?? spot.image_url
+              ) ?? (spot as any).image_url
             }
             style={styles.image}
             contentFit="cover"
             fallbackIcon="restaurant"
-            recyclingKey={`${spot.id}:${"updated_at" in spot ? (spot.updated_at as string | undefined) || spot.image_url || "img" : spot.image_url || "img"}`}
+            recyclingKey={`${spot.id}:${"updated_at" in spot ? (spot.updated_at as string | undefined) || (spot as any).image_url || "img" : (spot as any).image_url || "img"}`}
           />
           <LinearGradient
             colors={["transparent", "rgba(0,0,0,0.3)"]}

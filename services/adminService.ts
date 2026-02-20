@@ -1,4 +1,9 @@
 import { logger } from "@/utils/logger";
+import {
+  normalizePhilippinePhone,
+  sanitizeInput,
+  validateBusinessHours,
+} from "@/utils/validation";
 import { isOnline } from "./networkDetector";
 import {
   clearDiningSpotsCache,
@@ -801,10 +806,25 @@ export const updateDiningSpot = async (
 ): Promise<boolean> => {
   requireOnline("update dining spot");
 
+  const normalizedUpdates = { ...updates };
+
+  if (normalizedUpdates.phone !== undefined) {
+    normalizedUpdates.phone = normalizedUpdates.phone
+      ? normalizePhilippinePhone(normalizedUpdates.phone)
+      : null;
+  }
+
+  if (normalizedUpdates.hours !== undefined) {
+    normalizedUpdates.hours =
+      normalizedUpdates.hours && validateBusinessHours(normalizedUpdates.hours)
+        ? sanitizeInput(normalizedUpdates.hours)
+        : null;
+  }
+
   const { error } = await supabase
     .from("dining_spots")
     .update({
-      ...updates,
+      ...normalizedUpdates,
       updated_at: new Date().toISOString(),
     })
     .eq("id", spotId);
@@ -827,10 +847,34 @@ export const toggleDiningSpotVisibility = async (
 ): Promise<boolean> => {
   requireOnline("toggle dining spot visibility");
 
+  const { data: currentSpot, error: readError } = await supabase
+    .from("dining_spots")
+    .select("phone, hours")
+    .eq("id", spotId)
+    .maybeSingle();
+
+  if (readError) {
+    logger.error(
+      "[Admin] Error reading dining spot before visibility toggle:",
+      readError,
+    );
+    return false;
+  }
+
+  const normalizedPhone = currentSpot?.phone
+    ? normalizePhilippinePhone(currentSpot.phone)
+    : null;
+  const normalizedHours =
+    currentSpot?.hours && validateBusinessHours(currentSpot.hours)
+      ? sanitizeInput(currentSpot.hours)
+      : null;
+
   const { error } = await supabase
     .from("dining_spots")
     .update({
       is_visible: isVisible,
+      phone: normalizedPhone,
+      hours: normalizedHours,
       updated_at: new Date().toISOString(),
     })
     .eq("id", spotId);
@@ -1414,10 +1458,18 @@ export type CampusServiceSpot = {
   hours: string | null;
   is_visible: boolean;
   has_items: boolean; // Enable items/services list feature
+  owner_id: string | null;
   accepts_gcash?: boolean;
   average_rating: number;
   total_reviews: number;
   created_at: string;
+  owner_info?: {
+    user_id: string;
+    full_name: string | null;
+    email: string | null;
+    owner_name: string | null;
+    business_name: string | null;
+  } | null;
 };
 
 export const SERVICE_CATEGORY_LABELS: Record<CampusServiceCategory, string> = {
@@ -1441,7 +1493,7 @@ export const getCampusServices = async (): Promise<CampusServiceSpot[]> => {
         `
         id, name, description, address, latitude, longitude,
         service_category, image_url, phone, hours, is_visible,
-        has_items, accepts_gcash, average_rating, total_reviews, created_at
+        has_items, owner_id, accepts_gcash, average_rating, total_reviews, created_at
       `,
       )
       .order("name", { ascending: true });
@@ -1451,9 +1503,80 @@ export const getCampusServices = async (): Promise<CampusServiceSpot[]> => {
       return [];
     }
 
-    return (data || []).map((item) => ({
-      ...item,
-    })) as CampusServiceSpot[];
+    const services = (data || []) as CampusServiceSpot[];
+    const ownerUserIds = [
+      ...new Set(services.map((service) => service.owner_id).filter(Boolean)),
+    ] as string[];
+
+    if (ownerUserIds.length === 0) {
+      return services;
+    }
+
+    const { data: profiles, error: profilesError } = await supabase
+      .from("users_profiles")
+      .select("id, full_name, email")
+      .in("id", ownerUserIds);
+
+    if (profilesError) {
+      logger.warn(
+        "[Admin] Error fetching owner profiles (continuing without profiles):",
+        profilesError,
+      );
+    }
+
+    const { data: owners, error: ownersError } = await supabase
+      .from("restaurant_owners")
+      .select("user_id, owner_name, business_name")
+      .in("user_id", ownerUserIds);
+
+    if (ownersError) {
+      logger.warn(
+        "[Admin] Error fetching restaurant owners (continuing without owner records):",
+        ownersError,
+      );
+    }
+
+    const profilesMap = new Map<
+      string,
+      { full_name: string | null; email: string | null }
+    >();
+    (profiles || []).forEach((profile) => {
+      profilesMap.set(profile.id, {
+        full_name: profile.full_name,
+        email: profile.email,
+      });
+    });
+
+    const ownersMap = new Map<
+      string,
+      { owner_name: string | null; business_name: string | null }
+    >();
+    (owners || []).forEach((owner) => {
+      ownersMap.set(owner.user_id, {
+        owner_name: owner.owner_name,
+        business_name: owner.business_name,
+      });
+    });
+
+    return services.map((service) => {
+      if (!service.owner_id) {
+        return { ...service, owner_info: null };
+      }
+
+      const profile = profilesMap.get(service.owner_id);
+      const ownerRecord = ownersMap.get(service.owner_id);
+
+      return {
+        ...service,
+        owner_info: {
+          user_id: service.owner_id,
+          full_name: profile?.full_name || null,
+          email: profile?.email || null,
+          owner_name: ownerRecord?.owner_name || null,
+          business_name: ownerRecord?.business_name || null,
+        },
+      };
+    });
   } catch (error) {
     logger.error("[Admin] Error in getCampusServices:", error);
     return [];
@@ -1486,6 +1609,7 @@ export const createCampusService = async (
         hours: service.hours,
         is_visible: service.is_visible,
         has_items: service.has_items,
+        owner_id: service.owner_id,
         accepts_gcash: service.accepts_gcash ?? false,
         // Default values for required fields
         average_rating: 0,

@@ -80,6 +80,15 @@ export default function ServiceItemsTab({
   );
   const containerRef = React.useRef<View>(null);
   const hasScrolledRef = React.useRef(false);
+  const isMountedRef = React.useRef(true);
+  const refreshInFlightRef = React.useRef(false);
+  const refreshQueuedRef = React.useRef(false);
+
+  useEffect(() => {
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   // Reset hasScrolled flag if highlighted item ID changes
   useEffect(() => {
@@ -88,32 +97,57 @@ export default function ServiceItemsTab({
     }
   }, [highlightedItemId]);
 
-  const loadItems = useCallback(async () => {
-    setIsLoading(true);
-    const data = await getServiceItems(diningSpotId);
-    setItems(data);
-    setIsLoading(false);
-  }, [diningSpotId]);
+  const loadItems = useCallback(
+    async ({ showLoader = false }: { showLoader?: boolean } = {}) => {
+      if (refreshInFlightRef.current) {
+        refreshQueuedRef.current = true;
+        return;
+      }
+
+      refreshInFlightRef.current = true;
+      let shouldShowLoader = showLoader;
+
+      try {
+        do {
+          refreshQueuedRef.current = false;
+          if (shouldShowLoader && isMountedRef.current) {
+            setIsLoading(true);
+          }
+
+          const data = await getServiceItems(diningSpotId);
+          if (!isMountedRef.current) {
+            return;
+          }
+
+          setItems(data);
+          shouldShowLoader = false;
+        } while (refreshQueuedRef.current);
+      } finally {
+        refreshInFlightRef.current = false;
+        if (isMountedRef.current) {
+          setIsLoading(false);
+        }
+      }
+    },
+    [diningSpotId],
+  );
 
   useEffect(() => {
-    loadItems();
+    loadItems({ showLoader: true });
   }, [loadItems]);
 
   // Real-time synchronization: Refresh service items when they change.
   useEffect(() => {
-    const serviceItemsChannel = subscribeToServiceItemsChanges((payload) => {
-      const serviceItem = (payload.new || payload.old) as
-        | { campus_service_id?: string }
-        | null;
-
-      if (serviceItem?.campus_service_id === diningSpotId) {
+    const serviceItemsChannel = subscribeToServiceItemsChanges(
+      (payload) => {
         logger.log(
           "[ServiceItemsTab] Service item changed, refreshing items:",
           payload.eventType,
         );
         loadItems();
-      }
-    });
+      },
+      diningSpotId,
+    );
 
     realtimeChannelsRef.current = [serviceItemsChannel];
 

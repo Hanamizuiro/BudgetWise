@@ -9,6 +9,7 @@ import {
   checkIsAdmin,
   createCampusService,
   deleteCampusService,
+  getAllUsersForOwnerAssignment,
   getCampusServices,
   SERVICE_CATEGORY_LABELS,
   updateCampusService,
@@ -54,6 +55,13 @@ type FormData = {
   is_visible: boolean;
   has_items: boolean; // Enable items/services list feature
   accepts_gcash: boolean;
+};
+
+type UserOption = {
+  id: string;
+  full_name: string | null;
+  email: string | null;
+  restaurant_owner_id: string | null;
 };
 
 const INITIAL_FORM: FormData = {
@@ -111,6 +119,12 @@ const getFirstCategoryIcon = (
   return CATEGORY_ICONS[firstCategory] || "ellipsis-horizontal";
 };
 
+const getOwnerDisplayName = (service: CampusServiceSpot): string =>
+  service.owner_info?.full_name ||
+  service.owner_info?.owner_name ||
+  service.owner_info?.business_name ||
+  "Owner assigned";
+
 export default function CampusServicesScreen() {
   const { theme } = useTheme();
   const { user } = useAuth();
@@ -130,10 +144,16 @@ export default function CampusServicesScreen() {
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [localImageUri, setLocalImageUri] = useState<string | null>(null);
+  const [availableUsers, setAvailableUsers] = useState<UserOption[]>([]);
+  const [loadingOwners, setLoadingOwners] = useState(false);
+  const [ownerPickerVisible, setOwnerPickerVisible] = useState(false);
+  const [selectedUserId, setSelectedUserId] = useState("");
 
   const campusServicesRealtimeVersion = useRealtimeTableVersion(
     "campus_services",
   );
+  const ownersRealtimeVersion = useRealtimeTableVersion("restaurant_owners");
+  const profilesRealtimeVersion = useRealtimeTableVersion("users_profiles");
 
   const checkAdminAccess = useCallback(async () => {
     if (!user) {
@@ -157,7 +177,7 @@ export default function CampusServicesScreen() {
       return;
     }
 
-    await loadServices();
+    await Promise.all([loadServices(), loadOwners()]);
     setIsLoading(false);
   }, [user, router, showAlert]);
 
@@ -171,18 +191,36 @@ export default function CampusServicesScreen() {
     }, [checkAdminAccess]),
   );
 
-  // Reload list when campus services table changes.
-  useEffect(() => {
-    if (campusServicesRealtimeVersion === 0) return;
-    logger.log("[CampusServices] Real-time event detected, reloading list...");
-    loadServices();
-  }, [campusServicesRealtimeVersion]);
-
   const loadServices = async () => {
     const data = await getCampusServices();
     setServices(data);
     setIsRefreshing(false);
   };
+
+  const loadOwners = async () => {
+    setLoadingOwners(true);
+    const users = await getAllUsersForOwnerAssignment();
+    setAvailableUsers(users);
+    setLoadingOwners(false);
+  };
+
+  // Owner display uses joined owner/profile data, so refresh when those tables change too.
+  useEffect(() => {
+    const hasRealtimeEvent =
+      campusServicesRealtimeVersion > 0 ||
+      ownersRealtimeVersion > 0 ||
+      profilesRealtimeVersion > 0;
+    if (!hasRealtimeEvent) return;
+
+    logger.log(
+      "[CampusServices] Related real-time event detected, reloading services and owners...",
+    );
+    void Promise.all([loadServices(), loadOwners()]);
+  }, [
+    campusServicesRealtimeVersion,
+    ownersRealtimeVersion,
+    profilesRealtimeVersion,
+  ]);
 
   const handleRefresh = () => {
     setIsRefreshing(true);
@@ -192,6 +230,8 @@ export default function CampusServicesScreen() {
   const openAddModal = () => {
     setEditingService(null);
     setFormData(INITIAL_FORM);
+    setSelectedUserId("");
+    setOwnerPickerVisible(false);
     setModalVisible(true);
   };
 
@@ -241,6 +281,8 @@ export default function CampusServicesScreen() {
       has_items: service.has_items ?? false,
       accepts_gcash: service.accepts_gcash ?? false,
     });
+    setSelectedUserId(service.owner_id || "");
+    setOwnerPickerVisible(false);
     setLocalImageUri(null);
     setModalVisible(true);
   };
@@ -249,6 +291,8 @@ export default function CampusServicesScreen() {
     setModalVisible(false);
     setEditingService(null);
     setFormData(INITIAL_FORM);
+    setSelectedUserId("");
+    setOwnerPickerVisible(false);
     setLocalImageUri(null);
   };
 
@@ -422,6 +466,7 @@ export default function CampusServicesScreen() {
         image_url: imageUrl,
         is_visible: formData.is_visible,
         has_items: formData.has_items,
+        owner_id: selectedUserId || null,
         accepts_gcash: formData.accepts_gcash,
       };
 
@@ -687,6 +732,44 @@ export default function CampusServicesScreen() {
                     >
                       {service.average_rating.toFixed(1)} (
                       {service.total_reviews} reviews)
+                    </Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.ownerPill,
+                      {
+                        backgroundColor: service.owner_id
+                          ? theme.colors.success + "15"
+                          : theme.colors.warning + "15",
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={
+                        service.owner_id
+                          ? "person-circle"
+                          : "person-circle-outline"
+                      }
+                      size={14}
+                      color={
+                        service.owner_id
+                          ? theme.colors.success
+                          : theme.colors.warning
+                      }
+                    />
+                    <Text
+                      style={[
+                        styles.ownerPillText,
+                        {
+                          color: service.owner_id
+                            ? theme.colors.success
+                            : theme.colors.warning,
+                        },
+                      ]}
+                    >
+                      {service.owner_id
+                        ? `Owner: ${getOwnerDisplayName(service)}`
+                        : "No owner assigned"}
                     </Text>
                   </View>
                 </View>
@@ -1192,6 +1275,92 @@ export default function CampusServicesScreen() {
               />
             </View>
 
+            {/* Owner Assignment */}
+            <View style={styles.formGroup}>
+              <View
+                style={[
+                  styles.ownerSectionHeader,
+                  { borderTopColor: theme.colors.border },
+                ]}
+              >
+                <Ionicons
+                  name="person-add"
+                  size={20}
+                  color={theme.colors.primary}
+                />
+                <ThemedText variant="subtitle" style={styles.ownerSectionTitle}>
+                  Owner Assignment
+                </ThemedText>
+              </View>
+
+              {loadingOwners ? (
+                <ActivityIndicator
+                  size="small"
+                  color={theme.colors.primary}
+                  style={{ marginVertical: 8 }}
+                />
+              ) : (
+                <SimplePressable
+                  style={[
+                    styles.ownerSelector,
+                    {
+                      backgroundColor: theme.colors.surface,
+                      borderColor: theme.colors.border,
+                    },
+                  ]}
+                  onPress={() => setOwnerPickerVisible(true)}
+                >
+                  <Text
+                    style={[
+                      styles.ownerSelectorText,
+                      {
+                        color: selectedUserId
+                          ? theme.colors.text
+                          : theme.colors.textSecondary,
+                      },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {selectedUserId
+                      ? availableUsers.find((u) => u.id === selectedUserId)
+                          ?.full_name ||
+                        availableUsers.find((u) => u.id === selectedUserId)
+                          ?.email ||
+                        "Selected user"
+                      : "Tap to select an owner"}
+                  </Text>
+                  <Ionicons
+                    name="chevron-down"
+                    size={20}
+                    color={theme.colors.textSecondary}
+                  />
+                </SimplePressable>
+              )}
+
+              {selectedUserId ? (
+                <View
+                  style={[
+                    styles.ownerSelectedInfo,
+                    { backgroundColor: theme.colors.success + "15" },
+                  ]}
+                >
+                  <Ionicons
+                    name="checkmark-circle"
+                    size={16}
+                    color={theme.colors.success}
+                  />
+                  <Text
+                    style={[
+                      styles.ownerSelectedText,
+                      { color: theme.colors.success },
+                    ]}
+                  >
+                    Owner will be assigned when you save
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+
             {/* Visibility Toggle */}
             <View style={styles.formGroup}>
               <View style={styles.toggleRow}>
@@ -1281,6 +1450,150 @@ export default function CampusServicesScreen() {
             </View>
           </ScrollView>
         </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Owner Picker Modal */}
+      <Modal
+        visible={ownerPickerVisible}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setOwnerPickerVisible(false)}
+      >
+        <View style={styles.ownerPickerOverlay}>
+          <View
+            style={[
+              styles.ownerPickerContainer,
+              { backgroundColor: theme.colors.surface },
+            ]}
+          >
+            <View
+              style={[
+                styles.ownerPickerHeader,
+                { borderBottomColor: theme.colors.border },
+              ]}
+            >
+              <ThemedText variant="subtitle" weight="bold">
+                Select Owner
+              </ThemedText>
+              <SimplePressable onPress={() => setOwnerPickerVisible(false)}>
+                <Ionicons name="close" size={24} color={theme.colors.text} />
+              </SimplePressable>
+            </View>
+
+            <ScrollView style={styles.ownerPickerList}>
+              <SimplePressable
+                style={[
+                  styles.ownerPickerItem,
+                  {
+                    borderBottomColor: theme.colors.border,
+                    backgroundColor:
+                      selectedUserId === ""
+                        ? theme.colors.primary + "15"
+                        : "transparent",
+                  },
+                ]}
+                onPress={() => {
+                  setSelectedUserId("");
+                  setOwnerPickerVisible(false);
+                }}
+              >
+                <Ionicons
+                  name="person-remove-outline"
+                  size={24}
+                  color={theme.colors.textSecondary}
+                />
+                <View style={styles.ownerPickerItemText}>
+                  <Text
+                    style={[styles.ownerPickerItemName, { color: theme.colors.text }]}
+                  >
+                    No owner (unassigned)
+                  </Text>
+                  <Text
+                    style={[
+                      styles.ownerPickerItemEmail,
+                      { color: theme.colors.textSecondary },
+                    ]}
+                  >
+                    Remove owner assignment
+                  </Text>
+                </View>
+                {selectedUserId === "" && (
+                  <Ionicons
+                    name="checkmark-circle"
+                    size={24}
+                    color={theme.colors.primary}
+                  />
+                )}
+              </SimplePressable>
+
+              {availableUsers.map((userOption) => (
+                <SimplePressable
+                  key={userOption.id}
+                  style={[
+                    styles.ownerPickerItem,
+                    {
+                      borderBottomColor: theme.colors.border,
+                      backgroundColor:
+                        selectedUserId === userOption.id
+                          ? theme.colors.primary + "15"
+                          : "transparent",
+                    },
+                  ]}
+                  onPress={() => {
+                    setSelectedUserId(userOption.id);
+                    setOwnerPickerVisible(false);
+                  }}
+                >
+                  <Ionicons
+                    name="person-circle"
+                    size={24}
+                    color={theme.colors.primary}
+                  />
+                  <View style={styles.ownerPickerItemText}>
+                    <Text
+                      style={[styles.ownerPickerItemName, { color: theme.colors.text }]}
+                    >
+                      {userOption.full_name || "No name"}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.ownerPickerItemEmail,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      {userOption.email || "No email"}
+                    </Text>
+                  </View>
+                  {selectedUserId === userOption.id && (
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={24}
+                      color={theme.colors.primary}
+                    />
+                  )}
+                </SimplePressable>
+              ))}
+
+              {availableUsers.length === 0 && (
+                <View style={styles.ownerPickerEmpty}>
+                  <Ionicons
+                    name="information-circle-outline"
+                    size={48}
+                    color={theme.colors.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.ownerPickerEmptyText,
+                      { color: theme.colors.textSecondary },
+                    ]}
+                  >
+                    No users available
+                  </Text>
+                </View>
+              )}
+            </ScrollView>
+          </View>
+        </View>
       </Modal>
     </View>
   );
@@ -1396,6 +1709,20 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
+  },
+  ownerPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: 4,
+    marginTop: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  ownerPillText: {
+    fontSize: 11,
+    fontWeight: "600",
   },
   statsText: {
     fontSize: 11,
@@ -1591,6 +1918,93 @@ const styles = StyleSheet.create({
   orText: {
     fontSize: 12,
     marginBottom: 8,
+    textAlign: "center",
+  },
+  ownerSectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 8,
+    paddingTop: 16,
+    borderTopWidth: 1,
+  },
+  ownerSectionTitle: {
+    marginTop: 0,
+    marginBottom: 0,
+  },
+  ownerSelector: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  ownerSelectorText: {
+    flex: 1,
+    fontSize: 16,
+  },
+  ownerSelectedInfo: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 6,
+  },
+  ownerSelectedText: {
+    fontSize: 13,
+    fontWeight: "500",
+  },
+  ownerPickerOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.5)",
+    justifyContent: "flex-end",
+  },
+  ownerPickerContainer: {
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    maxHeight: "70%",
+  },
+  ownerPickerHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+  },
+  ownerPickerList: {
+    maxHeight: 400,
+  },
+  ownerPickerItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    gap: 12,
+  },
+  ownerPickerItemText: {
+    flex: 1,
+  },
+  ownerPickerItemName: {
+    fontSize: 16,
+    fontWeight: "600",
+  },
+  ownerPickerItemEmail: {
+    fontSize: 14,
+    marginTop: 2,
+  },
+  ownerPickerEmpty: {
+    alignItems: "center",
+    padding: 40,
+    gap: 12,
+  },
+  ownerPickerEmptyText: {
+    fontSize: 16,
     textAlign: "center",
   },
 });

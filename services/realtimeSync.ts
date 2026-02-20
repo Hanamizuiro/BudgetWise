@@ -254,13 +254,29 @@ export function subscribeToCampusServicesChanges(callback: RealtimeCallback) {
   return subscribeToTable("campus_services", "campus_services_changes", callback);
 }
 
-export function subscribeToMenuItemsChanges(callback: RealtimeCallback) {
-  return subscribeToTable("menu_items", "menu_items_changes", callback);
+export function subscribeToMenuItemsChanges(
+  callback: RealtimeCallback,
+  diningSpotId?: string,
+) {
+  return subscribeToTable(
+    "menu_items",
+    "menu_items_changes",
+    callback,
+    diningSpotId ? `dining_spot_id=eq.${diningSpotId}` : undefined,
+  );
 }
 
-export function subscribeToMenuCategoriesChanges(callback: RealtimeCallback) {
+export function subscribeToMenuCategoriesChanges(
+  callback: RealtimeCallback,
+  diningSpotId?: string,
+) {
   // The app stores menu categories in `menu_sections` (not `menu_categories`).
-  return subscribeToTable("menu_sections", "menu_sections_changes", callback);
+  return subscribeToTable(
+    "menu_sections",
+    "menu_sections_changes",
+    callback,
+    diningSpotId ? `dining_spot_id=eq.${diningSpotId}` : undefined,
+  );
 }
 
 export function subscribeToMenuItemVariantsChanges(callback: RealtimeCallback) {
@@ -342,8 +358,16 @@ export function subscribeToSupportMessagesChanges(callback: RealtimeCallback) {
   return subscribeToTable("support_messages", "support_messages_changes", callback);
 }
 
-export function subscribeToServiceItemsChanges(callback: RealtimeCallback) {
-  return subscribeToTable("service_items", "service_items_changes", callback);
+export function subscribeToServiceItemsChanges(
+  callback: RealtimeCallback,
+  campusServiceId?: string,
+) {
+  return subscribeToTable(
+    "service_items",
+    "service_items_changes",
+    callback,
+    campusServiceId ? `campus_service_id=eq.${campusServiceId}` : undefined,
+  );
 }
 
 export function subscribeToPriceReportsChanges(callback: RealtimeCallback) {

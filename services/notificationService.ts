@@ -172,6 +172,7 @@ export async function registerForPushNotifications(): Promise<PushToken | null> 
         name: "Price Alerts",
         description: "Notifications when menu prices change",
         importance: Notifications.AndroidImportance.HIGH,
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
         vibrationPattern: [0, 250, 250, 250],
         lightColor: "#4CAF50",
         sound: "default",
@@ -180,7 +181,8 @@ export async function registerForPushNotifications(): Promise<PushToken | null> 
       await Notifications.setNotificationChannelAsync("general", {
         name: "General",
         description: "General app notifications",
-        importance: Notifications.AndroidImportance.DEFAULT,
+        importance: Notifications.AndroidImportance.HIGH,
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
         sound: "default",
       });
     }
