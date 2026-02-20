@@ -349,8 +349,19 @@ const OfflineMapSettings: React.FC<OfflineMapSettingsProps> = ({
             ]}
             onPress={handleDownload}
           >
-            <Ionicons name="cloud-download" size={18} color="#fff" />
-            <Text style={styles.primaryButtonText}>Download</Text>
+            <Ionicons
+              name="cloud-download"
+              size={18}
+              color={theme.colors.textInverse}
+            />
+            <Text
+              style={[
+                styles.primaryButtonText,
+                { color: theme.colors.textInverse },
+              ]}
+            >
+              Download
+            </Text>
           </SimplePressable>
         )}
 
@@ -379,8 +390,15 @@ const OfflineMapSettings: React.FC<OfflineMapSettingsProps> = ({
             ]}
             onPress={handlePauseResume}
           >
-            <Ionicons name="play" size={18} color="#fff" />
-            <Text style={styles.primaryButtonText}>Resume</Text>
+            <Ionicons name="play" size={18} color={theme.colors.textInverse} />
+            <Text
+              style={[
+                styles.primaryButtonText,
+                { color: theme.colors.textInverse },
+              ]}
+            >
+              Resume
+            </Text>
           </SimplePressable>
         )}
 
@@ -548,8 +566,19 @@ const OfflineMapSettings: React.FC<OfflineMapSettingsProps> = ({
               ]}
               onPress={handleDownloadRoutePack}
             >
-              <Ionicons name="download" size={18} color="#fff" />
-              <Text style={styles.primaryButtonText}>Download Zone</Text>
+              <Ionicons
+                name="download"
+                size={18}
+                color={theme.colors.textInverse}
+              />
+              <Text
+                style={[
+                  styles.primaryButtonText,
+                  { color: theme.colors.textInverse },
+                ]}
+              >
+                Download Zone
+              </Text>
             </SimplePressable>
           ) : null}
 
@@ -665,7 +694,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   primaryButtonText: {
-    color: "#fff",
+    color: "transparent",
     fontSize: 14,
     fontWeight: "600",
   },

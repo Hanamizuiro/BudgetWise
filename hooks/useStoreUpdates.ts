@@ -14,7 +14,7 @@ import {
   subscribeToStoreUpdates,
   unsubscribeChannel,
 } from "@/services/realtimeSync";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, AppStateStatus } from "react-native";
 import { RealtimeChannel } from "@supabase/supabase-js";
 
@@ -34,6 +34,8 @@ export function useStoreUpdates(userId: string | null): UseStoreUpdatesResult {
   const [isLoading, setIsLoading] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [hasCheckedOnMount, setHasCheckedOnMount] = useState(false);
+  const isFetchInProgressRef = useRef(false);
+  const hasPendingFetchRef = useRef(false);
 
   const fetchUpdates = useCallback(async () => {
     if (!userId) {
@@ -42,24 +44,34 @@ export function useStoreUpdates(userId: string | null): UseStoreUpdatesResult {
       return;
     }
 
-    setIsLoading(true);
-    try {
-      const fetchedUpdates = await getUnreadStoreUpdates(userId);
-      const count = fetchedUpdates.filter((update) => !update.isRead).length;
-
-      setUpdates(fetchedUpdates);
-      setUnreadCount(count);
-
-      // Show modal if there are unread updates and this is the first check
-      if (!hasCheckedOnMount && count > 0) {
-        setShowModal(true);
-        setHasCheckedOnMount(true);
-      }
-    } catch (error) {
-      console.error("Error fetching store updates:", error);
-    } finally {
-      setIsLoading(false);
+    if (isFetchInProgressRef.current) {
+      hasPendingFetchRef.current = true;
+      return;
     }
+
+    isFetchInProgressRef.current = true;
+    setIsLoading(true);
+    do {
+      hasPendingFetchRef.current = false;
+      try {
+        const fetchedUpdates = await getUnreadStoreUpdates(userId);
+        const count = fetchedUpdates.filter((update) => !update.isRead).length;
+
+        setUpdates(fetchedUpdates);
+        setUnreadCount(count);
+
+        // Show modal if there are unread updates and this is the first check
+        if (!hasCheckedOnMount && count > 0) {
+          setShowModal(true);
+          setHasCheckedOnMount(true);
+        }
+      } catch (error) {
+        console.error("Error fetching store updates:", error);
+      }
+    } while (hasPendingFetchRef.current);
+
+    isFetchInProgressRef.current = false;
+    setIsLoading(false);
   }, [userId, hasCheckedOnMount]);
 
   const refreshUpdates = useCallback(async () => {

@@ -62,6 +62,11 @@ export default function ServiceItemsTab({
   onScrollTo,
 }: ServiceItemsTabProps) {
   const { theme } = useTheme();
+  const elevatedCardStyle = {
+    borderColor: theme.colors.border,
+    shadowColor: theme.colors.shadow || "#000",
+    shadowOpacity: theme.isDark ? 0.24 : 0.08,
+  };
   const [items, setItems] = useState<ServiceItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [modalVisible, setModalVisible] = useState(false);
@@ -83,10 +88,17 @@ export default function ServiceItemsTab({
   const isMountedRef = React.useRef(true);
   const refreshInFlightRef = React.useRef(false);
   const refreshQueuedRef = React.useRef(false);
+  const refreshTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
 
   useEffect(() => {
     return () => {
       isMountedRef.current = false;
+      if (refreshTimeoutRef.current) {
+        clearTimeout(refreshTimeoutRef.current);
+        refreshTimeoutRef.current = null;
+      }
     };
   }, []);
 
@@ -122,6 +134,8 @@ export default function ServiceItemsTab({
           setItems(data);
           shouldShowLoader = false;
         } while (refreshQueuedRef.current);
+      } catch (error) {
+        logger.error("[ServiceItemsTab] Failed loading service items:", error);
       } finally {
         refreshInFlightRef.current = false;
         if (isMountedRef.current) {
@@ -138,13 +152,23 @@ export default function ServiceItemsTab({
 
   // Real-time synchronization: Refresh service items when they change.
   useEffect(() => {
+    const scheduleRefresh = () => {
+      if (refreshTimeoutRef.current) {
+        clearTimeout(refreshTimeoutRef.current);
+      }
+      refreshTimeoutRef.current = setTimeout(() => {
+        refreshTimeoutRef.current = null;
+        void loadItems();
+      }, 240);
+    };
+
     const serviceItemsChannel = subscribeToServiceItemsChanges(
       (payload) => {
         logger.log(
           "[ServiceItemsTab] Service item changed, refreshing items:",
           payload.eventType,
         );
-        loadItems();
+        scheduleRefresh();
       },
       diningSpotId,
     );
@@ -152,8 +176,12 @@ export default function ServiceItemsTab({
     realtimeChannelsRef.current = [serviceItemsChannel];
 
     return () => {
+      if (refreshTimeoutRef.current) {
+        clearTimeout(refreshTimeoutRef.current);
+        refreshTimeoutRef.current = null;
+      }
       realtimeChannelsRef.current.forEach((channel) => {
-        unsubscribeChannel(channel);
+        void unsubscribeChannel(channel);
       });
       realtimeChannelsRef.current = [];
     };
@@ -329,7 +357,7 @@ export default function ServiceItemsTab({
 
       if (result.success) {
         closeModal();
-        loadItems();
+        void loadItems();
       } else {
         Alert.alert("Error", result.error || "Failed to save item");
       }
@@ -353,7 +381,7 @@ export default function ServiceItemsTab({
           onPress: async () => {
             const result = await deleteServiceItem(item.id);
             if (result.success) {
-              loadItems();
+              void loadItems();
             } else {
               Alert.alert("Error", result.error || "Failed to delete item");
             }
@@ -368,7 +396,7 @@ export default function ServiceItemsTab({
       is_available: !item.is_available,
     });
     if (result.success) {
-      loadItems();
+      void loadItems();
     }
   };
 
@@ -381,6 +409,8 @@ export default function ServiceItemsTab({
             {
               backgroundColor: theme.colors.primary,
               borderColor: theme.colors.primaryDark,
+              shadowColor: theme.colors.shadow || "#000",
+              shadowOpacity: theme.isDark ? 0.22 : 0.1,
             },
           ]}
         >
@@ -411,6 +441,10 @@ export default function ServiceItemsTab({
             style={[
               styles.addButton,
               { backgroundColor: theme.colors.primary },
+              {
+                shadowColor: theme.colors.shadow || "#000",
+                shadowOpacity: theme.isDark ? 0.22 : 0.1,
+              },
             ]}
             onPress={openAddModal}
           >
@@ -498,6 +532,7 @@ export default function ServiceItemsTab({
                           borderColor: isHighlighted
                             ? theme.colors.primary + "80"
                             : theme.colors.border,
+                          ...elevatedCardStyle,
                         },
                         isHighlighted && {
                           shadowColor: theme.colors.primary,
@@ -507,54 +542,52 @@ export default function ServiceItemsTab({
                       activeOpacity={isAdmin ? 0.7 : 1}
                     >
                       <View style={styles.itemHeader}>
-                          <View style={styles.itemTitleRow}>
-                            <Text
-                              style={[
-                                styles.itemName,
-                                { color: theme.colors.text },
-                              ]}
-                            >
-                              {item.name}
-                            </Text>
-                          </View>
-
-                        {item.price !== null && (
+                        <View style={styles.itemTitleRow}>
                           <Text
                             style={[
-                              styles.itemPrice,
-                              { color: theme.colors.primary },
+                              styles.itemName,
+                              { color: theme.colors.text },
                             ]}
                           >
-                            ₱{item.price.toFixed(0)}
+                            {item.name}
                           </Text>
-                        )}
-                      </View>
+                          {!item.is_available && (
+                            <View style={styles.statusRow}>
+                              <View
+                                style={[
+                                  styles.unavailableBadge,
+                                  {
+                                    borderColor: theme.colors.border,
+                                    backgroundColor: theme.colors.background,
+                                  },
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.unavailableText,
+                                    { color: theme.colors.textSecondary },
+                                  ]}
+                                >
+                                  Sold Out
+                                </Text>
+                              </View>
+                            </View>
+                          )}
+                        </View>
 
-                      {/* Status Badges Row */}
-                      {!item.is_available && (
-                        <View style={styles.statusBadges}>
-                          <View
-                            style={[
-                              styles.unavailableBadge,
-                              { backgroundColor: theme.colors.error + "20" },
-                            ]}
-                          >
-                            <Ionicons
-                              name="close-circle"
-                              size={12}
-                              color={theme.colors.error}
-                            />
+                        {item.price !== null && (
+                          <View style={styles.priceContainer}>
                             <Text
                               style={[
-                                styles.unavailableText,
-                                { color: theme.colors.error },
+                                styles.itemPrice,
+                                { color: theme.colors.primary },
                               ]}
                             >
-                              Unavailable
+                              ₱{item.price.toFixed(0)}
                             </Text>
                           </View>
-                        </View>
-                      )}
+                        )}
+                      </View>
 
                       {item.description ? (
                         <Text
@@ -569,7 +602,12 @@ export default function ServiceItemsTab({
                       ) : null}
 
                       {isAdmin ? (
-                        <View style={styles.itemActions}>
+                        <View
+                          style={[
+                            styles.itemActions,
+                            { borderTopColor: theme.colors.border },
+                          ]}
+                        >
                           <SimplePressable
                             onPress={() => toggleAvailability(item)}
                             style={[
@@ -855,7 +893,7 @@ const styles = StyleSheet.create({
     borderRadius: 100, // Pill
     gap: 6,
     // Add Shadow
-    shadowColor: "#000",
+    shadowColor: "transparent",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 4,
@@ -896,7 +934,7 @@ const styles = StyleSheet.create({
     gap: 12,
     alignItems: "flex-start",
     // Shadow
-    shadowColor: "#000",
+    shadowColor: "transparent",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 6,
@@ -918,27 +956,28 @@ const styles = StyleSheet.create({
   categoryHeader: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 8,
     marginBottom: 16,
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
   },
   categoryName: {
-    fontSize: 20,
-    fontWeight: "700",
-    letterSpacing: -0.3,
+    fontSize: 24,
+    fontWeight: "800",
+    letterSpacing: -0.5,
   },
   itemCard: {
     padding: 16,
     borderRadius: 16,
     marginBottom: 16,
     marginHorizontal: 16,
-    // Premium Shadow
-    shadowColor: "#000",
+    // Premium shadow aligned with MenuTab cards
+    shadowColor: "transparent",
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 4,
     borderWidth: 1,
+    borderColor: "transparent",
   },
   itemCardHighlighted: {
     borderWidth: 1.5,
@@ -951,50 +990,52 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    marginBottom: 8,
+    marginBottom: 10,
   },
   itemTitleRow: {
     flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
     marginRight: 12,
+  },
+  priceContainer: {
+    alignItems: "flex-end",
+    gap: 4,
   },
   itemName: {
     fontSize: 17,
     fontWeight: "700",
-    flex: 1,
+    letterSpacing: -0.3,
+    lineHeight: 22,
+    marginBottom: 6,
   },
   itemDescription: {
     fontSize: 14,
-    lineHeight: 20,
+    lineHeight: 22,
+    marginBottom: 12,
+  },
+  statusRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 8,
     marginBottom: 8,
   },
   unavailableBadge: {
     alignSelf: "flex-start",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 100, // Pill
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  statusBadges: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginBottom: 8,
-    marginHorizontal: 16, // Matching item nesting
-    marginTop: -4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 100,
+    borderWidth: 1,
   },
   unavailableText: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: "700",
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
   },
   itemPrice: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: "700",
-    letterSpacing: -0.5,
+    fontVariant: ["tabular-nums"],
   },
   itemActions: {
     flexDirection: "row",
@@ -1002,7 +1043,7 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingTop: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "rgba(0,0,0,0.05)",
+    borderTopColor: "transparent",
   },
   actionBtn: {
     padding: 8,

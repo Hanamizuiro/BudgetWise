@@ -25,15 +25,30 @@ export function EmptySubmissionsState({
         onPress={onSubmitNew}
       >
         <View style={styles.newSpotButtonIcon}>
-          <Ionicons name="add" size={28} color="white" />
+          <Ionicons
+            name="add"
+            size={28}
+            color={colors.textInverse}
+          />
         </View>
         <View style={styles.newSpotButtonContent}>
-          <Text style={styles.newSpotButtonText}>Submit Your Eatery</Text>
+          <Text
+            style={[
+              styles.newSpotButtonText,
+              { color: colors.textInverse },
+            ]}
+          >
+            Submit Your Eatery
+          </Text>
           <Text style={styles.newSpotButtonSubtext}>
             Add your store to the app
           </Text>
         </View>
-        <Ionicons name="chevron-forward" size={24} color="white" />
+        <Ionicons
+          name="chevron-forward"
+          size={24}
+          color={colors.textInverse}
+        />
       </SimplePressable>
 
       <View
@@ -53,7 +68,14 @@ export function EmptySubmissionsState({
               { backgroundColor: colors.primary },
             ]}
           >
-            <Text style={styles.stepNumberText}>1</Text>
+            <Text
+              style={[
+                styles.stepNumberText,
+                { color: colors.textInverse },
+              ]}
+            >
+              1
+            </Text>
           </View>
           <View style={styles.stepContent}>
             <ThemedText variant="body" weight="semiBold">
@@ -77,7 +99,14 @@ export function EmptySubmissionsState({
               { backgroundColor: colors.primary },
             ]}
           >
-            <Text style={styles.stepNumberText}>2</Text>
+            <Text
+              style={[
+                styles.stepNumberText,
+                { color: colors.textInverse },
+              ]}
+            >
+              2
+            </Text>
           </View>
           <View style={styles.stepContent}>
             <ThemedText variant="body" weight="semiBold">
@@ -101,7 +130,14 @@ export function EmptySubmissionsState({
               { backgroundColor: colors.primary },
             ]}
           >
-            <Text style={styles.stepNumberText}>3</Text>
+            <Text
+              style={[
+                styles.stepNumberText,
+                { color: colors.textInverse },
+              ]}
+            >
+              3
+            </Text>
           </View>
           <View style={styles.stepContent}>
             <ThemedText variant="body" weight="semiBold">
@@ -167,7 +203,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   newSpotButtonContent: { flex: 1 },
-  newSpotButtonText: { color: "white", fontSize: 17, fontWeight: "700" },
+  newSpotButtonText: { color: "transparent", fontSize: 17, fontWeight: "700" },
   newSpotButtonSubtext: {
     color: "rgba(255,255,255,0.8)",
     fontSize: 13,
@@ -191,7 +227,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
-  stepNumberText: { color: "white", fontSize: 14, fontWeight: "700" },
+  stepNumberText: { color: "transparent", fontSize: 14, fontWeight: "700" },
   stepContent: { flex: 1, paddingTop: 2 },
   stepDivider: {
     width: 2,

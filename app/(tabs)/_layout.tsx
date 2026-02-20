@@ -1,42 +1,93 @@
 import { useAuth } from "@/contexts/AuthContext";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
+import { getPendingPickupOrdersCountForDiningSpots } from "@/services/ownerPickupService";
+import { getMyActivePickupOrdersCount } from "@/services/pickupOrderService";
 import { getOwnedRestaurants } from "@/services/restaurantService";
 import { useIsNavigating } from "@/stores";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs, useFocusEffect } from "expo-router";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
+
+const OWNERSHIP_REFRESH_TTL_MS = 15 * 1000;
 
 export default function TabLayout() {
   const { theme } = useTheme();
   const { user } = useAuth();
   const isNavigating = useIsNavigating();
   const [hasOwnedStores, setHasOwnedStores] = useState(false);
+  const [activePickupCount, setActivePickupCount] = useState(0);
+  const [pendingPickupCount, setPendingPickupCount] = useState(0);
+  const lastOwnershipRefreshAtRef = useRef(0);
+  const isOwnershipRefreshInProgressRef = useRef(false);
+  const hasPendingOwnershipRefreshRef = useRef(false);
 
-  const checkOwnership = useCallback(async () => {
+  const checkOwnership = useCallback(async (force = false) => {
     if (!user) {
       setHasOwnedStores(false);
+      setActivePickupCount(0);
+      setPendingPickupCount(0);
+      lastOwnershipRefreshAtRef.current = Date.now();
       return;
     }
-    try {
-      const ownedRestaurants = await getOwnedRestaurants(true, true);
-      setHasOwnedStores(ownedRestaurants && ownedRestaurants.length > 0);
-    } catch {
-      setHasOwnedStores(false);
+
+    const now = Date.now();
+    if (
+      !force &&
+      now - lastOwnershipRefreshAtRef.current < OWNERSHIP_REFRESH_TTL_MS
+    ) {
+      return;
     }
+
+    if (isOwnershipRefreshInProgressRef.current) {
+      hasPendingOwnershipRefreshRef.current = true;
+      return;
+    }
+
+    do {
+      hasPendingOwnershipRefreshRef.current = false;
+      isOwnershipRefreshInProgressRef.current = true;
+      try {
+        const ownedRestaurants = await getOwnedRestaurants(true, true);
+        const ownedSpotIds = (ownedRestaurants ?? []).map(
+          (restaurant) => restaurant.id,
+        );
+
+        setHasOwnedStores(ownedSpotIds.length > 0);
+
+        const [myActiveOrdersCount, ownerPendingOrdersCount] = await Promise.all(
+          [
+            getMyActivePickupOrdersCount(),
+            getPendingPickupOrdersCountForDiningSpots(ownedSpotIds),
+          ],
+        );
+
+        setActivePickupCount(myActiveOrdersCount);
+        setPendingPickupCount(ownerPendingOrdersCount);
+        lastOwnershipRefreshAtRef.current = Date.now();
+      } catch {
+        setHasOwnedStores(false);
+        setActivePickupCount(0);
+        setPendingPickupCount(0);
+      } finally {
+        isOwnershipRefreshInProgressRef.current = false;
+      }
+    } while (hasPendingOwnershipRefreshRef.current);
   }, [user]);
 
   // Re-check ownership every time the tab layout gains focus
   useFocusEffect(
     useCallback(() => {
-      checkOwnership();
+      void checkOwnership();
     }, [checkOwnership]),
   );
 
   useRealtimeRefresh({
-    tables: ["dining_spots", "restaurant_collaborators"],
+    tables: ["dining_spots", "restaurant_collaborators", "pickup_orders"],
     enabled: !!user,
-    onRefresh: checkOwnership,
+    onRefresh: () => {
+      void checkOwnership(true);
+    },
   });
 
   const screenOptions = useMemo(
@@ -102,6 +153,7 @@ export default function TabLayout() {
           title: "Dashboard",
           // Only show tab for users who have stores assigned
           href: hasOwnedStores ? "/(tabs)/dashboard" : null,
+          tabBarBadge: hasOwnedStores && pendingPickupCount > 0 ? pendingPickupCount : undefined,
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="storefront-outline" size={size} color={color} />
           ),
@@ -111,6 +163,7 @@ export default function TabLayout() {
         name="profile"
         options={{
           title: "Profile",
+          tabBarBadge: activePickupCount > 0 ? activePickupCount : undefined,
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="person-outline" size={size} color={color} />
           ),

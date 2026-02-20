@@ -279,6 +279,9 @@ const MapScreen: React.FC = () => {
   const fetchSpotsRef = useRef<(forceFresh?: boolean) => Promise<void>>(() =>
     Promise.resolve(),
   );
+  const isFetchSpotsInProgressRef = useRef(false);
+  const hasPendingFetchSpotsRef = useRef(false);
+  const pendingForceFreshRef = useRef(false);
   const realtimeRefreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
@@ -1415,14 +1418,40 @@ const MapScreen: React.FC = () => {
     }
   }, [maxBudget, user?.id]); // Removed budget to prevent refreshing on every keystroke
 
+  const runFetchSpots = useCallback(
+    async (forceFresh: boolean = false) => {
+      if (isFetchSpotsInProgressRef.current) {
+        hasPendingFetchSpotsRef.current = true;
+        pendingForceFreshRef.current =
+          pendingForceFreshRef.current || forceFresh;
+        return;
+      }
+
+      let nextForceFresh = forceFresh;
+      do {
+        hasPendingFetchSpotsRef.current = false;
+        pendingForceFreshRef.current = false;
+        isFetchSpotsInProgressRef.current = true;
+        try {
+          await fetchSpots(nextForceFresh);
+        } finally {
+          isFetchSpotsInProgressRef.current = false;
+        }
+
+        nextForceFresh = pendingForceFreshRef.current;
+      } while (hasPendingFetchSpotsRef.current);
+    },
+    [fetchSpots],
+  );
+
   // Keep ref updated with latest fetchSpots
   useEffect(() => {
-    fetchSpotsRef.current = fetchSpots;
-  }, [fetchSpots]);
+    fetchSpotsRef.current = runFetchSpots;
+  }, [runFetchSpots]);
 
   useEffect(() => {
-    fetchSpots();
-  }, [fetchSpots]);
+    void runFetchSpots();
+  }, [runFetchSpots]);
 
   // Real-time synchronization: Refresh data when admin updates database
   // Using ref to avoid recreating subscriptions when fetchSpots changes
@@ -1603,7 +1632,7 @@ const MapScreen: React.FC = () => {
         clearTimeout(realtimeRefreshTimeoutRef.current);
       }
       realtimeRefreshTimeoutRef.current = setTimeout(() => {
-        fetchSpotsRef.current(true);
+        void fetchSpotsRef.current(true);
       }, 300);
     };
 

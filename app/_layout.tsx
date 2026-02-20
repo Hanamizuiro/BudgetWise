@@ -18,7 +18,7 @@ import * as Linking from "expo-linking";
 import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState } from "react";
-import { LogBox } from "react-native";
+import { InteractionManager, LogBox } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
 
@@ -56,17 +56,16 @@ import {
 import { logger } from "@/utils/logger";
 import { secureCompare } from "@/utils/security";
 
-// Initialize error tracking early (uses consolidated config from errorTrackingService)
-initializeErrorTracking();
-
 // Check environment variables on app startup
-logger.log("=".repeat(80));
-logger.log("🚀 APP STARTING - Environment Check");
-logger.log("=".repeat(80));
+if (__DEV__) {
+  logger.log("=".repeat(80));
+  logger.log("APP STARTING - Environment Check");
+  logger.log("=".repeat(80));
+}
 
 const envCheck = checkEnvironmentVariables();
 if (!envCheck.allPresent) {
-  logger.error("❌ CRITICAL: Missing environment variables!");
+  logger.error("CRITICAL: Missing environment variables!");
   logger.error("Missing:", envCheck.missing);
   logger.error("Message:", getEnvErrorMessage(envCheck));
 
@@ -77,7 +76,9 @@ if (!envCheck.allPresent) {
     }, 1000);
   }
 } else {
-  logger.log("✅ All environment variables present");
+  if (__DEV__) {
+    logger.log("All environment variables present");
+  }
 }
 
 // Initialize error tracking early (before any errors can occur)
@@ -87,8 +88,9 @@ initializeErrorTracking({
   enableSupabase: true,
 });
 logger.log("✅ Error tracking initialized");
-
-logger.log("=".repeat(80));
+if (__DEV__) {
+  logger.log("=".repeat(80));
+}
 
 // Suppress known harmless warnings
 LogBox.ignoreLogs([
@@ -321,6 +323,8 @@ function RootLayoutNav() {
     const inChangePassword = segments[0] === "change-password";
     const inSubmitSpot = segments[0] === "submit-spot";
     const inNotifications = segments[0] === "notifications";
+    const inPickupOrders = segments[0] === "pickup-orders";
+    const inPickupKiosk = segments[0] === "pickup-kiosk";
     const inPrivacyTerms = segments[0] === "privacy-terms";
     // const inPreferences = inTabs && segments[1] === 'SetPreferences'; // No longer used - modal approach
 
@@ -401,6 +405,8 @@ function RootLayoutNav() {
       !inChangePassword &&
       !inSubmitSpot &&
       !inNotifications &&
+      !inPickupOrders &&
+      !inPickupKiosk &&
       !inPrivacyTerms
     ) {
       logger.log("[Navigation] Route 3: User logged in, navigating to tabs");
@@ -481,6 +487,20 @@ function RootLayoutNav() {
           }}
         />
         <Stack.Screen
+          name="pickup-orders"
+          options={{
+            presentation: "card",
+            animation: "slide_from_right",
+          }}
+        />
+        <Stack.Screen
+          name="pickup-kiosk"
+          options={{
+            presentation: "card",
+            animation: "slide_from_right",
+          }}
+        />
+        <Stack.Screen
           name="submit-spot"
           options={{
             presentation: "card",
@@ -517,9 +537,12 @@ function RootLayout() {
   useEffect(() => {
     const cleanupTheme = initializeThemeStore();
     const cleanupNetwork = initializeNetworkStore();
-    initializeSyncManager();
+    const syncTask = InteractionManager.runAfterInteractions(() => {
+      initializeSyncManager();
+    });
 
     return () => {
+      syncTask.cancel();
       cleanupTheme();
       cleanupNetwork();
       cleanupSyncManager();

@@ -53,7 +53,16 @@ function ReviewSortSelector({ value, onChange }: ReviewSortSelectorProps) {
   return (
     <>
       <SimplePressable
-        style={[styles.selector, { backgroundColor: theme.colors.surface }]}
+        style={[
+          styles.selector,
+          {
+            backgroundColor: theme.colors.surface,
+            borderColor: theme.colors.border,
+            shadowColor: theme.colors.shadow || "#000",
+            shadowOpacity: theme.isDark ? 0 : 0.1,
+            elevation: theme.isDark ? 0 : 2,
+          },
+        ]}
         onPress={() => setIsOpen(true)}
         >
         <Ionicons
@@ -83,7 +92,13 @@ function ReviewSortSelector({ value, onChange }: ReviewSortSelectorProps) {
               <View
                 style={[
                   styles.modalContent,
-                  { backgroundColor: theme.colors.surface },
+                  {
+                    backgroundColor: theme.colors.surface,
+                    borderColor: theme.colors.border,
+                    shadowColor: theme.colors.shadow || "#000",
+                    shadowOpacity: theme.isDark ? 0 : 0.25,
+                    elevation: theme.isDark ? 0 : 8,
+                  },
                 ]}
               >
                 <Text style={[styles.modalTitle, { color: theme.colors.text }]}>
@@ -148,8 +163,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 20,
+    borderWidth: 1,
     gap: 6,
-    shadowColor: "#000",
+    shadowColor: "transparent",
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
     shadowRadius: 2,
@@ -170,8 +186,9 @@ const styles = StyleSheet.create({
     width: "100%",
     maxWidth: 320,
     borderRadius: 16,
+    borderWidth: 1,
     padding: 8,
-    shadowColor: "#000",
+    shadowColor: "transparent",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 12,

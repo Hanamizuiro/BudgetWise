@@ -8,11 +8,35 @@ import Animated, { FadeInDown } from "react-native-reanimated";
 
 interface SecuritySectionProps {
   onChangePassword: () => void;
+  schoolVerificationStatus: "verified" | "pending" | "not_linked";
+  onSchoolEmailPress: () => void;
 }
 
-export default function SecuritySection({ onChangePassword }: SecuritySectionProps) {
+export default function SecuritySection({
+  onChangePassword,
+  schoolVerificationStatus,
+  onSchoolEmailPress,
+}: SecuritySectionProps) {
   const { theme } = useTheme();
   const colors = theme.colors;
+  const statusConfig = {
+    verified: {
+      label: "Verified",
+      color: colors.success,
+      bg: colors.successBackground,
+    },
+    pending: {
+      label: "Pending",
+      color: colors.warning,
+      bg: colors.warningBackground,
+    },
+    not_linked: {
+      label: "Not Linked",
+      color: colors.textSecondary,
+      bg: colors.backgroundSecondary,
+    },
+  } as const;
+  const status = statusConfig[schoolVerificationStatus];
 
   return (
     <Animated.View entering={FadeInDown.delay(200).springify()} style={styles.section}>
@@ -54,6 +78,49 @@ export default function SecuritySection({ onChangePassword }: SecuritySectionPro
             color={colors.textSecondary}
           />
         </SimplePressable>
+
+        <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+        <SimplePressable style={styles.settingRow} onPress={onSchoolEmailPress}>
+          <View style={styles.settingLeft}>
+            <View
+              style={[
+                styles.iconCircle,
+                { backgroundColor: colors.infoBackground },
+              ]}
+            >
+              <Ionicons
+                name="school-outline"
+                size={20}
+                color={colors.info}
+              />
+            </View>
+            <View style={styles.settingContent}>
+              <ThemedText variant="body" weight="medium">
+                School Email Verification
+              </ThemedText>
+              <ThemedText variant="small" color="secondary">
+                Required for secure pickup ordering
+              </ThemedText>
+            </View>
+          </View>
+          <View style={styles.statusAndChevron}>
+            <View style={[styles.statusPill, { backgroundColor: status.bg }]}>
+              <ThemedText
+                variant="small"
+                weight="semiBold"
+                style={{ color: status.color }}
+              >
+                {status.label}
+              </ThemedText>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={20}
+              color={colors.textSecondary}
+            />
+          </View>
+        </SimplePressable>
       </ThemedCard>
     </Animated.View>
   );
@@ -92,5 +159,19 @@ const styles = StyleSheet.create({
   settingContent: {
     marginLeft: 12,
     flex: 1,
+  },
+  divider: {
+    height: 1,
+    marginHorizontal: 16,
+  },
+  statusAndChevron: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  statusPill: {
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
   },
 });

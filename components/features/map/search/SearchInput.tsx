@@ -140,7 +140,14 @@ export default function SearchInput({
                 { backgroundColor: theme.colors.primary },
               ]}
             >
-              <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
+              <Text
+                style={[
+                  styles.filterBadgeText,
+                  { color: theme.colors.textInverse },
+                ]}
+              >
+                {activeFilterCount}
+              </Text>
             </View>
           ) : null}
         </SimplePressable>
@@ -201,7 +208,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   filterBadgeText: {
-    color: "#fff",
+    color: "transparent",
     fontSize: 10,
     fontWeight: "700",
   },

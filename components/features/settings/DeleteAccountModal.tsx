@@ -31,6 +31,10 @@ export default function DeleteAccountModal({
 }: DeleteAccountModalProps) {
   const { theme } = useTheme();
   const colors = theme.colors;
+  const warningColor = colors.error;
+  const warningSoftBg = theme.isDark ? colors.error + "22" : "#FFEBEE";
+  const deleteButtonBg = theme.isDark ? colors.error : "#D32F2F";
+  const disabledDeleteBg = theme.isDark ? colors.surfaceVariant : "#BDBDBD";
 
   const {
     control,
@@ -73,9 +77,9 @@ export default function DeleteAccountModal({
           </View>
 
           <View style={styles.modalContent}>
-            <View style={[styles.warningBox, { backgroundColor: "#FFEBEE" }]}>
-              <Ionicons name="warning" size={32} color="#D32F2F" />
-              <Text style={[styles.warningTitle, { color: "#D32F2F" }]}>
+            <View style={[styles.warningBox, { backgroundColor: warningSoftBg }]}>
+              <Ionicons name="warning" size={32} color={warningColor} />
+              <Text style={[styles.warningTitle, { color: warningColor }]}>
                 This action is permanent!
               </Text>
               <ThemedText
@@ -116,12 +120,12 @@ export default function DeleteAccountModal({
             <SimplePressable
               style={[
                 styles.deleteButton,
-                { backgroundColor: isDeleting ? "#BDBDBD" : "#D32F2F" },
+                { backgroundColor: isDeleting ? disabledDeleteBg : deleteButtonBg },
               ]}
               onPress={handleSubmit(onSubmit)}
               disabled={isDeleting}
             >
-              <Text style={styles.buttonText}>
+              <Text style={[styles.buttonText, { color: colors.textInverse }]}>
                 {isDeleting ? "Deleting Account..." : "Delete My Account"}
               </Text>
             </SimplePressable>

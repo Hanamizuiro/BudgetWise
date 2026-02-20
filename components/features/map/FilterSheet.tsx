@@ -256,7 +256,12 @@ export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
                     { backgroundColor: theme.colors.primary },
                   ]}
                 >
-                  <Text style={styles.filterBadgeText}>
+                  <Text
+                    style={[
+                      styles.filterBadgeText,
+                      { color: theme.colors.textInverse },
+                    ]}
+                  >
                     {activeFilterCount}
                   </Text>
                 </View>
@@ -301,14 +306,20 @@ export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
                       <Ionicons
                         name="star"
                         size={14}
-                        color={isSelected ? "#fff" : theme.colors.warning}
+                        color={
+                          isSelected
+                            ? theme.colors.textInverse
+                            : theme.colors.warning
+                        }
                       />
                     )}
                     <Text
                       style={[
                         styles.chipText,
                         {
-                          color: isSelected ? "#fff" : theme.colors.text,
+                          color: isSelected
+                            ? theme.colors.textInverse
+                            : theme.colors.text,
                         },
                       ]}
                     >
@@ -433,7 +444,7 @@ export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
                 <Ionicons
                   name={localFilters.openNow ? "checkmark" : "close"}
                   size={14}
-                  color="#fff"
+                  color={theme.colors.textInverse}
                 />
               </View>
             </SimplePressable>
@@ -515,7 +526,9 @@ export const FilterSheet = forwardRef<FilterSheetRef, FilterSheetProps>(
               ]}
               onPress={handleApplyFilters}
             >
-              <Text style={styles.applyText}>
+              <Text
+                style={[styles.applyText, { color: theme.colors.textInverse }]}
+              >
                 Apply Filters
                 {activeFilterCount > 0 && ` (${activeFilterCount})`}
               </Text>
@@ -557,7 +570,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   filterBadgeText: {
-    color: "#fff",
+    color: "transparent",
     fontSize: 12,
     fontWeight: "700",
   },
@@ -676,7 +689,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   applyText: {
-    color: "#fff",
+    color: "transparent",
     fontSize: 16,
     fontWeight: "700",
   },

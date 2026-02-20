@@ -90,8 +90,19 @@ const MenuRecommendationCard = memo(function MenuRecommendationCard({
       {/* Popular badge - top right corner */}
       {item.is_popular && (
         <View style={styles.popularBadge}>
-          <Ionicons name="flame" size={10} color="#fff" />
-          <Text style={styles.popularText}>Hot</Text>
+          <Ionicons
+            name="flame"
+            size={10}
+            color={theme.colors.textInverse}
+          />
+          <Text
+            style={[
+              styles.popularText,
+              { color: theme.colors.textInverse },
+            ]}
+          >
+            Hot
+          </Text>
         </View>
       )}
 
@@ -374,7 +385,7 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   popularText: {
-    color: "#fff",
+    color: "transparent",
     fontSize: 10,
     fontWeight: "700",
     textTransform: "uppercase",

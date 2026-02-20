@@ -179,7 +179,11 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
             style={[styles.image, styles.noImageGradient]}
           >
             <View style={styles.iconCircle}>
-              <Ionicons name={categoryIcon} size={28} color="#FFFFFF" />
+              <Ionicons
+                name={categoryIcon}
+                size={28}
+                color={theme.colors.textInverse}
+              />
             </View>
             <View style={styles.decorativePattern}>
               <View style={[styles.patternDot, styles.dotTopLeft]} />
@@ -191,7 +195,12 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
         {spot.average_rating && spot.average_rating > 0 ? (
           <View style={styles.ratingBadge}>
             <Ionicons name="star" size={10} color="#FFD700" />
-            <Text style={styles.ratingText}>
+            <Text
+              style={[
+                styles.ratingText,
+                { color: theme.colors.textInverse },
+              ]}
+            >
               {spot.average_rating.toFixed(1)}
             </Text>
           </View>
@@ -204,7 +213,13 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
               { backgroundColor: theme.colors.primary },
             ]}
           >
-            <Text style={styles.categoryText} numberOfLines={1}>
+            <Text
+              style={[
+                styles.categoryText,
+                { color: theme.colors.textInverse },
+              ]}
+              numberOfLines={1}
+            >
               {spot.food_category}
             </Text>
           </View>
@@ -527,7 +542,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   ratingText: {
-    color: "#fff",
+    color: "transparent",
     fontSize: 12,
     fontWeight: "700",
   },
@@ -545,7 +560,7 @@ const styles = StyleSheet.create({
     shadowRadius: 3,
   },
   categoryText: {
-    color: "#fff",
+    color: "transparent",
     fontSize: 11,
     fontWeight: "700",
     letterSpacing: 0.3,

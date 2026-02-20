@@ -82,7 +82,9 @@ const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
           styles.toggleButton,
           {
             backgroundColor: isOn ? color : theme.colors.surface,
-            borderColor: theme.isDark ? "rgba(255,255,255,0.2)" : "rgba(0,0,0,0.05)",
+            borderColor: theme.colors.border,
+            shadowColor: theme.colors.shadow || "#000",
+            shadowOpacity: theme.isDark ? 0.3 : 0.25,
           },
           disabled && styles.toggleButtonDisabled,
         ]}
@@ -95,12 +97,16 @@ const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
         <Ionicons
           name={icon}
           size={14}
-          color={isOn ? "#fff" : theme.colors.textSecondary}
+          color={isOn ? theme.colors.textInverse : theme.colors.textSecondary}
         />
         <Text
           style={[
             styles.toggleLabel,
-            { color: isOn ? "#fff" : theme.colors.textSecondary },
+            {
+              color: isOn
+                ? theme.colors.textInverse
+                : theme.colors.textSecondary,
+            },
           ]}
         >
           {label}
@@ -124,14 +130,11 @@ export const MapLayerToggle: React.FC<MapLayerToggleProps> = ({
   style,
   disabled = false,
 }) => {
-  const { theme } = useTheme();
   const {
     showFoodSpots,
     showCampusServices,
-    show3DBuildings,
     toggleFoodSpots,
     toggleCampusServices,
-    toggle3DBuildings,
   } = useMapLayerStore();
 
   return (
@@ -178,7 +181,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 4,
     borderWidth: 2,
-    shadowColor: "#000",
+    shadowColor: "transparent",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
     shadowRadius: 4,

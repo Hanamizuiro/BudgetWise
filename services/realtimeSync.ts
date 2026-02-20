@@ -114,6 +114,7 @@ function createRealtimeDispatcher<T extends (...args: any[]) => any>(
   let timeoutId: ReturnType<typeof setTimeout> | null = null;
   let isCoolingDown = false;
   let queuedArgs: Array<Parameters<T>> = [];
+  const MAX_QUEUED_EVENTS = 20;
 
   const flushQueue = () => {
     if (queuedArgs.length === 0) {
@@ -137,6 +138,12 @@ function createRealtimeDispatcher<T extends (...args: any[]) => any>(
       func(...args);
       isCoolingDown = true;
       timeoutId = setTimeout(flushQueue, delay);
+      return;
+    }
+
+    if (queuedArgs.length >= MAX_QUEUED_EVENTS) {
+      // Coalesce bursts: keep the latest event instead of unbounded queue growth.
+      queuedArgs = [args];
       return;
     }
 
@@ -291,6 +298,18 @@ export function subscribeToUsersChanges(callback: RealtimeCallback) {
   return subscribeToTable("users_profiles", "users_profiles_changes", callback);
 }
 
+export function subscribeToUserProfileChanges(
+  userId: string,
+  callback: RealtimeCallback,
+) {
+  return subscribeToTable(
+    "users_profiles",
+    `users_profile_${userId}`,
+    callback,
+    `id=eq.${userId}`,
+  );
+}
+
 export function subscribeToAdminUsersChanges(callback: RealtimeCallback) {
   return subscribeToTable("admin_users", "admin_users_changes", callback);
 }
@@ -384,6 +403,39 @@ export function subscribeToSalesTransactionsChanges(callback: RealtimeCallback) 
 
 export function subscribeToVisitFeedbackChanges(callback: RealtimeCallback) {
   return subscribeToTable("visit_feedback", "visit_feedback_changes", callback);
+}
+
+export function subscribeToPickupOrdersChanges(
+  callback: RealtimeCallback,
+  options?: {
+    userId?: string;
+    diningSpotId?: string;
+  },
+) {
+  const filter = options?.userId
+    ? `user_id=eq.${options.userId}`
+    : options?.diningSpotId
+      ? `dining_spot_id=eq.${options.diningSpotId}`
+      : undefined;
+
+  return subscribeToTable(
+    "pickup_orders",
+    "pickup_orders_changes",
+    callback,
+    filter,
+  );
+}
+
+export function subscribeToSchoolEmailVerificationsChanges(
+  callback: RealtimeCallback,
+  userId?: string,
+) {
+  return subscribeToTable(
+    "school_email_verifications",
+    "school_email_verifications_changes",
+    callback,
+    userId ? `user_id=eq.${userId}` : undefined,
+  );
 }
 
 // ============================================================================

@@ -59,6 +59,7 @@ export default function ConfirmDialog({
   onClose,
 }: ConfirmDialogProps) {
   const { theme } = useTheme();
+  const isDark = theme.isDark;
 
   const handleButtonPress = (button: ConfirmDialogButton) => {
     if (button.onPress) {
@@ -110,7 +111,7 @@ export default function ConfirmDialog({
       <Animated.View
         entering={FadeIn.duration(200)}
         exiting={FadeOut.duration(150)}
-        style={styles.overlay}
+        style={[styles.overlay, { backgroundColor: theme.colors.overlay }]}
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 
@@ -119,7 +120,12 @@ export default function ConfirmDialog({
           exiting={ZoomOut.duration(150)}
           style={[
             styles.dialogContainer,
-            { backgroundColor: theme.colors.surface },
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: isDark ? theme.colors.border : "transparent",
+              shadowOpacity: isDark ? 0.18 : 0.25,
+              elevation: isDark ? 6 : 12,
+            },
           ]}
         >
           {/* Icon */}
@@ -248,6 +254,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 24,
     alignItems: "center",
+    borderWidth: 1,
     ...Platform.select({
       ios: {
         shadowColor: "#000",

@@ -230,6 +230,21 @@ const styles = StyleSheet.create({
   },
   modalScroll: { flex: 1 },
   modalContent: { padding: 20, flexGrow: 1 },
+  variantSetupCard: {
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginBottom: 6,
+  },
+  variantSetupTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  variantSetupDescription: {
+    fontSize: 12,
+    marginTop: 2,
+  },
   label: { marginBottom: 8, marginTop: 16 },
   input: {
     borderWidth: 1,
@@ -851,6 +866,11 @@ export default function MenuManagementScreen() {
 
   // Real-time sync refs
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
+  const menuRefreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const isMenuRefreshInProgressRef = useRef(false);
+  const hasPendingMenuRefreshRef = useRef(false);
 
   // Modals
   const [sectionModalVisible, setSectionModalVisible] = useState(false);
@@ -923,6 +943,26 @@ export default function MenuManagementScreen() {
     [showAlert],
   );
 
+  const runLoadMenu = useCallback(
+    async (restaurant: DiningSpot) => {
+      if (isMenuRefreshInProgressRef.current) {
+        hasPendingMenuRefreshRef.current = true;
+        return;
+      }
+
+      do {
+        hasPendingMenuRefreshRef.current = false;
+        isMenuRefreshInProgressRef.current = true;
+        try {
+          await loadMenu(restaurant);
+        } finally {
+          isMenuRefreshInProgressRef.current = false;
+        }
+      } while (hasPendingMenuRefreshRef.current);
+    },
+    [loadMenu],
+  );
+
   const loadRestaurants = useCallback(async () => {
     setLoadError(null);
     try {
@@ -945,7 +985,7 @@ export default function MenuManagementScreen() {
       // Auto-select if only one restaurant (skip selection screen)
       if (spots.length === 1) {
         setSelectedRestaurant(spots[0]);
-        loadMenu(spots[0]);
+        void runLoadMenu(spots[0]);
       }
     } catch (error) {
       logger.error("[MenuManagement] Error loading restaurants:", error);
@@ -955,7 +995,7 @@ export default function MenuManagementScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [isOwnerOnly, loadMenu]);
+  }, [isOwnerOnly, runLoadMenu]);
 
   useEffect(() => {
     loadRestaurants();
@@ -968,10 +1008,10 @@ export default function MenuManagementScreen() {
       setIsRefreshing(false);
     } else {
       setIsRefreshing(true);
-      await loadMenu(selectedRestaurant);
+      await runLoadMenu(selectedRestaurant);
       setIsRefreshing(false);
     }
-  }, [loadMenu, loadRestaurants, selectedRestaurant]);
+  }, [loadRestaurants, runLoadMenu, selectedRestaurant]);
 
   useFocusEffect(
     useCallback(() => {
@@ -981,7 +1021,7 @@ export default function MenuManagementScreen() {
 
   const handleSelectRestaurant = (restaurant: DiningSpot) => {
     setSelectedRestaurant(restaurant);
-    loadMenu(restaurant);
+    void runLoadMenu(restaurant);
   };
 
   useEffect(() => {
@@ -996,58 +1036,41 @@ export default function MenuManagementScreen() {
 
     logger.log("[MenuManagement] Setting up real-time subscriptions");
 
+    const scheduleRealtimeMenuRefresh = () => {
+      if (menuRefreshTimeoutRef.current) {
+        clearTimeout(menuRefreshTimeoutRef.current);
+      }
+      menuRefreshTimeoutRef.current = setTimeout(() => {
+        void runLoadMenu(selectedRestaurant);
+      }, 300);
+    };
+
     // Subscribe to menu items changes
-    const menuItemsChannel = subscribeToMenuItemsChanges(async (payload) => {
+    const menuItemsChannel = subscribeToMenuItemsChanges((payload) => {
       logger.log(
         "[MenuManagement] Menu item changed, refreshing menu:",
         payload.eventType,
       );
-      try {
-        await loadMenu(selectedRestaurant);
-      } catch (error) {
-        logger.error(
-          "[MenuManagement] Error refreshing menu after item change:",
-          error,
-        );
-      }
+      scheduleRealtimeMenuRefresh();
     });
 
     // Subscribe to menu categories changes
-    const categoriesChannel = subscribeToMenuCategoriesChanges(
-      async (payload) => {
-        logger.log(
-          "[MenuManagement] Menu category changed, refreshing menu:",
-          payload.eventType,
-        );
-        try {
-          await loadMenu(selectedRestaurant);
-        } catch (error) {
-          logger.error(
-            "[MenuManagement] Error refreshing menu after category change:",
-            error,
-          );
-        }
-      },
-    );
+    const categoriesChannel = subscribeToMenuCategoriesChanges((payload) => {
+      logger.log(
+        "[MenuManagement] Menu category changed, refreshing menu:",
+        payload.eventType,
+      );
+      scheduleRealtimeMenuRefresh();
+    });
 
     // Subscribe to menu item variants changes
-    const variantsChannel = subscribeToMenuItemVariantsChanges(
-      async (payload) => {
-        logger.log(
-          "[MenuManagement] Menu item variant changed, refreshing menu:",
-          payload.eventType,
-        );
-        // Refresh menu when variants change
-        try {
-          await loadMenu(selectedRestaurant);
-        } catch (error) {
-          logger.error(
-            "[MenuManagement] Error refreshing menu after variant change:",
-            error,
-          );
-        }
-      },
-    );
+    const variantsChannel = subscribeToMenuItemVariantsChanges((payload) => {
+      logger.log(
+        "[MenuManagement] Menu item variant changed, refreshing menu:",
+        payload.eventType,
+      );
+      scheduleRealtimeMenuRefresh();
+    });
 
     realtimeChannelsRef.current = [
       menuItemsChannel,
@@ -1058,12 +1081,16 @@ export default function MenuManagementScreen() {
     // Cleanup subscriptions
     return () => {
       logger.log("[MenuManagement] Cleaning up real-time subscriptions");
+      if (menuRefreshTimeoutRef.current) {
+        clearTimeout(menuRefreshTimeoutRef.current);
+        menuRefreshTimeoutRef.current = null;
+      }
       realtimeChannelsRef.current.forEach((channel) => {
         unsubscribeChannel(channel);
       });
       realtimeChannelsRef.current = [];
     };
-  }, [loadMenu, selectedRestaurant]);
+  }, [runLoadMenu, selectedRestaurant]);
 
   // ========================================================================
   // Section Management
@@ -1512,8 +1539,12 @@ export default function MenuManagementScreen() {
       }
     }
 
-    // Validate price for non-variant items
-    let price = 0;
+    // Validate price for non-variant items. For variant items, preserve existing base
+    // price so we don't overwrite it with zero.
+    let price =
+      editingItem?.price !== undefined && editingItem?.price !== null
+        ? editingItem.price
+        : 0;
     if (!itemForm.has_variants) {
       const priceError = combineValidators(
         () => validateRequired(itemForm.price, "Price"),
@@ -1530,6 +1561,13 @@ export default function MenuManagementScreen() {
       }
 
       price = parseFloat(itemForm.price);
+    } else {
+      // New variant items should still keep a valid base price for search/sorting
+      // until variants are added.
+      const typedPrice = parseFloat(itemForm.price);
+      if (Number.isFinite(typedPrice) && typedPrice >= 0) {
+        price = typedPrice;
+      }
     }
 
     // Validate optional numeric fields
@@ -2303,9 +2341,17 @@ export default function MenuManagementScreen() {
                   ]}
                   onPress={loadRestaurants}
                 >
-                  <Ionicons name="refresh" size={18} color="white" />
+                  <Ionicons
+                    name="refresh"
+                    size={18}
+                    color={theme.colors.textInverse}
+                  />
                   <Text
-                    style={{ color: "white", marginLeft: 8, fontWeight: "600" }}
+                    style={{
+                      color: theme.colors.textInverse,
+                      marginLeft: 8,
+                      fontWeight: "600",
+                    }}
                   >
                     Retry
                   </Text>
@@ -2703,6 +2749,115 @@ export default function MenuManagementScreen() {
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
           >
+            <View
+              style={[
+                styles.variantSetupCard,
+                {
+                  backgroundColor: theme.colors.surface,
+                  borderColor: theme.colors.border,
+                },
+              ]}
+            >
+              <ThemedText variant="subtitle" style={styles.variantSetupTitle}>
+                Pricing Setup
+              </ThemedText>
+              <Text
+                style={[
+                  styles.variantSetupDescription,
+                  { color: theme.colors.textSecondary },
+                ]}
+              >
+                Choose one: single price or size variants.
+              </Text>
+
+              <SimplePressable
+                style={styles.checkboxRow}
+                onPress={() => {
+                  const newHasVariants = !itemForm.has_variants;
+                  setItemForm({
+                    ...itemForm,
+                    has_variants: newHasVariants,
+                    price: newHasVariants ? "" : itemForm.price,
+                  });
+                  if (!newHasVariants) {
+                    setItemVariants([]);
+                  }
+                }}
+              >
+                <View
+                  style={[
+                    styles.checkbox,
+                    {
+                      borderColor: itemForm.has_variants
+                        ? theme.colors.primary
+                        : theme.colors.border,
+                      backgroundColor: itemForm.has_variants
+                        ? theme.colors.primary + "15"
+                        : "transparent",
+                    },
+                  ]}
+                >
+                  {itemForm.has_variants ? (
+                    <Ionicons
+                      name="checkmark"
+                      size={18}
+                      color={theme.colors.primary}
+                    />
+                  ) : null}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={[styles.checkboxLabel, { color: theme.colors.text }]}
+                  >
+                    Use size variants (Small / Regular / Large)
+                  </Text>
+                  <Text
+                    style={[
+                      styles.checkboxSubtext,
+                      { color: theme.colors.textSecondary },
+                    ]}
+                  >
+                    Recommended for drinks, combos, and items with multiple prices.
+                  </Text>
+                </View>
+              </SimplePressable>
+            </View>
+
+            {itemForm.has_variants && editingItem ? (
+              <VariantManager
+                menuItemId={editingItem.id}
+                variants={itemVariants}
+                onVariantsChange={() => {
+                  loadItemVariants(editingItem.id);
+                  if (selectedRestaurant) {
+                    runLoadMenu(selectedRestaurant);
+                  }
+                }}
+              />
+            ) : null}
+
+            {itemForm.has_variants && !editingItem ? (
+              <View
+                style={[
+                  styles.infoBox,
+                  {
+                    backgroundColor: theme.colors.primaryLight + "20",
+                    borderColor: theme.colors.primary,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="information-circle"
+                  size={20}
+                  color={theme.colors.primary}
+                />
+                <Text style={[styles.infoText, { color: theme.colors.text }]}>
+                  Save this item first, then add and arrange size variants at the
+                  top.
+                </Text>
+              </View>
+            ) : null}
+
             <ThemedText variant="subtitle" style={styles.label}>
               Item Name *
             </ThemedText>
@@ -2744,24 +2899,52 @@ export default function MenuManagementScreen() {
               numberOfLines={3}
             />
 
-            <ThemedText variant="subtitle" style={styles.label}>
-              Price (₱) *
-            </ThemedText>
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  backgroundColor: theme.colors.surface,
-                  color: theme.colors.text,
-                  borderColor: theme.colors.border,
-                },
-              ]}
-              value={itemForm.price}
-              onChangeText={(text) => setItemForm({ ...itemForm, price: text })}
-              placeholder="0.00"
-              placeholderTextColor={theme.colors.textSecondary}
-              keyboardType="decimal-pad"
-            />
+            {!itemForm.has_variants ? (
+              <>
+                <ThemedText variant="subtitle" style={styles.label}>
+                  Price (₱) *
+                </ThemedText>
+                <TextInput
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: theme.colors.surface,
+                      color: theme.colors.text,
+                      borderColor: theme.colors.border,
+                    },
+                  ]}
+                  value={itemForm.price}
+                  onChangeText={(text) =>
+                    setItemForm({ ...itemForm, price: text })
+                  }
+                  placeholder="0.00"
+                  placeholderTextColor={theme.colors.textSecondary}
+                  keyboardType="decimal-pad"
+                />
+              </>
+            ) : (
+              <View
+                style={[
+                  styles.infoBox,
+                  {
+                    marginTop: 16,
+                    backgroundColor: theme.colors.surface,
+                    borderColor: theme.colors.border,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="pricetags-outline"
+                  size={18}
+                  color={theme.colors.textSecondary}
+                />
+                <Text
+                  style={[styles.infoText, { color: theme.colors.textSecondary }]}
+                >
+                  Base price is managed by variants.
+                </Text>
+              </View>
+            )}
 
             <ThemedText variant="subtitle" style={styles.label}>
               Serving Size
@@ -3267,82 +3450,6 @@ export default function MenuManagementScreen() {
                 </Text>
               </View>
             </SimplePressable>
-
-            <SimplePressable
-              style={styles.checkboxRow}
-              onPress={() => {
-                const newHasVariants = !itemForm.has_variants;
-                setItemForm({ ...itemForm, has_variants: newHasVariants });
-                // Clear variants if disabling
-                if (!newHasVariants) {
-                  setItemVariants([]);
-                }
-              }}
-            >
-              <View
-                style={[styles.checkbox, { borderColor: theme.colors.border }]}
-              >
-                {itemForm.has_variants ? (
-                  <Ionicons
-                    name="checkmark"
-                    size={18}
-                    color={theme.colors.primary}
-                  />
-                ) : null}
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text
-                  style={[styles.checkboxLabel, { color: theme.colors.text }]}
-                >
-                  Has Multiple Sizes/Variants
-                </Text>
-                <Text
-                  style={[
-                    styles.checkboxSubtext,
-                    { color: theme.colors.textSecondary },
-                  ]}
-                >
-                  Enable if this item has different sizes or variants with
-                  different prices
-                </Text>
-              </View>
-            </SimplePressable>
-
-            {/* Show VariantManager if item has variants and is being edited */}
-            {itemForm.has_variants && editingItem ? (
-              <VariantManager
-                menuItemId={editingItem.id}
-                variants={itemVariants}
-                onVariantsChange={() => {
-                  loadItemVariants(editingItem.id);
-                  if (selectedRestaurant) {
-                    loadMenu(selectedRestaurant);
-                  }
-                }}
-              />
-            ) : null}
-
-            {/* Show info message if has variants enabled but not saved yet */}
-            {itemForm.has_variants && !editingItem ? (
-              <View
-                style={[
-                  styles.infoBox,
-                  {
-                    backgroundColor: theme.colors.primaryLight + "20",
-                    borderColor: theme.colors.primary,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name="information-circle"
-                  size={20}
-                  color={theme.colors.primary}
-                />
-                <Text style={[styles.infoText, { color: theme.colors.text }]}>
-                  Save the item first, then you can add size variants
-                </Text>
-              </View>
-            ) : null}
 
             <SimplePressable
               style={[

@@ -25,7 +25,7 @@ import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
 import { RealtimeChannel } from "@supabase/supabase-js";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     ActivityIndicator,
     RefreshControl,
@@ -59,6 +59,17 @@ export default function ReviewsTab({
   const [sortBy, setSortBy] = useState<ReviewSortOption>("newest");
   const [selectedReviewForReport, setSelectedReviewForReport] =
     useState<ReviewWithProfile | null>(null);
+
+  const palette = useMemo(
+    () => ({
+      canvas: theme.isDark ? "#0E1116" : "#FAFAFA",
+      cardSurface: theme.isDark ? "#171B22" : theme.colors.surface,
+      cardBorder: theme.isDark ? "#2A313C" : theme.colors.border,
+      subtleSurface: theme.isDark ? "#1E242D" : "#F3F4F6",
+      photoPlaceholder: theme.isDark ? "#222833" : "#F0F0F0",
+    }),
+    [theme.isDark, theme.colors.surface, theme.colors.border],
+  );
 
   // Real-time sync refs
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
@@ -136,7 +147,7 @@ export default function ReviewsTab({
     };
   }, [restaurantId, fetchReviews]);
 
-  const handleDeleteReview = async (reviewId: string) => {
+  const handleDeleteReview = useCallback(async (reviewId: string) => {
     haptics.warning();
     showAlert({
       title: "Delete Your Review?",
@@ -171,7 +182,7 @@ export default function ReviewsTab({
         },
       ],
     });
-  };
+  }, [showAlert, fetchReviews]);
 
   const renderStars = useCallback((rating: number) => {
     return (
@@ -205,8 +216,8 @@ export default function ReviewsTab({
         style={[
           styles.reviewCard,
           {
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.border,
+            backgroundColor: palette.cardSurface,
+            borderColor: palette.cardBorder,
           },
         ]}
       >
@@ -255,7 +266,13 @@ export default function ReviewsTab({
             <View style={styles.reviewActions}>
               <SimplePressable
                 onPress={() => onWriteReview(item)}
-                style={styles.actionIcon}
+                style={[
+                  styles.actionIcon,
+                  {
+                    backgroundColor: palette.subtleSurface,
+                    borderColor: palette.cardBorder,
+                  },
+                ]}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
                 <Ionicons
@@ -266,7 +283,13 @@ export default function ReviewsTab({
               </SimplePressable>
               <SimplePressable
                 onPress={() => handleDeleteReview(item.id)}
-                style={styles.actionIcon}
+                style={[
+                  styles.actionIcon,
+                  {
+                    backgroundColor: palette.subtleSurface,
+                    borderColor: palette.cardBorder,
+                  },
+                ]}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
                 <Ionicons name="trash-outline" size={20} color="#EF5350" />
@@ -277,7 +300,13 @@ export default function ReviewsTab({
             <View style={styles.reviewActions}>
               <SimplePressable
                 onPress={() => setSelectedReviewForReport(item)}
-                style={styles.actionIcon}
+                style={[
+                  styles.actionIcon,
+                  {
+                    backgroundColor: palette.subtleSurface,
+                    borderColor: palette.cardBorder,
+                  },
+                ]}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
                 <Ionicons
@@ -330,7 +359,10 @@ export default function ReviewsTab({
               <OptimizedImage
                 key={index}
                 source={photoUrl}
-                style={styles.reviewPhoto}
+                style={[
+                  styles.reviewPhoto,
+                  { backgroundColor: palette.photoPlaceholder },
+                ]}
                 usage="thumbnail"
                 contentFit="cover"
                 recyclingKey={`review-photo-${item.id}-${index}`}
@@ -352,7 +384,7 @@ export default function ReviewsTab({
         )}
       </View>
     );
-  }, [user, theme, onWriteReview, handleDeleteReview, renderStars]);
+  }, [user, theme, palette, onWriteReview, handleDeleteReview, renderStars]);
 
   const renderEmpty = () => (
     <EmptyState
@@ -449,6 +481,7 @@ export default function ReviewsTab({
         {AlertComponent}
         <ScrollView
           showsVerticalScrollIndicator={false}
+          style={{ backgroundColor: palette.canvas }}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -457,7 +490,7 @@ export default function ReviewsTab({
             />
           }
         >
-          <View style={styles.container}>
+          <View style={[styles.container, { backgroundColor: palette.canvas }]}>
             {renderHeader()}
             {reviews.length === 0 && !userReview
               ? renderEmpty()
@@ -490,7 +523,10 @@ export default function ReviewsTab({
         renderItem={renderReview}
         ListHeaderComponent={renderHeader}
         ListEmptyComponent={userReview ? null : renderEmpty}
-        contentContainerStyle={styles.container}
+        contentContainerStyle={[
+          styles.container,
+          { backgroundColor: palette.canvas },
+        ]}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -520,7 +556,6 @@ const styles = StyleSheet.create({
   container: {
     padding: 16,
     paddingBottom: 120,
-    backgroundColor: '#FAFAFA', // Light bg
   },
   statusBadgeWrap: {
     marginBottom: 12,
@@ -573,8 +608,7 @@ const styles = StyleSheet.create({
     padding: 20,
     borderRadius: 16,
     marginBottom: 16,
-    backgroundColor: 'white',
-    borderWidth: 0, // Remove border
+    borderWidth: 1,
     // Premium Shadow
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
@@ -621,7 +655,7 @@ const styles = StyleSheet.create({
   },
   actionIcon: {
     padding: 6,
-    backgroundColor: '#F3F4F6',
+    borderWidth: 1,
     borderRadius: 100,
   },
   ratingRow: {
@@ -643,12 +677,10 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: "700",
     marginBottom: 8,
-    color: '#000',
   },
   reviewComment: {
     fontSize: 15,
     lineHeight: 22,
-    color: '#333',
   },
   photoGallery: {
     marginTop: 16,
@@ -662,7 +694,6 @@ const styles = StyleSheet.create({
     width: 140,
     height: 100,
     borderRadius: 12,
-    backgroundColor: "#f0f0f0",
   },
   emptyContainer: {
     alignItems: "center",

@@ -81,6 +81,24 @@ const formatNumber = (num: number): string => {
 
 export default function PlatformAnalytics() {
   const { theme } = useTheme();
+  const metricPalettes = {
+    revenue: {
+      bg: theme.isDark ? `${theme.colors.success}22` : "#E8F5E9",
+      fg: theme.colors.success,
+    },
+    transactions: {
+      bg: theme.isDark ? `${theme.colors.info}22` : "#E3F2FD",
+      fg: theme.colors.info,
+    },
+    items: {
+      bg: theme.isDark ? `${theme.colors.warning}22` : "#FFF3E0",
+      fg: theme.colors.warning,
+    },
+    trend: {
+      bg: theme.isDark ? `${theme.colors.secondary}22` : "#FCE4EC",
+      fg: theme.colors.secondary,
+    },
+  };
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [dateRange, setDateRange] = useState<DateRange>("30d");
@@ -199,7 +217,9 @@ export default function PlatformAnalytics() {
                 styles.dateRangeText,
                 {
                   color:
-                    dateRange === option.value ? "#FFFFFF" : theme.colors.text,
+                    dateRange === option.value
+                      ? theme.colors.textInverse
+                      : theme.colors.text,
                 },
               ]}
             >
@@ -223,9 +243,12 @@ export default function PlatformAnalytics() {
             ]}
           >
             <View
-              style={[styles.iconContainer, { backgroundColor: "#E8F5E9" }]}
+              style={[
+                styles.iconContainer,
+                { backgroundColor: metricPalettes.revenue.bg },
+              ]}
             >
-              <Ionicons name="cash" size={24} color="#4CAF50" />
+              <Ionicons name="cash" size={24} color={metricPalettes.revenue.fg} />
             </View>
             <Text style={[styles.statValue, { color: theme.colors.text }]}>
               {formatCurrency(overview?.totalRevenue || 0)}
@@ -244,9 +267,16 @@ export default function PlatformAnalytics() {
             ]}
           >
             <View
-              style={[styles.iconContainer, { backgroundColor: "#E3F2FD" }]}
+              style={[
+                styles.iconContainer,
+                { backgroundColor: metricPalettes.transactions.bg },
+              ]}
             >
-              <Ionicons name="receipt" size={24} color="#2196F3" />
+              <Ionicons
+                name="receipt"
+                size={24}
+                color={metricPalettes.transactions.fg}
+              />
             </View>
             <Text style={[styles.statValue, { color: theme.colors.text }]}>
               {formatNumber(overview?.totalTransactions || 0)}
@@ -265,9 +295,12 @@ export default function PlatformAnalytics() {
             ]}
           >
             <View
-              style={[styles.iconContainer, { backgroundColor: "#FFF3E0" }]}
+              style={[
+                styles.iconContainer,
+                { backgroundColor: metricPalettes.items.bg },
+              ]}
             >
-              <Ionicons name="cart" size={24} color="#FF9800" />
+              <Ionicons name="cart" size={24} color={metricPalettes.items.fg} />
             </View>
             <Text style={[styles.statValue, { color: theme.colors.text }]}>
               {formatNumber(overview?.totalItemsSold || 0)}
@@ -286,9 +319,16 @@ export default function PlatformAnalytics() {
             ]}
           >
             <View
-              style={[styles.iconContainer, { backgroundColor: "#FCE4EC" }]}
+              style={[
+                styles.iconContainer,
+                { backgroundColor: metricPalettes.trend.bg },
+              ]}
             >
-              <Ionicons name="trending-up" size={24} color="#E91E63" />
+              <Ionicons
+                name="trending-up"
+                size={24}
+                color={metricPalettes.trend.fg}
+              />
             </View>
             <Text style={[styles.statValue, { color: theme.colors.text }]}>
               {formatCurrency(overview?.averageOrderValue || 0)}
@@ -363,7 +403,7 @@ export default function PlatformAnalytics() {
                 <>
                   <Line
                     points={points.value}
-                    color="#4CAF50"
+                    color={theme.colors.success}
                     strokeWidth={3}
                     curveType="natural"
                   />
@@ -376,7 +416,7 @@ export default function PlatformAnalytics() {
                           cx={point.x}
                           cy={point.y as number}
                           r={5}
-                          color="#4CAF50"
+                          color={theme.colors.success}
                         />
                       ),
                   )}
@@ -498,7 +538,12 @@ export default function PlatformAnalytics() {
               </View>
 
               <View style={styles.spotRevenue}>
-                <Text style={[styles.revenueValue, { color: "#4CAF50" }]}>
+                <Text
+                  style={[
+                    styles.revenueValue,
+                    { color: metricPalettes.revenue.fg },
+                  ]}
+                >
                   {formatCurrency(spot.totalRevenue)}
                 </Text>
               </View>

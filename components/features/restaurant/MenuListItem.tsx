@@ -112,7 +112,14 @@ const MenuListItem = memo<MenuListItemProps>(
                     { backgroundColor: theme.colors.error },
                   ]}
                 >
-                  <Text style={styles.unavailableText}>Unavailable</Text>
+                  <Text
+                    style={[
+                      styles.unavailableText,
+                      { color: theme.colors.textInverse },
+                    ]}
+                  >
+                    Unavailable
+                  </Text>
                 </View>
               )}
             </View>
@@ -317,7 +324,7 @@ const styles = StyleSheet.create({
   },
   unavailableText: {
     fontSize: 11,
-    color: "#fff",
+    color: "transparent",
     fontWeight: "700",
     letterSpacing: 0.5,
   },

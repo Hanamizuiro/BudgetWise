@@ -8,6 +8,7 @@ import JoinStoreModal from "@/components/features/settings/JoinStoreModal";
 import LegalSection from "@/components/features/settings/LegalSection";
 import MapSettingsSection from "@/components/features/settings/MapSettingsSection";
 import NotificationsSection from "@/components/features/settings/NotificationsSection";
+import SchoolEmailVerificationModal from "@/components/features/settings/SchoolEmailVerificationModal";
 import SecuritySection from "@/components/features/settings/SecuritySection";
 import SupportSection from "@/components/features/settings/SupportSection";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
@@ -38,6 +39,17 @@ import {
   NotificationPreferences,
   updateNotificationPreferences,
 } from "@/services/notificationService";
+import {
+  confirmSchoolEmailVerification,
+  getSchoolEmailStatus,
+  type SchoolEmailStatus,
+  startSchoolEmailVerification,
+} from "@/services/schoolEmailService";
+import {
+  subscribeToSchoolEmailVerificationsChanges,
+  subscribeToUserProfileChanges,
+  unsubscribeChannel,
+} from "@/services/realtimeSync";
 import { getOwnerStatus } from "@/services/spotSubmissionService";
 import { submitSupportMessage } from "@/services/supportService";
 import { useAppSettingsStore } from "@/stores";
@@ -45,6 +57,7 @@ import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
+import { RealtimeChannel } from "@supabase/supabase-js";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
@@ -70,6 +83,10 @@ export default function SettingsScreen() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [helpModalVisible, setHelpModalVisible] = useState(false);
   const [showOfflineMapsModal, setShowOfflineMapsModal] = useState(false);
+  const [schoolEmailModalVisible, setSchoolEmailModalVisible] = useState(false);
+  const [schoolEmailBusy, setSchoolEmailBusy] = useState(false);
+  const [showVerificationCodeStep, setShowVerificationCodeStep] =
+    useState(false);
   const { mapStyle: currentMapStyle, setMapStyle } = useAppSettingsStore();
   const [notifPrefs, setNotifPrefs] = useState<NotificationPreferences>({
     priceChangeAlerts: true,
@@ -86,6 +103,17 @@ export default function SettingsScreen() {
     quietHoursEnd: null,
   });
   const [loadingPrefs, setLoadingPrefs] = useState(true);
+  const [schoolEmailStatus, setSchoolEmailStatus] = useState<SchoolEmailStatus>(
+    {
+      authEmail: null,
+      authEmailConfirmed: false,
+      authEmailIsBulsu: false,
+      linkedSchoolEmail: null,
+      linkedSchoolEmailVerifiedAt: null,
+      schoolEmailPending: false,
+      canPlacePickupOrder: false,
+    },
+  );
 
   // Load notification preferences
   useEffect(() => {
@@ -102,6 +130,38 @@ export default function SettingsScreen() {
     };
     loadPrefs();
   }, [user]);
+
+  const refreshSchoolStatus = useCallback(async () => {
+    if (!user) return;
+    const status = await getSchoolEmailStatus();
+    setSchoolEmailStatus(status);
+  }, [user]);
+
+  useEffect(() => {
+    refreshSchoolStatus();
+  }, [refreshSchoolStatus]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+
+    const channels: RealtimeChannel[] = [
+      subscribeToUserProfileChanges(user.id, () => {
+        void refreshSchoolStatus();
+      }),
+      subscribeToSchoolEmailVerificationsChanges(
+        () => {
+          void refreshSchoolStatus();
+        },
+        user.id,
+      ),
+    ];
+
+    return () => {
+      channels.forEach((channel) => {
+        void unsubscribeChannel(channel);
+      });
+    };
+  }, [user?.id, refreshSchoolStatus]);
 
   // Check owner status and collaborations
   const checkOwnerStatus = useCallback(async () => {
@@ -184,6 +244,79 @@ export default function SettingsScreen() {
 
   const handleHelpSupport = () => {
     setHelpModalVisible(true);
+  };
+
+  const handleOpenSchoolEmailModal = () => {
+    if (
+      schoolEmailStatus.authEmailIsBulsu &&
+      schoolEmailStatus.authEmailConfirmed
+    ) {
+      showAlert({
+        title: "Already Verified",
+        message:
+          "Your account is using a verified @ms.bulsu.edu.ph email, so pickup ordering is already unlocked.",
+        buttons: [{ text: "OK" }],
+      });
+      return;
+    }
+    setShowVerificationCodeStep(schoolEmailStatus.schoolEmailPending);
+    setSchoolEmailModalVisible(true);
+  };
+
+  const handleSendSchoolCode = async (email: string) => {
+    if (!user) return;
+    if (schoolEmailStatus.authEmailIsBulsu && schoolEmailStatus.authEmailConfirmed) {
+      showToast({
+        message: "Your account email is already verified for pickup access.",
+        type: "success",
+      });
+      return;
+    }
+
+    setSchoolEmailBusy(true);
+    const result = await startSchoolEmailVerification(email);
+    setSchoolEmailBusy(false);
+
+    if (!result.success) {
+      showToast({
+        message: result.message || "Failed to send verification code",
+        type: "error",
+      });
+      return;
+    }
+
+    setShowVerificationCodeStep(true);
+    await refreshSchoolStatus();
+
+    // Dev fallback only; production email flow should not expose code in-app.
+    const devCode = result.devCode ? ` (dev code: ${result.devCode})` : "";
+    showToast({
+      message: `${result.message}${devCode}`,
+      type: "success",
+    });
+  };
+
+  const handleVerifySchoolCode = async (code: string) => {
+    if (!user) return;
+    setSchoolEmailBusy(true);
+    const result = await confirmSchoolEmailVerification(code);
+    setSchoolEmailBusy(false);
+
+    if (!result.success) {
+      showToast({
+        message: result.message || "Verification failed",
+        type: "error",
+      });
+      return;
+    }
+
+    await refreshSchoolStatus();
+    setShowVerificationCodeStep(false);
+    setSchoolEmailModalVisible(false);
+    showToast({
+      message: "School email verified. Pickup ordering is now unlocked.",
+      type: "success",
+    });
   };
 
   const handleAbout = () => {
@@ -374,6 +507,13 @@ export default function SettingsScreen() {
     }
   };
 
+  const schoolVerificationStatus: "verified" | "pending" | "not_linked" =
+    schoolEmailStatus.canPlacePickupOrder
+      ? "verified"
+      : schoolEmailStatus.schoolEmailPending
+        ? "pending"
+        : "not_linked";
+
   return (
     <SafeAreaView
       style={[styles.container, { backgroundColor: colors.background }]}
@@ -403,7 +543,11 @@ export default function SettingsScreen() {
           loading={loadingPrefs}
         />
 
-        <SecuritySection onChangePassword={handleChangePassword} />
+        <SecuritySection
+          onChangePassword={handleChangePassword}
+          schoolVerificationStatus={schoolVerificationStatus}
+          onSchoolEmailPress={handleOpenSchoolEmailModal}
+        />
 
         {!isOwner && (
           <CollaborationSection
@@ -498,6 +642,20 @@ export default function SettingsScreen() {
         visible={helpModalVisible}
         onClose={() => setHelpModalVisible(false)}
         onSubmit={onSubmitSupport}
+      />
+
+      <SchoolEmailVerificationModal
+        visible={schoolEmailModalVisible}
+        isBusy={schoolEmailBusy}
+        onClose={() => setSchoolEmailModalVisible(false)}
+        onSendCode={handleSendSchoolCode}
+        onVerifyCode={handleVerifySchoolCode}
+        showCodeStep={showVerificationCodeStep}
+        canEditEmail={!schoolEmailStatus.authEmailIsBulsu}
+        currentEmail={
+          schoolEmailStatus.linkedSchoolEmail ||
+          (schoolEmailStatus.authEmailIsBulsu ? schoolEmailStatus.authEmail : null)
+        }
       />
     </SafeAreaView>
   );

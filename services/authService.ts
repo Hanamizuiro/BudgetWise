@@ -34,10 +34,31 @@ export interface UserProfile {
   email: string;
   full_name?: string;
   avatar_url?: string;
+  program?: string | null;
+  section?: string | null;
+  school_email?: string | null;
+  school_email_verified_at?: string | null;
+  school_email_pending?: boolean;
   default_budget?: number;
   preferences?: Record<string, any>;
   created_at?: string;
   updated_at?: string;
+}
+
+export function isBulsuEmailAddress(email?: string | null): boolean {
+  if (!email) return false;
+  return email.trim().toLowerCase().endsWith("@ms.bulsu.edu.ph");
+}
+
+export function isPickupOrderEligible(
+  user: User | null,
+  profile: UserProfile | null,
+): boolean {
+  if (!user) return false;
+  const authEmailEligible =
+    isBulsuEmailAddress(user.email) && !!user.email_confirmed_at;
+  const linkedSchoolEligible = !!profile?.school_email_verified_at;
+  return authEmailEligible || linkedSchoolEligible;
 }
 
 /**

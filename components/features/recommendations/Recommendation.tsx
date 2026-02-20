@@ -75,7 +75,14 @@ const RecommendationCard = memo(function RecommendationCard({
         {spot.average_rating > 0 && (
           <View style={styles.ratingBadge}>
             <Ionicons name="star" size={10} color="#FFD700" />
-            <Text style={styles.ratingText}>{spot.average_rating.toFixed(1)}</Text>
+            <Text
+              style={[
+                styles.ratingText,
+                { color: theme.colors.textInverse },
+              ]}
+            >
+              {spot.average_rating.toFixed(1)}
+            </Text>
           </View>
         )}
       </View>
@@ -337,7 +344,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   ratingText: {
-    color: "#fff",
+    color: "transparent",
     fontSize: 11,
     fontWeight: "700",
   },

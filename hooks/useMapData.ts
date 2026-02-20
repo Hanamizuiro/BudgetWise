@@ -78,6 +78,8 @@ export function useMapData(options: UseMapDataOptions): UseMapDataReturn {
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
   const fetchSpotsRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const refreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isFetchInProgressRef = useRef(false);
+  const hasPendingFetchRef = useRef(false);
 
   // Combine dining spots and campus services into unified spots with spot_type
   const allSpots = useMemo((): UnifiedSpot[] => {
@@ -180,15 +182,32 @@ export function useMapData(options: UseMapDataOptions): UseMapDataReturn {
     }
   }, [maxBudget, userId, userLocationRef, showCampusServices]);
 
+  const runFetchSpots = useCallback(async () => {
+    if (isFetchInProgressRef.current) {
+      hasPendingFetchRef.current = true;
+      return;
+    }
+
+    do {
+      hasPendingFetchRef.current = false;
+      isFetchInProgressRef.current = true;
+      try {
+        await fetchSpots();
+      } finally {
+        isFetchInProgressRef.current = false;
+      }
+    } while (hasPendingFetchRef.current);
+  }, [fetchSpots]);
+
   // Keep ref updated with latest fetchSpots
   useEffect(() => {
-    fetchSpotsRef.current = fetchSpots;
-  }, [fetchSpots]);
+    fetchSpotsRef.current = runFetchSpots;
+  }, [runFetchSpots]);
 
   // Fetch on filter changes
   useEffect(() => {
-    fetchSpots();
-  }, [fetchSpots]);
+    void runFetchSpots();
+  }, [runFetchSpots]);
 
   // Real-time synchronization
   useEffect(() => {
@@ -272,7 +291,7 @@ export function useMapData(options: UseMapDataOptions): UseMapDataReturn {
         clearTimeout(refreshTimeoutRef.current);
       }
       refreshTimeoutRef.current = setTimeout(() => {
-        fetchSpotsRef.current();
+        void fetchSpotsRef.current();
       }, 300);
     };
 
@@ -363,7 +382,7 @@ export function useMapData(options: UseMapDataOptions): UseMapDataReturn {
     // Actions
     setSelectedSpot,
     handleSpotUpdate,
-    refreshSpots: fetchSpots,
+    refreshSpots: runFetchSpots,
 
     // Status
     isOfflineMode,

@@ -100,6 +100,18 @@ function NavigationPanel({
   const { theme } = useTheme();
   const bannerColor =
     theme?.semantic?.navigation?.bannerBackground || "#0F6A3A";
+  const palette = {
+    surface: theme.colors.surface,
+    border: theme.colors.border,
+    text: theme.colors.text,
+    textSecondary: theme.colors.textSecondary,
+    textInverse: theme.colors.textInverse,
+    primary: theme.colors.primary,
+    shadow: theme.colors.shadow || "#000",
+    subtle: theme.isDark ? theme.colors.surfaceVariant : "#F1F3F4",
+    successSoft: theme.isDark ? theme.colors.success + "26" : "#E8F5E9",
+    warningSoft: theme.isDark ? theme.colors.warning + "26" : "#FFF3E0",
+  };
 
   const formatDistance = (meters: number) => {
     if (meters < 1000) return `${(meters / 1000).toFixed(2)} km`;
@@ -142,14 +154,23 @@ function NavigationPanel({
   if (isRerouting) {
     return (
       <View style={styles.wrapper} pointerEvents="box-none">
-        <View style={styles.reroutingBanner}>
+        <View
+          style={[
+            styles.reroutingBanner,
+            {
+              backgroundColor: theme.colors.warning,
+              shadowColor: palette.shadow,
+              shadowOpacity: theme.isDark ? 0.24 : 0.16,
+            },
+          ]}
+        >
           <Ionicons
             name="sync"
             size={22}
-            color="#FFFFFF"
+            color={palette.textInverse}
             style={styles.reroutingIcon}
           />
-          <Text style={styles.reroutingText}>
+          <Text style={[styles.reroutingText, { color: palette.textInverse }]}>
             {rerouteThresholdMeters
               ? `Rerouting... (>${Math.round(rerouteThresholdMeters)}m off route)`
               : "Rerouting..."}
@@ -171,16 +192,22 @@ function NavigationPanel({
             <Ionicons
               name={maneuverIcon.name}
               size={40}
-              color="#FFFFFF"
+              color={palette.textInverse}
               style={{ transform: [{ rotate: `${maneuverIcon.rotation}deg` }] }}
             />
           </View>
 
           <View style={styles.instructionTextContainer}>
-            <Text style={styles.instructionMainText} numberOfLines={2}>
+            <Text
+              style={[styles.instructionMainText, { color: palette.textInverse }]}
+              numberOfLines={2}
+            >
               {cleanedCurrentInstruction}
             </Text>
-            <Text style={styles.instructionSubText} numberOfLines={1}>
+            <Text
+              style={[styles.instructionSubText, { color: palette.textInverse }]}
+              numberOfLines={1}
+            >
               {distanceToNext > 0
                 ? `In ${formatDistance(distanceToNext)}`
                 : "Keep moving"}
@@ -190,13 +217,23 @@ function NavigationPanel({
       </View>
 
       {cleanedNextInstruction ? (
-        <View style={styles.thenBadge}>
+        <View
+          style={[
+            styles.thenBadge,
+            {
+              backgroundColor: palette.surface,
+              borderColor: palette.border,
+              shadowColor: palette.shadow,
+              shadowOpacity: theme.isDark ? 0.24 : 0.16,
+            },
+          ]}
+        >
           <Ionicons
             name={getNextManeuverIcon(cleanedNextInstruction)}
             size={16}
-            color="#3C4043"
+            color={palette.text}
           />
-          <Text style={styles.thenLabel} numberOfLines={1}>
+          <Text style={[styles.thenLabel, { color: palette.text }]} numberOfLines={1}>
             {nextInstructionDistance != null && nextInstructionDistance > 0
               ? `Then in ${formatDistance(nextInstructionDistance)}`
               : "Then"}
@@ -207,7 +244,15 @@ function NavigationPanel({
       <View style={styles.controlsContainer} pointerEvents="box-none">
         {hasCompassControl ? (
           <SimplePressable
-            style={styles.controlButton}
+            style={[
+              styles.controlButton,
+              {
+                backgroundColor: palette.surface,
+                borderColor: palette.border,
+                shadowColor: palette.shadow,
+                shadowOpacity: theme.isDark ? 0.28 : 0.2,
+              },
+            ]}
             onPress={onCompassPress}
             {...buttonA11yProps(
               "Compass",
@@ -217,37 +262,57 @@ function NavigationPanel({
             <Ionicons
               name="compass-outline"
               size={24}
-              color="#202124"
+              color={palette.text}
               style={{ transform: [{ rotate: compassRotation }] }}
             />
           </SimplePressable>
         ) : null}
         {hasRecenterControl ? (
           <SimplePressable
-            style={styles.controlButton}
+            style={[
+              styles.controlButton,
+              {
+                backgroundColor: palette.surface,
+                borderColor: palette.border,
+                shadowColor: palette.shadow,
+                shadowOpacity: theme.isDark ? 0.28 : 0.2,
+              },
+            ]}
             onPress={onRecenter}
             {...buttonA11yProps("Recenter", "Center map on your location")}
           >
-            <Ionicons name="locate" size={24} color="#1A73E8" />
+            <Ionicons name="locate" size={24} color={palette.primary} />
           </SimplePressable>
         ) : null}
       </View>
 
-      <View style={styles.bottomBar}>
+      <View
+        style={[
+          styles.bottomBar,
+          {
+            backgroundColor: palette.surface,
+            borderColor: palette.border,
+            shadowColor: palette.shadow,
+            shadowOpacity: theme.isDark ? 0.24 : 0.12,
+          },
+        ]}
+      >
         <View style={styles.etaContainer}>
           <View style={styles.etaTopRow}>
             {hasMenuButton ? (
               <SimplePressable
-                style={styles.menuButton}
+                style={[styles.menuButton, { backgroundColor: palette.subtle }]}
                 onPress={onMenuPress}
                 {...buttonA11yProps("Navigation options", "Show more navigation settings")}
               >
-                <Ionicons name="menu" size={24} color="#5F6368" />
+                <Ionicons name="menu" size={24} color={palette.textSecondary} />
               </SimplePressable>
             ) : null}
-            <Text style={styles.etaTime}>{formatTime(estimatedTime)}</Text>
+            <Text style={[styles.etaTime, { color: theme.colors.success }]}>
+              {formatTime(estimatedTime)}
+            </Text>
           </View>
-          <Text style={styles.etaDetails}>
+          <Text style={[styles.etaDetails, { color: palette.textSecondary }]}>
             {formatDistance(distanceToDestination)} • {arrivalTime}
           </Text>
           <View style={styles.metaRow}>
@@ -255,31 +320,43 @@ function NavigationPanel({
               style={[
                 styles.followBadge,
                 followMode === "follow" ? styles.followBadgeOn : styles.followBadgeOff,
+                {
+                  backgroundColor:
+                    followMode === "follow" ? palette.successSoft : palette.warningSoft,
+                },
               ]}
             >
-              <Text style={styles.followBadgeText}>
+              <Text style={[styles.followBadgeText, { color: palette.text }]}>
                 {followMode === "follow" ? "Following" : "Free browse"}
               </Text>
             </View>
             {snapConfidenceLabel ? (
-              <Text style={styles.snapConfidenceText} numberOfLines={1}>
+              <Text
+                style={[styles.snapConfidenceText, { color: palette.textSecondary }]}
+                numberOfLines={1}
+              >
                 {snapConfidenceLabel}
               </Text>
             ) : null}
           </View>
           {hasDestination ? (
-            <Text style={styles.destinationText} numberOfLines={1}>
+            <Text
+              style={[styles.destinationText, { color: palette.textSecondary }]}
+              numberOfLines={1}
+            >
               to {destinationName}
             </Text>
           ) : null}
         </View>
 
         <SimplePressable
-          style={styles.endButton}
+          style={[styles.endButton, { backgroundColor: theme.colors.error }]}
           onPress={onEndNavigation}
           {...buttonA11yProps("End navigation", "Stops navigation session")}
         >
-          <Text style={styles.endButtonText}>EXIT</Text>
+          <Text style={[styles.endButtonText, { color: palette.textInverse }]}>
+            EXIT
+          </Text>
         </SimplePressable>
       </View>
     </View>
@@ -299,7 +376,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderBottomLeftRadius: 24,
     borderBottomRightRadius: 24,
-    shadowColor: "#000",
+    shadowColor: "transparent",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.24,
     shadowRadius: 8,
@@ -324,7 +401,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   instructionMainText: {
-    color: "#FFFFFF",
+    color: "transparent",
     fontSize: 34,
     lineHeight: 38,
     fontWeight: "800",
@@ -332,7 +409,7 @@ const styles = StyleSheet.create({
   },
   instructionSubText: {
     marginTop: 4,
-    color: "rgba(255,255,255,0.92)",
+    color: "transparent",
     fontSize: 16,
     fontWeight: "700",
   },
@@ -340,21 +417,21 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 142,
     left: 16,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "transparent",
     flexDirection: "row",
     alignItems: "center",
     paddingVertical: 10,
     paddingHorizontal: 14,
     borderRadius: 14,
     gap: 6,
-    shadowColor: "#000",
+    shadowColor: "transparent",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.16,
     shadowRadius: 4,
     elevation: 4,
   },
   thenLabel: {
-    color: "#202124",
+    color: "transparent",
     fontSize: 14,
     fontWeight: "700",
   },
@@ -369,7 +446,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "transparent",
     alignItems: "center",
     justifyContent: "center",
     shadowColor: "#000",
@@ -390,7 +467,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 16,
     borderRadius: 22,
-    shadowColor: "#000",
+    shadowColor: "transparent",
     shadowOffset: { width: 0, height: -2 },
     shadowOpacity: 0.12,
     shadowRadius: 6,
@@ -482,7 +559,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingVertical: 12,
     paddingHorizontal: 14,
-    shadowColor: "#000",
+    shadowColor: "transparent",
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.16,
     shadowRadius: 6,

@@ -7,6 +7,7 @@
 
 import {
   ForYouSection,
+  getCachedForYouSections,
   getAllForYouSections,
 } from "@/services/menuRecommendationsService";
 import { logger } from "@/utils/logger";
@@ -52,9 +53,16 @@ export function useMenuRecommendations(
       return;
     }
 
-    if (!cached?.data?.length) {
-      setIsLoading(true);
+    let hasHydratedPersistedCache = false;
+    if (!force && !cached?.data?.length) {
+      const persisted = await getCachedForYouSections(userId);
+      if (persisted.length > 0) {
+        hasHydratedPersistedCache = true;
+        setSections(persisted);
+      }
     }
+
+    setIsLoading(!hasHydratedPersistedCache && !cached?.data?.length);
     setError(null);
 
     try {

@@ -117,4 +117,112 @@ SELECT public.assert_true(
   'anon can execute upsert_push_token'
 );
 
+-- 5) School email RPC privileges should be authenticated-only (except helper callable by service_role)
+SELECT public.assert_true(
+  has_function_privilege('authenticated', 'public.get_school_email_status()', 'EXECUTE'),
+  'authenticated missing execute on get_school_email_status'
+);
+SELECT public.assert_true(
+  has_function_privilege('authenticated', 'public.start_school_email_verification(text)', 'EXECUTE'),
+  'authenticated missing execute on start_school_email_verification'
+);
+SELECT public.assert_true(
+  has_function_privilege('authenticated', 'public.confirm_school_email_verification(text)', 'EXECUTE'),
+  'authenticated missing execute on confirm_school_email_verification'
+);
+SELECT public.assert_true(
+  has_function_privilege('authenticated', 'public.can_user_place_pickup_order(uuid)', 'EXECUTE'),
+  'authenticated missing execute on can_user_place_pickup_order'
+);
+SELECT public.assert_true(
+  has_function_privilege('authenticated', 'public.create_pickup_order(uuid,date,time without time zone,text,jsonb)', 'EXECUTE'),
+  'authenticated missing execute on create_pickup_order'
+);
+SELECT public.assert_true(
+  has_function_privilege('authenticated', 'public.update_pickup_order_owner_action(uuid,text,text)', 'EXECUTE'),
+  'authenticated missing execute on update_pickup_order_owner_action'
+);
+SELECT public.assert_true(
+  has_function_privilege('authenticated', 'public.can_request_school_email_verification(uuid,integer)', 'EXECUTE'),
+  'authenticated missing execute on can_request_school_email_verification'
+);
+
+SELECT public.assert_true(
+  NOT has_function_privilege('anon', 'public.get_school_email_status()', 'EXECUTE'),
+  'anon can execute get_school_email_status'
+);
+SELECT public.assert_true(
+  NOT has_function_privilege('anon', 'public.start_school_email_verification(text)', 'EXECUTE'),
+  'anon can execute start_school_email_verification'
+);
+SELECT public.assert_true(
+  NOT has_function_privilege('anon', 'public.confirm_school_email_verification(text)', 'EXECUTE'),
+  'anon can execute confirm_school_email_verification'
+);
+SELECT public.assert_true(
+  NOT has_function_privilege('anon', 'public.can_user_place_pickup_order(uuid)', 'EXECUTE'),
+  'anon can execute can_user_place_pickup_order'
+);
+SELECT public.assert_true(
+  NOT has_function_privilege('anon', 'public.create_pickup_order(uuid,date,time without time zone,text,jsonb)', 'EXECUTE'),
+  'anon can execute create_pickup_order'
+);
+SELECT public.assert_true(
+  NOT has_function_privilege('anon', 'public.update_pickup_order_owner_action(uuid,text,text)', 'EXECUTE'),
+  'anon can execute update_pickup_order_owner_action'
+);
+SELECT public.assert_true(
+  NOT has_function_privilege('anon', 'public.can_request_school_email_verification(uuid,integer)', 'EXECUTE'),
+  'anon can execute can_request_school_email_verification'
+);
+SELECT public.assert_true(
+  has_function_privilege('service_role', 'public.create_school_email_verification_challenge(uuid,text)', 'EXECUTE'),
+  'service_role missing execute on create_school_email_verification_challenge'
+);
+SELECT public.assert_true(
+  NOT has_function_privilege('authenticated', 'public.create_school_email_verification_challenge(uuid,text)', 'EXECUTE'),
+  'authenticated can execute create_school_email_verification_challenge'
+);
+SELECT public.assert_true(
+  NOT has_function_privilege('anon', 'public.create_school_email_verification_challenge(uuid,text)', 'EXECUTE'),
+  'anon can execute create_school_email_verification_challenge'
+);
+
+-- 6) Pickup writes should be RPC-only (no direct authenticated insert/update policies)
+DO $$
+DECLARE
+  direct_insert_policies integer;
+  direct_update_policies integer;
+BEGIN
+  SELECT COUNT(*)
+    INTO direct_insert_policies
+  FROM pg_policy p
+  JOIN pg_class c ON c.oid = p.polrelid
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'public'
+    AND c.relname = 'pickup_orders'
+    AND p.polcmd = 'a';
+
+  PERFORM public.assert_true(
+    direct_insert_policies = 0,
+    'pickup_orders still has direct INSERT policies; expected RPC-only inserts'
+  );
+
+  SELECT COUNT(*)
+    INTO direct_update_policies
+  FROM pg_policy p
+  JOIN pg_class c ON c.oid = p.polrelid
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'public'
+    AND c.relname = 'pickup_orders'
+    AND p.polcmd = 'w'
+    AND p.polname = 'Owners and collaborators can update pickup orders';
+
+  PERFORM public.assert_true(
+    direct_update_policies = 0,
+    'pickup_orders still allows broad direct owner/collaborator updates'
+  );
+END
+$$;
+
 DROP FUNCTION public.assert_true(boolean, text);

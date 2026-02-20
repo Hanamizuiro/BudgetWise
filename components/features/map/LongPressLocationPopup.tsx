@@ -213,8 +213,19 @@ const LongPressLocationPopup: React.FC<LongPressLocationPopupProps> = ({
             ]}
             onPress={handleGetDirections}
           >
-            <Ionicons name="navigate" size={18} color="#fff" />
-            <Text style={styles.actionButtonText}>Directions</Text>
+            <Ionicons
+              name="navigate"
+              size={18}
+              color={theme.colors.textInverse}
+            />
+            <Text
+              style={[
+                styles.actionButtonText,
+                { color: theme.colors.textInverse },
+              ]}
+            >
+              Directions
+            </Text>
           </SimplePressable>
         )}
 
@@ -317,7 +328,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   actionButtonText: {
-    color: "#fff",
+    color: "transparent",
     fontSize: 14,
     fontWeight: "600",
   },

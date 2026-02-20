@@ -46,6 +46,12 @@ async function readForYouSectionsCache(userId?: string): Promise<ForYouSection[]
   }
 }
 
+export async function getCachedForYouSections(
+  userId?: string,
+): Promise<ForYouSection[]> {
+  return readForYouSectionsCache(userId);
+}
+
 async function writeForYouSectionsCache(
   userId: string | undefined,
   sections: ForYouSection[],
@@ -205,7 +211,7 @@ async function fetchAllMenuItems(): Promise<
       `,
       )
       .eq("is_available", true)
-      .limit(2000);
+      .limit(1000);
 
     if (error) {
       logger.error("[MenuRecommendations] Error fetching menu items:", error);
@@ -434,6 +440,10 @@ export async function getPopularMenuItems(
 export async function getRandomMenuItems(
   limit: number = 10,
 ): Promise<MenuRecommendation[]> {
+  const cacheKey = `random_items_${limit}`;
+  const cached = getCachedQueryResult<MenuRecommendation[]>(cacheKey);
+  if (cached) return cached;
+
   try {
     // Fetch more items than needed, then shuffle and pick random ones
     const { data, error } = await supabase
@@ -473,7 +483,9 @@ export async function getRandomMenuItems(
     // Deduplicate by item ID
     const uniqueMap = new Map<string, MenuRecommendation>();
     recommendations.forEach((r) => uniqueMap.set(r.item.id, r));
-    return Array.from(uniqueMap.values());
+    const result = Array.from(uniqueMap.values());
+    setCachedQueryResult(cacheKey, result);
+    return result;
   } catch (error) {
     logger.error(
       "[MenuRecommendations] Exception fetching random items:",
@@ -680,6 +692,10 @@ export async function getPreferenceBasedSpots(
 export async function getRandomSpots(
   limit: number = 8,
 ): Promise<SpotRecommendation[]> {
+  const cacheKey = `random_spots_${limit}`;
+  const cached = getCachedQueryResult<SpotRecommendation[]>(cacheKey);
+  if (cached) return cached;
+
   try {
     const { data, error } = await supabase
       .from("dining_spots")
@@ -696,11 +712,13 @@ export async function getRandomSpots(
     const shuffled = shuffleArray(data || []);
     const randomSpots = shuffled.slice(0, limit);
 
-    return randomSpots.map((spot) => ({
+    const result = randomSpots.map((spot) => ({
       spot: spot as DiningSpot,
       reason: `Discover something new`,
       score: 50,
     }));
+    setCachedQueryResult(cacheKey, result);
+    return result;
   } catch (error) {
     logger.error(
       "[MenuRecommendations] Exception fetching random spots:",

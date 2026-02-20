@@ -29,6 +29,7 @@ import { RealtimeChannel } from "@supabase/supabase-js";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   RefreshControl,
   StyleSheet,
   Text,
@@ -38,6 +39,8 @@ import { SimplePressable } from "@/components/ui/ThemedPressable";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+type NotificationFilter = "all" | "unread";
+
 export default function NotificationsScreen() {
   const { theme } = useTheme();
   const { user } = useAuth();
@@ -46,9 +49,13 @@ export default function NotificationsScreen() {
 
   const [notifications, setNotifications] = useState<UserNotification[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [activeFilter, setActiveFilter] = useState<NotificationFilter>("all");
+  const [isMarkAllReadInProgress, setIsMarkAllReadInProgress] = useState(false);
   const realtimeReloadTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
+  const isNotificationLoadInProgressRef = useRef(false);
+  const hasPendingNotificationLoadRef = useRef(false);
 
   const mapRealtimeType = (value: unknown): UserNotification["notificationType"] => {
     const normalized = typeof value === "string" ? value.toLowerCase() : "";
@@ -118,14 +125,24 @@ export default function NotificationsScreen() {
   const loadNotifications = useCallback(async () => {
     if (!user?.id) return;
 
-    try {
-      const data = await getUserNotifications(user.id, 100);
-      setNotifications(data);
-    } catch (error) {
-      logger.error("[Notifications] Error loading notifications:", error);
-    } finally {
-      setIsLoading(false);
+    if (isNotificationLoadInProgressRef.current) {
+      hasPendingNotificationLoadRef.current = true;
+      return;
     }
+
+    isNotificationLoadInProgressRef.current = true;
+    do {
+      hasPendingNotificationLoadRef.current = false;
+      try {
+        const data = await getUserNotifications(user.id, 100);
+        setNotifications(data);
+      } catch (error) {
+        logger.error("[Notifications] Error loading notifications:", error);
+      } finally {
+        setIsLoading(false);
+      }
+    } while (hasPendingNotificationLoadRef.current);
+    isNotificationLoadInProgressRef.current = false;
   }, [user?.id]);
 
   const scheduleNotificationsReload = useCallback(
@@ -201,16 +218,21 @@ export default function NotificationsScreen() {
   const handleNotificationPress = useCallback(async (notification: UserNotification) => {
     haptics.light();
 
-    // Mark as read if not already
+    // Mark as read optimistically for snappy UX.
     if (!notification.isRead) {
+      setNotifications((prev) =>
+        prev.map((n) =>
+          n.id === notification.id ? { ...n, isRead: true } : n,
+        ),
+      );
       try {
         await markNotificationAsRead(notification.id);
+      } catch (error) {
         setNotifications((prev) =>
           prev.map((n) =>
-            n.id === notification.id ? { ...n, isRead: true } : n,
+            n.id === notification.id ? { ...n, isRead: false } : n,
           ),
         );
-      } catch (error) {
         logger.error("[Notifications] Error marking notification as read:", error);
       }
     }
@@ -239,14 +261,19 @@ export default function NotificationsScreen() {
   }, [router]);
 
   const handleMarkAllRead = async () => {
-    if (!user?.id) return;
+    if (!user?.id || isMarkAllReadInProgress) return;
 
+    const previousNotifications = notifications;
     try {
       haptics.medium();
-      await markAllNotificationsAsRead(user.id);
+      setIsMarkAllReadInProgress(true);
       setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      await markAllNotificationsAsRead(user.id);
     } catch (error) {
+      setNotifications(previousNotifications);
       logger.error("[Notifications] Error marking all as read:", error);
+    } finally {
+      setIsMarkAllReadInProgress(false);
     }
   };
 
@@ -254,6 +281,12 @@ export default function NotificationsScreen() {
     () => notifications.filter((n) => !n.isRead).length,
     [notifications],
   );
+  const filteredNotifications = useMemo(() => {
+    if (activeFilter === "unread") {
+      return notifications.filter((n) => !n.isRead);
+    }
+    return notifications;
+  }, [activeFilter, notifications]);
 
   const formatTimeAgo = useCallback((dateString: string): string => {
     const date = new Date(dateString);
@@ -308,7 +341,7 @@ export default function NotificationsScreen() {
     const isFavoriteSpotUpdate = normalizedType === "favorite_spot_update";
     const isPriceDrop = isPriceChange && item.changeType === "decrease";
 
-    let iconName: any = "notifications";
+    let iconName: React.ComponentProps<typeof Ionicons>["name"] = "notifications";
     let iconColor = theme.colors.primary;
     let iconBg = theme.colors.primary + "20";
     let title = item.menuItemName || item.restaurantName || "Store Update";
@@ -478,16 +511,18 @@ export default function NotificationsScreen() {
           color={theme.colors.textSecondary}
         />
         <Text style={[styles.emptyTitle, { color: theme.colors.text }]}>
-          No Notifications
+          {activeFilter === "unread" ? "No Unread Notifications" : "No Notifications"}
         </Text>
         <Text
           style={[styles.emptySubtitle, { color: theme.colors.textSecondary }]}
         >
-          {"You'll be notified when menu prices change or new stall open!"}
+          {activeFilter === "unread"
+            ? "You're all caught up."
+            : "You'll be notified when menu prices change or new stall open!"}
         </Text>
       </Animated.View>
     ),
-    [theme.colors.text, theme.colors.textSecondary],
+    [activeFilter, theme.colors.text, theme.colors.textSecondary],
   );
 
   const renderLoading = useCallback(
@@ -530,10 +565,20 @@ export default function NotificationsScreen() {
           <SimplePressable
             style={styles.markAllButton}
             onPress={handleMarkAllRead}
+            disabled={isMarkAllReadInProgress}
             accessibilityLabel="Mark all notifications as read"
             accessibilityRole="button"
           >
-            <Text style={[styles.markAllText, { color: theme.colors.primary }]}>
+            <Text
+              style={[
+                styles.markAllText,
+                {
+                  color: isMarkAllReadInProgress
+                    ? theme.colors.textSecondary
+                    : theme.colors.primary,
+                },
+              ]}
+            >
               Mark all read
             </Text>
           </SimplePressable>
@@ -562,13 +607,73 @@ export default function NotificationsScreen() {
           </Text>
         </View>
       )}
+      <View style={styles.filterRow}>
+        <SimplePressable
+          style={[
+            styles.filterChip,
+            {
+              borderColor: theme.colors.border,
+              backgroundColor:
+                activeFilter === "all"
+                  ? theme.colors.primary + "20"
+                  : theme.colors.surface,
+            },
+          ]}
+          onPress={() => setActiveFilter("all")}
+          accessibilityRole="button"
+          accessibilityLabel="Show all notifications"
+        >
+          <Text
+            style={[
+              styles.filterChipText,
+              {
+                color:
+                  activeFilter === "all"
+                    ? theme.colors.primary
+                    : theme.colors.textSecondary,
+              },
+            ]}
+          >
+            All ({notifications.length})
+          </Text>
+        </SimplePressable>
+        <SimplePressable
+          style={[
+            styles.filterChip,
+            {
+              borderColor: theme.colors.border,
+              backgroundColor:
+                activeFilter === "unread"
+                  ? theme.colors.primary + "20"
+                  : theme.colors.surface,
+            },
+          ]}
+          onPress={() => setActiveFilter("unread")}
+          accessibilityRole="button"
+          accessibilityLabel="Show unread notifications"
+        >
+          <Text
+            style={[
+              styles.filterChipText,
+              {
+                color:
+                  activeFilter === "unread"
+                    ? theme.colors.primary
+                    : theme.colors.textSecondary,
+              },
+            ]}
+          >
+            Unread ({unreadCount})
+          </Text>
+        </SimplePressable>
+      </View>
 
       {/* List */}
       {isLoading ? (
         renderLoading()
       ) : (
         <FlashList
-          data={notifications}
+          data={filteredNotifications}
           renderItem={renderNotification}
           keyExtractor={notificationKeyExtractor}
           contentContainerStyle={styles.listContent}
@@ -583,6 +688,11 @@ export default function NotificationsScreen() {
           }
           {...FLASHLIST_CONFIG}
         />
+      )}
+      {isMarkAllReadInProgress && (
+        <View style={styles.markAllLoadingOverlay} pointerEvents="none">
+          <ActivityIndicator size="small" color={theme.colors.primary} />
+        </View>
       )}
     </SafeAreaView>
   );
@@ -635,10 +745,32 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "600",
   },
+  filterRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginHorizontal: 16,
+    marginTop: 10,
+    marginBottom: 6,
+  },
+  filterChip: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  filterChipText: {
+    fontSize: 12,
+    fontWeight: "700",
+  },
   listContent: {
     paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 24,
+  },
+  markAllLoadingOverlay: {
+    position: "absolute",
+    top: 70,
+    right: 16,
   },
   loadingContainer: {
     padding: 16,

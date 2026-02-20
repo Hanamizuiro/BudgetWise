@@ -1,0 +1,240 @@
+import MenuTab from "@/components/features/restaurant/tabs/MenuTab";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { getDiningSpotById } from "@/services/restaurantService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { Ionicons } from "@expo/vector-icons";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import React, { useEffect, useState } from "react";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+export default function PickupKioskScreen() {
+  const { theme } = useTheme();
+  const colors = theme.colors;
+  const router = useRouter();
+  const params = useLocalSearchParams<{ spotId?: string; spotName?: string }>();
+
+  const spotId = typeof params.spotId === "string" ? params.spotId : "";
+  const spotName =
+    typeof params.spotName === "string" ? params.spotName : "Pickup Kiosk";
+  const [isOwnerAssigned, setIsOwnerAssigned] = useState<boolean | null>(null);
+  const kioskPalette = {
+    canvas: theme.isDark ? "#0F1115" : colors.background,
+    card: theme.isDark ? "#171A20" : colors.surface,
+    cardBorder: theme.isDark ? "#232831" : colors.border,
+    subtle: theme.isDark ? "#1C2027" : colors.primary + "10",
+    subtleText: theme.isDark ? colors.textSecondary : colors.primary,
+    activeStepBg: theme.isDark ? colors.primary + "22" : colors.primary + "12",
+  };
+
+  useEffect(() => {
+    let active = true;
+    const checkOwnerAssignment = async () => {
+      if (!spotId) {
+        if (active) setIsOwnerAssigned(false);
+        return;
+      }
+      const spot = await getDiningSpotById(spotId);
+      if (!active) return;
+      const hasOwner =
+        typeof spot?.owner_id === "string" && spot.owner_id.trim().length > 0;
+      setIsOwnerAssigned(hasOwner);
+    };
+    void checkOwnerAssignment();
+    return () => {
+      active = false;
+    };
+  }, [spotId]);
+
+  if (!spotId) {
+    return (
+      <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+        <View style={styles.header}>
+          <SimplePressable onPress={() => router.back()}>
+            <Ionicons name="arrow-back" size={24} color={colors.text} />
+          </SimplePressable>
+          <Text style={[styles.headerTitle, { color: colors.text }]}>Pickup Kiosk</Text>
+          <View style={{ width: 24 }} />
+        </View>
+        <View style={styles.emptyWrap}>
+          <Text style={[styles.emptyTitle, { color: colors.text }]}>
+            Restaurant not found
+          </Text>
+          <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
+            Open a restaurant first, then tap Pickup again.
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (isOwnerAssigned === null) {
+    return (
+      <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+        <View style={styles.header}>
+          <SimplePressable onPress={() => router.back()}>
+            <Ionicons name="arrow-back" size={24} color={colors.text} />
+          </SimplePressable>
+          <Text style={[styles.headerTitle, { color: colors.text }]}>Pickup Kiosk</Text>
+          <View style={{ width: 24 }} />
+        </View>
+        <View style={styles.emptyWrap}>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
+            Checking stall pickup availability...
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!isOwnerAssigned) {
+    return (
+      <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+        <View style={styles.header}>
+          <SimplePressable onPress={() => router.back()}>
+            <Ionicons name="arrow-back" size={24} color={colors.text} />
+          </SimplePressable>
+          <Text style={[styles.headerTitle, { color: colors.text }]}>Pickup Kiosk</Text>
+          <View style={{ width: 24 }} />
+        </View>
+        <View style={styles.emptyWrap}>
+          <Text style={[styles.emptyTitle, { color: colors.text }]}>
+            Pickup unavailable
+          </Text>
+          <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
+            This stall has no assigned owner yet, so pickup ordering is disabled.
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={[styles.container, { backgroundColor: kioskPalette.canvas }]}>
+      <View style={[styles.header, { borderBottomColor: kioskPalette.cardBorder }]}>
+        <SimplePressable onPress={() => router.back()}>
+          <Ionicons name="arrow-back" size={24} color={colors.text} />
+        </SimplePressable>
+        <Text style={[styles.headerTitle, { color: colors.text }]} numberOfLines={1}>
+          {spotName}
+        </Text>
+        <View style={{ width: 24 }} />
+      </View>
+
+      <View
+        style={[
+          styles.kioskIntroCard,
+          {
+            backgroundColor: kioskPalette.card,
+            borderColor: kioskPalette.cardBorder,
+          },
+        ]}
+      >
+        <View style={styles.kioskIntroTop}>
+          <Ionicons name="fast-food-outline" size={18} color={colors.primary} />
+          <Text style={[styles.kioskIntroTitle, { color: colors.text }]}>
+            Self-Service Pickup
+          </Text>
+        </View>
+        <Text style={[styles.kioskIntroSubtitle, { color: colors.textSecondary }]}>
+          Build your order first, then confirm your pickup schedule.
+        </Text>
+        <View style={styles.stepRow}>
+          <View style={[styles.stepPill, { backgroundColor: kioskPalette.activeStepBg, borderColor: colors.primary + "44" }]}>
+            <Text style={[styles.stepText, { color: colors.primary }]}>1. Select</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={14} color={colors.textSecondary} />
+          <View style={[styles.stepPill, { backgroundColor: kioskPalette.subtle, borderColor: kioskPalette.cardBorder }]}>
+            <Text style={[styles.stepText, { color: kioskPalette.subtleText }]}>2. Review</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={14} color={colors.textSecondary} />
+          <View style={[styles.stepPill, { backgroundColor: kioskPalette.subtle, borderColor: kioskPalette.cardBorder }]}>
+            <Text style={[styles.stepText, { color: kioskPalette.subtleText }]}>3. Place</Text>
+          </View>
+        </View>
+      </View>
+
+      <MenuTab
+        restaurantId={spotId}
+        useBottomSheet={false}
+        scrollEnabled
+        showPickupActions
+      />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+  },
+  headerTitle: {
+    flex: 1,
+    textAlign: "center",
+    fontSize: 18,
+    fontWeight: "800",
+    marginHorizontal: 12,
+  },
+  kioskIntroCard: {
+    marginHorizontal: 16,
+    marginTop: 10,
+    marginBottom: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 8,
+  },
+  kioskIntroTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  kioskIntroTitle: {
+    fontSize: 16,
+    fontWeight: "800",
+  },
+  kioskIntroSubtitle: {
+    fontSize: 13,
+    lineHeight: 20,
+  },
+  stepRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flexWrap: "wrap",
+  },
+  stepPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  stepText: {
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 0.2,
+  },
+  emptyWrap: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 24,
+    gap: 8,
+  },
+  emptyTitle: {
+    fontSize: 20,
+    fontWeight: "700",
+  },
+  emptySubtitle: {
+    fontSize: 14,
+    textAlign: "center",
+  },
+});

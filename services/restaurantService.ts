@@ -26,6 +26,31 @@ export type DiningSpot = DiningSpotType;
 export type CampusService = CampusServiceType;
 export type SortOption = SortOptionType;
 
+const MEMORY_CACHE_TTL_MS = 30 * 1000;
+const SPOT_BY_ID_CACHE_TTL_MS = 60 * 1000;
+
+type CachedValue<T> = {
+  data: T;
+  timestamp: number;
+};
+
+const diningSpotsListCache = new Map<string, CachedValue<DiningSpot[]>>();
+const diningSpotsListInflight = new Map<string, Promise<DiningSpot[]>>();
+const campusServicesCache = new Map<string, CachedValue<CampusService[]>>();
+const campusServicesInflight = new Map<string, Promise<CampusService[]>>();
+const diningSpotByIdCache = new Map<string, CachedValue<DiningSpot | null>>();
+const diningSpotByIdInflight = new Map<string, Promise<DiningSpot | null>>();
+const ownedRestaurantsCache = new Map<string, CachedValue<DiningSpot[]>>();
+const ownedRestaurantsInflight = new Map<string, Promise<DiningSpot[]>>();
+
+function isCacheFresh(timestamp: number, ttlMs: number): boolean {
+  return Date.now() - timestamp < ttlMs;
+}
+
+function toRoundedCoord(value: number): string {
+  return Number.isFinite(value) ? value.toFixed(3) : "na";
+}
+
 const hasDuplicateDiningSpotName = async (
   name: string,
   excludeId?: string,
@@ -206,6 +231,25 @@ export const getDiningSpots = async (
   options?: { limit?: number },
 ): Promise<DiningSpot[]> => {
   const queryLimit = options?.limit ?? 200; // Default cap to prevent unbounded queries
+  const cacheKey = JSON.stringify({
+    maxBudget: maxBudget ?? null,
+    sortBy,
+    lat: userLocation ? toRoundedCoord(userLocation.latitude) : null,
+    lng: userLocation ? toRoundedCoord(userLocation.longitude) : null,
+    limit: queryLimit,
+  });
+
+  const cached = diningSpotsListCache.get(cacheKey);
+  if (cached && isCacheFresh(cached.timestamp, MEMORY_CACHE_TTL_MS)) {
+    return cached.data;
+  }
+
+  const inflight = diningSpotsListInflight.get(cacheKey);
+  if (inflight) {
+    return inflight;
+  }
+
+  const request = (async (): Promise<DiningSpot[]> => {
   let query = supabase
     .from("dining_spots")
     .select(
@@ -253,7 +297,20 @@ export const getDiningSpots = async (
       .sort((a, b) => (a.distance || 0) - (b.distance || 0));
   }
 
-  return spots;
+    diningSpotsListCache.set(cacheKey, {
+      data: spots,
+      timestamp: Date.now(),
+    });
+
+    return spots;
+  })();
+
+  diningSpotsListInflight.set(cacheKey, request);
+  try {
+    return await request;
+  } finally {
+    diningSpotsListInflight.delete(cacheKey);
+  }
 };
 
 /**
@@ -262,9 +319,25 @@ export const getDiningSpots = async (
 export const getDiningSpotById = async (
   id: string,
 ): Promise<DiningSpot | null> => {
+  const cached = diningSpotByIdCache.get(id);
+  if (cached && isCacheFresh(cached.timestamp, SPOT_BY_ID_CACHE_TTL_MS)) {
+    return cached.data;
+  }
+
+  const inflight = diningSpotByIdInflight.get(id);
+  if (inflight) {
+    return inflight;
+  }
+
+  const request = (async (): Promise<DiningSpot | null> => {
   if (!isOnline()) {
     const cachedSpots = await getCachedDiningSpotsOffline();
-    return cachedSpots?.find((spot) => spot.id === id) ?? null;
+    const cachedSpot = cachedSpots?.find((spot) => spot.id === id) ?? null;
+    diningSpotByIdCache.set(id, {
+      data: cachedSpot,
+      timestamp: Date.now(),
+    });
+    return cachedSpot;
   }
 
   const { data, error } = await supabase
@@ -278,10 +351,27 @@ export const getDiningSpotById = async (
   if (error) {
     logger.error("Error fetching dining spot:", error);
     const cachedSpots = await getCachedDiningSpotsOffline();
-    return cachedSpots?.find((spot) => spot.id === id) ?? null;
+    const fallback = cachedSpots?.find((spot) => spot.id === id) ?? null;
+    diningSpotByIdCache.set(id, {
+      data: fallback,
+      timestamp: Date.now(),
+    });
+    return fallback;
   }
 
-  return data;
+    diningSpotByIdCache.set(id, {
+      data,
+      timestamp: Date.now(),
+    });
+    return data;
+  })();
+
+  diningSpotByIdInflight.set(id, request);
+  try {
+    return await request;
+  } finally {
+    diningSpotByIdInflight.delete(id);
+  }
 };
 
 /**
@@ -550,12 +640,29 @@ function applyFiltersToSpots(
  * @returns Promise<CampusService[]>
  */
 export const getCampusServicesForMap = async (): Promise<CampusService[]> => {
+  const cacheKey = "campus_services_for_map";
+  const cached = campusServicesCache.get(cacheKey);
+  if (cached && isCacheFresh(cached.timestamp, MEMORY_CACHE_TTL_MS)) {
+    return cached.data;
+  }
+
+  const inflight = campusServicesInflight.get(cacheKey);
+  if (inflight) {
+    return inflight;
+  }
+
+  const request = (async (): Promise<CampusService[]> => {
   try {
     if (!isOnline()) {
       const cached = await getCachedCampusServicesOffline();
       if (cached && cached.length > 0) {
         logger.log("[CampusServices] Offline - using cached campus services");
-        return cached.filter((service) => service.is_visible !== false);
+        const filtered = cached.filter((service) => service.is_visible !== false);
+        campusServicesCache.set(cacheKey, {
+          data: filtered,
+          timestamp: Date.now(),
+        });
+        return filtered;
       }
       logger.warn("[CampusServices] Offline with no cached campus services");
       return [];
@@ -583,11 +690,32 @@ export const getCampusServicesForMap = async (): Promise<CampusService[]> => {
       await cacheCampusServices(services);
     }
 
+    campusServicesCache.set(cacheKey, {
+      data: services,
+      timestamp: Date.now(),
+    });
+
     return services;
   } catch (error) {
     logger.error("[CampusServices] Error in getCampusServicesForMap:", error);
     const cached = await getCachedCampusServicesOffline();
-    return cached?.filter((service) => service.is_visible !== false) || [];
+    const fallback =
+      cached?.filter((service) => service.is_visible !== false) || [];
+    if (fallback.length > 0) {
+      campusServicesCache.set(cacheKey, {
+        data: fallback,
+        timestamp: Date.now(),
+      });
+    }
+    return fallback;
+  }
+  })();
+
+  campusServicesInflight.set(cacheKey, request);
+  try {
+    return await request;
+  } finally {
+    campusServicesInflight.delete(cacheKey);
   }
 };
 
@@ -820,6 +948,19 @@ export const getOwnedRestaurants = async (
       return [];
     }
 
+    const cacheKey = `${user.id}:${ownerOnly ? "owner" : "admin_or_owner"}:${includeCollaborations ? "with_collabs" : "no_collabs"}`;
+    const cached = ownedRestaurantsCache.get(cacheKey);
+    if (cached && isCacheFresh(cached.timestamp, MEMORY_CACHE_TTL_MS)) {
+      return cached.data;
+    }
+
+    const inflight = ownedRestaurantsInflight.get(cacheKey);
+    if (inflight) {
+      return inflight;
+    }
+
+    const request = (async (): Promise<DiningSpot[]> => {
+
     // Check if user is an admin (only if not in owner-only mode)
     if (!ownerOnly) {
       const { data: adminData } = await supabase
@@ -846,7 +987,12 @@ export const getOwnedRestaurants = async (
           return [];
         }
 
-        return (data as DiningSpot[]) || [];
+        const result = (data as DiningSpot[]) || [];
+        ownedRestaurantsCache.set(cacheKey, {
+          data: result,
+          timestamp: Date.now(),
+        });
+        return result;
       }
     }
 
@@ -882,6 +1028,10 @@ export const getOwnedRestaurants = async (
     const ownedRestaurants = (data as DiningSpot[]) || [];
 
     if (!includeCollaborations) {
+      ownedRestaurantsCache.set(cacheKey, {
+        data: ownedRestaurants,
+        timestamp: Date.now(),
+      });
       return ownedRestaurants;
     }
 
@@ -909,6 +1059,10 @@ export const getOwnedRestaurants = async (
     );
 
     if (collaboratorSpotIds.length === 0) {
+      ownedRestaurantsCache.set(cacheKey, {
+        data: ownedRestaurants,
+        timestamp: Date.now(),
+      });
       return ownedRestaurants;
     }
 
@@ -932,7 +1086,20 @@ export const getOwnedRestaurants = async (
       combinedById.set(spot.id, spot),
     );
 
-    return Array.from(combinedById.values());
+      const result = Array.from(combinedById.values());
+      ownedRestaurantsCache.set(cacheKey, {
+        data: result,
+        timestamp: Date.now(),
+      });
+      return result;
+    })();
+
+    ownedRestaurantsInflight.set(cacheKey, request);
+    try {
+      return await request;
+    } finally {
+      ownedRestaurantsInflight.delete(cacheKey);
+    }
   } catch (error) {
     logger.error("[RestaurantService] Error in getOwnedRestaurants:", error);
     return [];

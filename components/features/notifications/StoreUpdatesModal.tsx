@@ -157,6 +157,7 @@ export default function StoreUpdatesModal({
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const [localUpdates, setLocalUpdates] = useState(updates);
+  const [isMarkingAllRead, setIsMarkingAllRead] = useState(false);
 
   // Update local state when props change
   React.useEffect(() => {
@@ -169,10 +170,16 @@ export default function StoreUpdatesModal({
     async (update: UserStoreUpdate) => {
       // Mark as read
       if (!update.isRead) {
-        await markUpdateAsRead(userId, update.id);
         setLocalUpdates((prev) =>
           prev.map((u) => (u.id === update.id ? { ...u, isRead: true } : u)),
         );
+        try {
+          await markUpdateAsRead(userId, update.id);
+        } catch {
+          setLocalUpdates((prev) =>
+            prev.map((u) => (u.id === update.id ? { ...u, isRead: false } : u)),
+          );
+        }
       }
 
       // Call external handler if provided
@@ -184,9 +191,19 @@ export default function StoreUpdatesModal({
   );
 
   const handleMarkAllRead = useCallback(async () => {
-    await markAllUpdatesAsRead(userId);
+    if (isMarkingAllRead) return;
+
+    const previousUpdates = localUpdates;
+    setIsMarkingAllRead(true);
     setLocalUpdates((prev) => prev.map((u) => ({ ...u, isRead: true })));
-  }, [userId]);
+    try {
+      await markAllUpdatesAsRead(userId);
+    } catch {
+      setLocalUpdates(previousUpdates);
+    } finally {
+      setIsMarkingAllRead(false);
+    }
+  }, [isMarkingAllRead, localUpdates, userId]);
 
   if (!visible || localUpdates.length === 0) {
     return null;
@@ -229,7 +246,14 @@ export default function StoreUpdatesModal({
                     { backgroundColor: theme.colors.primary },
                   ]}
                 >
-                  <Text style={styles.badgeText}>{unreadCount}</Text>
+                  <Text
+                    style={[
+                      styles.badgeText,
+                      { color: theme.colors.textInverse },
+                    ]}
+                  >
+                    {unreadCount}
+                  </Text>
                 </View>
               )}
             </View>
@@ -254,11 +278,18 @@ export default function StoreUpdatesModal({
               Updates from your favorite stores
             </Text>
             {unreadCount > 0 && (
-              <SimplePressable onPress={handleMarkAllRead}>
+              <SimplePressable onPress={handleMarkAllRead} disabled={isMarkingAllRead}>
                 <Text
-                  style={[styles.markAllRead, { color: theme.colors.primary }]}
+                  style={[
+                    styles.markAllRead,
+                    {
+                      color: isMarkingAllRead
+                        ? theme.colors.textSecondary
+                        : theme.colors.primary,
+                    },
+                  ]}
                 >
-                  Mark all read
+                  {isMarkingAllRead ? "Marking..." : "Mark all read"}
                 </Text>
               </SimplePressable>
             )}
@@ -287,7 +318,14 @@ export default function StoreUpdatesModal({
             ]}
             onPress={onClose}
           >
-            <Text style={styles.dismissButtonText}>Got it</Text>
+            <Text
+              style={[
+                styles.dismissButtonText,
+                { color: theme.colors.textInverse },
+              ]}
+            >
+              Got it
+            </Text>
           </SimplePressable>
         </View>
       </View>
@@ -333,7 +371,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   badgeText: {
-    color: "#fff",
     fontSize: 12,
     fontWeight: "700",
   },
@@ -429,7 +466,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   dismissButtonText: {
-    color: "#fff",
     fontSize: 16,
     fontWeight: "600",
   },

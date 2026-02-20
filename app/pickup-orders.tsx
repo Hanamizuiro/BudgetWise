@@ -1,0 +1,370 @@
+import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { useAuth } from "@/contexts/AuthContext";
+import {
+  getMyPickupOrders,
+  MyPickupOrder,
+  PickupOrderStatus,
+} from "@/services/pickupOrderService";
+import {
+  subscribeToPickupOrdersChanges,
+  unsubscribeChannel,
+} from "@/services/realtimeSync";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { Ionicons } from "@expo/vector-icons";
+import { format } from "date-fns";
+import { useRouter } from "expo-router";
+import { RealtimeChannel } from "@supabase/supabase-js";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+type StatusFilter = PickupOrderStatus | "all";
+
+const STATUS_FILTERS: StatusFilter[] = [
+  "all",
+  "pending",
+  "accepted",
+  "ready",
+  "completed",
+  "denied",
+  "cancelled",
+];
+
+export default function PickupOrdersScreen() {
+  const { user } = useAuth();
+  const { theme } = useTheme();
+  const colors = theme.colors;
+  const styles = useMemo(() => createStyles(), []);
+  const router = useRouter();
+
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [orders, setOrders] = useState<MyPickupOrder[]>([]);
+  const pickupOrdersChannelRef = useRef<RealtimeChannel | null>(null);
+  const isRealtimeRefreshInProgressRef = useRef(false);
+  const hasPendingRealtimeRefreshRef = useRef(false);
+  const statusColors: Record<PickupOrderStatus, string> = useMemo(
+    () => ({
+      pending: colors.warning || "#FF9800",
+      accepted: colors.info || colors.primary,
+      ready: colors.secondary || "#9C27B0",
+      completed: colors.success || "#4CAF50",
+      denied: colors.error || "#F44336",
+      cancelled: colors.textSecondary || "#9E9E9E",
+    }),
+    [colors],
+  );
+
+  const loadOrders = useCallback(async () => {
+    if (!user) {
+      setOrders([]);
+      setIsLoading(false);
+      return;
+    }
+
+    const data = await getMyPickupOrders(statusFilter);
+    setOrders(data);
+    setIsLoading(false);
+    setIsRefreshing(false);
+  }, [statusFilter, user]);
+
+  useEffect(() => {
+    loadOrders();
+  }, [loadOrders]);
+
+  const refreshOrdersFromRealtime = useCallback(async () => {
+    if (isRealtimeRefreshInProgressRef.current) {
+      hasPendingRealtimeRefreshRef.current = true;
+      return;
+    }
+
+    do {
+      hasPendingRealtimeRefreshRef.current = false;
+      isRealtimeRefreshInProgressRef.current = true;
+      await loadOrders();
+      isRealtimeRefreshInProgressRef.current = false;
+    } while (hasPendingRealtimeRefreshRef.current);
+  }, [loadOrders]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+
+    pickupOrdersChannelRef.current = subscribeToPickupOrdersChanges(
+      () => {
+        void refreshOrdersFromRealtime();
+      },
+      { userId: user.id },
+    );
+
+    return () => {
+      void unsubscribeChannel(pickupOrdersChannelRef.current);
+      pickupOrdersChannelRef.current = null;
+    };
+  }, [user?.id, refreshOrdersFromRealtime]);
+
+  const onRefresh = async () => {
+    setIsRefreshing(true);
+    await loadOrders();
+  };
+
+  if (isLoading) {
+    return (
+      <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+        <View style={styles.loadingWrap}>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
+            Loading your pickup orders...
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+      <View style={[styles.header, { borderBottomColor: colors.border }]}>
+        <SimplePressable onPress={() => router.back()}>
+          <Ionicons name="arrow-back" size={24} color={colors.text} />
+        </SimplePressable>
+        <Text style={[styles.headerTitle, { color: colors.text }]}>My Pickup Orders</Text>
+        <View style={{ width: 24 }} />
+      </View>
+
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.primary}
+          />
+        }
+      >
+        <View style={styles.filtersRow}>
+          {STATUS_FILTERS.map((filter) => {
+            const isActive = filter === statusFilter;
+            return (
+              <SimplePressable
+                key={filter}
+                style={[
+                  styles.filterChip,
+                  {
+                    borderColor: isActive ? colors.primary : colors.border,
+                    backgroundColor: isActive ? colors.primary + "22" : colors.surface,
+                  },
+                ]}
+                onPress={() => setStatusFilter(filter)}
+              >
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    { color: isActive ? colors.primary : colors.textSecondary },
+                  ]}
+                >
+                  {filter === "all" ? "All" : filter}
+                </Text>
+              </SimplePressable>
+            );
+          })}
+        </View>
+
+        {orders.length === 0 ? (
+          <View style={[styles.emptyCard, { backgroundColor: colors.surface }]}>
+            <Ionicons name="bag-handle-outline" size={36} color={colors.textSecondary} />
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>No pickup orders</Text>
+            <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
+              Your pickup history will appear here.
+            </Text>
+          </View>
+        ) : (
+          orders.map((order) => {
+            const statusColor = statusColors[order.status];
+            const createdAt = format(new Date(order.created_at), "MMM d, h:mm a");
+            return (
+              <View key={order.id} style={[styles.orderCard, { backgroundColor: colors.surface }]}>
+                <View style={styles.orderTopRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.orderId, { color: colors.text }]}>
+                      Order #{order.id.slice(0, 8)}
+                    </Text>
+                    <Text style={[styles.orderMeta, { color: colors.textSecondary }]}>
+                      Submitted {createdAt}
+                    </Text>
+                  </View>
+                  <View style={[styles.statusPill, { backgroundColor: statusColor + "22" }]}>
+                    <Text style={[styles.statusText, { color: statusColor }]}>
+                      {order.status.toUpperCase()}
+                    </Text>
+                  </View>
+                </View>
+
+                <Text style={[styles.orderMeta, { color: colors.textSecondary }]}>
+                  Pickup: {order.pickup_date} at {order.pickup_time}
+                </Text>
+                <Text style={[styles.orderMeta, { color: colors.textSecondary }]}>
+                  {order.items_count} items • ₱{Number(order.total_amount).toFixed(2)}
+                </Text>
+
+                {order.notes ? (
+                  <Text style={[styles.notesText, { color: colors.text }]}>
+                    Your note: {order.notes}
+                  </Text>
+                ) : null}
+
+                {order.owner_notes ? (
+                  <View style={[styles.ownerNoteBox, { borderColor: colors.border }]}>
+                    <Text style={[styles.ownerNoteLabel, { color: colors.textSecondary }]}>
+                      Owner note
+                    </Text>
+                    <Text style={[styles.ownerNoteText, { color: colors.text }]}>
+                      {order.owner_notes}
+                    </Text>
+                  </View>
+                ) : null}
+
+                <View style={styles.itemsWrap}>
+                  {order.pickup_order_items.map((item) => (
+                    <View key={item.id} style={styles.itemRow}>
+                      <Text style={[styles.itemText, { color: colors.text }]}>
+                        {item.quantity}x {item.item_name}
+                        {item.variant_name ? ` (${item.variant_name})` : ""}
+                      </Text>
+                      <Text style={[styles.itemText, { color: colors.textSecondary }]}>
+                        ₱{Number(item.subtotal).toFixed(2)}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            );
+          })
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const createStyles = () =>
+  StyleSheet.create({
+    container: { flex: 1 },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      borderBottomWidth: 1,
+    },
+    headerTitle: { fontSize: 18, fontWeight: "800" },
+    content: { padding: 16, paddingBottom: 24 },
+    loadingWrap: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+      gap: 10,
+    },
+    loadingText: { fontSize: 14 },
+    filtersRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+      marginBottom: 14,
+    },
+    filterChip: {
+      borderWidth: 1,
+      borderRadius: 999,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+    },
+    filterChipText: {
+      fontSize: 12,
+      fontWeight: "700",
+      textTransform: "capitalize",
+    },
+    emptyCard: {
+      borderRadius: 14,
+      padding: 22,
+      alignItems: "center",
+      gap: 6,
+    },
+    emptyTitle: {
+      fontSize: 17,
+      fontWeight: "700",
+    },
+    emptySubtitle: {
+      fontSize: 13,
+      textAlign: "center",
+    },
+    orderCard: {
+      borderRadius: 14,
+      padding: 14,
+      marginBottom: 12,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.06,
+      shadowRadius: 6,
+      elevation: 2,
+    },
+    orderTopRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: 8,
+      gap: 10,
+    },
+    orderId: { fontSize: 15, fontWeight: "800" },
+    orderMeta: { fontSize: 12, marginBottom: 2 },
+    statusPill: {
+      borderRadius: 999,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+    },
+    statusText: {
+      fontSize: 11,
+      fontWeight: "800",
+      letterSpacing: 0.5,
+    },
+    notesText: {
+      marginTop: 6,
+      fontSize: 13,
+      fontWeight: "500",
+    },
+    ownerNoteBox: {
+      marginTop: 8,
+      borderWidth: 1,
+      borderRadius: 10,
+      padding: 10,
+      gap: 4,
+    },
+    ownerNoteLabel: {
+      fontSize: 11,
+      fontWeight: "700",
+      textTransform: "uppercase",
+      letterSpacing: 0.4,
+    },
+    ownerNoteText: {
+      fontSize: 13,
+    },
+    itemsWrap: {
+      marginTop: 8,
+      gap: 4,
+    },
+    itemRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 10,
+    },
+    itemText: {
+      fontSize: 13,
+      flex: 1,
+    },
+  });

@@ -17,12 +17,17 @@ import {
 import { getRestaurantFavoritesCount } from "@/services/favoritesService";
 import { isOnline } from "@/services/networkDetector";
 import { getCachedDiningSpotsOffline } from "@/services/offlineCache";
+import { getOwnerPendingPickupOrdersCount } from "@/services/ownerPickupService";
 import {
   getMenuItemsStability,
   getPriceHistory,
   MenuItemStability,
   PriceHistoryRecord,
 } from "@/services/priceHistoryService";
+import {
+  subscribeToPickupOrdersChanges,
+  unsubscribeChannel,
+} from "@/services/realtimeSync";
 import { DiningSpot, getOwnedRestaurants } from "@/services/restaurantService";
 import { getReviewStats } from "@/services/reviewsService";
 import {
@@ -42,6 +47,7 @@ import BottomSheet, {
   type BottomSheetBackdropProps,
   BottomSheetScrollView,
 } from "@gorhom/bottom-sheet";
+import { RealtimeChannel } from "@supabase/supabase-js";
 import * as Clipboard from "expo-clipboard";
 import * as Print from "expo-print";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -97,11 +103,17 @@ export default function OwnerDashboardScreen() {
   const [togglingVisibility, setTogglingVisibility] = useState(false);
   const [restaurantStats, setRestaurantStats] =
     useState<RestaurantStats | null>(null);
+  const [pendingPickupCount, setPendingPickupCount] = useState(0);
 
   // Collaborator state
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
   const [inviteCode, setInviteCode] = useState<string | null>(null);
   const [generatingCode, setGeneratingCode] = useState(false);
+  const pickupRealtimeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const isPickupCountRefreshInProgressRef = useRef(false);
+  const hasPendingPickupCountRefreshRef = useRef(false);
 
   // Bottom sheet for price history
   const bottomSheetRef = useRef<BottomSheet>(null);
@@ -163,6 +175,7 @@ export default function OwnerDashboardScreen() {
           totalReviews: fallbackReviews,
           favoritesCount: 0,
         });
+        setPendingPickupCount(0);
         setCollaborators([]);
         setInviteCode(null);
         return;
@@ -175,11 +188,13 @@ export default function OwnerDashboardScreen() {
         { isVisible: visible },
         reviewStats,
         { count: favCount },
+        pendingCount,
         collabs,
       ] = await Promise.all([
         getDiningSpotVisibility(restaurantId),
         getReviewStats(restaurantId),
         getRestaurantFavoritesCount(restaurantId),
+        getOwnerPendingPickupOrdersCount(restaurantId),
         shouldLoadCollaborators
           ? getCollaborators(restaurantId)
           : Promise.resolve<Collaborator[] | null>(null),
@@ -191,6 +206,7 @@ export default function OwnerDashboardScreen() {
         totalReviews: reviewStats.total_reviews,
         favoritesCount: favCount,
       });
+      setPendingPickupCount(pendingCount);
 
       if (shouldLoadCollaborators) {
         setCollaborators(collabs ?? []);
@@ -201,6 +217,53 @@ export default function OwnerDashboardScreen() {
     },
     [isAdminMode, isRestaurantOwnedByCurrentUser],
   );
+
+  useEffect(() => {
+    const restaurantId = getRestaurantId(selectedRestaurant);
+    if (!restaurantId) return;
+
+    const refreshPendingPickupCount = async () => {
+      if (isPickupCountRefreshInProgressRef.current) {
+        hasPendingPickupCountRefreshRef.current = true;
+        return;
+      }
+
+      do {
+        hasPendingPickupCountRefreshRef.current = false;
+        isPickupCountRefreshInProgressRef.current = true;
+        try {
+          const count = await getOwnerPendingPickupOrdersCount(restaurantId);
+          setPendingPickupCount(count);
+        } finally {
+          isPickupCountRefreshInProgressRef.current = false;
+        }
+      } while (hasPendingPickupCountRefreshRef.current);
+    };
+
+    const schedulePendingPickupRefresh = () => {
+      if (pickupRealtimeTimeoutRef.current) {
+        clearTimeout(pickupRealtimeTimeoutRef.current);
+      }
+      pickupRealtimeTimeoutRef.current = setTimeout(() => {
+        void refreshPendingPickupCount();
+      }, 300);
+    };
+
+    const channel: RealtimeChannel = subscribeToPickupOrdersChanges(
+      () => {
+        schedulePendingPickupRefresh();
+      },
+      { diningSpotId: restaurantId },
+    );
+
+    return () => {
+      if (pickupRealtimeTimeoutRef.current) {
+        clearTimeout(pickupRealtimeTimeoutRef.current);
+        pickupRealtimeTimeoutRef.current = null;
+      }
+      void unsubscribeChannel(channel);
+    };
+  }, [selectedRestaurant]);
 
   const loadRestaurants = useCallback(async () => {
     if (!user) return;
@@ -1382,8 +1445,17 @@ export default function OwnerDashboardScreen() {
               style={[styles.submitButton, { backgroundColor: colors.primary }]}
               onPress={() => safePush("/submit-spot")}
             >
-              <Ionicons name="add-circle-outline" size={24} color="white" />
-              <Text style={styles.submitButtonText}>
+              <Ionicons
+                name="add-circle-outline"
+                size={24}
+                color={colors.textInverse}
+              />
+              <Text
+                style={[
+                  styles.submitButtonText,
+                  { color: colors.textInverse },
+                ]}
+              >
                 Pop-Up Stall Application
               </Text>
             </SimplePressable>
@@ -1632,6 +1704,56 @@ export default function OwnerDashboardScreen() {
             onPress={() => {
               const restaurantId = getRestaurantId(selectedRestaurant);
               if (isAdminMode && restaurantId) {
+                safePush({
+                  pathname: "/(owner)/pickup-orders",
+                  params: { adminMode: "true", restaurantId },
+                });
+              } else {
+                safePush("/(owner)/pickup-orders");
+              }
+            }}
+          >
+            <View
+              style={[
+                styles.actionIconContainer,
+                { backgroundColor: "#E8F5E9" },
+              ]}
+            >
+              <Ionicons name="bag-handle" size={28} color="#2E7D32" />
+              {pendingPickupCount > 0 ? (
+                <View style={[styles.actionBadge, { backgroundColor: colors.error }]}>
+                  <Text
+                    style={[
+                      styles.actionBadgeText,
+                      { color: colors.textInverse },
+                    ]}
+                  >
+                    {pendingPickupCount > 99 ? "99+" : pendingPickupCount}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+            <ThemedText
+              variant="body"
+              weight="semiBold"
+              style={styles.actionTitle}
+            >
+              Pickup Queue
+            </ThemedText>
+            <ThemedText
+              variant="small"
+              color="secondary"
+              style={styles.actionSubtitle}
+            >
+              Accept, deny, ready
+            </ThemedText>
+          </SimplePressable>
+
+          <SimplePressable
+            style={[styles.actionCard, { backgroundColor: colors.surface }]}
+            onPress={() => {
+              const restaurantId = getRestaurantId(selectedRestaurant);
+              if (isAdminMode && restaurantId) {
                 safePush(
                   {
                     pathname: "/(owner)/visit-feedback",
@@ -1813,11 +1935,25 @@ export default function OwnerDashboardScreen() {
                 disabled={generatingCode}
               >
                 {generatingCode ? (
-                  <ActivityIndicator size="small" color="white" />
+                  <ActivityIndicator
+                    size="small"
+                    color={colors.textInverse}
+                  />
                 ) : (
                   <>
-                    <Ionicons name="person-add" size={16} color="white" />
-                    <Text style={styles.inviteButtonText}>Invite</Text>
+                    <Ionicons
+                      name="person-add"
+                      size={16}
+                      color={colors.textInverse}
+                    />
+                    <Text
+                      style={[
+                        styles.inviteButtonText,
+                        { color: colors.textInverse },
+                      ]}
+                    >
+                      Invite
+                    </Text>
                   </>
                 )}
               </SimplePressable>
@@ -1916,7 +2052,12 @@ export default function OwnerDashboardScreen() {
                         { backgroundColor: colors.primary },
                       ]}
                     >
-                      <Text style={{ color: "white", fontWeight: "600" }}>
+                      <Text
+                        style={{
+                          color: colors.textInverse,
+                          fontWeight: "600",
+                        }}
+                      >
                         {(collab.user_name ||
                           collab.user_email ||
                           "?")[0].toUpperCase()}
@@ -2022,8 +2163,19 @@ export default function OwnerDashboardScreen() {
             onPress={handleExportPriceHistory}
             style={[styles.exportButton, { backgroundColor: colors.primary }]}
           >
-            <Ionicons name="share-outline" size={20} color="white" />
-            <Text style={styles.exportButtonText}>Export</Text>
+            <Ionicons
+              name="share-outline"
+              size={20}
+              color={colors.textInverse}
+            />
+            <Text
+              style={[
+                styles.exportButtonText,
+                { color: colors.textInverse },
+              ]}
+            >
+              Export
+            </Text>
           </SimplePressable>
         </View>
 
@@ -2193,6 +2345,25 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 14,
+    position: "relative",
+  },
+  actionBadge: {
+    position: "absolute",
+    top: -4,
+    right: -4,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 4,
+    borderWidth: 2,
+    borderColor: "white",
+  },
+  actionBadgeText: {
+    color: "transparent",
+    fontSize: 10,
+    fontWeight: "800",
   },
   actionTitle: { textAlign: "center", marginBottom: 6 },
   actionSubtitle: { textAlign: "center", opacity: 0.7 },
@@ -2220,7 +2391,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 12,
   },
-  submitButtonText: { color: "white", fontSize: 16, fontWeight: "600" },
+  submitButtonText: { color: "transparent", fontSize: 16, fontWeight: "600" },
   sheetHeader: {
     flexDirection: "row",
     alignItems: "center",
@@ -2238,7 +2409,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 8,
   },
-  exportButtonText: { color: "white", fontSize: 14, fontWeight: "600" },
+  exportButtonText: { color: "transparent", fontSize: 14, fontWeight: "600" },
   sheetContent: { paddingHorizontal: 24, paddingTop: 16 },
   loadingSection: { paddingVertical: 40, alignItems: "center" },
   emptySection: { paddingVertical: 40, alignItems: "center" },
@@ -2331,7 +2502,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   inviteButtonText: {
-    color: "white",
+    color: "transparent",
     fontSize: 14,
     fontWeight: "600",
   },

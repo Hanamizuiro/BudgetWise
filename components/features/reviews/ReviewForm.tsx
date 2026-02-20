@@ -584,9 +584,14 @@ export default function ReviewForm({
             disabled={isSubmitting || isUploadingPhoto}
           >
             {isSubmitting ? (
-              <ActivityIndicator color="white" />
+              <ActivityIndicator color={theme.colors.textInverse} />
             ) : (
-              <Text style={styles.submitButtonText}>
+              <Text
+                style={[
+                  styles.submitButtonText,
+                  { color: theme.colors.textInverse },
+                ]}
+              >
                 {existingReview ? "Update Review" : "Submit Review"}
               </Text>
             )}
@@ -600,7 +605,7 @@ export default function ReviewForm({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "white",
+    backgroundColor: "transparent",
   },
   header: {
     flexDirection: "row",
@@ -609,12 +614,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E0E0E0",
+    borderBottomColor: "transparent",
   },
   headerTitle: {
     fontSize: 18,
     fontWeight: "600",
-    color: "#212121",
+    color: "transparent",
   },
   content: {
     flex: 1,
@@ -626,7 +631,7 @@ const styles = StyleSheet.create({
   restaurantName: {
     fontSize: 24,
     fontWeight: "bold",
-    color: "#212121",
+    color: "transparent",
     marginBottom: 32,
     textAlign: "center",
   },
@@ -636,7 +641,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#424242",
+    color: "transparent",
     marginBottom: 16,
   },
   starsContainer: {
@@ -648,25 +653,25 @@ const styles = StyleSheet.create({
   ratingLabel: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#4CAF50",
+    color: "transparent",
     textAlign: "center",
   },
   textInput: {
     borderWidth: 1,
-    borderColor: "#E0E0E0",
+    borderColor: "transparent",
     borderRadius: 12,
     padding: 16,
     fontSize: 16,
-    color: "#212121",
+    color: "transparent",
     minHeight: 120,
-    backgroundColor: "#FAFAFA",
+    backgroundColor: "transparent",
   },
   titleInput: {
     minHeight: 44,
   },
   characterCount: {
     fontSize: 12,
-    color: "#757575",
+    color: "transparent",
     textAlign: "right",
     marginTop: 8,
   },
@@ -685,13 +690,13 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 8,
-    backgroundColor: "#F5F5F5",
+    backgroundColor: "transparent",
   },
   removePhotoButton: {
     position: "absolute",
     top: -8,
     right: -8,
-    backgroundColor: "#FF5252",
+    backgroundColor: "transparent",
     borderRadius: 12,
     width: 24,
     height: 24,
@@ -703,15 +708,15 @@ const styles = StyleSheet.create({
     height: 80,
     borderRadius: 8,
     borderWidth: 2,
-    borderColor: "#E0E0E0",
+    borderColor: "transparent",
     borderStyle: "dashed",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#FAFAFA",
+    backgroundColor: "transparent",
   },
   photoLimitText: {
     fontSize: 12,
-    color: "#757575",
+    color: "transparent",
     marginTop: 8,
   },
   photoHint: {
@@ -729,19 +734,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 16,
     borderTopWidth: 1,
-    borderTopColor: "#E0E0E0",
+    borderTopColor: "transparent",
   },
   submitButton: {
-    backgroundColor: "#4CAF50",
+    backgroundColor: "transparent",
     paddingVertical: 16,
     borderRadius: 12,
     alignItems: "center",
   },
   submitButtonDisabled: {
-    backgroundColor: "#A5D6A7",
+    opacity: 0.6,
   },
   submitButtonText: {
-    color: "white",
+    color: "transparent",
     fontSize: 16,
     fontWeight: "600",
   },

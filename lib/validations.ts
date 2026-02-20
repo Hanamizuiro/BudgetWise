@@ -324,6 +324,39 @@ export const supportTicketSchema = z.object({
 export type SupportTicketFormData = z.infer<typeof supportTicketSchema>;
 
 /**
+ * School email verification form validation
+ */
+export const schoolEmailSchema = z.object({
+  schoolEmail: z
+    .string()
+    .min(1, "School email is required")
+    .email("Please enter a valid school email")
+    .transform((val) => val.trim().toLowerCase())
+    .refine((val) => val.endsWith("@ms.bulsu.edu.ph"), {
+      message: "Only @ms.bulsu.edu.ph emails are allowed",
+    }),
+});
+
+export type SchoolEmailFormData = z.infer<typeof schoolEmailSchema>;
+
+/**
+ * School email OTP code validation
+ */
+export const schoolVerificationCodeSchema = z.object({
+  code: z
+    .string()
+    .min(1, "Verification code is required")
+    .transform((val) => val.trim())
+    .refine((val) => /^[0-9]{6}$/.test(val), {
+      message: "Code must be exactly 6 digits",
+    }),
+});
+
+export type SchoolVerificationCodeFormData = z.infer<
+  typeof schoolVerificationCodeSchema
+>;
+
+/**
  * Invite code validation for joining a store
  */
 export const inviteCodeSchema = z.object({

@@ -353,7 +353,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   buttonText: {
-    color: "white",
+    color: "transparent",
     fontSize: 15,
     fontWeight: "600",
   },

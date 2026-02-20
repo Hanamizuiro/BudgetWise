@@ -13,6 +13,7 @@ import { useFavorites } from "@/contexts/FavoritesContext";
 import { useMapFocus } from "@/contexts/MapFocusContext";
 import { trackSpotView } from "@/services/analyticsService";
 import {
+  subscribeToCampusServicesChanges,
   subscribeToDiningSpotsChanges,
   subscribeToMenuItemsChanges,
   subscribeToReviewsChanges,
@@ -89,6 +90,11 @@ export default function RestaurantDetailScreen({
   const visitedSoftBackground =
     theme.colors.successBackground || `${visitedAccent}22`;
   const visitedOnAccent = theme.isDark ? "#052E16" : "#FFFFFF";
+  const elevatedCardStyle = {
+    borderColor: theme.colors.border,
+    shadowColor: theme.colors.shadow || "#000",
+    shadowOpacity: theme.isDark ? 0.26 : 0.08,
+  };
 
   // Refs for async safety
   const isMountedRef = useRef(true);
@@ -253,6 +259,17 @@ export default function RestaurantDetailScreen({
       }
     });
 
+    const campusServicesChannel = subscribeToCampusServicesChanges((payload) => {
+      const campusService = (payload.new || payload.old) as Record<string, unknown> | null;
+      const campusServiceId =
+        campusService && typeof campusService.id === "string"
+          ? campusService.id
+          : null;
+      if (!campusServiceId || campusServiceId !== spot.id) return;
+      if (!isMountedRef.current) return;
+      setSpot((prev) => ({ ...prev, ...(campusService as object) }));
+    });
+
     const visitFeedbackChannel = subscribeToVisitFeedbackChanges((payload) => {
       const row = (payload.new || payload.old) as
         | { dining_spot_id?: string | null; user_id?: string | null }
@@ -266,6 +283,7 @@ export default function RestaurantDetailScreen({
       diningSpotsChannel,
       reviewsChannel,
       menuItemsChannel,
+      campusServicesChannel,
       visitFeedbackChannel,
     ];
 
@@ -279,7 +297,7 @@ export default function RestaurantDetailScreen({
         refreshTimeoutRef.current = null;
       }
       realtimeChannelsRef.current.forEach((channel) => {
-        unsubscribeChannel(channel);
+        void unsubscribeChannel(channel);
       });
       realtimeChannelsRef.current = [];
     };
@@ -556,8 +574,19 @@ export default function RestaurantDetailScreen({
               </Text>
               {!isCampusService && (
                 <View style={styles.verificationBadge}>
-                  <Ionicons name="checkmark-circle" size={14} color="#fff" />
-                  <Text style={styles.verificationText}>SY 25-26</Text>
+                  <Ionicons
+                    name="checkmark-circle"
+                    size={14}
+                    color={theme.colors.textInverse}
+                  />
+                  <Text
+                    style={[
+                      styles.verificationText,
+                      { color: theme.colors.textInverse },
+                    ]}
+                  >
+                    SY 25-26
+                  </Text>
                 </View>
               )}
             </View>
@@ -565,7 +594,11 @@ export default function RestaurantDetailScreen({
 
           <View style={styles.actionRow}>
             <SimplePressable
-              style={[styles.actionCard, { backgroundColor: theme.colors.surface }]}
+              style={[
+                styles.actionCard,
+                { backgroundColor: theme.colors.surface },
+                elevatedCardStyle,
+              ]}
               onPress={handleToggleFavorite}
               disabled={isTogglingFavorite}
             >
@@ -587,6 +620,7 @@ export default function RestaurantDetailScreen({
               style={[
                 styles.actionCard,
                 { backgroundColor: theme.colors.surface },
+                elevatedCardStyle,
                 hasVisitedFeedback && {
                   backgroundColor: visitedSoftBackground,
                   borderColor: visitedAccent,
@@ -616,7 +650,11 @@ export default function RestaurantDetailScreen({
             </SimplePressable>
 
             <SimplePressable
-              style={[styles.actionCard, { backgroundColor: theme.colors.surface }]}
+              style={[
+                styles.actionCard,
+                { backgroundColor: theme.colors.surface },
+                elevatedCardStyle,
+              ]}
               onPress={handleNavigate}
             >
               <Ionicons
@@ -633,7 +671,11 @@ export default function RestaurantDetailScreen({
             </SimplePressable>
 
             <SimplePressable
-              style={[styles.actionCard, { backgroundColor: theme.colors.surface }]}
+              style={[
+                styles.actionCard,
+                { backgroundColor: theme.colors.surface },
+                elevatedCardStyle,
+              ]}
               onPress={() => setReportModalVisible(true)}
             >
               <Ionicons
@@ -651,7 +693,11 @@ export default function RestaurantDetailScreen({
 
             {spot.foodpanda_url ? (
               <SimplePressable
-                style={[styles.actionCard, { backgroundColor: theme.colors.surface }]}
+                style={[
+                  styles.actionCard,
+                  { backgroundColor: theme.colors.surface },
+                  elevatedCardStyle,
+                ]}
                 onPress={handleOpenFoodPanda}
               >
                 <Ionicons name="fast-food-outline" size={24} color="#D70F64" />
@@ -684,11 +730,13 @@ export default function RestaurantDetailScreen({
                     isActive && {
                       backgroundColor: theme.colors.surface,
                       zIndex: 5,
-                      shadowColor: "#000",
+                      shadowColor: theme.colors.shadow || "#000",
                       shadowOffset: { width: 0, height: 2 },
-                      shadowOpacity: 0.14,
+                      shadowOpacity: theme.isDark ? 0.3 : 0.14,
                       shadowRadius: 6,
                       elevation: 6,
+                      borderWidth: 1,
+                      borderColor: theme.colors.border,
                     },
                   ]}
                   onPress={() => setActiveTab(tab.id)}
@@ -774,6 +822,7 @@ export default function RestaurantDetailScreen({
             paddingTop: insets.top,
             backgroundColor: theme.colors.surface,
             opacity: headerBgOpacity,
+            borderBottomColor: theme.colors.border,
           },
         ]}
       >
@@ -797,6 +846,9 @@ export default function RestaurantDetailScreen({
           {
             top: insets.top + 12,
             backgroundColor: theme.colors.background + "cc", // Semi-transparent based on theme
+            borderColor: theme.colors.border,
+            shadowColor: theme.colors.shadow || "#000",
+            shadowOpacity: theme.isDark ? 0.34 : 0.15,
           },
           theme.shadows.md,
         ]}
@@ -893,7 +945,7 @@ const styles = StyleSheet.create({
     height: 100,
     zIndex: 100,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(0,0,0,0.05)",
+    borderBottomColor: "transparent",
     justifyContent: "center",
   },
   floatingHeaderContent: {
@@ -958,37 +1010,38 @@ const styles = StyleSheet.create({
     borderRadius: 100,
   },
   verificationText: {
-    color: "#fff",
     fontSize: 13,
     fontWeight: "700",
     letterSpacing: 0.5,
   },
   actionRow: {
     flexDirection: "row",
-    gap: 8,
+    gap: 10,
     width: "100%",
     flexWrap: "wrap",
     marginBottom: 8,
   },
   actionCard: {
-    flexBasis: "22%",
+    flexBasis: "30%",
     flexGrow: 1,
-    height: 72,
-    borderRadius: 16,
+    minHeight: 82,
+    borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
-    gap: 6,
+    gap: 7,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 3,
     borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.03)",
+    borderColor: "transparent",
   },
   actionLabel: {
-    fontSize: 11,
-    fontWeight: "600",
+    fontSize: 12,
+    fontWeight: "700",
     letterSpacing: 0.2,
     textAlign: "center",
   },

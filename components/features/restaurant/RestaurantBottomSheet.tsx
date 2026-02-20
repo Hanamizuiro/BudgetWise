@@ -10,9 +10,11 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { trackSpotView } from "@/services/analyticsService";
 import {
+    subscribeToCampusServicesChanges,
     subscribeToDiningSpotsChanges,
     subscribeToMenuItemsChanges,
     subscribeToReviewsChanges,
+    subscribeToServiceItemsChanges,
     subscribeToVisitFeedbackChanges,
     unsubscribeChannel,
 } from "@/services/realtimeSync";
@@ -21,6 +23,7 @@ import {
     getDiningSpotById,
     getDiningSpotLivePriceRange,
 } from "@/services/restaurantService";
+import { getSchoolEmailStatus } from "@/services/schoolEmailService";
 import { getMyLatestVisitFeedback } from "@/services/visitFeedbackService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
@@ -33,6 +36,7 @@ import {
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
+import { useRouter } from "expo-router";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import React, {
     memo,
@@ -43,6 +47,7 @@ import React, {
     useState,
 } from "react";
 import {
+    Alert,
     ActivityIndicator,
     Linking,
     StyleSheet,
@@ -74,6 +79,7 @@ function RestaurantBottomSheet({
   onSpotUpdate,
 }: RestaurantBottomSheetProps) {
   const { theme } = useTheme();
+  const router = useRouter();
   const { user } = useAuth();
   const { isFavorite, toggleFavorite } = useFavorites();
   const [isTogglingFavorite, setIsTogglingFavorite] = useState(false);
@@ -84,11 +90,17 @@ function RestaurantBottomSheet({
   const [reportModalVisible, setReportModalVisible] = useState(false);
   const [visitedModalVisible, setVisitedModalVisible] = useState(false);
   const [hasVisitedFeedback, setHasVisitedFeedback] = useState(false);
+  const [canPlacePickupOrder, setCanPlacePickupOrder] = useState(false);
   const lastTrackedSpotIdRef = useRef<string | null>(null);
   const visitedAccent = theme.colors.success || theme.colors.primary;
   const visitedSoftBackground =
     theme.colors.successBackground || `${visitedAccent}22`;
   const visitedOnAccent = theme.isDark ? "#052E16" : "#FFFFFF";
+  const elevatedCardStyle = {
+    borderColor: theme.colors.border,
+    shadowColor: theme.colors.shadow || "#000",
+    shadowOpacity: theme.isDark ? 0.26 : 0.08,
+  };
   const [spot, setSpot] = useState<InternalSpot>(initialSpot);
   const highlightedMenuItemId =
     initialSpot &&
@@ -155,6 +167,10 @@ function RestaurantBottomSheet({
 
   // Real-time sync refs
   const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
+  const refreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isSpotRefreshInProgressRef = useRef(false);
+  const hasPendingSpotRefreshRef = useRef(false);
+  const pendingPreferLivePriceRef = useRef(false);
   const bottomSheetRef = useRef<any>(null); // Ref for scrolling
   const [tabContentY, setTabContentY] = useState(0);
 
@@ -193,6 +209,30 @@ function RestaurantBottomSheet({
       setHasVisitedFeedback(!!existing);
     }
   }, [user, spotId]);
+
+  const refreshSpotDataFromRealtime = useCallback(
+    async (preferLivePrice = false) => {
+      pendingPreferLivePriceRef.current =
+        pendingPreferLivePriceRef.current || preferLivePrice;
+
+      if (isSpotRefreshInProgressRef.current) {
+        hasPendingSpotRefreshRef.current = true;
+        return;
+      }
+
+      do {
+        hasPendingSpotRefreshRef.current = false;
+        isSpotRefreshInProgressRef.current = true;
+
+        const nextPreferLivePrice = pendingPreferLivePriceRef.current;
+        pendingPreferLivePriceRef.current = false;
+
+        await refreshSpotData(nextPreferLivePrice);
+        isSpotRefreshInProgressRef.current = false;
+      } while (hasPendingSpotRefreshRef.current);
+    },
+    [refreshSpotData],
+  );
 
   // Update local spot when initialSpot changes
   useEffect(() => {
@@ -247,9 +287,18 @@ function RestaurantBottomSheet({
       spotId,
     );
 
+    const scheduleRefresh = (preferLivePrice = false) => {
+      if (refreshTimeoutRef.current) {
+        clearTimeout(refreshTimeoutRef.current);
+      }
+      refreshTimeoutRef.current = setTimeout(() => {
+        refreshTimeoutRef.current = null;
+        void refreshSpotDataFromRealtime(preferLivePrice);
+      }, 260);
+    };
+
     // Subscribe to dining spots changes
-    const diningSpotsChannel = subscribeToDiningSpotsChanges(
-      async (payload) => {
+    const diningSpotsChannel = subscribeToDiningSpotsChanges((payload) => {
         // Check mount state before processing
         if (!isMountedRef.current) return;
 
@@ -261,14 +310,12 @@ function RestaurantBottomSheet({
             "[RestaurantBottomSheet] Spot updated, refreshing data:",
             payload.eventType,
           );
-
-          await refreshSpotData();
+          scheduleRefresh();
         }
-      },
-    );
+      });
 
     // Subscribe to reviews changes
-    const reviewsChannel = subscribeToReviewsChanges(async (payload) => {
+    const reviewsChannel = subscribeToReviewsChanges((payload) => {
       // Check mount state before processing
       if (!isMountedRef.current) return;
 
@@ -282,22 +329,45 @@ function RestaurantBottomSheet({
           "[RestaurantBottomSheet] Review changed, refreshing spot ratings:",
           payload.eventType,
         );
-
-        await refreshSpotData();
+        scheduleRefresh();
       }
     });
 
-    const menuItemsChannel = subscribeToMenuItemsChanges(async (payload) => {
+    const menuItemsChannel = subscribeToMenuItemsChanges((payload) => {
       const menuItem = (payload.new || payload.old) as
         | { dining_spot_id: string }
         | null;
-        if (menuItem && menuItem.dining_spot_id === spotId) {
-          logger.log(
-            "[RestaurantBottomSheet] Menu item changed, refreshing spot data:",
-            payload.eventType,
-          );
-        await refreshSpotData(true);
+      if (menuItem && menuItem.dining_spot_id === spotId) {
+        logger.log(
+          "[RestaurantBottomSheet] Menu item changed, refreshing spot data:",
+          payload.eventType,
+        );
+        scheduleRefresh(true);
       }
+    });
+
+    const serviceItemsChannel = subscribeToServiceItemsChanges(
+      (payload) => {
+        const serviceItem = (payload.new || payload.old) as
+          | { campus_service_id?: string | null }
+          | null;
+        if (!serviceItem?.campus_service_id || serviceItem.campus_service_id !== spotId) {
+          return;
+        }
+        scheduleRefresh();
+      },
+      spotId,
+    );
+
+    const campusServicesChannel = subscribeToCampusServicesChanges((payload) => {
+      const campusService = (payload.new || payload.old) as Record<string, unknown> | null;
+      const campusServiceId =
+        campusService && typeof campusService.id === "string"
+          ? campusService.id
+          : null;
+      if (!campusServiceId || campusServiceId !== spotId) return;
+      if (!isMountedRef.current) return;
+      safeSetSpot((prev) => (prev ? { ...prev, ...(campusService as object) } : prev));
     });
 
     const visitFeedbackChannel = subscribeToVisitFeedbackChanges(async (payload) => {
@@ -313,22 +383,55 @@ function RestaurantBottomSheet({
       diningSpotsChannel,
       reviewsChannel,
       menuItemsChannel,
+      serviceItemsChannel,
+      campusServicesChannel,
       visitFeedbackChannel,
     ];
 
     // Cleanup subscriptions
     return () => {
       logger.log("[RestaurantBottomSheet] Cleaning up real-time subscriptions");
+      if (refreshTimeoutRef.current) {
+        clearTimeout(refreshTimeoutRef.current);
+        refreshTimeoutRef.current = null;
+      }
       realtimeChannelsRef.current.forEach((channel) => {
-        unsubscribeChannel(channel);
+        void unsubscribeChannel(channel);
       });
       realtimeChannelsRef.current = [];
     };
-  }, [spotId, refreshSpotData, refreshMyVisitedState, user?.id]);
+  }, [
+    spotId,
+    refreshSpotDataFromRealtime,
+    refreshMyVisitedState,
+    safeSetSpot,
+    user?.id,
+  ]);
 
   useEffect(() => {
     refreshMyVisitedState();
   }, [refreshMyVisitedState]);
+
+  useEffect(() => {
+    let active = true;
+
+    const loadPickupEligibility = async () => {
+      if (!user?.id) {
+        if (active) setCanPlacePickupOrder(false);
+        return;
+      }
+
+      const status = await getSchoolEmailStatus();
+      if (active) {
+        setCanPlacePickupOrder(status.canPlacePickupOrder);
+      }
+    };
+
+    loadPickupEligibility();
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
 
   useEffect(() => {
     if (!spot?.id) return;
@@ -378,6 +481,34 @@ function RestaurantBottomSheet({
     } finally {
       setIsTogglingFavorite(false);
     }
+  };
+
+  const handlePickupPress = () => {
+    if ("service_category" in spot) return;
+    const ownerId =
+      "owner_id" in spot && typeof spot.owner_id === "string"
+        ? spot.owner_id.trim()
+        : "";
+    if (!ownerId) {
+      Alert.alert(
+        "Pickup Unavailable",
+        "This stall has no assigned owner yet, so pickup ordering is disabled.",
+      );
+      return;
+    }
+
+    if (!canPlacePickupOrder) {
+      Alert.alert(
+        "Pickup Locked",
+        "Verify or link your @ms.bulsu.edu.ph school email in Settings to place pickup orders.",
+      );
+      return;
+    }
+
+    router.push({
+      pathname: "/pickup-kiosk",
+      params: { spotId: spot.id, spotName: spot.name },
+    });
   };
 
   const handleReviewSuccess = () => {
@@ -492,8 +623,19 @@ function RestaurantBottomSheet({
                 { backgroundColor: theme.colors.primary },
               ]}
             >
-              <Ionicons name="checkmark-circle" size={14} color="#fff" />
-              <Text style={styles.verificationText}>SY 25-26</Text>
+              <Ionicons
+                name="checkmark-circle"
+                size={14}
+                color={theme.colors.textInverse}
+              />
+              <Text
+                style={[
+                  styles.verificationText,
+                  { color: theme.colors.textInverse },
+                ]}
+              >
+                SY 25-26
+              </Text>
             </View>
           </View>
 
@@ -504,6 +646,7 @@ function RestaurantBottomSheet({
               style={[
                 styles.actionCard,
                 { backgroundColor: theme.colors.surface },
+                elevatedCardStyle,
               ]}
               onPress={handleToggleFavorite}
               disabled={isTogglingFavorite}
@@ -532,6 +675,7 @@ function RestaurantBottomSheet({
               style={[
                 styles.actionCard,
                 { backgroundColor: theme.colors.surface },
+                elevatedCardStyle,
                 hasVisitedFeedback && {
                   backgroundColor: visitedSoftBackground,
                   borderColor: visitedAccent,
@@ -570,6 +714,7 @@ function RestaurantBottomSheet({
                 style={[
                   styles.actionCard,
                   { backgroundColor: theme.colors.surface },
+                  elevatedCardStyle,
                   hasRoute && {
                     backgroundColor: theme.colors.primary,
                     borderColor: theme.colors.primary,
@@ -588,20 +733,28 @@ function RestaurantBottomSheet({
                 {isLoadingDirections || isDirectionsPending ? (
                   <ActivityIndicator
                     size="small"
-                    color={hasRoute ? "#fff" : theme.colors.primary}
+                    color={
+                      hasRoute ? theme.colors.textInverse : theme.colors.primary
+                    }
                   />
                 ) : (
                   <Ionicons
                     name={hasRoute ? "navigate" : "navigate-outline"}
                     size={24}
-                    color={hasRoute ? "#fff" : theme.colors.textSecondary}
+                    color={
+                      hasRoute
+                        ? theme.colors.textInverse
+                        : theme.colors.textSecondary
+                    }
                   />
                 )}
                 <Text
                   style={[
                     styles.actionLabel,
                     {
-                      color: hasRoute ? "#fff" : theme.colors.textSecondary,
+                      color: hasRoute
+                        ? theme.colors.textInverse
+                        : theme.colors.textSecondary,
                     },
                   ]}
                   numberOfLines={1}
@@ -611,11 +764,60 @@ function RestaurantBottomSheet({
               </SimplePressable>
             )}
 
+            {/* Pickup Button */}
+            {"service_category" in spot ||
+            !(
+              "owner_id" in spot &&
+              typeof spot.owner_id === "string" &&
+              spot.owner_id.trim().length > 0
+            ) ? null : (
+              <SimplePressable
+                style={[
+                  styles.actionCard,
+                  {
+                    backgroundColor: canPlacePickupOrder
+                      ? theme.colors.primary
+                      : theme.colors.surface,
+                    borderColor: canPlacePickupOrder
+                      ? theme.colors.primary
+                      : theme.colors.border,
+                    borderWidth: 1.5,
+                  },
+                  !canPlacePickupOrder && elevatedCardStyle,
+                ]}
+                onPress={handlePickupPress}
+              >
+                <Ionicons
+                  name="bag-handle-outline"
+                  size={24}
+                  color={
+                    canPlacePickupOrder
+                      ? theme.colors.textInverse
+                      : theme.colors.textSecondary
+                  }
+                />
+                <Text
+                  style={[
+                    styles.actionLabel,
+                    {
+                      color: canPlacePickupOrder
+                        ? theme.colors.textInverse
+                        : theme.colors.textSecondary,
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  Pickup
+                </Text>
+              </SimplePressable>
+            )}
+
             {/* Report Button */}
             <SimplePressable
               style={[
                 styles.actionCard,
                 { backgroundColor: theme.colors.surface },
+                elevatedCardStyle,
               ]}
               onPress={() => setReportModalVisible(true)}
             >
@@ -641,6 +843,7 @@ function RestaurantBottomSheet({
                 style={[
                   styles.actionCard,
                   { backgroundColor: theme.colors.surface },
+                  elevatedCardStyle,
                 ]}
                 onPress={handleOpenFoodPanda}
               >
@@ -668,12 +871,14 @@ function RestaurantBottomSheet({
                     isActive && {
                       backgroundColor: theme.colors.surface,
                       zIndex: 5,
-                      shadowColor: "#000",
+                      shadowColor: theme.colors.shadow || "#000",
                       shadowOffset: { width: 0, height: 2 },
-                    shadowOpacity: 0.14,
-                    shadowRadius: 6,
-                    elevation: 6,
-                  },
+                      shadowOpacity: theme.isDark ? 0.3 : 0.14,
+                      shadowRadius: 6,
+                      elevation: 6,
+                      borderWidth: 1,
+                      borderColor: theme.colors.border,
+                    },
                 ]}
                 onPress={() => setActiveTab(tab.id)}
               >
@@ -800,7 +1005,6 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     lineHeight: 38,
     letterSpacing: -1,
-    color: "#000",
     marginBottom: 8,
   },
   verificationBadge: {
@@ -812,44 +1016,45 @@ const styles = StyleSheet.create({
     borderRadius: 100, // Pill
     gap: 6,
     // Add shadow to badge for pop
-    shadowColor: "#000",
+    shadowColor: "transparent",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 4,
     elevation: 2,
   },
   verificationText: {
-    color: "#fff",
     fontSize: 13,
     fontWeight: "700",
     letterSpacing: 0.5,
   },
   actionRow: {
     flexDirection: "row",
-    gap: 8,
+    gap: 10,
     width: "100%",
     flexWrap: "wrap",
   },
   actionCard: {
-    flexBasis: "22%",
+    flexBasis: "30%",
     flexGrow: 1,
-    height: 72,
-    borderRadius: 16,
+    minHeight: 82,
+    borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
-    gap: 6,
+    gap: 7,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
     // Soft, premium shadow
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    elevation: 2,
+    shadowColor: "transparent",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 3,
     borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.03)",
+    borderColor: "transparent",
   },
   actionLabel: {
-    fontSize: 11,
-    fontWeight: "600",
+    fontSize: 12,
+    fontWeight: "700",
     letterSpacing: 0.2,
     textAlign: "center",
   },

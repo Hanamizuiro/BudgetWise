@@ -527,24 +527,71 @@ export const searchWithMenuItems = async (
       let menuQuery = supabase
         .from("menu_items")
         .select(
-          "id, name, description, price, calories, is_popular, dining_spot_id, dining_spots(id, name, latitude, longitude, average_rating, food_category, price_range_text, image_url, logo_image)",
+          "id, name, description, price, base_price, has_variants, calories, is_popular, dining_spot_id, dining_spots(id, name, latitude, longitude, average_rating, food_category, price_range_text, image_url, logo_image)",
         )
         .or(`name.ilike.%${query}%,description.ilike.%${query}%`)
         .range(offset, offset + limit - 1);
-
-      if (maxBudget !== undefined) {
-        menuQuery = menuQuery.lte("price", maxBudget);
-      }
 
       const { data: menuItems, error: menuError } = await menuQuery;
 
       if (menuError) {
         logger.error("[Search] Menu search error:", menuError);
       } else if (menuItems) {
+        const queryLower = query.toLowerCase().trim();
+        const menuItemIds = menuItems.map((item: any) => item.id);
+        const variantsByItemId = new Map<
+          string,
+          Array<{ name: string; price: number }>
+        >();
+
+        if (menuItemIds.length > 0) {
+          const { data: variantsData, error: variantsError } = await supabase
+            .from("menu_item_variants")
+            .select("menu_item_id, name, price")
+            .in("menu_item_id", menuItemIds);
+
+          if (variantsError) {
+            logger.warn("[Search] Variant fetch error:", variantsError);
+          } else if (variantsData) {
+            for (const variant of variantsData as any[]) {
+              if (!variantsByItemId.has(variant.menu_item_id)) {
+                variantsByItemId.set(variant.menu_item_id, []);
+              }
+              variantsByItemId.get(variant.menu_item_id)!.push({
+                name: variant.name,
+                price: variant.price,
+              });
+            }
+          }
+        }
+
         for (const item of menuItems as any[]) {
           const restaurant = item.dining_spots as any;
           const itemName = item.name.toLowerCase().trim();
-          const queryLower = query.toLowerCase().trim();
+          const itemVariants = variantsByItemId.get(item.id) ?? [];
+
+          const matchedVariant = itemVariants.find((variant) =>
+            (variant.name || "").toLowerCase().includes(queryLower),
+          );
+          const minVariantPrice =
+            itemVariants.length > 0
+              ? Math.min(...itemVariants.map((variant) => variant.price))
+              : null;
+          const effectivePrice =
+            item.has_variants && minVariantPrice !== null
+              ? minVariantPrice
+              : (item.base_price ?? item.price);
+          const normalizedPrice =
+            typeof effectivePrice === "number" && Number.isFinite(effectivePrice)
+              ? effectivePrice
+              : 0;
+
+          if (
+            maxBudget !== undefined &&
+            normalizedPrice > maxBudget
+          ) {
+            continue;
+          }
 
           let relevanceScore = 2.0;
           let matchReason = "Menu item match";
@@ -555,6 +602,9 @@ export const searchWithMenuItems = async (
           } else if (itemName.startsWith(queryLower)) {
             relevanceScore = 2.5;
             matchReason = "Starts with query";
+          } else if (matchedVariant) {
+            relevanceScore = 2.4;
+            matchReason = `Variant match: ${matchedVariant.name}`;
           }
 
           results.push({
@@ -564,7 +614,7 @@ export const searchWithMenuItems = async (
               id: item.id,
               name: item.name,
               description: item.description,
-              price: item.price,
+              price: normalizedPrice,
               calories: item.calories,
               is_popular: item.is_popular,
               restaurantName: restaurant?.name || "",

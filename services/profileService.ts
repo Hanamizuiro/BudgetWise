@@ -19,6 +19,8 @@ export type UserProfile = {
   email: string;
   full_name: string | null;
   avatar_url: string | null;
+  program: string | null;
+  section: string | null;
   default_budget: number | null;
   preferences: Record<string, any>;
   created_at: string;
@@ -28,6 +30,8 @@ export type UserProfile = {
 export type UpdateProfileData = {
   full_name?: string;
   avatar_url?: string;
+  program?: string;
+  section?: string;
   default_budget?: number;
   preferences?: Record<string, any>;
 };
@@ -47,6 +51,12 @@ export const updateProfile = async (
       full_name: updates.full_name
         ? sanitizeInput(updates.full_name, { maxLength: 100 })
         : updates.full_name,
+      program: updates.program
+        ? sanitizeInput(updates.program, { maxLength: 120 })
+        : updates.program,
+      section: updates.section
+        ? sanitizeInput(updates.section, { maxLength: 120 })
+        : updates.section,
     };
 
     const { data, error } = await supabase

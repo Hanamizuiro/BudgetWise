@@ -1092,6 +1092,42 @@ export async function getMenuItemVariants(
   }
 }
 
+async function syncMenuItemPriceFromVariants(
+  menuItemId: string,
+): Promise<string | undefined> {
+  const { data: menuItem } = await supabase
+    .from("menu_items")
+    .select("dining_spot_id")
+    .eq("id", menuItemId)
+    .maybeSingle();
+
+  const { data: variants, error: variantsError } = await supabase
+    .from("menu_item_variants")
+    .select("price")
+    .eq("menu_item_id", menuItemId);
+
+  if (variantsError) throw variantsError;
+
+  if (!variants || variants.length === 0) {
+    return menuItem?.dining_spot_id;
+  }
+
+  const minVariantPrice = Math.min(...variants.map((variant) => variant.price));
+
+  const { error: updateError } = await supabase
+    .from("menu_items")
+    .update({
+      has_variants: true,
+      base_price: minVariantPrice,
+      price: minVariantPrice,
+    })
+    .eq("id", menuItemId);
+
+  if (updateError) throw updateError;
+
+  return menuItem?.dining_spot_id;
+}
+
 /**
  * Add a new variant to a menu item
  * @param menuItemId - Menu item ID
@@ -1162,17 +1198,11 @@ export async function addMenuItemVariant(
 
     if (error) throw error;
 
-    // Update the menu item to indicate it has variants
-    const { data: menuItem } = await supabase
-      .from("menu_items")
-      .update({ has_variants: true })
-      .eq("id", menuItemId)
-      .select("dining_spot_id")
-      .maybeSingle();
+    const diningSpotId = await syncMenuItemPriceFromVariants(menuItemId);
 
     // Clear menu cache for this restaurant
-    if (menuItem?.dining_spot_id) {
-      clearMenuCache(menuItem.dining_spot_id);
+    if (diningSpotId) {
+      clearMenuCache(diningSpotId);
     }
 
     logger.log("[MenuService] Added variant:", data);
@@ -1229,10 +1259,16 @@ export async function updateMenuItemVariant(
 
     if (error) throw error;
 
+    const diningSpotId = await syncMenuItemPriceFromVariants(data.menu_item_id);
+
     // Clear menu cache for this restaurant
-    const menuItemData = data.menu_item as { dining_spot_id: string } | null;
-    if (menuItemData?.dining_spot_id) {
-      clearMenuCache(menuItemData.dining_spot_id);
+    if (diningSpotId) {
+      clearMenuCache(diningSpotId);
+    } else {
+      const menuItemData = data.menu_item as { dining_spot_id: string } | null;
+      if (menuItemData?.dining_spot_id) {
+        clearMenuCache(menuItemData.dining_spot_id);
+      }
     }
 
     logger.log("[MenuService] Updated variant:", data);
@@ -1277,6 +1313,8 @@ export async function deleteMenuItemVariant(variantId: string): Promise<void> {
           .from("menu_items")
           .update({ has_variants: false })
           .eq("id", variant.menu_item_id);
+      } else {
+        await syncMenuItemPriceFromVariants(variant.menu_item_id);
       }
 
       // Clear menu cache for this restaurant

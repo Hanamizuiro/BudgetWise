@@ -1,3 +1,5 @@
+import { DefaultTheme } from "@react-navigation/native";
+
 // Theme Configuration for Budget Wise
 // Comprehensive design system with light/dark mode support
 
@@ -78,27 +80,27 @@ export const Colors = {
     teal: "#2dd4bf", // Teal-400
     tealBackground: "#042f2e",
 
-    // Background Colors (Premium Dark)
-    background: "#09090b", // Zinc-950 (Rich Black)
-    backgroundSecondary: "#18181b", // Zinc-900 (Card Bg)
-    backgroundTertiary: "#27272a", // Zinc-800
-    surface: "#18181b",
-    surfaceVariant: "#27272a",
+    // Background Colors (Balanced Dark / IG-like)
+    background: "#0F1115",
+    backgroundSecondary: "#141820",
+    backgroundTertiary: "#1B2029",
+    surface: "#171B22",
+    surfaceVariant: "#1F2530",
 
     // Text Colors
-    text: "#fafafa", // Zinc-50
-    textSecondary: "#a1a1aa", // Zinc-400
-    textTertiary: "#71717a", // Zinc-500
-    textDisabled: "#52525b", // Zinc-600
-    textInverse: "#09090b",
+    text: "#F4F6FA",
+    textSecondary: "#B8C0CC",
+    textTertiary: "#8D96A3",
+    textDisabled: "#6B7482",
+    textInverse: "#0B0F14",
 
     // Border Colors
-    border: "#27272a", // Zinc-800
-    borderLight: "#3f3f46", // Zinc-700
-    divider: "#27272a",
+    border: "#242B35",
+    borderLight: "#313A47",
+    divider: "#242B35",
 
     // Special Colors
-    overlay: "rgba(0, 0, 0, 0.8)",
+    overlay: "rgba(6, 8, 12, 0.72)",
     shadow: "#000000",
     transparent: "transparent",
   },
@@ -228,30 +230,30 @@ export const Shadows = {
     sm: {
       shadowColor: "#000000",
       shadowOffset: { width: 0, height: 1 },
-      shadowOpacity: 0.5,
+      shadowOpacity: 0.18,
       shadowRadius: 2,
       elevation: 1,
     },
     md: {
       shadowColor: "#000000",
       shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.6,
+      shadowOpacity: 0.22,
       shadowRadius: 4,
-      elevation: 3,
+      elevation: 2,
     },
     lg: {
       shadowColor: "#000000",
       shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.7,
+      shadowOpacity: 0.28,
       shadowRadius: 8,
-      elevation: 5,
+      elevation: 3,
     },
     xl: {
       shadowColor: "#000000",
       shadowOffset: { width: 0, height: 8 },
-      shadowOpacity: 0.8,
+      shadowOpacity: 0.34,
       shadowRadius: 12,
-      elevation: 8,
+      elevation: 5,
     },
   },
 };
@@ -299,9 +301,6 @@ export const createTheme = (isDark: boolean) => ({
 });
 
 export type Theme = ReturnType<typeof createTheme>;
-
-// Navigation Theme Adapter
-import { DefaultTheme } from "@react-navigation/native";
 
 export const getNavigationTheme = (isDark: boolean) => {
   const themeColors = getThemeColors(isDark);

@@ -13,14 +13,21 @@ import { useNotifications } from "@/contexts/NotificationContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { checkIsAdmin } from "@/services/adminService";
+import { getMyActivePickupOrdersCount } from "@/services/pickupOrderService";
 import { pickAndUploadAvatar, updateProfile } from "@/services/profileService";
+import {
+  subscribeToPickupOrdersChanges,
+  subscribeToUserProfileChanges,
+  unsubscribeChannel,
+} from "@/services/realtimeSync";
 import { getOwnedRestaurants } from "@/services/restaurantService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
+import { RealtimeChannel } from "@supabase/supabase-js";
 import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   RefreshControl,
@@ -43,8 +50,23 @@ export default function ProfileScreen() {
   const [isEditingName, setIsEditingName] = useState(false);
   const [fullName, setFullName] = useState(profile?.full_name || "");
   const [isUpdating, setIsUpdating] = useState(false);
+  const [isEditingAcademic, setIsEditingAcademic] = useState(false);
+  const [program, setProgram] = useState(profile?.program || "");
+  const [section, setSection] = useState(profile?.section || "");
+  const [isUpdatingAcademic, setIsUpdatingAcademic] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [hasApprovedSpot, setHasApprovedSpot] = useState(false);
+  const [activePickupCount, setActivePickupCount] = useState(0);
+  const isOwnerStatusRefreshInProgressRef = useRef(false);
+  const hasPendingOwnerStatusRefreshRef = useRef(false);
+  const isPickupCountRefreshInProgressRef = useRef(false);
+  const hasPendingPickupCountRefreshRef = useRef(false);
+
+  useEffect(() => {
+    setFullName(profile?.full_name || "");
+    setProgram(profile?.program || "");
+    setSection(profile?.section || "");
+  }, [profile?.full_name, profile?.program, profile?.section]);
 
   const checkAdminStatus = useCallback(async () => {
     if (!user) return;
@@ -65,6 +87,49 @@ export default function ProfileScreen() {
     }
   }, [user]);
 
+  const loadActivePickupCount = useCallback(async () => {
+    if (!user) {
+      setActivePickupCount(0);
+      return;
+    }
+    const count = await getMyActivePickupOrdersCount();
+    setActivePickupCount(count);
+  }, [user]);
+
+  const refreshOwnerStatus = useCallback(async () => {
+    if (isOwnerStatusRefreshInProgressRef.current) {
+      hasPendingOwnerStatusRefreshRef.current = true;
+      return;
+    }
+
+    do {
+      hasPendingOwnerStatusRefreshRef.current = false;
+      isOwnerStatusRefreshInProgressRef.current = true;
+      try {
+        await checkOwnerStatus();
+      } finally {
+        isOwnerStatusRefreshInProgressRef.current = false;
+      }
+    } while (hasPendingOwnerStatusRefreshRef.current);
+  }, [checkOwnerStatus]);
+
+  const refreshActivePickupCountFromRealtime = useCallback(async () => {
+    if (isPickupCountRefreshInProgressRef.current) {
+      hasPendingPickupCountRefreshRef.current = true;
+      return;
+    }
+
+    do {
+      hasPendingPickupCountRefreshRef.current = false;
+      isPickupCountRefreshInProgressRef.current = true;
+      try {
+        await loadActivePickupCount();
+      } finally {
+        isPickupCountRefreshInProgressRef.current = false;
+      }
+    } while (hasPendingPickupCountRefreshRef.current);
+  }, [loadActivePickupCount]);
+
   // Use standardized pull-to-refresh with haptic feedback
   const { isRefreshing, handleRefresh } = usePullToRefresh(async () => {
     await Promise.all([
@@ -72,6 +137,7 @@ export default function ProfileScreen() {
       refreshUnreadCount(),
       checkAdminStatus(),
       checkOwnerStatus(),
+      loadActivePickupCount(),
     ]);
   });
 
@@ -79,24 +145,63 @@ export default function ProfileScreen() {
     if (user) {
       checkAdminStatus();
       checkOwnerStatus();
+      loadActivePickupCount();
     }
-  }, [user, checkAdminStatus, checkOwnerStatus]);
+  }, [user, checkAdminStatus, checkOwnerStatus, loadActivePickupCount]);
 
   useRealtimeRefresh({
     tables: ["dining_spots", "restaurant_collaborators"],
     enabled: !!user,
-    onRefresh: checkOwnerStatus,
+    onRefresh: () => {
+      void refreshOwnerStatus();
+    },
   });
 
   // Auto-refresh when screen gains focus
   useFocusEffect(
     useCallback(() => {
       if (user) {
-        checkOwnerStatus();
+        void refreshOwnerStatus();
         refreshUnreadCount();
+        void refreshActivePickupCountFromRealtime();
       }
-    }, [user, checkOwnerStatus, refreshUnreadCount]),
+    }, [
+      user,
+      refreshOwnerStatus,
+      refreshUnreadCount,
+      refreshActivePickupCountFromRealtime,
+    ]),
   );
+
+  useEffect(() => {
+    if (!user?.id) return;
+
+    const channel: RealtimeChannel = subscribeToPickupOrdersChanges(
+      () => {
+        void refreshActivePickupCountFromRealtime();
+      },
+      { userId: user.id },
+    );
+
+    return () => {
+      void unsubscribeChannel(channel);
+    };
+  }, [user?.id, refreshActivePickupCountFromRealtime]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+
+    const profileChannel: RealtimeChannel = subscribeToUserProfileChanges(
+      user.id,
+      () => {
+        void refreshProfile();
+      },
+    );
+
+    return () => {
+      void unsubscribeChannel(profileChannel);
+    };
+  }, [user?.id, refreshProfile]);
 
   const handleUpdateName = async () => {
     if (!user || !fullName.trim()) {
@@ -178,6 +283,46 @@ export default function ProfileScreen() {
       });
     } finally {
       setIsUpdating(false);
+    }
+  };
+
+  const handleUpdateAcademic = async () => {
+    if (!user) return;
+    const trimmedProgram = program.trim();
+    const trimmedSection = section.trim();
+
+    if (!trimmedProgram || !trimmedSection) {
+      showAlert({
+        title: "Program and Section Required",
+        message:
+          "Please fill in both program and section. These are required before pickup ordering is enabled.",
+        buttons: [{ text: "OK" }],
+      });
+      return;
+    }
+
+    setIsUpdatingAcademic(true);
+    try {
+      const { error } = await updateProfile(user.id, {
+        program: trimmedProgram,
+        section: trimmedSection,
+      });
+
+      if (error) {
+        showAlert({
+          title: "Update Failed",
+          message: error.message,
+          buttons: [{ text: "OK" }],
+        });
+        return;
+      }
+
+      await refreshProfile();
+      setIsEditingAcademic(false);
+    } catch (error) {
+      logger.error("[Profile] Error updating academic fields:", error);
+    } finally {
+      setIsUpdatingAcademic(false);
     }
   };
 
@@ -268,9 +413,16 @@ export default function ProfileScreen() {
                   accessibilityRole="button"
                 >
                   {isUpdating ? (
-                    <ActivityIndicator size="small" color="white" />
+                    <ActivityIndicator
+                      size="small"
+                      color={colors.textInverse}
+                    />
                   ) : (
-                    <Ionicons name="checkmark" size={20} color="white" />
+                    <Ionicons
+                      name="checkmark"
+                      size={20}
+                      color={colors.textInverse}
+                    />
                   )}
                 </SimplePressable>
                 <SimplePressable
@@ -349,6 +501,98 @@ export default function ProfileScreen() {
               </View>
             </View>
 
+            <View
+              style={[styles.infoRow, { borderBottomColor: colors.border }]}
+            >
+              <View
+                style={[
+                  styles.iconCircle,
+                  { backgroundColor: colors.infoBackground },
+                ]}
+              >
+                <Ionicons name="school-outline" size={20} color={colors.info} />
+              </View>
+              <View style={styles.infoContent}>
+                <ThemedText variant="small" color="secondary">
+                  Program & Section
+                </ThemedText>
+                {isEditingAcademic ? (
+                  <View style={styles.academicEditWrap}>
+                    <ThemedInput
+                      value={program}
+                      onChangeText={setProgram}
+                      placeholder="Program (e.g. BSIT)"
+                      editable={!isUpdatingAcademic}
+                    />
+                    <ThemedInput
+                      value={section}
+                      onChangeText={setSection}
+                      placeholder="Section (e.g. 3A)"
+                      editable={!isUpdatingAcademic}
+                    />
+                    <View style={styles.academicEditActions}>
+                      <SimplePressable
+                        onPress={handleUpdateAcademic}
+                        disabled={isUpdatingAcademic}
+                        style={[
+                          styles.academicActionButton,
+                          { backgroundColor: colors.primary },
+                        ]}
+                      >
+                        {isUpdatingAcademic ? (
+                          <ActivityIndicator
+                            size="small"
+                            color={colors.textInverse}
+                          />
+                        ) : (
+                          <Ionicons
+                            name="checkmark"
+                            size={18}
+                            color={colors.textInverse}
+                          />
+                        )}
+                      </SimplePressable>
+                      <SimplePressable
+                        onPress={() => {
+                          setIsEditingAcademic(false);
+                          setProgram(profile?.program || "");
+                          setSection(profile?.section || "");
+                        }}
+                        disabled={isUpdatingAcademic}
+                        style={[
+                          styles.academicActionButton,
+                          { backgroundColor: colors.backgroundSecondary },
+                        ]}
+                      >
+                        <Ionicons
+                          name="close"
+                          size={18}
+                          color={colors.textSecondary}
+                        />
+                      </SimplePressable>
+                    </View>
+                  </View>
+                ) : (
+                  <View style={styles.academicDisplayRow}>
+                    <ThemedText variant="body" weight="medium">
+                      {profile?.program?.trim() || "Not set"} /{" "}
+                      {profile?.section?.trim() || "Not set"}
+                    </ThemedText>
+                    <SimplePressable
+                      onPress={() => setIsEditingAcademic(true)}
+                      style={styles.academicEditButton}
+                    >
+                      <Ionicons
+                        name="pencil"
+                        size={18}
+                        color={colors.primary}
+                      />
+                    </SimplePressable>
+                  </View>
+                )}
+              </View>
+            </View>
+
             <View style={styles.infoRow}>
               <View
                 style={[
@@ -409,13 +653,16 @@ export default function ProfileScreen() {
                   <View
                     style={[
                       styles.notificationBadge,
-                      { backgroundColor: colors.error },
+                      {
+                        backgroundColor: colors.error,
+                        borderColor: colors.surface,
+                      },
                     ]}
                   >
                     <ThemedText
                       style={[
                         styles.notificationBadgeText,
-                        { color: "white" },
+                        { color: colors.textInverse },
                       ]}
                     >
                       {unreadCount > 99 ? "99+" : unreadCount}
@@ -461,6 +708,58 @@ export default function ProfileScreen() {
                 </ThemedText>
                 <ThemedText variant="small" color="secondary">
                   Manage your preferences
+                </ThemedText>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={20}
+                color={colors.textSecondary}
+              />
+            </SimplePressable>
+
+            {/* My Pickup Orders */}
+            <SimplePressable
+              style={styles.actionRow}
+              onPress={() => router.push("/pickup-orders")}
+            >
+              <View
+                style={[
+                  styles.iconCircle,
+                  { backgroundColor: colors.successBackground },
+                ]}
+              >
+                <Ionicons
+                  name="bag-handle-outline"
+                  size={20}
+                  color={colors.success}
+                />
+                {activePickupCount > 0 && (
+                  <View
+                    style={[
+                      styles.notificationBadge,
+                      {
+                        backgroundColor: colors.success,
+                        borderColor: colors.surface,
+                      },
+                    ]}
+                  >
+                    <ThemedText
+                      style={[
+                        styles.notificationBadgeText,
+                        { color: colors.textInverse },
+                      ]}
+                    >
+                      {activePickupCount > 99 ? "99+" : activePickupCount}
+                    </ThemedText>
+                  </View>
+                )}
+              </View>
+              <View style={styles.infoContent}>
+                <ThemedText variant="body" weight="medium">
+                  My Pickup Orders
+                </ThemedText>
+                <ThemedText variant="small" color="secondary">
+                  Track accepted, ready, denied
                 </ThemedText>
               </View>
               <Ionicons
@@ -581,7 +880,11 @@ export default function ProfileScreen() {
             size="large"
             onPress={handleSignOut}
             leftIcon={
-              <Ionicons name="log-out-outline" size={22} color="white" />
+              <Ionicons
+                name="log-out-outline"
+                size={22}
+                color={colors.textInverse}
+              />
             }
             fullWidth
             style={[styles.signOutButton, { backgroundColor: colors.error }]}
@@ -678,6 +981,32 @@ const styles = StyleSheet.create({
     marginLeft: 12,
     flex: 1,
   },
+  academicEditWrap: {
+    gap: 8,
+    marginTop: 8,
+  },
+  academicEditActions: {
+    flexDirection: "row",
+    gap: 8,
+    justifyContent: "flex-end",
+  },
+  academicActionButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  academicDisplayRow: {
+    marginTop: 4,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  academicEditButton: {
+    padding: 4,
+  },
   actionRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -710,7 +1039,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 4,
     borderWidth: 2,
-    borderColor: "white",
+    borderColor: "transparent",
   },
   notificationBadgeText: {
     fontSize: 10,

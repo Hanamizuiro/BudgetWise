@@ -450,8 +450,19 @@ export const LocationTuning: React.FC<LocationTuningProps> = ({
           accessibilityRole="button"
           accessibilityLabel="Confirm location"
         >
-          <Ionicons name="checkmark" size={24} color="white" />
-          <Text style={styles.confirmButtonText}>Confirm Location</Text>
+          <Ionicons
+            name="checkmark"
+            size={24}
+            color={theme.colors.textInverse}
+          />
+          <Text
+            style={[
+              styles.confirmButtonText,
+              { color: theme.colors.textInverse },
+            ]}
+          >
+            Confirm Location
+          </Text>
         </Pressable>
       )}
     </View>
@@ -598,7 +609,7 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
   confirmButtonText: {
-    color: "white",
+    color: "transparent",
     fontSize: 16,
     fontWeight: "600",
     marginLeft: 8,

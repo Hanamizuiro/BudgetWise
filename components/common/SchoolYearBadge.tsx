@@ -262,7 +262,14 @@ export const SchoolYearBadge: React.FC<SchoolYearBadgeProps> = ({
               ]}
               onPress={() => setShowInfoModal(false)}
             >
-              <Text style={styles.modalButtonText}>Got it</Text>
+              <Text
+                style={[
+                  styles.modalButtonText,
+                  { color: theme.colors.textInverse },
+                ]}
+              >
+                Got it
+              </Text>
             </SimplePressable>
           </View>
         </Pressable>
@@ -337,7 +344,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   modalButtonText: {
-    color: "#fff",
+    color: "transparent",
     fontSize: 15,
     fontWeight: "600",
   },

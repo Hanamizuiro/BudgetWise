@@ -74,6 +74,8 @@ export function NotificationProvider({
   const [pushSupported, setPushSupported] = useState(false);
   const notificationListenerRef = useRef<any>(null);
   const responseListenerRef = useRef<any>(null);
+  const isUnreadRefreshInProgressRef = useRef(false);
+  const hasPendingUnreadRefreshRef = useRef(false);
 
   // Handle navigation when notification is tapped
   const handleNotificationNavigation = useCallback(
@@ -126,15 +128,25 @@ export function NotificationProvider({
   const refreshUnreadCount = useCallback(async () => {
     if (!user) return;
 
-    try {
-      const data = await getUserNotifications(user.id);
-      setNotifications(data);
-      const count = data.filter((n) => !n.isRead).length;
-      setUnreadCount(count);
-      setBadgeCount(count);
-    } catch (error) {
-      logger.error("[NotificationContext] Failed to get notifications:", error);
+    if (isUnreadRefreshInProgressRef.current) {
+      hasPendingUnreadRefreshRef.current = true;
+      return;
     }
+
+    isUnreadRefreshInProgressRef.current = true;
+    do {
+      hasPendingUnreadRefreshRef.current = false;
+      try {
+        const data = await getUserNotifications(user.id);
+        setNotifications(data);
+        const count = data.filter((n) => !n.isRead).length;
+        setUnreadCount(count);
+        setBadgeCount(count);
+      } catch (error) {
+        logger.error("[NotificationContext] Failed to get notifications:", error);
+      }
+    } while (hasPendingUnreadRefreshRef.current);
+    isUnreadRefreshInProgressRef.current = false;
   }, [user]);
 
   useRealtimeRefresh({

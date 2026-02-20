@@ -41,6 +41,7 @@ export default function CustomAlert({
   onClose,
 }: CustomAlertProps) {
   const { theme } = useTheme();
+  const isDark = theme.isDark;
 
   const handleButtonPress = (button: AlertButton) => {
     if (button.onPress) {
@@ -72,12 +73,12 @@ export default function CustomAlert({
   const getIconColorForTitle = (titleText: string): string => {
     const lowerTitle = titleText.toLowerCase();
     if (lowerTitle.includes("success") || lowerTitle.includes("welcome"))
-      return "#10B981";
+      return theme.colors.success;
     if (lowerTitle.includes("error") || lowerTitle.includes("failed"))
-      return "#EF4444";
-    if (lowerTitle.includes("warning")) return "#F59E0B";
+      return theme.colors.error;
+    if (lowerTitle.includes("warning")) return theme.colors.warning;
     if (lowerTitle.includes("delete") || lowerTitle.includes("remove"))
-      return "#EF4444";
+      return theme.colors.error;
     return theme.colors.primary;
   };
 
@@ -102,7 +103,7 @@ export default function CustomAlert({
       <Animated.View
         entering={FadeIn.duration(150)}
         exiting={FadeOut.duration(100)}
-        style={styles.overlay}
+        style={[styles.overlay, { backgroundColor: theme.colors.overlay }]}
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 
@@ -112,7 +113,13 @@ export default function CustomAlert({
           layout={LinearTransition.duration(150)}
           style={[
             styles.alertContainer,
-            { backgroundColor: theme.colors.surface },
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: isDark ? theme.colors.border : "transparent",
+              shadowColor: theme.colors.shadow || "#000",
+              shadowOpacity: isDark ? 0.18 : 0.25,
+              elevation: isDark ? 6 : 12,
+            },
           ]}
         >
           {/* Icon */}
@@ -131,13 +138,13 @@ export default function CustomAlert({
           </Text>
 
           {/* Message */}
-          {message && (
+          {message ? (
             <Text
               style={[styles.message, { color: theme.colors.textSecondary }]}
             >
               {message}
             </Text>
-          )}
+          ) : null}
 
           {/* Buttons */}
           <View
@@ -162,7 +169,7 @@ export default function CustomAlert({
                     ],
                     !isCancel && {
                       backgroundColor: isDestructive
-                        ? "#EF4444"
+                        ? theme.colors.error
                         : theme.colors.primary,
                     },
                     sortedButtons.length === 1 && styles.singleButton,
@@ -197,7 +204,7 @@ export default function CustomAlert({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.4)",
+    backgroundColor: "transparent",
     justifyContent: "center",
     alignItems: "center",
     padding: 24,
@@ -208,9 +215,10 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 24,
     alignItems: "center",
+    borderWidth: 1,
     ...Platform.select({
       ios: {
-        shadowColor: "#000",
+        shadowColor: "transparent",
         shadowOffset: { width: 0, height: 8 },
         shadowOpacity: 0.25,
         shadowRadius: 24,

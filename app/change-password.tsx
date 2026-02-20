@@ -231,14 +231,14 @@ export default function ChangePasswordScreen() {
                         />
                       </SimplePressable>
                     </View>
-                    {errors.currentPassword && (
+                    {errors.currentPassword ? (
                       <ThemedText
                         variant="small"
                         style={{ color: colors.error, marginTop: 4 }}
                       >
                         {errors.currentPassword.message}
                       </ThemedText>
-                    )}
+                    ) : null}
                   </View>
                 )}
               />
@@ -287,14 +287,14 @@ export default function ChangePasswordScreen() {
                         />
                       </SimplePressable>
                     </View>
-                    {errors.newPassword && (
+                    {errors.newPassword ? (
                       <ThemedText
                         variant="small"
                         style={{ color: colors.error, marginTop: 4 }}
                       >
                         {errors.newPassword.message}
                       </ThemedText>
-                    )}
+                    ) : null}
                   </View>
                 )}
               />
@@ -345,14 +345,14 @@ export default function ChangePasswordScreen() {
                         />
                       </SimplePressable>
                     </View>
-                    {errors.confirmPassword && (
+                    {errors.confirmPassword ? (
                       <ThemedText
                         variant="small"
                         style={{ color: colors.error, marginTop: 4 }}
                       >
                         {errors.confirmPassword.message}
                       </ThemedText>
-                    )}
+                    ) : null}
                   </View>
                 )}
               />
@@ -415,14 +415,18 @@ export default function ChangePasswordScreen() {
               disabled={isLoading}
             >
               {isLoading ? (
-                <ActivityIndicator color="white" />
+                <ActivityIndicator color={colors.textInverse} />
               ) : (
                 <>
-                  <Ionicons name="lock-closed" size={20} color="white" />
+                  <Ionicons
+                    name="lock-closed"
+                    size={20}
+                    color={colors.textInverse}
+                  />
                   <ThemedText
                     variant="body"
                     weight="semiBold"
-                    style={styles.changeButtonText}
+                    style={[styles.changeButtonText, { color: colors.textInverse }]}
                   >
                     Change Password
                   </ThemedText>
@@ -514,7 +518,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   changeButtonText: {
-    color: "white",
+    color: "transparent",
   },
   disabledButton: {
     opacity: 0.6,

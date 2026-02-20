@@ -20,6 +20,7 @@ export function ThemedCard({
   variant = "default",
 }: ThemedCardProps) {
   const { theme } = useTheme();
+  const isDark = theme.isDark;
 
   const variantStyles: Record<string, ViewStyle> = {
     default: {
@@ -34,7 +35,8 @@ export function ThemedCard({
     },
     elevated: {
       backgroundColor: theme.colors.surface,
-      borderWidth: 0,
+      borderWidth: isDark ? 1 : 0,
+      borderColor: isDark ? theme.colors.borderLight : "transparent",
       ...theme.shadows.lg,
     },
   };
@@ -45,9 +47,9 @@ export function ThemedCard({
         {
           borderRadius: theme.borderRadius.lg,
           padding: theme.spacing.base,
-          ...theme.shadows.md,
         },
         variantStyles[variant],
+        variant === "default" && !isDark ? theme.shadows.sm : null,
         style,
       ]}
     >
