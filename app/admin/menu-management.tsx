@@ -91,8 +91,30 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
     borderBottomWidth: 1,
   },
-  backButton: { padding: 8 },
-  headerTitleWrap: { flex: 1, alignItems: "center", gap: 2 },
+  backButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  headerTitleWrap: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: "flex-start",
+    justifyContent: "center",
+    marginHorizontal: 8,
+    gap: 2,
+  },
+  headerTitle: {
+    fontSize: 22,
+    fontWeight: "800",
+    lineHeight: 28,
+  },
+  headerSubtitle: {
+    fontSize: 14,
+    lineHeight: 18,
+  },
   scrollView: { flex: 1 },
   section: { padding: 20 },
   sectionTitle: { fontSize: 18, fontWeight: "bold", marginBottom: 16 },
@@ -174,10 +196,11 @@ const styles = StyleSheet.create({
   itemHeader: {
     flexDirection: "row",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: 8,
     marginBottom: 4,
   },
-  itemName: { fontSize: 16, fontWeight: "600" },
+  itemName: { fontSize: 16, fontWeight: "600", flexShrink: 1 },
   popularBadge: {
     flexDirection: "row",
     alignItems: "center",
@@ -205,7 +228,15 @@ const styles = StyleSheet.create({
   itemPrice: { fontSize: 16, fontWeight: "bold" },
   itemServing: { fontSize: 13 },
   spiceLevel: { fontSize: 13 },
-  itemActions: { flexDirection: "row", gap: 4 },
+  itemActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "flex-end",
+    alignContent: "flex-start",
+    gap: 4,
+    marginLeft: 8,
+    maxWidth: 124,
+  },
   addItemButton: {
     flexDirection: "row",
     alignItems: "center",
@@ -839,6 +870,7 @@ export default function MenuManagementScreen() {
   const insets = useSafeAreaInsets();
 
   const { showAlert, AlertComponent } = useCustomAlert();
+  const showAlertStable = useStableCallback(showAlert);
   const [restaurants, setRestaurants] = useState<DiningSpot[]>([]);
   const [selectedRestaurant, setSelectedRestaurant] =
     useState<DiningSpot | null>(null);
@@ -931,7 +963,7 @@ export default function MenuManagementScreen() {
           error,
         );
         setMenu([]);
-        showAlert({
+        showAlertStable({
           title: "Error Loading Menu",
           message: `Failed to load menu for "${restaurant.name}". The restaurant may have incomplete details or there may be a database issue. You can still add menu sections and items.`,
           buttons: [{ text: "OK" }],
@@ -940,7 +972,7 @@ export default function MenuManagementScreen() {
         setIsLoadingMenu(false);
       }
     },
-    [showAlert],
+    [showAlertStable],
   );
 
   const runLoadMenu = useCallback(
@@ -1012,11 +1044,12 @@ export default function MenuManagementScreen() {
       setIsRefreshing(false);
     }
   }, [loadRestaurants, runLoadMenu, selectedRestaurant]);
+  const handleRefreshStable = useStableCallback(handleRefresh);
 
   useFocusEffect(
     useCallback(() => {
-      handleRefresh();
-    }, [handleRefresh]),
+      void handleRefreshStable();
+    }, [handleRefreshStable]),
   );
 
   const handleSelectRestaurant = (restaurant: DiningSpot) => {
@@ -2285,10 +2318,14 @@ export default function MenuManagementScreen() {
           <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
         </SimplePressable>
         <View style={styles.headerTitleWrap}>
-          <ThemedText variant="title">
+          <ThemedText style={styles.headerTitle} numberOfLines={1}>
             {isOwnerOnly ? "Menu Management" : "Admin Menu Management"}
           </ThemedText>
-          <ThemedText variant="small" color="secondary">
+          <ThemedText
+            style={styles.headerSubtitle}
+            color="secondary"
+            numberOfLines={1}
+          >
             {isOwnerOnly
               ? "Manage sections and items for your stall"
               : "Choose a stall and update sections, items, and prices"}
@@ -2825,6 +2862,7 @@ export default function MenuManagementScreen() {
 
             {itemForm.has_variants && editingItem ? (
               <VariantManager
+                key={editingItem.id}
                 menuItemId={editingItem.id}
                 variants={itemVariants}
                 onVariantsChange={() => {

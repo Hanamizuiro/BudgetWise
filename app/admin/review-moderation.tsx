@@ -1,5 +1,6 @@
 import OptimizedImage from "@/components/common/OptimizedImage";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { ScreenLayout } from "@/components/ui/ScreenLayout";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
@@ -30,7 +31,6 @@ import {
     View,
 } from "react-native";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type FilterType = "all" | "visible" | "hidden";
 
@@ -39,7 +39,6 @@ export default function ReviewModerationScreen() {
   const { user } = useAuth();
   const router = useRouter();
   const { showAlert, AlertComponent } = useCustomAlert();
-  const insets = useSafeAreaInsets();
 
   const [isAdmin, setIsAdmin] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -369,32 +368,15 @@ export default function ReviewModerationScreen() {
     <ScreenLayout style={styles.container} edges={["top"]} noPadding>
       {AlertComponent}
 
-      {/* Header */}
-      <View
-        style={[
-          styles.header,
-          {
-            borderBottomColor: theme.colors.border,
-          },
-        ]}
-      >
-        <SimplePressable
-          onPress={() => router.back()}
-          style={styles.backButton}
-        >
-          <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-        </SimplePressable>
-        <View style={styles.headerContent}>
-          <ThemedText variant="h3">Review Moderation</ThemedText>
-          <ThemedText
-            variant="caption"
-            style={{ color: theme.colors.textSecondary }}
-          >
-            Manage all reviews
-          </ThemedText>
-        </View>
-        <View style={{ width: 40 }} />
-      </View>
+      <PageHeader
+        title="Review Moderation"
+        subtitle="Manage all reviews"
+        containerStyle={{
+          borderBottomColor: theme.colors.border,
+          paddingHorizontal: 16,
+          paddingVertical: 14,
+        }}
+      />
 
       <ScrollView
         style={styles.scrollView}

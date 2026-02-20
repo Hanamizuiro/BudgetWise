@@ -1,4 +1,5 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { ScreenLayout } from "@/components/ui/ScreenLayout";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
@@ -37,7 +38,6 @@ import {
 } from "react-native";
 import {
     SafeAreaView,
-    useSafeAreaInsets,
 } from "react-native-safe-area-context";
 
 type FilterType = "all" | ReportTargetType;
@@ -47,7 +47,6 @@ export default function ReportsScreen() {
   const { user } = useAuth();
   const router = useRouter();
   const { showAlert, AlertComponent } = useCustomAlert();
-  const insets = useSafeAreaInsets();
 
   const [isAdmin, setIsAdmin] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -336,33 +335,15 @@ export default function ReportsScreen() {
     <ScreenLayout style={styles.container} edges={["top"]} noPadding>
       {AlertComponent}
 
-      <View
-        style={[
-          styles.header,
-          {
-            borderBottomColor: theme.colors.border,
-          },
-        ]}
-      >
-        <SimplePressable
-          onPress={() => router.back()}
-          style={styles.backButton}
-        >
-          <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-        </SimplePressable>
-        <View style={styles.headerContent}>
-          <ThemedText variant="h2" style={styles.headerTitle}>
-            Reports
-          </ThemedText>
-          <ThemedText
-            variant="caption"
-            style={{ color: theme.colors.textSecondary }}
-          >
-            Content Moderation
-          </ThemedText>
-        </View>
-        <View style={{ width: 40 }} />
-      </View>
+      <PageHeader
+        title="Reports"
+        subtitle="Content Moderation"
+        containerStyle={{
+          borderBottomColor: theme.colors.border,
+          paddingHorizontal: 16,
+          paddingVertical: 14,
+        }}
+      />
 
       <ScrollView
         style={styles.scrollView}

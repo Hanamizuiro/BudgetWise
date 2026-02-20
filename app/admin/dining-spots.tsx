@@ -4,7 +4,6 @@ import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
-import { useAuth } from "@/contexts/AuthContext";
 import {
   assignUserAsOwner,
   createDiningSpot,
@@ -44,7 +43,6 @@ import {
 
 export default function DiningSpotsScreen() {
   const { theme } = useTheme();
-  const { user } = useAuth();
   const router = useRouter();
   const { showToast } = useToast();
   const { showAlert, AlertComponent } = useCustomAlert();
@@ -65,12 +63,6 @@ export default function DiningSpotsScreen() {
   >({});
 
   const diningSpotsRealtimeVersion = useRealtimeTableVersion("dining_spots");
-
-  const handleRefresh = async () => {
-    setIsRefreshing(true);
-    await loadSpots();
-    setIsRefreshing(false);
-  };
 
   // Owner assignment state
   type UserOption = {
@@ -103,25 +95,7 @@ export default function DiningSpotsScreen() {
   const [localImageUri, setLocalImageUri] = useState<string | null>(null);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
 
-  useEffect(() => {
-    loadSpots();
-    loadOwners();
-  }, []);
-
-  useFocusEffect(
-    useCallback(() => {
-      handleRefresh();
-    }, [handleRefresh]),
-  );
-
-  // Reload list when dining spots table changes.
-  useEffect(() => {
-    if (diningSpotsRealtimeVersion === 0) return;
-    logger.log("[DiningSpots] Real-time event detected, reloading list...");
-    loadSpots();
-  }, [diningSpotsRealtimeVersion]);
-
-  const loadSpots = async () => {
+  const loadSpots = useCallback(async () => {
     const allSpots = await getDiningSpotsWithOwners();
     setSpots(allSpots);
 
@@ -133,14 +107,38 @@ export default function DiningSpotsScreen() {
     setVisibilityStates(initialVisibility);
 
     setIsLoading(false);
-  };
+  }, []);
 
-  const loadOwners = async () => {
+  const loadOwners = useCallback(async () => {
     setLoadingOwners(true);
     const users = await getAllUsersForOwnerAssignment();
     setAvailableUsers(users);
     setLoadingOwners(false);
-  };
+  }, []);
+
+  const handleRefresh = useCallback(async () => {
+    setIsRefreshing(true);
+    await loadSpots();
+    setIsRefreshing(false);
+  }, [loadSpots]);
+
+  // Reload list when dining spots table changes.
+  useEffect(() => {
+    if (diningSpotsRealtimeVersion === 0) return;
+    logger.log("[DiningSpots] Real-time event detected, reloading list...");
+    void loadSpots();
+  }, [diningSpotsRealtimeVersion, loadSpots]);
+
+  useEffect(() => {
+    void loadSpots();
+    void loadOwners();
+  }, [loadOwners, loadSpots]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void handleRefresh();
+    }, [handleRefresh]),
+  );
 
   const handleCreate = () => {
     setEditingSpot(null);
@@ -1014,8 +1012,8 @@ export default function DiningSpotsScreen() {
                 { color: theme.colors.textSecondary },
               ]}
             >
-              Separate multiple categories with commas (e.g., "Coffee,
-              Snacks, Desserts")
+              Separate multiple categories with commas (e.g., &quot;Coffee,
+              Snacks, Desserts&quot;)
             </Text>
 
             <ThemedText variant="subtitle" style={styles.formLabel}>

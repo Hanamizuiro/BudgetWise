@@ -2511,6 +2511,10 @@ const MapScreen: React.FC = () => {
       <MapView
         style={styles.map}
         styleURL={activeMapStyleURL}
+        scrollEnabled={!isSearchActive}
+        zoomEnabled={!isSearchActive}
+        rotateEnabled={!isSearchActive}
+        pitchEnabled={!isSearchActive}
         onDidFinishLoadingMap={() => setIsMapReady(true)}
         onDidFinishRenderingFrameFully={() => setIsMapReady(true)}
         onPress={handleMapPress}

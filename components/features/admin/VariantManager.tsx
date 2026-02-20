@@ -102,14 +102,21 @@ export default function VariantManager({
     setIsSaving(true);
 
     try {
+      const normalizedSizeValue = variantForm.sizeValue.trim();
+
       if (editingVariantId) {
         // Update existing variant
         await updateMenuItemVariant(editingVariantId, {
           name: variantForm.name.trim(),
           price: price,
-          size_value: variantForm.sizeValue.trim() || undefined,
-          is_default: variantForm.isDefault,
+          size_value: normalizedSizeValue.length > 0 ? normalizedSizeValue : null,
+          is_default: variantForm.isDefault ? undefined : false,
         });
+
+        if (variantForm.isDefault) {
+          await setDefaultVariant(editingVariantId);
+        }
+
         showAlert({
           title: "Variant Updated ✓",
           message: `Changes to "${variantForm.name}" have been saved.`,
@@ -119,7 +126,7 @@ export default function VariantManager({
         await addMenuItemVariant(menuItemId, {
           name: variantForm.name.trim(),
           price: price,
-          size_value: variantForm.sizeValue.trim() || undefined,
+          size_value: normalizedSizeValue.length > 0 ? normalizedSizeValue : undefined,
           is_default: variantForm.isDefault,
           sort_order: localVariants.length,
         });
@@ -209,7 +216,7 @@ export default function VariantManager({
           <View style={styles.variantHeader}>
             <Text style={[styles.variantName, { color: theme.colors.text }]}>
               {item.name}
-              {item.size_value && (
+              {item.size_value ? (
                 <Text
                   style={[
                     styles.sizeValue,
@@ -219,9 +226,9 @@ export default function VariantManager({
                   {" "}
                   ({item.size_value})
                 </Text>
-              )}
+              ) : null}
             </Text>
-            {item.is_default && (
+            {item.is_default ? (
               <View
                 style={[
                   styles.defaultBadge,
@@ -230,7 +237,7 @@ export default function VariantManager({
               >
                 <Text style={styles.defaultBadgeText}>Default</Text>
               </View>
-            )}
+            ) : null}
           </View>
           <Text style={[styles.variantPrice, { color: theme.colors.primary }]}>
             ₱{item.price.toFixed(2)}
@@ -324,7 +331,7 @@ export default function VariantManager({
       )}
 
       {/* Add/Edit Form */}
-      {isAdding && (
+      {isAdding ? (
         <View
           style={[
             styles.formContainer,
@@ -430,13 +437,13 @@ export default function VariantManager({
             <View
               style={[styles.checkbox, { borderColor: theme.colors.border }]}
             >
-              {variantForm.isDefault && (
+              {variantForm.isDefault ? (
                 <Ionicons
                   name="checkmark"
                   size={18}
                   color={theme.colors.primary}
                 />
-              )}
+              ) : null}
             </View>
             <Text style={[styles.checkboxLabel, { color: theme.colors.text }]}>
               Set as default variant
@@ -462,7 +469,7 @@ export default function VariantManager({
             )}
           </SimplePressable>
         </View>
-      )}
+      ) : null}
     </View>
   );
 }

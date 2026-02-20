@@ -630,13 +630,58 @@ export const getAllReviewsForAdmin = async (options?: {
     return { data: [], total: 0 };
   }
 
+  const reviews = (data || []) as ReviewWithProfile[];
+
+  // Backfill profile fields for admin list where direct review rows do not include joined profile data.
+  const userIds = Array.from(
+    new Set(
+      reviews
+        .map((review) => review.user_id)
+        .filter((id): id is string => typeof id === "string" && id.length > 0),
+    ),
+  );
+
+  let profileMap = new Map<string, { full_name: string | null; avatar_url: string | null }>();
+  if (userIds.length > 0) {
+    const { data: profiles, error: profileError } = await supabase
+      .from("users_profiles")
+      .select("id, full_name, avatar_url")
+      .in("id", userIds);
+
+    if (profileError) {
+      logger.warn("[Reviews] Failed to fetch review author profiles for admin list:", profileError);
+    } else if (profiles) {
+      profileMap = new Map(
+        profiles.map((profile) => [
+          profile.id,
+          {
+            full_name: profile.full_name ?? null,
+            avatar_url: profile.avatar_url ?? null,
+          },
+        ]),
+      );
+    }
+  }
+
+  const enrichedReviews = reviews.map((review) => {
+    const profile = profileMap.get(review.user_id);
+    const fallbackName = profile?.full_name || review.user_name;
+    const avatar = profile?.avatar_url || review.user_avatar || review.user_avatar_url || null;
+    return {
+      ...review,
+      user_name: fallbackName || "Anonymous",
+      user_avatar: avatar,
+      user_avatar_url: avatar,
+    };
+  });
+
   // Calculate next cursor for pagination
-  const lastItem = data && data.length > 0 ? data[data.length - 1] : null;
+  const lastItem = enrichedReviews.length > 0 ? enrichedReviews[enrichedReviews.length - 1] : null;
   const nextCursor = lastItem
     ? { created_at: lastItem.created_at, id: lastItem.id }
     : undefined;
 
-  return { data: data || [], total: count || 0, nextCursor };
+  return { data: enrichedReviews, total: count || 0, nextCursor };
 };
 
 /**

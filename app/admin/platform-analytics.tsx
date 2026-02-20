@@ -1,18 +1,16 @@
 import PlatformAnalytics from "@/components/features/admin/PlatformAnalytics";
-import { ThemedText } from "@/components/ui/ThemedComponents";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { useAuth } from "@/contexts/AuthContext";
 import { checkIsAdmin } from "@/services/adminService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
-import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
     ActivityIndicator,
     StyleSheet,
     Text,
-        View,
+    View,
 } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function PlatformAnalyticsScreen() {
@@ -74,34 +72,16 @@ export default function PlatformAnalyticsScreen() {
     <View
       style={[styles.container, { backgroundColor: theme.colors.background }]}
     >
-      {/* Header */}
-      <View
-        style={[
-          styles.header,
-          {
-            backgroundColor: theme.colors.background,
-            paddingTop: insets.top + 8,
-          },
-        ]}
-      >
-        <SimplePressable
-          onPress={() => router.back()}
-          style={styles.backButton}
-        >
-          <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-        </SimplePressable>
-        <View style={styles.headerContent}>
-          <ThemedText variant="h2" style={styles.headerTitle}>
-            Platform Analytics
-          </ThemedText>
-          <ThemedText
-            variant="caption"
-            style={{ color: theme.colors.textSecondary }}
-          >
-            All Stores Sales Overview
-          </ThemedText>
-        </View>
-      </View>
+      <PageHeader
+        title="Platform Analytics"
+        subtitle="All Stores Sales Overview"
+        containerStyle={{
+          backgroundColor: theme.colors.background,
+          paddingTop: insets.top + 8,
+          paddingBottom: 12,
+          paddingHorizontal: 16,
+        }}
+      />
 
       {/* Analytics Content */}
       <PlatformAnalytics />
@@ -121,27 +101,6 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 16,
     fontSize: 16,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-    gap: 8,
-  },
-  backButton: {
-    width: 40,
-    height: 40,
-    justifyContent: "center",
-    alignItems: "center",
-    marginTop: 4,
-  },
-  headerContent: {
-    flex: 1,
-  },
-  headerTitle: {
-    fontWeight: "700",
-    fontSize: 26,
   },
 });
 

@@ -793,6 +793,8 @@ export default function MenuTab({
                   horizontal
                   showsHorizontalScrollIndicator={false}
                   style={styles.variantOptions}
+                  contentContainerStyle={styles.variantOptionsContent}
+                  nestedScrollEnabled
                 >
                   {variants.map((variant) => {
                     const isSelected = selectedVariants[item.id] === variant.id;
@@ -826,8 +828,10 @@ export default function MenuTab({
                                 : theme.colors.text,
                             },
                           ]}
+                          numberOfLines={1}
                         >
                           {variant.name}
+                          {variant.size_value ? ` (${variant.size_value})` : ""}
                         </Text>
                         <Text
                           style={[
@@ -1392,11 +1396,13 @@ const styles = StyleSheet.create({
   priceContainer: {
     alignItems: "flex-end",
     gap: 4,
+    minWidth: 92,
   },
   itemPrice: {
     fontSize: 17,
     fontWeight: "700",
     fontVariant: ["tabular-nums"],
+    textAlign: "right",
   },
   itemDescription: {
     fontSize: 14,
@@ -1489,8 +1495,12 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   variantOptions: {
+    marginHorizontal: -2,
+  },
+  variantOptionsContent: {
     flexDirection: "row",
-    gap: 8,
+    alignItems: "stretch",
+    paddingHorizontal: 2,
   },
   variantOption: {
     paddingHorizontal: 14,
@@ -1498,7 +1508,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     marginRight: 8,
-    minWidth: 80,
+    minWidth: 96,
+    maxWidth: 180,
     alignItems: "center",
   },
   variantOptionText: {

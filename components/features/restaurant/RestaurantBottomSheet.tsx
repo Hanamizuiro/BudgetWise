@@ -19,9 +19,9 @@ import {
     unsubscribeChannel,
 } from "@/services/realtimeSync";
 import {
-    DiningSpot,
-    getDiningSpotById,
-    getDiningSpotLivePriceRange,
+  DiningSpot,
+  getDiningSpotById,
+  getDiningSpotLivePriceRange,
 } from "@/services/restaurantService";
 import { getSchoolEmailStatus } from "@/services/schoolEmailService";
 import { getMyLatestVisitFeedback } from "@/services/visitFeedbackService";
@@ -38,6 +38,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { useRouter } from "expo-router";
 import { RealtimeChannel } from "@supabase/supabase-js";
+import { supabase } from "@/services/supabase";
 import React, {
     memo,
     useCallback,
@@ -91,6 +92,8 @@ function RestaurantBottomSheet({
   const [visitedModalVisible, setVisitedModalVisible] = useState(false);
   const [hasVisitedFeedback, setHasVisitedFeedback] = useState(false);
   const [canPlacePickupOrder, setCanPlacePickupOrder] = useState(false);
+  const [hasAssignedOwnerForPickup, setHasAssignedOwnerForPickup] =
+    useState(false);
   const lastTrackedSpotIdRef = useRef<string | null>(null);
   const visitedAccent = theme.colors.success || theme.colors.primary;
   const visitedSoftBackground =
@@ -434,6 +437,43 @@ function RestaurantBottomSheet({
   }, [user?.id]);
 
   useEffect(() => {
+    let active = true;
+
+    const resolveOwnerAssignment = async () => {
+      if (!spot || "service_category" in spot) {
+        if (active) setHasAssignedOwnerForPickup(false);
+        return;
+      }
+
+      let ownerId =
+        "owner_id" in spot && typeof spot.owner_id === "string"
+          ? spot.owner_id.trim()
+          : "";
+
+      // Some map/search payloads omit owner_id; verify against source of truth.
+      if (!ownerId) {
+        const { data: ownerRow } = await supabase
+          .from("dining_spots")
+          .select("owner_id")
+          .eq("id", spot.id)
+          .maybeSingle();
+        ownerId =
+          ownerRow && typeof ownerRow.owner_id === "string"
+            ? ownerRow.owner_id.trim()
+            : "";
+      }
+
+      if (active) setHasAssignedOwnerForPickup(ownerId.length > 0);
+    };
+
+    void resolveOwnerAssignment();
+
+    return () => {
+      active = false;
+    };
+  }, [spot]);
+
+  useEffect(() => {
     if (!spot?.id) return;
     if (lastTrackedSpotIdRef.current === spot.id) return;
     lastTrackedSpotIdRef.current = spot.id;
@@ -485,30 +525,49 @@ function RestaurantBottomSheet({
 
   const handlePickupPress = () => {
     if ("service_category" in spot) return;
-    const ownerId =
-      "owner_id" in spot && typeof spot.owner_id === "string"
-        ? spot.owner_id.trim()
-        : "";
-    if (!ownerId) {
-      Alert.alert(
-        "Pickup Unavailable",
-        "This stall has no assigned owner yet, so pickup ordering is disabled.",
-      );
-      return;
-    }
 
-    if (!canPlacePickupOrder) {
-      Alert.alert(
-        "Pickup Locked",
-        "Verify or link your @ms.bulsu.edu.ph school email in Settings to place pickup orders.",
-      );
-      return;
-    }
+    const openPickupIfAllowed = async () => {
+      let ownerId =
+        "owner_id" in spot && typeof spot.owner_id === "string"
+          ? spot.owner_id.trim()
+          : "";
 
-    router.push({
-      pathname: "/pickup-kiosk",
-      params: { spotId: spot.id, spotName: spot.name },
-    });
+      // Some map/search payloads omit owner_id; verify against source of truth.
+      if (!ownerId) {
+        const { data: ownerRow } = await supabase
+          .from("dining_spots")
+          .select("owner_id")
+          .eq("id", spot.id)
+          .maybeSingle();
+        ownerId =
+          ownerRow && typeof ownerRow.owner_id === "string"
+            ? ownerRow.owner_id.trim()
+            : "";
+      }
+
+      if (!ownerId) {
+        Alert.alert(
+          "Pickup Unavailable",
+          "This stall has no assigned owner yet, so pickup ordering is disabled.",
+        );
+        return;
+      }
+
+      if (!canPlacePickupOrder) {
+        Alert.alert(
+          "Pickup Locked",
+          "Verify or link your @ms.bulsu.edu.ph school email in Settings to place pickup orders.",
+        );
+        return;
+      }
+
+      router.push({
+        pathname: "/pickup-kiosk",
+        params: { spotId: spot.id, spotName: spot.name },
+      });
+    };
+
+    void openPickupIfAllowed();
   };
 
   const handleReviewSuccess = () => {
@@ -656,7 +715,7 @@ function RestaurantBottomSheet({
               ) : (
                 <Ionicons
                   name={favorite ? "heart" : "heart-outline"}
-                  size={24}
+                  size={20}
                   color={favorite ? "#FF4444" : theme.colors.textSecondary}
                 />
               )}
@@ -690,7 +749,7 @@ function RestaurantBottomSheet({
                     ? "checkmark-circle"
                     : "checkmark-circle-outline"
                 }
-                size={24}
+                size={20}
                 color={hasVisitedFeedback ? visitedAccent : theme.colors.textSecondary}
               />
               <Text
@@ -740,7 +799,7 @@ function RestaurantBottomSheet({
                 ) : (
                   <Ionicons
                     name={hasRoute ? "navigate" : "navigate-outline"}
-                    size={24}
+                    size={20}
                     color={
                       hasRoute
                         ? theme.colors.textInverse
@@ -765,12 +824,7 @@ function RestaurantBottomSheet({
             )}
 
             {/* Pickup Button */}
-            {"service_category" in spot ||
-            !(
-              "owner_id" in spot &&
-              typeof spot.owner_id === "string" &&
-              spot.owner_id.trim().length > 0
-            ) ? null : (
+            {"service_category" in spot || !hasAssignedOwnerForPickup ? null : (
               <SimplePressable
                 style={[
                   styles.actionCard,
@@ -789,7 +843,7 @@ function RestaurantBottomSheet({
               >
                 <Ionicons
                   name="bag-handle-outline"
-                  size={24}
+                  size={20}
                   color={
                     canPlacePickupOrder
                       ? theme.colors.textInverse
@@ -823,7 +877,7 @@ function RestaurantBottomSheet({
             >
               <Ionicons
                 name="flag-outline"
-                size={24}
+                size={20}
                 color={theme.colors.textSecondary}
               />
               <Text
@@ -847,7 +901,7 @@ function RestaurantBottomSheet({
                 ]}
                 onPress={handleOpenFoodPanda}
               >
-                <Ionicons name="fast-food-outline" size={24} color="#D70F64" />
+                <Ionicons name="fast-food-outline" size={20} color="#D70F64" />
                 <Text
                   style={[styles.actionLabel, { color: "#D70F64" }]}
                   numberOfLines={1}
@@ -1029,32 +1083,32 @@ const styles = StyleSheet.create({
   },
   actionRow: {
     flexDirection: "row",
-    gap: 10,
+    gap: 8,
     width: "100%",
     flexWrap: "wrap",
   },
   actionCard: {
-    flexBasis: "30%",
+    flexBasis: "22%",
     flexGrow: 1,
-    minHeight: 82,
-    borderRadius: 18,
+    minHeight: 66,
+    borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
-    gap: 7,
+    gap: 4,
     paddingHorizontal: 8,
-    paddingVertical: 10,
+    paddingVertical: 8,
     // Soft, premium shadow
     shadowColor: "transparent",
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.07,
+    shadowRadius: 6,
+    elevation: 2,
     borderWidth: 1,
     borderColor: "transparent",
   },
   actionLabel: {
-    fontSize: 12,
-    fontWeight: "700",
+    fontSize: 11,
+    fontWeight: "600",
     letterSpacing: 0.2,
     textAlign: "center",
   },

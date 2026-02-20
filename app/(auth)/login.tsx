@@ -528,6 +528,7 @@ const styles = StyleSheet.create({
   },
   forgotPassword: {
     alignSelf: "flex-end",
+    marginTop: 4,
     marginBottom: 24,
   },
   googleLogo: {

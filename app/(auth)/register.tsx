@@ -539,9 +539,9 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   hint: {
-    marginTop: -12,
+    marginTop: 2,
     marginLeft: 4,
-    marginBottom: 8,
+    marginBottom: 12,
   },
   registerButton: {
     marginTop: 8,

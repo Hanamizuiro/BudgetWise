@@ -15,8 +15,11 @@ import { trackSpotView } from "@/services/analyticsService";
 import {
   subscribeToCampusServicesChanges,
   subscribeToDiningSpotsChanges,
+  subscribeToMenuCategoriesChanges,
   subscribeToMenuItemsChanges,
+  subscribeToMenuItemVariantsChanges,
   subscribeToReviewsChanges,
+  subscribeToServiceItemsChanges,
   subscribeToVisitFeedbackChanges,
   unsubscribeChannel,
 } from "@/services/realtimeSync";
@@ -26,6 +29,7 @@ import {
   getDiningSpotLivePriceRange,
 } from "@/services/restaurantService";
 import { getMyLatestVisitFeedback } from "@/services/visitFeedbackService";
+import { supabase } from "@/services/supabase";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { navigateToTab } from "@/utils/router";
@@ -224,6 +228,9 @@ export default function RestaurantDetailScreen({
 
         // Only refresh if this is the spot we're viewing
         if (updatedSpotData && updatedSpotData.id === spot.id) {
+          if (isMountedRef.current) {
+            setSpot((prev) => ({ ...prev, ...updatedSpotData }));
+          }
           logger.log(
             "[RestaurantDetailScreen] Spot updated, refreshing data:",
             payload.eventType,
@@ -259,6 +266,37 @@ export default function RestaurantDetailScreen({
       }
     });
 
+    const menuCategoriesChannel = subscribeToMenuCategoriesChanges((payload) => {
+      const category = (payload.new || payload.old) as
+        | { dining_spot_id: string }
+        | null;
+      if (category && category.dining_spot_id === spot.id) {
+        logger.log(
+          "[RestaurantDetailScreen] Menu category updated, refreshing data:",
+          payload.eventType,
+        );
+        scheduleRefresh(true);
+      }
+    });
+
+    const menuVariantsChannel = subscribeToMenuItemVariantsChanges(async (payload) => {
+      const variant = (payload.new || payload.old) as
+        | { menu_item_id?: string }
+        | null;
+      if (!variant?.menu_item_id) return;
+      const { data: menuItem } = await supabase
+        .from("menu_items")
+        .select("dining_spot_id")
+        .eq("id", variant.menu_item_id)
+        .maybeSingle();
+      if (!menuItem || menuItem.dining_spot_id !== spot.id) return;
+      logger.log(
+        "[RestaurantDetailScreen] Menu variant updated, refreshing data:",
+        payload.eventType,
+      );
+      scheduleRefresh(true);
+    });
+
     const campusServicesChannel = subscribeToCampusServicesChanges((payload) => {
       const campusService = (payload.new || payload.old) as Record<string, unknown> | null;
       const campusServiceId =
@@ -269,6 +307,23 @@ export default function RestaurantDetailScreen({
       if (!isMountedRef.current) return;
       setSpot((prev) => ({ ...prev, ...(campusService as object) }));
     });
+
+    const serviceItemsChannel = subscribeToServiceItemsChanges(
+      (payload) => {
+        const serviceItem = (payload.new || payload.old) as
+          | { dining_spot_id?: string | null }
+          | null;
+        if (!serviceItem?.dining_spot_id || serviceItem.dining_spot_id !== spot.id) {
+          return;
+        }
+        logger.log(
+          "[RestaurantDetailScreen] Service item updated, refreshing data:",
+          payload.eventType,
+        );
+        scheduleRefresh(true);
+      },
+      spot.id,
+    );
 
     const visitFeedbackChannel = subscribeToVisitFeedbackChanges((payload) => {
       const row = (payload.new || payload.old) as
@@ -283,7 +338,10 @@ export default function RestaurantDetailScreen({
       diningSpotsChannel,
       reviewsChannel,
       menuItemsChannel,
+      menuCategoriesChannel,
+      menuVariantsChannel,
       campusServicesChannel,
+      serviceItemsChannel,
       visitFeedbackChannel,
     ];
 
@@ -607,7 +665,7 @@ export default function RestaurantDetailScreen({
               ) : (
                 <Ionicons
                   name={favorite ? "heart" : "heart-outline"}
-                  size={24}
+                  size={20}
                   color={favorite ? "#FF4444" : theme.colors.textSecondary}
                 />
               )}
@@ -631,7 +689,7 @@ export default function RestaurantDetailScreen({
             >
               <Ionicons
                 name={hasVisitedFeedback ? "checkmark-circle" : "checkmark-circle-outline"}
-                size={24}
+                size={20}
                 color={hasVisitedFeedback ? visitedAccent : theme.colors.textSecondary}
               />
               <Text
@@ -659,7 +717,7 @@ export default function RestaurantDetailScreen({
             >
               <Ionicons
                 name="navigate-outline"
-                size={24}
+                size={20}
                 color={theme.colors.textSecondary}
               />
               <Text
@@ -680,7 +738,7 @@ export default function RestaurantDetailScreen({
             >
               <Ionicons
                 name="flag-outline"
-                size={24}
+                size={20}
                 color={theme.colors.textSecondary}
               />
               <Text
@@ -700,7 +758,7 @@ export default function RestaurantDetailScreen({
                 ]}
                 onPress={handleOpenFoodPanda}
               >
-                <Ionicons name="fast-food-outline" size={24} color="#D70F64" />
+                <Ionicons name="fast-food-outline" size={20} color="#D70F64" />
                 <Text
                   style={[styles.actionLabel, { color: "#D70F64" }]}
                   numberOfLines={1}
@@ -1016,32 +1074,32 @@ const styles = StyleSheet.create({
   },
   actionRow: {
     flexDirection: "row",
-    gap: 10,
+    gap: 8,
     width: "100%",
     flexWrap: "wrap",
-    marginBottom: 8,
+    marginBottom: 6,
   },
   actionCard: {
-    flexBasis: "30%",
+    flexBasis: "22%",
     flexGrow: 1,
-    minHeight: 82,
-    borderRadius: 18,
+    minHeight: 66,
+    borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
-    gap: 7,
+    gap: 4,
     paddingHorizontal: 8,
-    paddingVertical: 10,
+    paddingVertical: 8,
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.07,
+    shadowRadius: 6,
+    elevation: 2,
     borderWidth: 1,
     borderColor: "transparent",
   },
   actionLabel: {
-    fontSize: 12,
-    fontWeight: "700",
+    fontSize: 11,
+    fontWeight: "600",
     letterSpacing: 0.2,
     textAlign: "center",
   },

@@ -1,6 +1,7 @@
 import MenuTab from "@/components/features/restaurant/tabs/MenuTab";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { getDiningSpotById } from "@/services/restaurantService";
+import { supabase } from "@/services/supabase";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -36,8 +37,25 @@ export default function PickupKioskScreen() {
       }
       const spot = await getDiningSpotById(spotId);
       if (!active) return;
-      const hasOwner =
-        typeof spot?.owner_id === "string" && spot.owner_id.trim().length > 0;
+      let ownerId =
+        typeof spot?.owner_id === "string" ? spot.owner_id.trim() : "";
+
+      // Some payloads are missing owner_id; verify from dining_spots before gating pickup.
+      if (!ownerId) {
+        const { data: ownerRow, error } = await supabase
+          .from("dining_spots")
+          .select("owner_id")
+          .eq("id", spotId)
+          .maybeSingle();
+        if (!error) {
+          ownerId =
+            ownerRow && typeof ownerRow.owner_id === "string"
+              ? ownerRow.owner_id.trim()
+              : "";
+        }
+      }
+
+      const hasOwner = ownerId.length > 0;
       setIsOwnerAssigned(hasOwner);
     };
     void checkOwnerAssignment();

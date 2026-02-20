@@ -75,7 +75,9 @@ export default function SearchBar({
   const [noResults, setNoResults] = useState(false);
   const [displayLimit, setDisplayLimit] = useState(15);
   const [hasMoreResults, setHasMoreResults] = useState(false);
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   const isLoadingMoreRef = useRef(false);
+  const latestSearchRequestIdRef = useRef(0);
   const searchCacheRef = useRef(
     new Map<
       string,
@@ -217,6 +219,20 @@ export default function SearchBar({
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inputRef = useRef<TextInput>(null);
   const isSelectingRef = useRef(false); // Prevent blur from hiding suggestions during selection
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener("keyboardDidShow", () => {
+      setIsKeyboardVisible(true);
+    });
+    const hideSub = Keyboard.addListener("keyboardDidHide", () => {
+      setIsKeyboardVisible(false);
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   /**
    * Local fallback search using allSpots when API search fails or returns no results
@@ -388,8 +404,10 @@ export default function SearchBar({
   const performSearch = useCallback(
     async (query: string, offset: number = 0) => {
       const isLoadMore = offset > 0;
+      const requestId = ++latestSearchRequestIdRef.current;
       
       if (!query.trim()) {
+        latestSearchRequestIdRef.current = requestId;
         setSuggestions([]);
         setGeocodeResults([]);
         setShowSuggestions(false);
@@ -412,6 +430,7 @@ export default function SearchBar({
         if (!isLoadMore) {
           const cached = getCachedSearch(cacheKey);
           if (cached) {
+            if (requestId !== latestSearchRequestIdRef.current) return;
             setSuggestions(cached.suggestions);
             setGeocodeResults(cached.geocodeResults);
             setShowSuggestions(
@@ -452,6 +471,7 @@ export default function SearchBar({
 
           const combinedResults = offset === 0 ? [...serviceItemResults, ...uniqueStoreResults] : serviceItemResults;
 
+          if (requestId !== latestSearchRequestIdRef.current) return;
           setSuggestions((prev) =>
             isLoadMore ? appendUniqueResults(prev, combinedResults) : combinedResults,
           );
@@ -545,6 +565,7 @@ export default function SearchBar({
            results = performLocalSearch(query);
         }
 
+        if (requestId !== latestSearchRequestIdRef.current) return;
         setSuggestions((prev) =>
           isLoadMore ? appendUniqueResults(prev, results) : results,
         );
@@ -563,6 +584,7 @@ export default function SearchBar({
         setHasMoreResults(results.length >= PAGE_SIZE);
 
       } catch (_error) {
+        if (requestId !== latestSearchRequestIdRef.current) return;
         if (!isLoadMore) {
             const localResults =
             activeLayerMode === "services"
@@ -575,7 +597,9 @@ export default function SearchBar({
             setHasMoreResults(false);
         }
       } finally {
-        setIsSearching(false);
+        if (requestId === latestSearchRequestIdRef.current) {
+          setIsSearching(false);
+        }
       }
     },
     [
@@ -780,6 +804,34 @@ export default function SearchBar({
     }, 200);
   };
 
+  const handleSubmitSearch = useCallback(() => {
+    const query = budget.trim();
+    if (!query) return;
+
+    // Prevent blur timing from collapsing overlay right after enter key.
+    isSelectingRef.current = true;
+    setShowHistory(false);
+    setNoResults(false);
+    setShowSuggestions(true);
+    Keyboard.dismiss();
+    void performSearch(query, 0);
+
+    setTimeout(() => {
+      isSelectingRef.current = false;
+    }, 420);
+  }, [budget, performSearch]);
+
+  const isLikelyLocationQuery = useMemo(() => {
+    const query = budget.trim().toLowerCase();
+    if (!query) return false;
+    return (
+      /(?:street|st\.|road|rd\.|avenue|ave|building|gate|barangay|brgy|hall|library|park)/i.test(
+        query,
+      ) ||
+      /(?:near|beside|across|opposite|around)\b/i.test(query)
+    );
+  }, [budget]);
+
   const handleClearSearch = () => {
     onBudgetChange("");
     setShowSuggestions(false);
@@ -833,6 +885,7 @@ export default function SearchBar({
         onFilterPress={onFilterPress}
         activeFilterCount={activeFilterCount}
         activeLayerMode={activeLayerMode}
+        onSubmitEditing={handleSubmitSearch}
       />
 
       {activeLayerMode === "services" &&
@@ -849,6 +902,7 @@ export default function SearchBar({
           query={budget}
           activeLayerMode={activeLayerMode}
           isBudgetSearch={/^[₱]?\d+(?:\.\d{1,2})?$/.test(budget.trim())}
+          isLocationQuery={isLikelyLocationQuery}
         />
       ) : null}
 
@@ -861,7 +915,8 @@ export default function SearchBar({
         />
       ) : null}
 
-      {showSuggestions && suggestions.length > 0 ? (
+      {showSuggestions &&
+      (suggestions.length > 0 || geocodeResults.length > 0) ? (
         <SearchSuggestions
           suggestions={suggestions}
           geocodeResults={geocodeResults}
@@ -870,6 +925,7 @@ export default function SearchBar({
           onSuggestionPress={handleSuggestionPress}
           onPlaceSelect={handlePlaceSelect}
           onLoadMore={handleLoadMore}
+          keyboardVisible={isKeyboardVisible}
         />
       ) : null}
     </>

@@ -2,18 +2,19 @@ import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { FlashList } from "@shopify/flash-list";
 
 interface NoResultsProps {
   query: string;
   activeLayerMode: "food" | "services" | "both";
   isBudgetSearch: boolean;
+  isLocationQuery?: boolean;
 }
 
 export default function NoResults({
   query,
   activeLayerMode,
   isBudgetSearch,
+  isLocationQuery = false,
 }: NoResultsProps) {
   const { theme } = useTheme();
 
@@ -24,6 +25,9 @@ export default function NoResults({
     if (isBudgetSearch) {
       return `No meals found within ₱${query.replace("₱", "")} budget`;
     }
+    if (isLocationQuery) {
+      return `No nearby spots found for "${query}"`;
+    }
     return `No results found for "${query}"`;
   };
 
@@ -33,6 +37,9 @@ export default function NoResults({
     }
     if (isBudgetSearch) {
       return "Try a higher budget or search for specific dishes";
+    }
+    if (isLocationQuery) {
+      return "Try a broader location, or search by food/store name instead";
     }
     return "Try searching for store's names, food, or enter a budget (e.g. 100)";
   };

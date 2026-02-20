@@ -1,5 +1,5 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
-import { ThemedText } from "@/components/ui/ThemedComponents";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -382,37 +382,17 @@ export default function ManageAdminsScreen() {
     >
       {AlertComponent}
 
-      {/* Header */}
-      <View
-        style={[
-          styles.header,
-          {
-            backgroundColor: theme.colors.surface,
-            borderBottomColor: theme.colors.border,
-            paddingTop: insets.top + 16,
-          },
-        ]}
-      >
-        <SimplePressable
-          onPress={() => router.back()}
-          style={styles.backButton}
-        >
-          <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-        </SimplePressable>
-        <View style={styles.headerContent}>
-          <ThemedText variant="h2" style={styles.headerTitle}>
-            Manage Admins
-          </ThemedText>
-          <ThemedText
-            variant="caption"
-            style={{ color: theme.colors.textSecondary }}
-          >
-            {users.filter((u) => u.is_admin).length} admins • {users.length}{" "}
-            total users
-          </ThemedText>
-        </View>
-        <View style={{ width: 40 }} />
-      </View>
+      <PageHeader
+        title="Manage Admins"
+        subtitle={`${users.filter((u) => u.is_admin).length} admins • ${users.length} total users`}
+        containerStyle={{
+          backgroundColor: theme.colors.surface,
+          borderBottomColor: theme.colors.border,
+          paddingTop: insets.top + 16,
+          paddingBottom: 12,
+          paddingHorizontal: 16,
+        }}
+      />
 
       {/* Search Bar */}
       <View style={styles.searchContainer}>

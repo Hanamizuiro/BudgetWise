@@ -1,5 +1,6 @@
 import OptimizedImage from "@/components/common/OptimizedImage";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useAuth } from "@/contexts/AuthContext";
@@ -17,7 +18,7 @@ import { logger } from "@/utils/logger";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
     ActivityIndicator,
@@ -36,7 +37,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 export default function PendingSubmissionsScreen() {
   const { theme } = useTheme();
   const { user } = useAuth();
-  const router = useRouter();
   const { showAlert, AlertComponent } = useCustomAlert();
   const [isLoading, setIsLoading] = useState(true);
   const [submissions, setSubmissions] = useState<RestaurantSubmission[]>([]);
@@ -355,25 +355,16 @@ export default function PendingSubmissionsScreen() {
         edges={["top"]}
       >
         <View
-          style={[
-            styles.header,
-            { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
-          ]}
+          style={styles.headerShadowWrap}
         >
-          <SimplePressable
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </SimplePressable>
-          <ThemedText
-            variant="subtitle"
-            weight="semiBold"
-            style={styles.headerTitle}
-          >
-            Pending Submissions
-          </ThemedText>
-          <View style={styles.backButton} />
+          <PageHeader
+            title="Pending Submissions"
+            containerStyle={{
+              backgroundColor: theme.colors.surface,
+              paddingHorizontal: 16,
+              paddingVertical: 12,
+            }}
+          />
         </View>
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={theme.colors.primary} />
@@ -388,27 +379,15 @@ export default function PendingSubmissionsScreen() {
       style={[styles.container, { backgroundColor: theme.colors.background }]}
       edges={["top"]}
     >
-      {/* Header */}
-      <View
-        style={[
-          styles.header,
-          { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
-        ]}
-      >
-        <SimplePressable
-          onPress={() => router.back()}
-          style={styles.backButton}
-        >
-          <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-        </SimplePressable>
-        <ThemedText
-          variant="subtitle"
-          weight="semiBold"
-          style={styles.headerTitle}
-        >
-          Pending Submissions
-        </ThemedText>
-        <View style={styles.backButton} />
+      <View style={styles.headerShadowWrap}>
+        <PageHeader
+          title="Pending Submissions"
+          containerStyle={{
+            backgroundColor: theme.colors.surface,
+            paddingHorizontal: 16,
+            paddingVertical: 12,
+          }}
+        />
       </View>
 
       {/* Content */}
@@ -571,6 +550,13 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 16,
     paddingVertical: 12,
+  },
+  headerShadowWrap: {
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 3,
+    elevation: 2,
   },
   backButton: {
     width: 40,

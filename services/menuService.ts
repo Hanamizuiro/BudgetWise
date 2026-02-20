@@ -1224,7 +1224,7 @@ export async function updateMenuItemVariant(
   updates: {
     name?: string;
     price?: number;
-    size_value?: string;
+    size_value?: string | null;
     is_default?: boolean;
     sort_order?: number;
   },
@@ -1250,9 +1250,13 @@ export async function updateMenuItemVariant(
       }
     }
 
+    const sanitizedUpdates = Object.fromEntries(
+      Object.entries(updates).filter(([, value]) => value !== undefined),
+    );
+
     const { data, error } = await supabase
       .from("menu_item_variants")
-      .update(updates)
+      .update(sanitizedUpdates)
       .eq("id", variantId)
       .select("*, menu_item:menu_items(dining_spot_id)")
       .single();

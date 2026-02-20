@@ -26,6 +26,7 @@ interface SearchInputProps {
   onFilterPress?: () => void;
   activeFilterCount?: number;
   activeLayerMode?: "food" | "services" | "both";
+  onSubmitEditing?: () => void;
 }
 
 export default function SearchInput({
@@ -43,6 +44,7 @@ export default function SearchInput({
   onFilterPress,
   activeFilterCount = 0,
   activeLayerMode = "food",
+  onSubmitEditing,
 }: SearchInputProps) {
   const { theme } = useTheme();
 
@@ -83,6 +85,7 @@ export default function SearchInput({
         returnKeyType="search"
         autoCorrect={false}
         autoCapitalize="none"
+        onSubmitEditing={onSubmitEditing}
         {...searchInputA11yProps(placeholder)}
       />
       {isSearching ? (

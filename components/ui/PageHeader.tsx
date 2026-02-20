@@ -32,19 +32,20 @@ export function PageHeader({
   const colors = theme.colors;
 
   return (
-    <View style={[
-      styles.header, 
-      { 
-        backgroundColor: colors.surface,
-        borderBottomColor: colors.border 
-      }, 
-      containerStyle
-    ]}
-    accessibilityElementsHidden={false}
-    importantForAccessibility="yes"
+    <View
+      style={[
+        styles.header,
+        {
+          backgroundColor: colors.surface,
+          borderBottomColor: colors.border,
+        },
+        containerStyle,
+      ]}
+      accessibilityElementsHidden={false}
+      importantForAccessibility="yes"
     >
       <View style={styles.leftContainer}>
-        {showBackButton && (
+        {showBackButton ? (
           <SimplePressable
             onPress={() => router.back()}
             style={styles.backButton}
@@ -53,25 +54,32 @@ export function PageHeader({
           >
             <Ionicons name="arrow-back" size={24} color={colors.text} />
           </SimplePressable>
-        )}
+        ) : null}
       </View>
 
       <View style={styles.headerContent}>
-        <ThemedText variant="h3" weight="bold" style={styles.headerTitle}>
+        <ThemedText
+          variant="h3"
+          weight="bold"
+          style={styles.headerTitle}
+          numberOfLines={1}
+        >
           {title}
         </ThemedText>
-        {subtitle && (
+        {subtitle ? (
           <ThemedText
             variant="caption"
-            style={{ color: colors.textSecondary }}
+            style={styles.headerSubtitle}
+            color="secondary"
+            numberOfLines={1}
           >
             {subtitle}
           </ThemedText>
-        )}
+        ) : null}
       </View>
 
       <View style={styles.rightContainer}>
-        {rightElement || <View style={{ width: 24 }} />}
+        {rightElement ? rightElement : <View style={{ width: 24 }} />}
       </View>
     </View>
   );
@@ -83,7 +91,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 24, // Standardized 24px padding
-    paddingVertical: 20,   // Standardized 20px padding
+    paddingVertical: 20, // Standardized 20px padding
     borderBottomWidth: 1,
   },
   leftContainer: {
@@ -95,10 +103,17 @@ const styles = StyleSheet.create({
   },
   headerContent: {
     flex: 1,
-    alignItems: "center",
+    minWidth: 0,
+    alignItems: "flex-start",
+    justifyContent: "center",
+    gap: 2,
   },
   headerTitle: {
-    textAlign: "center",
+    width: "100%",
+    textAlign: "left",
+  },
+  headerSubtitle: {
+    width: "100%",
   },
   rightContainer: {
     width: 40,

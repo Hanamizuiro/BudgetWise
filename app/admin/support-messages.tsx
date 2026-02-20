@@ -4,6 +4,7 @@
  */
 
 import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { ScreenLayout } from "@/components/ui/ScreenLayout";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
@@ -224,24 +225,15 @@ export default function SupportMessagesScreen() {
     <ScreenLayout style={styles.container} edges={["top"]} noPadding>
       {AlertComponent}
 
-      {/* Header */}
-      <View style={[styles.header, { borderBottomColor: theme.colors.border }]}>
-        <SimplePressable
-          onPress={() => router.back()}
-          style={styles.backButton}
-        >
-          <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-        </SimplePressable>
-        <View style={styles.headerContent}>
-          <ThemedText variant="h4" weight="bold">
-            Support Messages
-          </ThemedText>
-          <ThemedText variant="small" color="secondary">
-            {totalMessages} total messages
-          </ThemedText>
-        </View>
-        <View style={{ width: 40 }} />
-      </View>
+      <PageHeader
+        title="Support Messages"
+        subtitle={`${totalMessages} total messages`}
+        containerStyle={{
+          borderBottomColor: theme.colors.border,
+          paddingHorizontal: 16,
+          paddingVertical: 14,
+        }}
+      />
 
       {/* Filter Tabs */}
       <ScrollView

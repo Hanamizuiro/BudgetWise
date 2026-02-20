@@ -16,6 +16,7 @@ interface SearchSuggestionsProps {
   onSuggestionPress: (result: SearchResult) => void;
   onPlaceSelect: (place: GeocodingFeature) => void;
   onLoadMore: () => void;
+  keyboardVisible?: boolean;
 }
 
 // Define a union type for our list items
@@ -33,6 +34,7 @@ export default function SearchSuggestions({
   onSuggestionPress,
   onPlaceSelect,
   onLoadMore,
+  keyboardVisible = false,
 }: SearchSuggestionsProps) {
   const { theme } = useTheme();
   const isBudgetSearch = /^[₱]?\d+(?:\.\d{1,2})?$/.test(budget.trim());
@@ -183,8 +185,11 @@ export default function SearchSuggestions({
           shadowOpacity: 0.15,
           shadowRadius: 16,
           elevation: 10,
+          maxHeight: SCREEN_HEIGHT * (keyboardVisible ? 0.44 : 0.58),
         },
       ]}
+      onStartShouldSetResponder={() => true}
+      onMoveShouldSetResponder={() => true}
     >
       {/* Search results header - Keep fixed at top */}
       <View
@@ -226,7 +231,9 @@ export default function SearchSuggestions({
         style={styles.list}
         contentContainerStyle={styles.listContent}
         estimatedItemSize={72}
+        scrollEnabled
         showsVerticalScrollIndicator={true}
+        removeClippedSubviews={false}
         keyboardShouldPersistTaps="handled"
         nestedScrollEnabled={true}
         renderItem={renderItem}
@@ -247,7 +254,8 @@ const styles = StyleSheet.create({
     right: 16,
     borderRadius: 20,
     borderWidth: 1.5,
-    maxHeight: SCREEN_HEIGHT * 0.5,
+    maxHeight: SCREEN_HEIGHT * 0.58,
+    minHeight: 110,
     zIndex: 9999,
     elevation: 8,
     overflow: "hidden", // CRITICAL: Keep results inside the box

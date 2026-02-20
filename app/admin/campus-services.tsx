@@ -1,5 +1,6 @@
 import { LocationPickerButton } from "@/components/features/submission/LocationPickerButton";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
@@ -574,37 +575,21 @@ export default function CampusServicesScreen() {
     >
       {AlertComponent}
 
-      {/* Header */}
-      <View
-        style={[
-          styles.header,
-          {
-            backgroundColor: theme.colors.surface,
-            borderBottomColor: theme.colors.border,
-          },
-        ]}
-      >
-        <SimplePressable
-          onPress={() => router.back()}
-          style={styles.backButton}
-        >
-          <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-        </SimplePressable>
-        <View style={styles.headerContent}>
-          <ThemedText variant="h2" style={styles.headerTitle}>
-            Campus Services
-          </ThemedText>
-          <ThemedText
-            variant="caption"
-            style={{ color: theme.colors.textSecondary }}
-          >
-            Manage Non-Food Spots
-          </ThemedText>
-        </View>
-        <SimplePressable onPress={openAddModal} style={styles.addButton}>
-          <Ionicons name="add" size={24} color={theme.colors.primary} />
-        </SimplePressable>
-      </View>
+      <PageHeader
+        title="Campus Services"
+        subtitle="Manage Non-Food Spots"
+        rightElement={
+          <SimplePressable onPress={openAddModal} style={styles.addButton}>
+            <Ionicons name="add" size={24} color={theme.colors.primary} />
+          </SimplePressable>
+        }
+        containerStyle={{
+          backgroundColor: theme.colors.surface,
+          borderBottomColor: theme.colors.border,
+          paddingHorizontal: 16,
+          paddingVertical: 14,
+        }}
+      />
 
       {/* Services List */}
       <ScrollView

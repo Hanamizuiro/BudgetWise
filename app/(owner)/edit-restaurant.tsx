@@ -716,11 +716,12 @@ export default function EditRestaurantScreen() {
               <SimplePressable
                 style={styles.removeImageButton}
                 onPress={removeImage}
+                hitSlop={10}
               >
                 <Ionicons
-                  name="close-circle"
-                  size={28}
-                  color={theme.colors.error}
+                  name="close"
+                  size={16}
+                  color={theme.colors.textInverse}
                 />
               </SimplePressable>
             </View>
@@ -924,10 +925,16 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
     },
     removeImageButton: {
       position: "absolute",
-      top: 8,
-      right: 8,
-      backgroundColor: theme.colors.surface,
+      top: 10,
+      right: 10,
+      width: 28,
+      height: 28,
       borderRadius: 14,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: `${theme.colors.error}E6`,
+      borderWidth: 1,
+      borderColor: `${theme.colors.surface}CC`,
     },
     uploadButton: {
       flexDirection: "row",
