@@ -163,8 +163,14 @@ export default function SearchSuggestions({
 
   const keyExtractor = useCallback((item: SearchListItem, index: number) => {
     if (item.type === "suggestion") {
-       const id = item.data.restaurant?.id || item.data.menuItem?.id || item.data.serviceItem?.id || `no-id-${index}`;
-       return `suggestion-${item.data.type}-${id}-${index}`;
+      const id =
+        item.data.restaurant?.id ||
+        item.data.menuItem?.id ||
+        item.data.serviceItem?.id;
+      if (id) {
+        return `suggestion-${item.data.type}-${id}`;
+      }
+      return `suggestion-${item.data.type}-${item.data.relevanceScore}-${index}`;
     }
     if (item.type === "place") return `place-${item.data.id || index}`;
     if (item.type === "header") return `header-${item.title}`;

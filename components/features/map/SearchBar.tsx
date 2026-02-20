@@ -562,6 +562,9 @@ export default function SearchBar({
                  logger.warn("[SearchBar] Geocoding failed:", geoError);
                  setGeocodeResults([]);
                }
+             } else {
+               // Clear stale place suggestions when query is not location-like.
+               setGeocodeResults([]);
              }
           }
         }
@@ -810,6 +813,9 @@ export default function SearchBar({
   const handleBudgetChange = (value: string) => {
     onBudgetChange(value);
     setNoResults(false);
+    if (value.trim()) {
+      setShowHistory(false);
+    }
     // Show history when input is cleared
     if (!value.trim() && searchHistory.length > 0 && isFocused) {
       setShowHistory(true);
@@ -826,6 +832,13 @@ export default function SearchBar({
 
   const handleBlur = () => {
     setIsFocused(false);
+
+    // Keep suggestions open for active queries so users can scroll like Google search.
+    if (budget.trim().length > 0) {
+      setShowHistory(false);
+      return;
+    }
+
     // Delay hiding to allow taps on suggestions
     setTimeout(() => {
       if (!isSelectingRef.current) {
