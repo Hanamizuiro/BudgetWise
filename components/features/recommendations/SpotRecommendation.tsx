@@ -292,7 +292,7 @@ const SeeAllCard = memo(function SeeAllCard({ onPress, count }: SeeAllCardProps)
 // Spot Recommendation Main Component
 // ============================================================================
 
-export default function SpotRecommendationComponent({
+function SpotRecommendationComponent({
   section,
   onSpotPress,
   isExpanded,
@@ -421,6 +421,20 @@ export default function SpotRecommendationComponent({
         }
       />
     </View>
+  );
+}
+
+function areSpotRecommendationSectionPropsEqual(
+  prev: SpotRecommendationProps,
+  next: SpotRecommendationProps,
+): boolean {
+  return (
+    prev.section === next.section &&
+    prev.onSpotPress === next.onSpotPress &&
+    prev.isExpanded === next.isExpanded &&
+    prev.isLoadingExpanded === next.isLoadingExpanded &&
+    prev.expandedData === next.expandedData &&
+    prev.onToggleExpand === next.onToggleExpand
   );
 }
 
@@ -624,3 +638,8 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
 });
+
+export default memo(
+  SpotRecommendationComponent,
+  areSpotRecommendationSectionPropsEqual,
+);

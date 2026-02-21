@@ -1,9 +1,13 @@
+import EmptyState from "@/components/common/EmptyState";
+import { AdminListSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
 import { LocationPickerButton } from "@/components/features/submission/LocationPickerButton";
+import { AnimatedCard } from "@/components/ui/motion";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
+import { DesignTokens } from "@/constants/designTokens";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   CampusServiceSpot,
@@ -550,17 +554,9 @@ export default function CampusServicesScreen() {
 
   if (isLoading) {
     return (
-      <View
-        style={[
-          styles.loadingContainer,
-          { backgroundColor: theme.colors.background },
-        ]}
-      >
+      <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
         {AlertComponent}
-        <ActivityIndicator size="large" color={theme.colors.primary} />
-        <Text style={[styles.loadingText, { color: theme.colors.text }]}>
-          Loading...
-        </Text>
+        <AdminListSkeleton />
       </View>
     );
   }
@@ -605,49 +601,31 @@ export default function CampusServicesScreen() {
         }
       >
         {services.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Ionicons
-              name="storefront-outline"
-              size={64}
-              color={theme.colors.textSecondary}
-            />
-            <ThemedText
-              variant="body"
-              style={{ color: theme.colors.textSecondary, marginTop: 16 }}
-            >
-              No campus services yet
-            </ThemedText>
-            <SimplePressable
-              style={[
-                styles.emptyButton,
-                { backgroundColor: theme.colors.primary },
-              ]}
-              onPress={openAddModal}
-            >
-              <Text
-                style={[
-                  styles.emptyButtonText,
-                  { color: theme.colors.textInverse },
-                ]}
-              >
-                Add First Service
-              </Text>
-            </SimplePressable>
-          </View>
+          <EmptyState
+            variant="empty"
+            icon="storefront-outline"
+            title="No campus services yet"
+            description="Add your first non-food spot to start managing services."
+            action={{
+              label: "Add First Service",
+              onPress: openAddModal,
+              icon: "add",
+            }}
+          />
         ) : (
-          services.map((service) => (
-            <SimplePressable
-              key={service.id}
-              style={[
-                styles.serviceCard,
-                {
-                  backgroundColor: theme.colors.surface,
-                  ...theme.shadows.sm,
-                  opacity: service.is_visible ? 1 : 0.6,
-                },
-              ]}
-              onPress={() => openEditModal(service)}
-            >
+          services.map((service, index) => (
+            <AnimatedCard key={service.id} delayIndex={index % 8}>
+              <SimplePressable
+                style={[
+                  styles.serviceCard,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    ...theme.shadows.sm,
+                    opacity: service.is_visible ? 1 : 0.6,
+                  },
+                ]}
+                onPress={() => openEditModal(service)}
+              >
               <View style={styles.serviceContent}>
                 {service.image_url ? (
                   <Image
@@ -828,7 +806,8 @@ export default function CampusServicesScreen() {
                   />
                 </SimplePressable>
               )}
-            </SimplePressable>
+              </SimplePressable>
+            </AnimatedCard>
           ))
         )}
 
@@ -1628,7 +1607,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    padding: 16,
+    padding: DesignTokens.spacing.base,
   },
   emptyState: {
     flex: 1,
@@ -1646,13 +1625,14 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   serviceCard: {
-    borderRadius: 12,
-    marginBottom: 12,
+    borderRadius: DesignTokens.radius.md,
+    marginBottom: DesignTokens.spacing.md,
     overflow: "hidden",
+    minHeight: DesignTokens.density.comfyCardMinHeight,
   },
   serviceContent: {
     flexDirection: "row",
-    padding: 12,
+    padding: DesignTokens.spacing.md,
     alignItems: "center",
   },
   serviceImage: {
@@ -1669,12 +1649,12 @@ const styles = StyleSheet.create({
   },
   serviceInfo: {
     flex: 1,
-    marginLeft: 12,
+    marginLeft: DesignTokens.spacing.md,
   },
   serviceName: {
-    fontSize: 16,
+    fontSize: DesignTokens.typography.fontSize.base,
     fontWeight: "600",
-    marginBottom: 4,
+    marginBottom: DesignTokens.spacing.xs,
   },
   categoryBadge: {
     flexDirection: "row",
@@ -1683,7 +1663,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   categoryText: {
-    fontSize: 12,
+    fontSize: DesignTokens.typography.fontSize.xs,
     fontWeight: "500",
   },
   serviceAddress: {
@@ -1729,8 +1709,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: DesignTokens.spacing.base,
+    paddingVertical: DesignTokens.spacing.md,
     borderTopWidth: 1,
   },
   manageItemsContent: {
@@ -1739,7 +1719,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   manageItemsSectionText: {
-    fontSize: 14,
+    fontSize: DesignTokens.typography.fontSize.sm,
     fontWeight: "600",
   },
   deleteButton: {

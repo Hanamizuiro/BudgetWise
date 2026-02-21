@@ -1,4 +1,5 @@
 import { DefaultTheme } from "@react-navigation/native";
+import { DesignTokens, MotionTokens, createElevationShadows } from "./designTokens";
 
 // Theme Configuration for Budget Wise
 // Comprehensive design system with light/dark mode support
@@ -133,138 +134,19 @@ export const SemanticColors = {
   },
 };
 
-export const Typography = {
-  // Font Families
-  fontFamily: {
-    regular: "Inter_400Regular",
-    medium: "Inter_500Medium",
-    semiBold: "Inter_600SemiBold",
-    bold: "Inter_700Bold",
-    heading: "PlusJakartaSans_600SemiBold",
-    headingBold: "PlusJakartaSans_700Bold",
-  },
+export const Typography = DesignTokens.typography;
 
-  // Font Sizes
-  fontSize: {
-    xs: 11,
-    sm: 13,
-    base: 15,
-    lg: 17,
-    xl: 20,
-    "2xl": 24,
-    "3xl": 30,
-    "4xl": 36,
-    "5xl": 48,
-  },
+export const Spacing = DesignTokens.spacing;
 
-  // Line Heights
-  lineHeight: {
-    tight: 1.2,
-    normal: 1.5,
-    relaxed: 1.75,
-  },
-
-  // Letter Spacing
-  letterSpacing: {
-    tight: -0.5,
-    normal: 0,
-    wide: 0.5,
-  },
-};
-
-export const Spacing = {
-  xs: 4,
-  sm: 8,
-  md: 12,
-  base: 16,
-  lg: 20,
-  xl: 24,
-  "2xl": 32,
-  "3xl": 40,
-  "4xl": 48,
-  "5xl": 64,
-};
-
-export const BorderRadius = {
-  xs: 4,
-  sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 20,
-  "2xl": 24,
-  full: 9999,
-};
+export const BorderRadius = DesignTokens.radius;
 
 export const Shadows = {
-  light: {
-    sm: {
-      shadowColor: "#000000",
-      shadowOffset: { width: 0, height: 1 },
-      shadowOpacity: 0.05,
-      shadowRadius: 2,
-      elevation: 1,
-    },
-    md: {
-      shadowColor: "#000000",
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.1,
-      shadowRadius: 4,
-      elevation: 3,
-    },
-    lg: {
-      shadowColor: "#000000",
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.15,
-      shadowRadius: 8,
-      elevation: 5,
-    },
-    xl: {
-      shadowColor: "#000000",
-      shadowOffset: { width: 0, height: 8 },
-      shadowOpacity: 0.2,
-      shadowRadius: 12,
-      elevation: 8,
-    },
-  },
-  dark: {
-    sm: {
-      shadowColor: "#000000",
-      shadowOffset: { width: 0, height: 1 },
-      shadowOpacity: 0.18,
-      shadowRadius: 2,
-      elevation: 1,
-    },
-    md: {
-      shadowColor: "#000000",
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.22,
-      shadowRadius: 4,
-      elevation: 2,
-    },
-    lg: {
-      shadowColor: "#000000",
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.28,
-      shadowRadius: 8,
-      elevation: 3,
-    },
-    xl: {
-      shadowColor: "#000000",
-      shadowOffset: { width: 0, height: 8 },
-      shadowOpacity: 0.34,
-      shadowRadius: 12,
-      elevation: 5,
-    },
-  },
+  light: createElevationShadows(false),
+  dark: createElevationShadows(true),
 };
 
 export const Animation = {
-  duration: {
-    instant: 100,
-    fast: 150,
-    normal: 200,
-    slow: 300,
-  },
+  duration: MotionTokens.duration,
   easing: {
     linear: "linear",
     easeIn: "ease-in",

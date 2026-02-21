@@ -3,7 +3,7 @@ import { SearchResult } from "@/services/restaurantService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
 
 interface SuggestionItemProps {
   result: SearchResult;
@@ -17,6 +17,8 @@ export default function SuggestionItem({
   isFirst = false,
 }: SuggestionItemProps) {
   const { theme } = useTheme();
+  const { width } = useWindowDimensions();
+  const isCompactScreen = width <= 360;
 
   const isRestaurant = result.type === "restaurant";
   const isMenuItem = result.type === "menu_item";
@@ -34,6 +36,7 @@ export default function SuggestionItem({
     <SimplePressable
       style={[
         styles.container,
+        isCompactScreen && styles.containerCompact,
         {
           borderBottomColor: theme.colors.border,
           backgroundColor: isFirst
@@ -77,28 +80,36 @@ export default function SuggestionItem({
         <View style={styles.header}>
           <Text
             style={[styles.name, { color: theme.colors.text }]}
-            numberOfLines={1}
+            numberOfLines={isCompactScreen ? 2 : 1}
           >
             {item.name}
           </Text>
         </View>
         {isMenuItem && result.menuItem ? (
           <Text
-            style={[styles.restaurantName, { color: theme.colors.textSecondary }]}
-            numberOfLines={1}
+            style={[
+              styles.restaurantName,
+              isCompactScreen && styles.restaurantNameCompact,
+              { color: theme.colors.textSecondary },
+            ]}
+            numberOfLines={isCompactScreen ? 2 : 1}
           >
             at {result.menuItem.restaurantName}
           </Text>
         ) : null}
         {isServiceItem && result.serviceItem ? (
           <Text
-            style={[styles.restaurantName, { color: theme.colors.textSecondary }]}
-            numberOfLines={1}
+            style={[
+              styles.restaurantName,
+              isCompactScreen && styles.restaurantNameCompact,
+              { color: theme.colors.textSecondary },
+            ]}
+            numberOfLines={isCompactScreen ? 2 : 1}
           >
             at {result.serviceItem.spotName}
           </Text>
         ) : null}
-        <View style={styles.meta}>
+        <View style={[styles.meta, isCompactScreen && styles.metaCompact]}>
           {isMenuItem && result.menuItem ? (
             <Text style={[styles.price, { color: theme.colors.primary }]}>
               ₱{result.menuItem.price}
@@ -170,11 +181,15 @@ export default function SuggestionItem({
 const styles = StyleSheet.create({
   container: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     paddingVertical: 12,
     paddingHorizontal: 14,
     borderBottomWidth: 1,
     gap: 12,
+    minHeight: 84,
+  },
+  containerCompact: {
+    paddingVertical: 10,
   },
   icon: {
     width: 40,
@@ -201,11 +216,18 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: -1,
   },
+  restaurantNameCompact: {
+    marginTop: 2,
+  },
   meta: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
     marginTop: 1,
+    flexWrap: "wrap",
+  },
+  metaCompact: {
+    gap: 8,
   },
   price: {
     fontSize: 14,

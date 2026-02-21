@@ -111,16 +111,19 @@ const OfflineMapSettings: React.FC<OfflineMapSettingsProps> = ({
       0,
     );
 
-  const downloadedPacksCount = packs.filter(
-    (pack) => pack.status.state === "complete",
-  ).length;
+  const downloadedPacksCount =
+    Number(isDownloaded) +
+    zones.filter((zone) => statuses[zone.id]?.isDownloaded).length;
 
   const totalDownloadedMB = (() => {
-    const actual = packs
-      .filter((pack) => pack.status.state === "complete")
-      .reduce((sum, pack) => sum + (pack.status.completedResourceSize || 0), 0);
-    const actualMb = actual / (1024 * 1024);
-    return actualMb > 0 ? actualMb : fallbackEstimatedMB;
+    const routeZonesMb = zones.reduce(
+      (sum, zone) =>
+        sum + (statuses[zone.id]?.isDownloaded ? estimates[zone.id].sizeMB : 0),
+      0,
+    );
+    const bsuMb = isDownloaded ? estimatedSizeMB : 0;
+    const total = bsuMb + routeZonesMb;
+    return total > 0 ? total : fallbackEstimatedMB;
   })();
 
   const lastSyncText = useMemo(() => {

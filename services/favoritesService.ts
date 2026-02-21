@@ -12,10 +12,12 @@ import { supabase } from "./supabase";
 // Type for favorite record in database (dining spots and campus services)
 export type Favorite = {
   id: string;
-  user_id: string;
-  dining_spot_id: string | null;
-  campus_service_id: string | null;
-  created_at: string;
+  user_id?: string;
+  dining_spot_id?: string | null;
+  campus_service_id?: string | null;
+  // Legacy alias retained for backward compatibility with older tests/data
+  restaurant_id?: string | null;
+  created_at?: string;
   dining_spots?: DiningSpot;
   campus_services?: CampusService;
 };

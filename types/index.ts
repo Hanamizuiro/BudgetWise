@@ -84,34 +84,38 @@ export type DiningSpot = {
   max_price: number | null;
 
   /** Human-readable price range (e.g., "₱50 - ₱400") */
-  price_range_text: string | null;
+  price_range_text?: string | null;
+  /** Legacy numeric price range bucket (backward compatibility) */
+  price_range?: number | null;
 
   /** Food category (e.g., Fast Food, Street Food, Filipino, etc.) */
-  food_category: string | null;
+  food_category?: string | null;
+  /** Legacy compatibility for mixed fixtures */
+  service_category?: string | null;
 
   /** Main image URL */
-  image_url: string | null;
+  image_url?: string | null;
 
   /** Logo image URL (different from main image) */
-  logo_image: string | null;
+  logo_image?: string | null;
 
   /** Contact phone number */
-  phone: string | null;
+  phone?: string | null;
 
   /** Email address */
-  email: string | null;
+  email?: string | null;
 
   /** Website URL */
-  website: string | null;
+  website?: string | null;
 
   /** Foodpanda storefront link */
-  foodpanda_url: string | null;
+  foodpanda_url?: string | null;
 
   /** Operating hours */
-  hours: string | null;
+  hours?: string | null;
 
   /** Accepts GCash payment */
-  accepts_gcash: boolean;
+  accepts_gcash?: boolean;
 
   /** Average rating (auto-calculated by database trigger) */
   average_rating: number;
@@ -120,13 +124,13 @@ export type DiningSpot = {
   total_reviews: number;
 
   /** Visibility flag - controls if spot is shown to users */
-  is_visible: boolean;
+  is_visible?: boolean;
 
   /** Whether menu items exist for this spot */
-  has_menu: boolean;
+  has_menu?: boolean;
 
   /** Owner user ID */
-  owner_id: string | null;
+  owner_id?: string | null;
 
   /** Timestamps */
   created_at: string;
@@ -161,6 +165,8 @@ export type CampusService = {
 
   /** Service category (printing, photocopy, souvenir, etc.) */
   service_category: string;
+  /** Legacy compatibility for mixed fixtures */
+  food_category?: string | null;
 
   /** Minimum item price */
   min_price: number | null;
@@ -170,27 +176,31 @@ export type CampusService = {
 
   /** Human-readable price range */
   price_range_text: string | null;
+  /** Legacy numeric price range bucket (backward compatibility) */
+  price_range?: number | null;
 
   /** Main image URL */
-  image_url: string | null;
+  image_url?: string | null;
 
   /** Logo image URL */
-  logo_image: string | null;
+  logo_image?: string | null;
 
   /** Contact phone number */
-  phone: string | null;
+  phone?: string | null;
 
   /** Email address */
-  email: string | null;
+  email?: string | null;
 
   /** Website URL */
-  website: string | null;
+  website?: string | null;
+  /** Legacy compatibility for shared spot fixtures */
+  foodpanda_url?: string | null;
 
   /** Operating hours */
-  hours: string | null;
+  hours?: string | null;
 
   /** Accepts GCash payment */
-  accepts_gcash: boolean;
+  accepts_gcash?: boolean;
 
   /** Average rating */
   average_rating: number;
@@ -199,13 +209,13 @@ export type CampusService = {
   total_reviews: number;
 
   /** Visibility flag */
-  is_visible: boolean;
+  is_visible?: boolean;
 
   /** Whether service items exist for this spot */
-  has_items: boolean;
+  has_items?: boolean;
 
   /** Owner user ID */
-  owner_id: string | null;
+  owner_id?: string | null;
 
   /** Timestamps */
   created_at: string;
@@ -273,16 +283,18 @@ export type UserProfile = {
 export type Review = {
   id: string;
   user_id: string;
-  dining_spot_id: string | null;
-  campus_service_id: string | null;
+  dining_spot_id?: string | null;
+  campus_service_id?: string | null;
+  /** Legacy alias retained for backward compatibility */
+  restaurant_id?: string | null;
   rating: number;
-  title?: string;
+  title?: string | null;
   comment: string | null;
-  visit_date?: string;
-  photo_urls?: string[];
+  visit_date?: string | null;
+  photo_urls?: string[] | null;
   helpful_count?: number;
   unhelpful_count?: number;
-  is_visible: boolean;
+  is_visible?: boolean;
   is_hidden?: boolean; // Admin moderation - hidden from public view
   is_verified?: boolean; // Admin moderation - verified as legitimate
   moderation_reason?: string | null; // Admin moderation - reason for moderation action
@@ -321,10 +333,12 @@ export type ReviewSortOption =
  */
 export type Favorite = {
   id: string;
-  user_id: string;
-  dining_spot_id: string | null;
-  campus_service_id: string | null;
-  created_at: string;
+  user_id?: string;
+  dining_spot_id?: string | null;
+  campus_service_id?: string | null;
+  /** Legacy alias retained for backward compatibility */
+  restaurant_id?: string | null;
+  created_at?: string;
   dining_spots?: DiningSpot;
   campus_services?: CampusService;
 };
@@ -491,7 +505,7 @@ export type DiningSpotWithMenu = DiningSpot & {
 export type ReviewWithProfile = Review & {
   user_name: string | null;
   user_avatar: string | null;
-  user_avatar_url: string | null;
+  user_avatar_url?: string | null;
   // User's vote on this review (if they've voted)
   user_vote?: "helpful" | "unhelpful" | null;
 };

@@ -16,7 +16,7 @@ import { logger } from "@/utils/logger";
 import { measurePerformance } from "@/utils/performance";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-interface UseRestaurantResult {
+export interface UseRestaurantResult {
   restaurant: DiningSpot | null;
   isLoading: boolean;
   error: Error | null;
@@ -47,7 +47,7 @@ function setCacheWithLimit(key: string, data: DiningSpot): void {
 }
 
 export function useRestaurant(
-  restaurantId: string | null,
+  restaurantId: string | null = null,
 ): UseRestaurantResult {
   const [restaurant, setRestaurant] = useState<DiningSpot | null>(null);
   const [isLoading, setIsLoading] = useState(true);

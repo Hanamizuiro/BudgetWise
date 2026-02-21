@@ -29,7 +29,7 @@ const mockEq = jest.fn(() => ({
 const mockSelect = jest.fn(() => ({
   eq: mockEq,
 }));
-const mockFrom = jest.fn(() => ({
+const mockFrom = jest.fn((_table?: string) => ({
   select: mockSelect,
 }));
 

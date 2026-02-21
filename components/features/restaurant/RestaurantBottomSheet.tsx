@@ -4,19 +4,19 @@ import OverviewTab from "@/components/features/restaurant/tabs/OverviewTab";
 import ReviewsTab from "@/components/features/restaurant/tabs/ReviewsTab";
 import ServiceItemsTab from "@/components/features/restaurant/tabs/ServiceItemsTab";
 import VisitedSurveyModal from "@/components/features/restaurant/VisitedSurveyModal";
+import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
 import ReviewForm from "@/components/features/reviews/ReviewForm";
+import { AnimatedTabTransition } from "@/components/ui/motion";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useAuth } from "@/contexts/AuthContext";
 import { useFavorites } from "@/contexts/FavoritesContext";
+import { useDomainRealtime } from "@/hooks/useDomainRealtime";
+import { useJsThreadStallProfiler } from "@/hooks/useJsThreadStallProfiler";
+import { useRenderProfiler } from "@/hooks/useRenderProfiler";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { trackSpotView } from "@/services/analyticsService";
 import {
-    subscribeToCampusServicesChanges,
-    subscribeToDiningSpotsChanges,
-    subscribeToMenuItemsChanges,
-    subscribeToReviewsChanges,
-    subscribeToServiceItemsChanges,
-    subscribeToVisitFeedbackChanges,
-    unsubscribeChannel,
+    type RealtimePayload,
 } from "@/services/realtimeSync";
 import {
   DiningSpot,
@@ -37,7 +37,6 @@ import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { useRouter } from "expo-router";
-import { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/services/supabase";
 import React, {
     memo,
@@ -119,6 +118,15 @@ function RestaurantBottomSheet({
       ? (initialSpot as CampusServiceWithHighlight)._highlightedServiceItemId
       : undefined;
 
+  useRenderProfiler("RestaurantBottomSheet", 8, {
+    spotId: spot?.id ?? null,
+    activeTab,
+    reviewFormVisible,
+    isLoadingDirections,
+    hasRoute,
+  });
+  useJsThreadStallProfiler("RestaurantBottomSheet");
+
   // Track component mount state to prevent state updates after unmount
   const isMountedRef = useRef(true);
 
@@ -169,8 +177,6 @@ function RestaurantBottomSheet({
   }, [highlightedServiceItemId, spot]);
 
   // Real-time sync refs
-  const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
-  const refreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isSpotRefreshInProgressRef = useRef(false);
   const hasPendingSpotRefreshRef = useRef(false);
   const pendingPreferLivePriceRef = useRef(false);
@@ -281,135 +287,100 @@ function RestaurantBottomSheet({
     });
   }, [initialSpot, safeSetSpot]);
 
-  // Real-time synchronization: Refresh spot when admin updates it or when reviews change
-  useEffect(() => {
-    if (!spotId) return;
+  const handleRealtimeEvent = useCallback(
+    (payload: RealtimePayload) => {
+      if (!isMountedRef.current || !spotId) return;
 
-    logger.log(
-      "[RestaurantBottomSheet] Setting up real-time subscriptions for spot:",
-      spotId,
-    );
-
-    const scheduleRefresh = (preferLivePrice = false) => {
-      if (refreshTimeoutRef.current) {
-        clearTimeout(refreshTimeoutRef.current);
+      if (payload.table === "dining_spots") {
+        logger.log(
+          "[RestaurantBottomSheet] Spot updated, refreshing data:",
+          payload.eventType,
+        );
+        return;
       }
-      refreshTimeoutRef.current = setTimeout(() => {
-        refreshTimeoutRef.current = null;
-        void refreshSpotDataFromRealtime(preferLivePrice);
-      }, 260);
-    };
 
-    // Subscribe to dining spots changes
-    const diningSpotsChannel = subscribeToDiningSpotsChanges((payload) => {
-        // Check mount state before processing
-        if (!isMountedRef.current) return;
-
-        const updatedSpotData = payload.new as { id: string } | null;
-
-        // Only refresh if this is the spot we're viewing
-        if (updatedSpotData && updatedSpotData.id === spotId) {
-          logger.log(
-            "[RestaurantBottomSheet] Spot updated, refreshing data:",
-            payload.eventType,
-          );
-          scheduleRefresh();
-        }
-      });
-
-    // Subscribe to reviews changes
-    const reviewsChannel = subscribeToReviewsChanges((payload) => {
-      // Check mount state before processing
-      if (!isMountedRef.current) return;
-
-      const reviewData = (payload.new || payload.old) as {
-        dining_spot_id: string;
-      } | null;
-
-      // Only refresh if the review is for this restaurant
-      if (reviewData && reviewData.dining_spot_id === spotId) {
+      if (payload.table === "reviews") {
         logger.log(
           "[RestaurantBottomSheet] Review changed, refreshing spot ratings:",
           payload.eventType,
         );
-        scheduleRefresh();
+        return;
       }
-    });
 
-    const menuItemsChannel = subscribeToMenuItemsChanges((payload) => {
-      const menuItem = (payload.new || payload.old) as
-        | { dining_spot_id: string }
-        | null;
-      if (menuItem && menuItem.dining_spot_id === spotId) {
+      if (payload.table === "menu_items") {
         logger.log(
           "[RestaurantBottomSheet] Menu item changed, refreshing spot data:",
           payload.eventType,
         );
-        scheduleRefresh(true);
+        pendingPreferLivePriceRef.current = true;
+        return;
       }
-    });
 
-    const serviceItemsChannel = subscribeToServiceItemsChanges(
-      (payload) => {
-        const serviceItem = (payload.new || payload.old) as
-          | { campus_service_id?: string | null }
+      if (payload.table === "campus_services") {
+        const campusService = (payload.new || payload.old) as Record<string, unknown> | null;
+        safeSetSpot((prev) => (prev ? { ...prev, ...(campusService as object) } : prev));
+        return;
+      }
+
+      if (payload.table === "visit_feedback") {
+        const row = (payload.new || payload.old) as
+          | { user_id?: string | null }
           | null;
-        if (!serviceItem?.campus_service_id || serviceItem.campus_service_id !== spotId) {
-          return;
-        }
-        scheduleRefresh();
-      },
-      spotId,
-    );
-
-    const campusServicesChannel = subscribeToCampusServicesChanges((payload) => {
-      const campusService = (payload.new || payload.old) as Record<string, unknown> | null;
-      const campusServiceId =
-        campusService && typeof campusService.id === "string"
-          ? campusService.id
-          : null;
-      if (!campusServiceId || campusServiceId !== spotId) return;
-      if (!isMountedRef.current) return;
-      safeSetSpot((prev) => (prev ? { ...prev, ...(campusService as object) } : prev));
-    });
-
-    const visitFeedbackChannel = subscribeToVisitFeedbackChanges(async (payload) => {
-      const row = (payload.new || payload.old) as
-        | { dining_spot_id?: string | null; user_id?: string | null }
-        | null;
-      if (!row?.dining_spot_id || row.dining_spot_id !== spotId) return;
-      if (user?.id && row.user_id && row.user_id !== user.id) return;
-      await refreshMyVisitedState();
-    });
-
-    realtimeChannelsRef.current = [
-      diningSpotsChannel,
-      reviewsChannel,
-      menuItemsChannel,
-      serviceItemsChannel,
-      campusServicesChannel,
-      visitFeedbackChannel,
-    ];
-
-    // Cleanup subscriptions
-    return () => {
-      logger.log("[RestaurantBottomSheet] Cleaning up real-time subscriptions");
-      if (refreshTimeoutRef.current) {
-        clearTimeout(refreshTimeoutRef.current);
-        refreshTimeoutRef.current = null;
+        if (user?.id && row?.user_id && row.user_id !== user.id) return;
+        void refreshMyVisitedState();
       }
-      realtimeChannelsRef.current.forEach((channel) => {
-        void unsubscribeChannel(channel);
-      });
-      realtimeChannelsRef.current = [];
-    };
-  }, [
-    spotId,
-    refreshSpotDataFromRealtime,
-    refreshMyVisitedState,
-    safeSetSpot,
-    user?.id,
-  ]);
+    },
+    [refreshMyVisitedState, safeSetSpot, spotId, user?.id],
+  );
+
+  const shouldRefreshFromRealtime = useCallback(
+    (payload: RealtimePayload) => {
+      if (!spotId) return false;
+      if (payload.table === "campus_services" || payload.table === "visit_feedback") {
+        return false;
+      }
+      return true;
+    },
+    [spotId],
+  );
+
+  useRealtimeRefresh({
+    tables: [],
+    enabled: !!spotId,
+    debounceMs: 260,
+    subscriptions: spotId
+      ? [
+          { table: "dining_spots", filter: `id=eq.${spotId}` },
+          { table: "reviews", filter: `dining_spot_id=eq.${spotId}` },
+          { table: "service_items", filter: `campus_service_id=eq.${spotId}` },
+          { table: "campus_services", filter: `id=eq.${spotId}` },
+          { table: "visit_feedback", filter: `dining_spot_id=eq.${spotId}` },
+        ]
+      : [],
+    onEvent: handleRealtimeEvent,
+    shouldRefresh: shouldRefreshFromRealtime,
+    onRefresh: () => {
+      const nextPreferLivePrice = pendingPreferLivePriceRef.current;
+      pendingPreferLivePriceRef.current = false;
+      void refreshSpotDataFromRealtime(nextPreferLivePrice);
+    },
+  });
+
+  useDomainRealtime({
+    domain: "menu",
+    enabled: !!spotId,
+    bufferMs: 260,
+    subscriptions: spotId
+      ? [{ table: "menu_items", filter: `dining_spot_id=eq.${spotId}` }]
+      : [],
+    onEvent: handleRealtimeEvent,
+    shouldRefresh: shouldRefreshFromRealtime,
+    onRefresh: () => {
+      const nextPreferLivePrice = pendingPreferLivePriceRef.current;
+      pendingPreferLivePriceRef.current = false;
+      void refreshSpotDataFromRealtime(nextPreferLivePrice);
+    },
+  });
 
   useEffect(() => {
     refreshMyVisitedState();
@@ -524,12 +495,13 @@ function RestaurantBottomSheet({
   };
 
   const handlePickupPress = () => {
-    if ("service_category" in spot) return;
+    if (!spot || "service_category" in spot) return;
+    const currentSpot = spot;
 
     const openPickupIfAllowed = async () => {
       let ownerId =
-        "owner_id" in spot && typeof spot.owner_id === "string"
-          ? spot.owner_id.trim()
+        "owner_id" in currentSpot && typeof currentSpot.owner_id === "string"
+          ? currentSpot.owner_id.trim()
           : "";
 
       // Some map/search payloads omit owner_id; verify against source of truth.
@@ -537,7 +509,7 @@ function RestaurantBottomSheet({
         const { data: ownerRow } = await supabase
           .from("dining_spots")
           .select("owner_id")
-          .eq("id", spot.id)
+          .eq("id", currentSpot.id)
           .maybeSingle();
         ownerId =
           ownerRow && typeof ownerRow.owner_id === "string"
@@ -563,7 +535,7 @@ function RestaurantBottomSheet({
 
       router.push({
         pathname: "/pickup-kiosk",
-        params: { spotId: spot.id, spotName: spot.name },
+        params: { spotId: currentSpot.id, spotName: currentSpot.name },
       });
     };
 
@@ -596,6 +568,47 @@ function RestaurantBottomSheet({
     },
     [tabContentY],
   );
+
+  const renderActiveTabContent = (currentSpot: Exclude<InternalSpot, null>) => {
+    if (activeTab === "overview") {
+      return <OverviewTab spot={currentSpot} />;
+    }
+
+    if (activeTab === "menu") {
+      return (
+        <MenuTab
+          restaurantId={currentSpot.id}
+          highlightedItemId={highlightedMenuItemId}
+          scrollEnabled={false}
+          onScrollTo={handleScrollTo}
+          useBottomSheet={true}
+        />
+      );
+    }
+
+    if (activeTab === "reviews") {
+      return (
+        <ReviewsTab
+          restaurantId={currentSpot.id}
+          onWriteReview={handleWriteReview}
+        />
+      );
+    }
+
+    if (activeTab === "services") {
+      return (
+        <ServiceItemsTab
+          diningSpotId={currentSpot.id}
+          useBottomSheet={true}
+          isAdmin={false}
+          highlightedItemId={highlightedServiceItemId}
+          onScrollTo={handleScrollTo}
+        />
+      );
+    }
+
+    return null;
+  };
 
   // Reordered: Overview, Menu, Reviews (Discussion commented out - no functionality yet)
   const allTabs: { id: TabType; label: string; icon: string }[] = useMemo(
@@ -695,6 +708,9 @@ function RestaurantBottomSheet({
               >
                 SY 25-26
               </Text>
+            </View>
+            <View style={styles.syncStatusRow}>
+              <DomainSyncStatus domain="menu" />
             </View>
           </View>
 
@@ -967,37 +983,9 @@ function RestaurantBottomSheet({
             setTabContentY(event.nativeEvent.layout.y);
           }}
         >
-          {activeTab === "overview" && (
-            <OverviewTab
-              spot={spot}
-            />
-          )}
-          {activeTab === "menu" && (
-            <MenuTab
-              restaurantId={spot.id}
-              highlightedItemId={highlightedMenuItemId}
-              scrollEnabled={false} // Disable inner scroll, let bottom sheet handle it
-              onScrollTo={handleScrollTo}
-              useBottomSheet={true}
-            />
-          )}
-          {activeTab === "reviews" && (
-            <ReviewsTab
-              restaurantId={spot.id}
-              onWriteReview={handleWriteReview}
-            />
-          )}
-          {activeTab === "services" && (
-            <ServiceItemsTab
-              diningSpotId={spot.id}
-              useBottomSheet={true}
-              isAdmin={false}
-              highlightedItemId={highlightedServiceItemId}
-              onScrollTo={handleScrollTo}
-            />
-          )}
-          {/* Discussion tab commented out - no functionality yet */}
-          {/* {activeTab === 'discussion' && <DiscussionTab restaurantId={spot.id} />} */}
+          <AnimatedTabTransition key={activeTab} style={styles.tabPanel}>
+            {renderActiveTabContent(spot)}
+          </AnimatedTabTransition>
         </View>
       </BottomSheetScrollView>
 
@@ -1035,12 +1023,38 @@ function RestaurantBottomSheet({
   );
 }
 
+function areRestaurantBottomSheetPropsEqual(
+  prev: RestaurantBottomSheetProps,
+  next: RestaurantBottomSheetProps,
+): boolean {
+  if (prev.isLoadingDirections !== next.isLoadingDirections) return false;
+  if (prev.hasRoute !== next.hasRoute) return false;
+  if (prev.onGetDirections !== next.onGetDirections) return false;
+  if (prev.onSpotUpdate !== next.onSpotUpdate) return false;
+
+  if (prev.spot === next.spot) return true;
+  if (!prev.spot || !next.spot) return prev.spot === next.spot;
+
+  return (
+    prev.spot.id === next.spot.id &&
+    prev.spot.updated_at === next.spot.updated_at &&
+    prev.spot.average_rating === next.spot.average_rating &&
+    prev.spot.total_reviews === next.spot.total_reviews &&
+    prev.spot.min_price === next.spot.min_price &&
+    prev.spot.max_price === next.spot.max_price &&
+    prev.spot.is_visible === next.spot.is_visible
+  );
+}
+
 const styles = StyleSheet.create({
   container: {
     paddingHorizontal: 24, // More breathing room
     paddingBottom: 50,
   },
   tabContent: {
+    minHeight: 400,
+  },
+  tabPanel: {
     minHeight: 400,
   },
   header: {
@@ -1053,6 +1067,9 @@ const styles = StyleSheet.create({
   headerTitleContainer: {
     width: "100%",
     marginBottom: 0,
+  },
+  syncStatusRow: {
+    marginTop: 4,
   },
   name: {
     fontSize: 32,
@@ -1143,18 +1160,4 @@ const styles = StyleSheet.create({
   },
 });
 
-// Export with React.memo to prevent unnecessary re-renders (Performance Optimization)
-// Only re-render when spot ID or rating changes
-export default memo(RestaurantBottomSheet, (prevProps, nextProps) => {
-  if (!prevProps.spot && !nextProps.spot) return true;
-  if (!prevProps.spot || !nextProps.spot) return false;
-
-  return (
-    prevProps.spot.id === nextProps.spot.id &&
-    prevProps.spot.average_rating === nextProps.spot.average_rating &&
-    prevProps.spot.total_reviews === nextProps.spot.total_reviews &&
-    prevProps.isLoadingDirections === nextProps.isLoadingDirections &&
-    prevProps.hasRoute === nextProps.hasRoute
-  );
-});
-
+export default memo(RestaurantBottomSheet, areRestaurantBottomSheetPropsEqual);

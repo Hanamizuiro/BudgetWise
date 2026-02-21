@@ -9,7 +9,7 @@ import {
   PlatformSalesOverview,
   TopPerformingSpot,
 } from "@/services/adminService";
-import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
+import { useDomainRealtime } from "@/hooks/useDomainRealtime";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
@@ -95,8 +95,8 @@ export default function PlatformAnalytics() {
       fg: theme.colors.warning,
     },
     trend: {
-      bg: theme.isDark ? `${theme.colors.secondary}22` : "#FCE4EC",
-      fg: theme.colors.secondary,
+      bg: theme.isDark ? `${theme.colors.purple}22` : "#FCE4EC",
+      fg: theme.colors.purple,
     },
   };
   const [isLoading, setIsLoading] = useState(true);
@@ -131,14 +131,16 @@ export default function PlatformAnalytics() {
     loadData();
   }, [loadData]);
 
-  useRealtimeRefresh({
-    tables: ["sales_transactions"],
+  useDomainRealtime({
+    domain: "sales",
+    subscriptions: [{ table: "sales_transactions" }],
     onRefresh: () => {
       logger.log(
         "[PlatformAnalytics] Real-time sales update detected, reloading data...",
       );
       loadData();
     },
+    bufferMs: 300,
   });
 
   const handleRefresh = () => {

@@ -89,7 +89,7 @@ export async function getDirections(
 
     const response = await client
       .getDirections({
-        profile: "walking",
+        profile: "mapbox/walking",
         waypoints: [
           { coordinates: [origin.longitude, origin.latitude] },
           { coordinates: [destination.longitude, destination.latitude] },

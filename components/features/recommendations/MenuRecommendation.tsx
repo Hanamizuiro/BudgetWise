@@ -188,7 +188,7 @@ const SeeAllCard = memo(function SeeAllCard({ onPress, count }: SeeAllCardProps)
 // Menu Recommendation Main Component
 // ============================================================================
 
-export default function MenuRecommendationComponent({
+function MenuRecommendationComponent({
   section,
   onItemPress,
   isExpanded,
@@ -274,7 +274,6 @@ export default function MenuRecommendationComponent({
         ref={flashListRef}
         data={dataToShow}
         extraData={isExpanded}
-        estimatedItemSize={240}
         renderItem={renderItem}
         keyExtractor={keyExtractor}
         horizontal
@@ -314,6 +313,20 @@ export default function MenuRecommendationComponent({
         }
       />
     </View>
+  );
+}
+
+function areMenuRecommendationSectionPropsEqual(
+  prev: MenuRecommendationProps,
+  next: MenuRecommendationProps,
+): boolean {
+  return (
+    prev.section === next.section &&
+    prev.onItemPress === next.onItemPress &&
+    prev.isExpanded === next.isExpanded &&
+    prev.isLoadingExpanded === next.isLoadingExpanded &&
+    prev.expandedData === next.expandedData &&
+    prev.onToggleExpand === next.onToggleExpand
   );
 }
 
@@ -473,3 +486,8 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
 });
+
+export default memo(
+  MenuRecommendationComponent,
+  areMenuRecommendationSectionPropsEqual,
+);

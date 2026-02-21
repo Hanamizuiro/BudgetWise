@@ -31,7 +31,10 @@ const stripHtml = (text?: string) => {
   return text.replace(/<[^>]*>/g, "");
 };
 
-const getManeuverIcon = (type?: string, modifier?: string) => {
+const getManeuverIcon = (
+  type?: string,
+  modifier?: string,
+): { name: keyof typeof Ionicons.glyphMap; rotation: number } => {
   let name: keyof typeof Ionicons.glyphMap = "navigate";
   let rotation = 0;
 

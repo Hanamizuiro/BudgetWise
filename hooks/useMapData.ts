@@ -7,13 +7,11 @@
 
 import { TIMING } from "@/constants/config";
 import { useDebounce } from "@/hooks/useDebounce";
+import { useDomainRealtime } from "@/hooks/useDomainRealtime";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { isOnline } from "@/services/networkDetector";
 import {
-  subscribeToCampusServicesChanges,
-  subscribeToDiningSpotsChanges,
-  subscribeToMenuItemsChanges,
-  subscribeToReviewsChanges,
-  unsubscribeChannel,
+  type RealtimePayload,
 } from "@/services/realtimeSync";
 import {
   CampusService,
@@ -24,7 +22,6 @@ import {
 import { UnifiedSpot } from "@/types";
 import { logger } from "@/utils/logger";
 import { convertToGeoJSON } from "@/utils/mapClustering";
-import { RealtimeChannel } from "@supabase/supabase-js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 interface UseMapDataOptions {
@@ -74,10 +71,8 @@ export function useMapData(options: UseMapDataOptions): UseMapDataReturn {
   // Debounced budget for API calls
   const debouncedBudget = useDebounce(budget, TIMING.DEBOUNCE_DELAY);
 
-  // Refs for real-time subscriptions
-  const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
+  // Refs for real-time refresh behavior
   const fetchSpotsRef = useRef<() => Promise<void>>(() => Promise.resolve());
-  const refreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isFetchInProgressRef = useRef(false);
   const hasPendingFetchRef = useRef(false);
 
@@ -209,18 +204,14 @@ export function useMapData(options: UseMapDataOptions): UseMapDataReturn {
     void runFetchSpots();
   }, [runFetchSpots]);
 
-  // Real-time synchronization
-  useEffect(() => {
-    logger.log("[MapData] Setting up real-time subscriptions");
-    const shouldIncludeCampusService = (service: CampusService) => {
-      return service.is_visible !== false;
-    };
-
-    const applyCampusServiceRealtimeChange = (payload: {
+  const applyCampusServiceRealtimeChange = useCallback(
+    (payload: {
       eventType: "INSERT" | "UPDATE" | "DELETE";
       new: CampusService | null;
       old: CampusService | null;
     }) => {
+      const shouldIncludeCampusService = (service: CampusService) =>
+        service.is_visible !== false;
       const targetId = payload.new?.id || payload.old?.id;
       if (!targetId) return;
 
@@ -284,64 +275,67 @@ export function useMapData(options: UseMapDataOptions): UseMapDataReturn {
 
         return mergedSelectedSpot;
       });
-    };
+    },
+    [],
+  );
 
-    const scheduleRefresh = () => {
-      if (refreshTimeoutRef.current) {
-        clearTimeout(refreshTimeoutRef.current);
+  const handleRealtimeEvent = useCallback(
+    (payload: RealtimePayload) => {
+      if (payload.table === "dining_spots") {
+        logger.log("[MapData] Food spot changed, refreshing:", payload.eventType);
+        return;
       }
-      refreshTimeoutRef.current = setTimeout(() => {
-        void fetchSpotsRef.current();
-      }, 300);
-    };
 
-    const diningSpotsChannel = subscribeToDiningSpotsChanges((payload) => {
-      logger.log("[MapData] Food spot changed, refreshing:", payload.eventType);
-      scheduleRefresh();
-    });
-
-    const reviewsChannel = subscribeToReviewsChanges((payload) => {
-      logger.log("[MapData] Review changed, refreshing:", payload.eventType);
-      scheduleRefresh();
-    });
-
-    const campusServicesChannel = subscribeToCampusServicesChanges((payload) => {
-      logger.log(
-        "[MapData] Campus service changed, refreshing:",
-        payload.eventType,
-      );
-      applyCampusServiceRealtimeChange({
-        eventType: payload.eventType,
-        new: payload.new as CampusService | null,
-        old: payload.old as CampusService | null,
-      });
-      scheduleRefresh();
-    });
-
-    const menuItemsChannel = subscribeToMenuItemsChanges((payload) => {
-      logger.log("[MapData] Menu item changed, refreshing:", payload.eventType);
-      scheduleRefresh();
-    });
-
-    realtimeChannelsRef.current = [
-      diningSpotsChannel,
-      reviewsChannel,
-      campusServicesChannel,
-      menuItemsChannel,
-    ];
-
-    return () => {
-      logger.log("[MapData] Cleaning up real-time subscriptions");
-      if (refreshTimeoutRef.current) {
-        clearTimeout(refreshTimeoutRef.current);
-        refreshTimeoutRef.current = null;
+      if (payload.table === "reviews") {
+        logger.log("[MapData] Review changed, refreshing:", payload.eventType);
+        return;
       }
-      realtimeChannelsRef.current.forEach((channel) => {
-        unsubscribeChannel(channel);
-      });
-      realtimeChannelsRef.current = [];
-    };
-  }, []);
+
+      if (payload.table === "campus_services") {
+        logger.log(
+          "[MapData] Campus service changed, refreshing:",
+          payload.eventType,
+        );
+        applyCampusServiceRealtimeChange({
+          eventType: payload.eventType,
+          new: payload.new as CampusService | null,
+          old: payload.old as CampusService | null,
+        });
+        return;
+      }
+
+      if (payload.table === "menu_items") {
+        logger.log("[MapData] Menu item changed, refreshing:", payload.eventType);
+      }
+    },
+    [applyCampusServiceRealtimeChange],
+  );
+
+  useRealtimeRefresh({
+    tables: [],
+    enabled: true,
+    debounceMs: 300,
+    subscriptions: [
+      { table: "dining_spots" },
+      { table: "reviews" },
+      { table: "campus_services" },
+    ],
+    onEvent: handleRealtimeEvent,
+    onRefresh: () => {
+      void fetchSpotsRef.current();
+    },
+  });
+
+  useDomainRealtime({
+    domain: "menu",
+    enabled: true,
+    bufferMs: 300,
+    subscriptions: [{ table: "menu_items" }],
+    onEvent: handleRealtimeEvent,
+    onRefresh: () => {
+      void fetchSpotsRef.current();
+    },
+  });
 
   // Handle spot updates from child components
   const handleSpotUpdate = useCallback((updatedSpot: UnifiedSpot) => {

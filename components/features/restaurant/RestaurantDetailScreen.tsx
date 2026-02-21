@@ -5,23 +5,18 @@ import OverviewTab from "@/components/features/restaurant/tabs/OverviewTab";
 import ReviewsTab from "@/components/features/restaurant/tabs/ReviewsTab";
 import ServiceItemsTab from "@/components/features/restaurant/tabs/ServiceItemsTab";
 import VisitedSurveyModal from "@/components/features/restaurant/VisitedSurveyModal";
+import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
 import ReviewForm from "@/components/features/reviews/ReviewForm";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useAuth } from "@/contexts/AuthContext";
 import { TIMING } from "@/constants/config";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { useMapFocus } from "@/contexts/MapFocusContext";
+import { useDomainRealtime } from "@/hooks/useDomainRealtime";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { trackSpotView } from "@/services/analyticsService";
 import {
-  subscribeToCampusServicesChanges,
-  subscribeToDiningSpotsChanges,
-  subscribeToMenuCategoriesChanges,
-  subscribeToMenuItemsChanges,
-  subscribeToMenuItemVariantsChanges,
-  subscribeToReviewsChanges,
-  subscribeToServiceItemsChanges,
-  subscribeToVisitFeedbackChanges,
-  unsubscribeChannel,
+  type RealtimePayload,
 } from "@/services/realtimeSync";
 import {
   DiningSpot,
@@ -29,14 +24,12 @@ import {
   getDiningSpotLivePriceRange,
 } from "@/services/restaurantService";
 import { getMyLatestVisitFeedback } from "@/services/visitFeedbackService";
-import { supabase } from "@/services/supabase";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { navigateToTab } from "@/utils/router";
 import { getVersionedImageUrl } from "@/utils/image";
 import { isValidImageUrl } from "@/utils/validation";
 import { Ionicons } from "@expo/vector-icons";
-import { RealtimeChannel } from "@supabase/supabase-js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -102,10 +95,9 @@ export default function RestaurantDetailScreen({
 
   // Refs for async safety
   const isMountedRef = useRef(true);
-  const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
   const scrollViewRef = useRef<any>(null);
   const tabContentYRef = useRef(0);
-  const refreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshWithLivePriceRef = useRef(false);
 
   // Scroll animation
   const scrollY = useRef(new Animated.Value(0)).current;
@@ -181,19 +173,13 @@ export default function RestaurantDetailScreen({
     }
   }, [user?.id, spot?.id]);
 
-  // Real-time synchronization: Refresh spot when admin updates it
-  useEffect(() => {
-    logger.log(
-      "[RestaurantDetailScreen] Setting up real-time subscription for spot:",
-      spot.id,
-    );
-
-    const refreshSpotData = async (preferLivePrice = false) => {
+  const refreshSpotData = useCallback(
+    async (includeLivePrice = false) => {
       const freshSpot = await getDiningSpotById(spot.id);
       if (freshSpot && isMountedRef.current) {
         let nextSpot: DiningSpot = freshSpot;
 
-        if (preferLivePrice) {
+        if (includeLivePrice) {
           const livePriceRange = await getDiningSpotLivePriceRange(spot.id);
           if (livePriceRange && isMountedRef.current) {
             nextSpot = {
@@ -210,156 +196,104 @@ export default function RestaurantDetailScreen({
           onSpotUpdate(nextSpot);
         }
       }
-    };
+    },
+    [onSpotUpdate, spot.id],
+  );
 
-    const scheduleRefresh = (preferLivePrice = false) => {
-      if (refreshTimeoutRef.current) {
-        clearTimeout(refreshTimeoutRef.current);
-      }
-      refreshTimeoutRef.current = setTimeout(() => {
-        refreshSpotData(preferLivePrice);
-      }, 300);
-    };
-
-    // Subscribe to dining spots changes
-    const diningSpotsChannel = subscribeToDiningSpotsChanges(
-      async (payload) => {
-        const updatedSpotData = payload.new as DiningSpot;
-
-        // Only refresh if this is the spot we're viewing
-        if (updatedSpotData && updatedSpotData.id === spot.id) {
-          if (isMountedRef.current) {
-            setSpot((prev) => ({ ...prev, ...updatedSpotData }));
-          }
-          logger.log(
-            "[RestaurantDetailScreen] Spot updated, refreshing data:",
-            payload.eventType,
-          );
-          scheduleRefresh();
+  const handleRealtimeEvent = useCallback(
+    (payload: RealtimePayload) => {
+      if (payload.table === "dining_spots") {
+        const updatedSpotData = payload.new as DiningSpot | null;
+        if (updatedSpotData && isMountedRef.current) {
+          setSpot((prev) => ({ ...prev, ...updatedSpotData }));
         }
-      },
-    );
+        logger.log(
+          "[RestaurantDetailScreen] Spot updated, refreshing data:",
+          payload.eventType,
+        );
+        return;
+      }
 
-    const reviewsChannel = subscribeToReviewsChanges((payload) => {
-      const review = (payload.new || payload.old) as
-        | { dining_spot_id: string }
-        | null;
-      if (review && review.dining_spot_id === spot.id) {
+      if (payload.table === "reviews") {
         logger.log(
           "[RestaurantDetailScreen] Review updated, refreshing data:",
           payload.eventType,
         );
-        scheduleRefresh();
+        return;
       }
-    });
 
-    const menuItemsChannel = subscribeToMenuItemsChanges((payload) => {
-      const menuItem = (payload.new || payload.old) as
-        | { dining_spot_id: string }
-        | null;
-      if (menuItem && menuItem.dining_spot_id === spot.id) {
-        logger.log(
-          "[RestaurantDetailScreen] Menu item updated, refreshing data:",
-          payload.eventType,
-        );
-        scheduleRefresh(true);
+      if (
+        payload.table === "menu_items" ||
+        payload.table === "menu_sections" ||
+        payload.table === "menu_item_variants" ||
+        payload.table === "service_items"
+      ) {
+        refreshWithLivePriceRef.current = true;
+        return;
       }
-    });
 
-    const menuCategoriesChannel = subscribeToMenuCategoriesChanges((payload) => {
-      const category = (payload.new || payload.old) as
-        | { dining_spot_id: string }
-        | null;
-      if (category && category.dining_spot_id === spot.id) {
-        logger.log(
-          "[RestaurantDetailScreen] Menu category updated, refreshing data:",
-          payload.eventType,
-        );
-        scheduleRefresh(true);
+      if (payload.table === "campus_services") {
+        const campusService = (payload.new || payload.old) as Record<string, unknown> | null;
+        if (!isMountedRef.current) return;
+        setSpot((prev) => ({ ...prev, ...(campusService as object) }));
+        return;
       }
-    });
 
-    const menuVariantsChannel = subscribeToMenuItemVariantsChanges(async (payload) => {
-      const variant = (payload.new || payload.old) as
-        | { menu_item_id?: string }
-        | null;
-      if (!variant?.menu_item_id) return;
-      const { data: menuItem } = await supabase
-        .from("menu_items")
-        .select("dining_spot_id")
-        .eq("id", variant.menu_item_id)
-        .maybeSingle();
-      if (!menuItem || menuItem.dining_spot_id !== spot.id) return;
-      logger.log(
-        "[RestaurantDetailScreen] Menu variant updated, refreshing data:",
-        payload.eventType,
-      );
-      scheduleRefresh(true);
-    });
-
-    const campusServicesChannel = subscribeToCampusServicesChanges((payload) => {
-      const campusService = (payload.new || payload.old) as Record<string, unknown> | null;
-      const campusServiceId =
-        campusService && typeof campusService.id === "string"
-          ? campusService.id
-          : null;
-      if (!campusServiceId || campusServiceId !== spot.id) return;
-      if (!isMountedRef.current) return;
-      setSpot((prev) => ({ ...prev, ...(campusService as object) }));
-    });
-
-    const serviceItemsChannel = subscribeToServiceItemsChanges(
-      (payload) => {
-        const serviceItem = (payload.new || payload.old) as
-          | { dining_spot_id?: string | null }
+      if (payload.table === "visit_feedback") {
+        const row = (payload.new || payload.old) as
+          | { user_id?: string | null }
           | null;
-        if (!serviceItem?.dining_spot_id || serviceItem.dining_spot_id !== spot.id) {
-          return;
-        }
-        logger.log(
-          "[RestaurantDetailScreen] Service item updated, refreshing data:",
-          payload.eventType,
-        );
-        scheduleRefresh(true);
-      },
-      spot.id,
-    );
-
-    const visitFeedbackChannel = subscribeToVisitFeedbackChanges((payload) => {
-      const row = (payload.new || payload.old) as
-        | { dining_spot_id?: string | null; user_id?: string | null }
-        | null;
-      if (!row?.dining_spot_id || row.dining_spot_id !== spot.id) return;
-      if (user?.id && row.user_id && row.user_id !== user.id) return;
-      refreshMyVisitedState();
-    });
-
-    realtimeChannelsRef.current = [
-      diningSpotsChannel,
-      reviewsChannel,
-      menuItemsChannel,
-      menuCategoriesChannel,
-      menuVariantsChannel,
-      campusServicesChannel,
-      serviceItemsChannel,
-      visitFeedbackChannel,
-    ];
-
-    // Cleanup subscriptions
-    return () => {
-      logger.log(
-        "[RestaurantDetailScreen] Cleaning up real-time subscriptions",
-      );
-      if (refreshTimeoutRef.current) {
-        clearTimeout(refreshTimeoutRef.current);
-        refreshTimeoutRef.current = null;
+        if (user?.id && row?.user_id && row.user_id !== user.id) return;
+        void refreshMyVisitedState();
       }
-      realtimeChannelsRef.current.forEach((channel) => {
-        void unsubscribeChannel(channel);
-      });
-      realtimeChannelsRef.current = [];
-    };
-  }, [spot.id, onSpotUpdate, user?.id, refreshMyVisitedState]);
+    },
+    [refreshMyVisitedState, user?.id],
+  );
+
+  const shouldRefreshFromRealtime = useCallback((payload: RealtimePayload) => {
+    if (payload.table === "campus_services" || payload.table === "visit_feedback") {
+      return false;
+    }
+    return true;
+  }, []);
+
+  useRealtimeRefresh({
+    tables: [],
+    enabled: !!spot.id,
+    debounceMs: 300,
+    subscriptions: [
+      { table: "dining_spots", filter: `id=eq.${spot.id}` },
+      { table: "reviews", filter: `dining_spot_id=eq.${spot.id}` },
+      { table: "campus_services", filter: `id=eq.${spot.id}` },
+      { table: "service_items" },
+      { table: "visit_feedback", filter: `dining_spot_id=eq.${spot.id}` },
+    ],
+    onEvent: handleRealtimeEvent,
+    shouldRefresh: shouldRefreshFromRealtime,
+    onRefresh: () => {
+      const includeLivePrice = refreshWithLivePriceRef.current;
+      refreshWithLivePriceRef.current = false;
+      void refreshSpotData(includeLivePrice);
+    },
+  });
+
+  useDomainRealtime({
+    domain: "menu",
+    enabled: !!spot.id,
+    bufferMs: 300,
+    subscriptions: [
+      { table: "menu_items", filter: `dining_spot_id=eq.${spot.id}` },
+      { table: "menu_sections", filter: `dining_spot_id=eq.${spot.id}` },
+      { table: "menu_item_variants" },
+    ],
+    onEvent: handleRealtimeEvent,
+    shouldRefresh: shouldRefreshFromRealtime,
+    onRefresh: () => {
+      const includeLivePrice = refreshWithLivePriceRef.current;
+      refreshWithLivePriceRef.current = false;
+      void refreshSpotData(includeLivePrice);
+    },
+  });
 
   // Refresh spot data when reviews are updated
   useEffect(() => {
@@ -647,6 +581,9 @@ export default function RestaurantDetailScreen({
                   </Text>
                 </View>
               )}
+              <View style={styles.syncStatusRow}>
+                <DomainSyncStatus domain="menu" />
+              </View>
             </View>
           </View>
 
@@ -1042,6 +979,9 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "flex-start",
     marginBottom: 20,
+  },
+  syncStatusRow: {
+    marginTop: 4,
   },
   titleContainer: {
     flex: 1,

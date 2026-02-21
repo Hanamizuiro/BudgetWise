@@ -3,11 +3,15 @@
  * View and manage user support requests
  */
 
+import EmptyState from "@/components/common/EmptyState";
+import { AdminListSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
+import { AnimatedCard } from "@/components/ui/motion";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ScreenLayout } from "@/components/ui/ScreenLayout";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { DesignTokens } from "@/constants/designTokens";
 import { useAuth } from "@/contexts/AuthContext";
 import { checkIsAdmin } from "@/services/adminService";
 import {
@@ -208,11 +212,8 @@ export default function SupportMessagesScreen() {
 
   if (isLoading) {
     return (
-      <ScreenLayout centered>
-        <ActivityIndicator size="large" color={theme.colors.primary} />
-        <ThemedText variant="body" color="secondary" style={{ marginTop: 16 }}>
-          Loading messages...
-        </ThemedText>
+      <ScreenLayout noPadding style={{ backgroundColor: theme.colors.background }}>
+        <AdminListSkeleton />
       </ScreenLayout>
     );
   }
@@ -297,33 +298,26 @@ export default function SupportMessagesScreen() {
         }
       >
         {messages.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Ionicons
-              name="mail-open-outline"
-              size={64}
-              color={theme.colors.textSecondary}
-            />
-            <ThemedText
-              variant="body"
-              color="secondary"
-              style={{ marginTop: 16 }}
-            >
-              No messages found
-            </ThemedText>
-          </View>
+          <EmptyState
+            variant="empty"
+            icon="mail-open-outline"
+            title="No messages found"
+            description="Support requests matching this filter will appear here."
+            compact
+          />
         ) : (
-          messages.map((message) => (
-            <SimplePressable
-              key={message.id}
-              style={[
-                styles.messageCard,
-                { backgroundColor: theme.colors.surface },
-              ]}
-              onPress={() => {
-                setSelectedMessage(message);
-                setAdminNotes(message.admin_notes || "");
-              }}
-            >
+          messages.map((message, index) => (
+            <AnimatedCard key={message.id} delayIndex={index % 8}>
+              <SimplePressable
+                style={[
+                  styles.messageCard,
+                  { backgroundColor: theme.colors.surface },
+                ]}
+                onPress={() => {
+                  setSelectedMessage(message);
+                  setAdminNotes(message.admin_notes || "");
+                }}
+              >
               <View style={styles.messageHeader}>
                 <View style={styles.messageType}>
                   <View
@@ -389,7 +383,8 @@ export default function SupportMessagesScreen() {
                   {formatDate(message.created_at)}
                 </ThemedText>
               </View>
-            </SimplePressable>
+              </SimplePressable>
+            </AnimatedCard>
           ))
         )}
       </ScrollView>
@@ -686,25 +681,26 @@ const styles = StyleSheet.create({
     borderBottomColor: "transparent",
   },
   filterContent: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    gap: 8,
+    paddingHorizontal: DesignTokens.spacing.base,
+    paddingVertical: DesignTokens.spacing.sm,
+    gap: DesignTokens.spacing.sm,
     flexDirection: "row",
   },
   filterTab: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
+    paddingHorizontal: DesignTokens.spacing.base,
+    paddingVertical: DesignTokens.spacing.sm,
+    borderRadius: DesignTokens.radius.full,
     borderWidth: 1,
   },
-  filterText: { fontSize: 13, fontWeight: "600" },
+  filterText: { fontSize: DesignTokens.typography.fontSize.sm, fontWeight: "600" },
   messagesList: { flex: 1 },
-  messagesContent: { padding: 16, gap: 12 },
+  messagesContent: { padding: DesignTokens.spacing.base, gap: DesignTokens.spacing.md },
   emptyState: { alignItems: "center", paddingVertical: 60 },
   messageCard: {
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 12,
+    padding: DesignTokens.spacing.base,
+    borderRadius: DesignTokens.radius.md,
+    marginBottom: DesignTokens.spacing.md,
+    minHeight: DesignTokens.density.comfyCardMinHeight,
   },
   messageHeader: {
     flexDirection: "row",
@@ -715,7 +711,7 @@ const styles = StyleSheet.create({
   messageType: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: DesignTokens.spacing.xs + 2,
   },
   typeIcon: {
     width: 28,
@@ -724,18 +720,18 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
-  typeLabel: { fontSize: 13, fontWeight: "600" },
+  typeLabel: { fontSize: DesignTokens.typography.fontSize.sm, fontWeight: "600" },
   statusBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
+    paddingHorizontal: DesignTokens.spacing.sm + 2,
+    paddingVertical: DesignTokens.spacing.xs,
+    borderRadius: DesignTokens.radius.md,
   },
-  statusText: { fontSize: 12, fontWeight: "600" },
+  statusText: { fontSize: DesignTokens.typography.fontSize.xs, fontWeight: "600" },
   messageFooter: {
     flexDirection: "row",
     justifyContent: "space-between",
-    marginTop: 12,
-    paddingTop: 12,
+    marginTop: DesignTokens.spacing.md,
+    paddingTop: DesignTokens.spacing.md,
     borderTopWidth: 1,
     borderTopColor: "rgba(0,0,0,0.05)",
   },
@@ -748,45 +744,45 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: 1,
   },
-  modalContent: { flex: 1, padding: 16 },
+  modalContent: { flex: 1, padding: DesignTokens.spacing.base },
   detailRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 16,
+    marginBottom: DesignTokens.spacing.base,
   },
   detailCard: {
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 12,
+    padding: DesignTokens.spacing.base,
+    borderRadius: DesignTokens.radius.md,
+    marginBottom: DesignTokens.spacing.md,
   },
   detailLabel: {
-    fontSize: 12,
+    fontSize: DesignTokens.typography.fontSize.xs,
     fontWeight: "600",
     textTransform: "uppercase",
-    marginBottom: 4,
+    marginBottom: DesignTokens.spacing.xs,
   },
   notesInput: {
     borderWidth: 1,
-    borderRadius: 8,
-    padding: 12,
+    borderRadius: DesignTokens.radius.sm,
+    padding: DesignTokens.spacing.md,
     minHeight: 80,
     textAlignVertical: "top",
-    marginTop: 8,
+    marginTop: DesignTokens.spacing.sm,
   },
   statusActions: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 8,
-    marginTop: 8,
+    gap: DesignTokens.spacing.sm,
+    marginTop: DesignTokens.spacing.sm,
   },
   statusButton: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 8,
+    paddingHorizontal: DesignTokens.spacing.base,
+    paddingVertical: DesignTokens.spacing.sm + 2,
+    borderRadius: DesignTokens.radius.sm,
     borderWidth: 1,
     minWidth: 100,
     alignItems: "center",
   },
-  statusButtonText: { fontSize: 13, fontWeight: "600" },
+  statusButtonText: { fontSize: DesignTokens.typography.fontSize.sm, fontWeight: "600" },
 });

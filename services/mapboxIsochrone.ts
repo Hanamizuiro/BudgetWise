@@ -242,8 +242,15 @@ export async function getIsochrone(
 export async function getMultipleIsochrones(
   location: { latitude: number; longitude: number },
   minutesArray: number[],
-  profile: IsochroneProfile = "walking",
+  profileOrOptions:
+    | IsochroneProfile
+    | { profile?: IsochroneProfile }
+    | undefined = "walking",
 ): Promise<IsochroneResult> {
+  const profile =
+    typeof profileOrOptions === "string"
+      ? profileOrOptions
+      : profileOrOptions?.profile || "walking";
   const token = getAccessToken();
   if (!token || token === "pk.PLACEHOLDER") {
     return {

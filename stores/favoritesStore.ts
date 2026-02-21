@@ -73,12 +73,12 @@ interface FavoritesState {
   loadFavorites: () => Promise<void>;
   loadMoreFavorites: () => Promise<void>;
   refreshFavorites: () => Promise<void>;
-  addFavorite: (spot: UnifiedSpot) => Promise<boolean>;
+  addFavorite: (spot: UnifiedSpot | DiningSpot) => Promise<boolean>;
   removeFavorite: (
     spotId: string,
     spotType?: "dining" | "campus_service",
   ) => Promise<boolean>;
-  toggleFavorite: (spot: UnifiedSpot) => Promise<boolean>;
+  toggleFavorite: (spot: UnifiedSpot | DiningSpot) => Promise<boolean>;
   isFavorite: (spotId: string) => boolean;
   clearError: () => void;
 }
@@ -461,7 +461,7 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
   },
 
   // Add favorite with optimistic update
-  addFavorite: async (spot: UnifiedSpot): Promise<boolean> => {
+  addFavorite: async (spot: UnifiedSpot | DiningSpot): Promise<boolean> => {
     const { userId } = get();
 
     if (!userId) {
@@ -469,9 +469,16 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
       return false;
     }
 
-    const spotId = spot.id;
+    const normalizedSpot: UnifiedSpot =
+      "spot_type" in spot
+        ? spot
+        : { ...spot, spot_type: "dining" as const };
+
+    const spotId = normalizedSpot.id;
     const spotType =
-      spot.spot_type === "campus_service" ? "campus_service" : "dining";
+      normalizedSpot.spot_type === "campus_service"
+        ? "campus_service"
+        : "dining";
     const tempId = `temp-${Date.now()}`;
 
     const tempFavorite: Favorite = {
@@ -480,7 +487,8 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
       dining_spot_id: spotType === "dining" ? spotId : null,
       campus_service_id: spotType === "campus_service" ? spotId : null,
       created_at: new Date().toISOString(),
-      dining_spots: spotType === "dining" ? (spot as DiningSpot) : undefined,
+      dining_spots:
+        spotType === "dining" ? (normalizedSpot as DiningSpot) : undefined,
     };
 
     // Optimistic update
@@ -515,7 +523,9 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
                   ...data,
                   dining_spots:
                     data.dining_spots ||
-                    (spotType === "dining" ? (spot as DiningSpot) : undefined),
+                    (spotType === "dining"
+                      ? (normalizedSpot as DiningSpot)
+                      : undefined),
                 }
               : f,
           ),
@@ -605,16 +615,23 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
   },
 
   // Toggle favorite
-  toggleFavorite: async (spot: UnifiedSpot): Promise<boolean> => {
+  toggleFavorite: async (spot: UnifiedSpot | DiningSpot): Promise<boolean> => {
     const { favoriteIds, addFavorite, removeFavorite } = get();
-    const isFav = favoriteIds.has(spot.id);
+    const normalizedSpot: UnifiedSpot =
+      "spot_type" in spot
+        ? spot
+        : { ...spot, spot_type: "dining" as const };
+
+    const isFav = favoriteIds.has(normalizedSpot.id);
     const spotType =
-      spot.spot_type === "campus_service" ? "campus_service" : "dining";
+      normalizedSpot.spot_type === "campus_service"
+        ? "campus_service"
+        : "dining";
 
     if (isFav) {
-      return await removeFavorite(spot.id, spotType);
+      return await removeFavorite(normalizedSpot.id, spotType);
     } else {
-      return await addFavorite(spot);
+      return await addFavorite(normalizedSpot);
     }
   },
 

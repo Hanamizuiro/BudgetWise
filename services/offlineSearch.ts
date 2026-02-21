@@ -178,11 +178,11 @@ export async function searchOffline(
     if (filters.favoritesOnly && userId) {
       const favorites = await getCachedFavorites(userId);
       if (favorites) {
-        interface CachedFavorite {
-          restaurant_id: string;
-          [key: string]: unknown;
-        }
-        favoriteIds = new Set(favorites.map((f: CachedFavorite) => f.restaurant_id));
+        favoriteIds = new Set(
+          favorites
+            .map((f) => f.dining_spot_id || f.restaurant_id || null)
+            .filter((id): id is string => typeof id === "string" && id.length > 0),
+        );
       }
     }
 

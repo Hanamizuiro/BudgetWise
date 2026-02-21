@@ -1,9 +1,13 @@
 import OptimizedImage from "@/components/common/OptimizedImage";
+import EmptyState from "@/components/common/EmptyState";
+import { AdminListSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
 import { LocationPickerButton } from "@/components/features/submission/LocationPickerButton";
+import { AnimatedCard } from "@/components/ui/motion";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
+import { DesignTokens } from "@/constants/designTokens";
 import {
   assignUserAsOwner,
   createDiningSpot,
@@ -538,12 +542,19 @@ export default function DiningSpotsScreen() {
     );
   }, [spots, normalizedSearchQuery]);
 
-  const renderSpot = ({ item }: { item: DiningSpotWithOwner }) => {
+  const renderSpot = ({
+    item,
+    index,
+  }: {
+    item: DiningSpotWithOwner;
+    index: number;
+  }) => {
     const isVisible = visibilityStates[item.id] ?? item.is_visible !== false;
     const isToggling = togglingVisibility[item.id] ?? false;
 
     return (
-      <View
+      <AnimatedCard
+        delayIndex={index % 8}
         style={[
           styles.spotCard,
           { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
@@ -733,19 +744,14 @@ export default function DiningSpotsScreen() {
             </SimplePressable>
           </View>
         </View>
-      </View>
+      </AnimatedCard>
     );
   };
 
   if (isLoading) {
     return (
-      <View
-        style={[
-          styles.loadingContainer,
-          { backgroundColor: theme.colors.background },
-        ]}
-      >
-        <ActivityIndicator size="large" color={theme.colors.primary} />
+      <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+        <AdminListSkeleton />
       </View>
     );
   }
@@ -814,6 +820,28 @@ export default function DiningSpotsScreen() {
             onRefresh={handleRefresh}
             colors={[theme.colors.primary]}
             tintColor={theme.colors.primary}
+          />
+        }
+        ListEmptyComponent={
+          <EmptyState
+            variant="empty"
+            icon="storefront-outline"
+            title={searchQuery.trim() ? "No matches found" : "No eateries yet"}
+            description={
+              searchQuery.trim()
+                ? "Try a different name or category."
+                : "Add your first eatery to get started."
+            }
+            action={
+              searchQuery.trim()
+                ? undefined
+                : {
+                    label: "Add Eatery",
+                    onPress: handleCreate,
+                    icon: "add",
+                  }
+            }
+            compact
           />
         }
         {...FLASHLIST_CONFIG}
@@ -1447,21 +1475,22 @@ const styles = StyleSheet.create({
   searchContainer: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    margin: 16,
-    borderRadius: 12,
-    gap: 12,
+    paddingHorizontal: DesignTokens.spacing.base,
+    paddingVertical: DesignTokens.spacing.md,
+    margin: DesignTokens.spacing.base,
+    borderRadius: DesignTokens.radius.md,
+    gap: DesignTokens.spacing.md,
   },
-  searchInput: { flex: 1, fontSize: 16 },
-  listContent: { padding: 16 },
+  searchInput: { flex: 1, fontSize: DesignTokens.typography.fontSize.base },
+  listContent: { padding: DesignTokens.spacing.base },
   spotCard: {
-    borderRadius: 12,
-    marginBottom: 16,
+    borderRadius: DesignTokens.radius.md,
+    marginBottom: DesignTokens.spacing.base,
     overflow: "hidden",
+    minHeight: DesignTokens.density.comfyCardMinHeight,
   },
   spotImage: { width: "100%", height: 150 },
-  spotContent: { padding: 16 },
+  spotContent: { padding: DesignTokens.spacing.base },
   spotHeader: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -1493,11 +1522,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 8,
+    paddingHorizontal: DesignTokens.spacing.md,
+    paddingVertical: DesignTokens.spacing.sm + 2,
+    borderRadius: DesignTokens.radius.sm,
     borderWidth: 1,
-    marginBottom: 12,
+    marginBottom: DesignTokens.spacing.md,
   },
   visibilityLeft: {
     flexDirection: "row",
@@ -1508,16 +1537,19 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "500",
   },
-  spotActions: { flexDirection: "row", gap: 8 },
+  spotActions: { flexDirection: "row", gap: DesignTokens.spacing.sm },
   actionButton: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    gap: 4,
+    paddingHorizontal: DesignTokens.spacing.md,
+    paddingVertical: DesignTokens.spacing.sm,
+    borderRadius: DesignTokens.radius.sm,
+    gap: DesignTokens.spacing.xs,
   },
-  actionButtonText: { fontSize: 14, fontWeight: "600" },
+  actionButtonText: {
+    fontSize: DesignTokens.typography.fontSize.sm,
+    fontWeight: "600",
+  },
   modalContainer: { flex: 1 },
   modalHeader: {
     flexDirection: "row",

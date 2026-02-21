@@ -3,6 +3,7 @@ import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
+import { Theme } from "@/constants/theme.config";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   DiningSpot,
@@ -805,7 +806,7 @@ export default function EditRestaurantScreen() {
   );
 }
 
-const createStyles = (theme: { colors: Record<string, string> }) =>
+const createStyles = (theme: Theme) =>
   StyleSheet.create({
     container: {
       flex: 1,

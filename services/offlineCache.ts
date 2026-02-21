@@ -1,6 +1,15 @@
 import { CampusService, Favorite, Review } from "@/types";
 import { logger } from "@/utils/logger";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { SYNC_OPERATION_CONFLICT_STRATEGIES } from "./conflictPolicies";
+import {
+  getNormalizedFavorites,
+  getNormalizedMenu,
+  getNormalizedStores,
+  upsertNormalizedFavorites,
+  upsertNormalizedMenu,
+  upsertNormalizedStores,
+} from "./entityCache";
 import { MenuCategory, MenuItem } from "./menuService";
 import { DiningSpot } from "./restaurantService";
 
@@ -167,18 +176,29 @@ export async function clearCache(key: string): Promise<void> {
 
 export async function cacheDiningSpots(spots: DiningSpot[]): Promise<void> {
   await saveToCache(CACHE_KEYS.DINING_SPOTS, spots);
+  upsertNormalizedStores(spots);
 }
 
 export async function getCachedDiningSpots(): Promise<DiningSpot[] | null> {
-  return await getFromCache<DiningSpot[]>(
+  const cached = await getFromCache<DiningSpot[]>(
     CACHE_KEYS.DINING_SPOTS,
     CACHE_EXPIRATION.DINING_SPOTS,
   );
+  if (cached && cached.length > 0) {
+    return cached;
+  }
+  const normalized = getNormalizedStores() as DiningSpot[];
+  return normalized.length > 0 ? normalized : null;
 }
 
 export async function getCachedDiningSpotsOffline(): Promise<DiningSpot[] | null> {
   // Keep stale cache accessible while offline.
-  return await getFromCache<DiningSpot[]>(CACHE_KEYS.DINING_SPOTS, Infinity);
+  const cached = await getFromCache<DiningSpot[]>(CACHE_KEYS.DINING_SPOTS, Infinity);
+  if (cached && cached.length > 0) {
+    return cached;
+  }
+  const normalized = getNormalizedStores() as DiningSpot[];
+  return normalized.length > 0 ? normalized : null;
 }
 
 // ============================================================================
@@ -190,22 +210,42 @@ export async function cacheMenu(
   menu: { categories: MenuCategory[]; items: MenuItem[] },
 ): Promise<void> {
   await saveToCache(CACHE_KEYS.MENU + restaurantId, menu);
+  upsertNormalizedMenu(restaurantId, menu.categories, menu.items);
 }
 
 export async function getCachedMenu(
   restaurantId: string,
 ): Promise<{ categories: MenuCategory[]; items: MenuItem[] } | null> {
-  return await getFromCache(
+  const cached = await getFromCache<{ categories: MenuCategory[]; items: MenuItem[] }>(
     CACHE_KEYS.MENU + restaurantId,
     CACHE_EXPIRATION.MENU,
   );
+  if (cached) {
+    return cached;
+  }
+  const normalized = getNormalizedMenu<MenuCategory, MenuItem>(restaurantId);
+  if (!normalized) {
+    return null;
+  }
+  return normalized;
 }
 
 export async function getCachedMenuOffline(
   restaurantId: string,
 ): Promise<{ categories: MenuCategory[]; items: MenuItem[] } | null> {
   // Keep stale cache accessible while offline.
-  return await getFromCache(CACHE_KEYS.MENU + restaurantId, Infinity);
+  const cached = await getFromCache<{ categories: MenuCategory[]; items: MenuItem[] }>(
+    CACHE_KEYS.MENU + restaurantId,
+    Infinity,
+  );
+  if (cached) {
+    return cached;
+  }
+  const normalized = getNormalizedMenu<MenuCategory, MenuItem>(restaurantId);
+  if (!normalized) {
+    return null;
+  }
+  return normalized;
 }
 
 // ============================================================================
@@ -349,13 +389,22 @@ export async function cacheFavorites(
   favorites: Favorite[],
 ): Promise<void> {
   await saveToCache(`${CACHE_KEYS.FAVORITES}_${userId}`, favorites);
+  upsertNormalizedFavorites(userId, favorites);
 }
 
 export async function getCachedFavorites(
   userId: string,
 ): Promise<Favorite[] | null> {
   // Favorites don't expire - always show from cache
-  return await getFromCache(`${CACHE_KEYS.FAVORITES}_${userId}`, Infinity);
+  const cached = await getFromCache<Favorite[]>(
+    `${CACHE_KEYS.FAVORITES}_${userId}`,
+    Infinity,
+  );
+  if (cached && cached.length > 0) {
+    return cached;
+  }
+  const normalized = getNormalizedFavorites(userId);
+  return normalized.length > 0 ? (normalized as Favorite[]) : null;
 }
 
 // ============================================================================
@@ -833,27 +882,8 @@ export interface ConflictResolutionConfig {
 const DEFAULT_CONFLICT_CONFIG: ConflictResolutionConfig = {
   defaultStrategy: "latest-wins",
   operationStrategies: {
-    // Reviews: user's local changes typically take priority
-    CREATE_REVIEW: "client-wins",
-    UPDATE_REVIEW: "latest-wins",
-    DELETE_REVIEW: "client-wins", // If user wants to delete, honor it
-
-    // Favorites: simple toggle, latest wins
-    ADD_FAVORITE: "latest-wins",
-    REMOVE_FAVORITE: "latest-wins",
-
-    // Sales: business data, prefer server for consistency
-    CREATE_SALE: "latest-wins",
-    UPDATE_SALE: "merge",
-    DELETE_SALE: "server-wins", // Don't delete sales accidentally
-
-    // Menu updates: server is source of truth
-    UPDATE_MENU_ITEM: "server-wins",
-    UPDATE_RESTAURANT: "server-wins",
-
-    // Images: keep both by renaming
-    UPLOAD_IMAGE: "merge",
-  },
+    ...SYNC_OPERATION_CONFLICT_STRATEGIES,
+  } as Partial<Record<SyncOperationType, ConflictStrategy>>,
 };
 
 /**
@@ -997,7 +1027,7 @@ export class ConflictResolver {
   private mergeData<T extends Record<string, unknown>>(
     conflict: SyncConflict<T>,
   ): ConflictResolution<T> {
-    const merged = { ...conflict.serverData };
+    const merged: Record<string, unknown> = { ...conflict.serverData };
     const localTime = new Date(conflict.localTimestamp).getTime();
     const serverTime = new Date(conflict.serverTimestamp).getTime();
 

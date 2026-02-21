@@ -128,27 +128,29 @@ export const authenticateWithBiometrics = async (
     let errorMessage = 'Authentication failed';
     let errorCode = 'UNKNOWN';
 
-    if (result.error === 'user_cancel') {
+    const authError = "error" in result ? result.error : undefined;
+
+    if (authError === 'user_cancel') {
       errorMessage = 'Authentication was cancelled';
       errorCode = 'USER_CANCEL';
-    } else if (result.error === 'user_fallback') {
+    } else if (authError === 'user_fallback') {
       errorMessage = 'User chose to use passcode';
       errorCode = 'USER_FALLBACK';
-    } else if (result.error === 'system_cancel') {
+    } else if (authError === 'system_cancel') {
       errorMessage = 'Authentication was cancelled by the system';
       errorCode = 'SYSTEM_CANCEL';
-    } else if (result.error === 'not_enrolled') {
+    } else if (authError === 'not_enrolled') {
       errorMessage = 'No biometrics enrolled on this device';
       errorCode = 'NOT_ENROLLED';
-    } else if (result.error === 'lockout') {
+    } else if (authError === 'lockout') {
       errorMessage = 'Too many failed attempts. Please try again later.';
       errorCode = 'LOCKOUT';
-    } else if (result.error === 'authentication_failed') {
+    } else if (authError === 'authentication_failed') {
       errorMessage = 'Authentication failed. Please try again.';
       errorCode = 'AUTHENTICATION_FAILED';
     }
 
-    logger.warn('[Biometric] Authentication failed:', result.error);
+    logger.warn('[Biometric] Authentication failed:', authError);
     return {
       success: false,
       error: errorMessage,

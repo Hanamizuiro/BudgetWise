@@ -113,7 +113,7 @@ export default function TabLayout() {
   );
 
   return (
-    <Tabs initialRouteName="map" screenOptions={screenOptions}>
+    <Tabs initialRouteName="index" screenOptions={screenOptions}>
       <Tabs.Screen name="index" options={{ href: null }} />
       <Tabs.Screen name="preferences" options={{ href: null }} />
       <Tabs.Screen name="DiscussionScreen" options={{ href: null }} />

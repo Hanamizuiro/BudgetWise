@@ -301,7 +301,8 @@ export const exportReviewsData = async (
 ): Promise<{ success: boolean; filePath?: string; error?: string }> => {
   try {
     // Fetch reviews
-    const reviews = await getRestaurantReviews(diningSpotId);
+    const reviewsResult = await getRestaurantReviews(diningSpotId);
+    const reviews = reviewsResult.data;
 
     // Calculate stats
     const ratingDistribution: Record<number, number> = {
@@ -412,11 +413,12 @@ export const exportFullReport = async (
 ): Promise<{ success: boolean; filePath?: string; error?: string }> => {
   try {
     // Fetch all data in parallel
-    const [salesData, menuCategories, reviews] = await Promise.all([
+    const [salesData, menuCategories, reviewsResult] = await Promise.all([
       getSalesByDateRange(diningSpotId, startDate, endDate),
       getRestaurantMenuOffline(diningSpotId),
       getRestaurantReviews(diningSpotId),
     ]);
+    const reviews = reviewsResult.data;
 
     const menuItems: MenuItem[] = menuCategories.flatMap(
       (cat: MenuCategoryWithItems) => cat.items

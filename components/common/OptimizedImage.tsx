@@ -14,9 +14,10 @@
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { getImagePolicy, ImageUsage } from "@/utils/imagePolicy";
+import { buildOptimizedImageUrl } from "@/utils/imagePipeline";
 import { Ionicons } from "@expo/vector-icons";
 import { Image, ImageContentFit, ImageSource, ImageStyle } from "expo-image";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
     ActivityIndicator,
     StyleProp,
@@ -93,8 +94,15 @@ const OptimizedImage: React.FC<OptimizedImageProps> = ({
   const policy = getImagePolicy(usage);
 
   // Convert string URL to ImageSource format
-  const imageSource: ImageSource | number =
-    typeof source === "string" ? { uri: source } : source;
+  const imageSource: ImageSource | number = useMemo(() => {
+    if (typeof source !== "string") {
+      return source;
+    }
+
+    return {
+      uri: buildOptimizedImageUrl(source, usage),
+    };
+  }, [source, usage]);
 
   // Handle empty or invalid source
   const isValidSource =

@@ -7,6 +7,7 @@ import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
+import { useDomainRealtime } from "@/hooks/useDomainRealtime";
 import { deleteDiningSpot } from "@/services/adminService";
 import {
   Collaborator,
@@ -24,10 +25,6 @@ import {
   MenuItemStability,
   PriceHistoryRecord,
 } from "@/services/priceHistoryService";
-import {
-  subscribeToPickupOrdersChanges,
-  unsubscribeChannel,
-} from "@/services/realtimeSync";
 import { DiningSpot, getOwnedRestaurants } from "@/services/restaurantService";
 import { getReviewStats } from "@/services/reviewsService";
 import {
@@ -47,7 +44,6 @@ import BottomSheet, {
   type BottomSheetBackdropProps,
   BottomSheetScrollView,
 } from "@gorhom/bottom-sheet";
-import { RealtimeChannel } from "@supabase/supabase-js";
 import * as Clipboard from "expo-clipboard";
 import * as Print from "expo-print";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -109,9 +105,6 @@ export default function OwnerDashboardScreen() {
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
   const [inviteCode, setInviteCode] = useState<string | null>(null);
   const [generatingCode, setGeneratingCode] = useState(false);
-  const pickupRealtimeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  );
   const isPickupCountRefreshInProgressRef = useRef(false);
   const hasPendingPickupCountRefreshRef = useRef(false);
 
@@ -218,52 +211,77 @@ export default function OwnerDashboardScreen() {
     [isAdminMode, isRestaurantOwnedByCurrentUser],
   );
 
-  useEffect(() => {
+  const refreshPendingPickupCount = useCallback(async () => {
     const restaurantId = getRestaurantId(selectedRestaurant);
     if (!restaurantId) return;
 
-    const refreshPendingPickupCount = async () => {
-      if (isPickupCountRefreshInProgressRef.current) {
-        hasPendingPickupCountRefreshRef.current = true;
-        return;
+    if (isPickupCountRefreshInProgressRef.current) {
+      hasPendingPickupCountRefreshRef.current = true;
+      return;
+    }
+
+    do {
+      hasPendingPickupCountRefreshRef.current = false;
+      isPickupCountRefreshInProgressRef.current = true;
+      try {
+        const count = await getOwnerPendingPickupOrdersCount(restaurantId);
+        setPendingPickupCount(count);
+      } finally {
+        isPickupCountRefreshInProgressRef.current = false;
       }
-
-      do {
-        hasPendingPickupCountRefreshRef.current = false;
-        isPickupCountRefreshInProgressRef.current = true;
-        try {
-          const count = await getOwnerPendingPickupOrdersCount(restaurantId);
-          setPendingPickupCount(count);
-        } finally {
-          isPickupCountRefreshInProgressRef.current = false;
-        }
-      } while (hasPendingPickupCountRefreshRef.current);
-    };
-
-    const schedulePendingPickupRefresh = () => {
-      if (pickupRealtimeTimeoutRef.current) {
-        clearTimeout(pickupRealtimeTimeoutRef.current);
-      }
-      pickupRealtimeTimeoutRef.current = setTimeout(() => {
-        void refreshPendingPickupCount();
-      }, 300);
-    };
-
-    const channel: RealtimeChannel = subscribeToPickupOrdersChanges(
-      () => {
-        schedulePendingPickupRefresh();
-      },
-      { diningSpotId: restaurantId },
-    );
-
-    return () => {
-      if (pickupRealtimeTimeoutRef.current) {
-        clearTimeout(pickupRealtimeTimeoutRef.current);
-        pickupRealtimeTimeoutRef.current = null;
-      }
-      void unsubscribeChannel(channel);
-    };
+    } while (hasPendingPickupCountRefreshRef.current);
   }, [selectedRestaurant]);
+
+  const pickupRealtimeSubscriptions = useMemo(
+    () => {
+      const restaurantId = getRestaurantId(selectedRestaurant);
+      if (!restaurantId) return [];
+      return [
+        {
+          table: "pickup_orders",
+          channelName: "pickup_orders_changes",
+          filter: `dining_spot_id=eq.${restaurantId}`,
+        },
+      ];
+    },
+    [selectedRestaurant],
+  );
+
+  useDomainRealtime({
+    domain: "orders",
+    subscriptions: pickupRealtimeSubscriptions,
+    onRefresh: refreshPendingPickupCount,
+    enabled: pickupRealtimeSubscriptions.length > 0,
+    bufferMs: 300,
+  });
+
+  const salesRealtimeSubscriptions = useMemo(
+    () => {
+      const restaurantId = getRestaurantId(selectedRestaurant);
+      if (!restaurantId) return [];
+      return [
+        {
+          table: "sales_transactions",
+          channelName: "sales_transactions_changes",
+          filter: `dining_spot_id=eq.${restaurantId}`,
+        },
+      ];
+    },
+    [selectedRestaurant],
+  );
+
+  const refreshSalesFromRealtime = useCallback(async () => {
+    if (!selectedRestaurant) return;
+    await loadRestaurantDetails(selectedRestaurant);
+  }, [loadRestaurantDetails, selectedRestaurant]);
+
+  useDomainRealtime({
+    domain: "sales",
+    subscriptions: salesRealtimeSubscriptions,
+    onRefresh: refreshSalesFromRealtime,
+    enabled: salesRealtimeSubscriptions.length > 0,
+    bufferMs: 350,
+  });
 
   const loadRestaurants = useCallback(async () => {
     if (!user) return;

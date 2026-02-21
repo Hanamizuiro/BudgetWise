@@ -15,6 +15,10 @@ import { logger } from "@/utils/logger";
 import { addFavorite, removeFavorite } from "./favoritesService";
 import { isOnline, subscribeToNetworkChanges } from "./networkDetector";
 import { conflictResolver, SyncQueueItem, syncQueue } from "./offlineCache";
+import {
+  getPendingOwnerPickupUpdatesCount,
+  syncPendingOwnerPickupUpdates,
+} from "./ownerPickupService";
 import { createReview, deleteReview, updateReview } from "./reviewsService";
 
 /**
@@ -158,21 +162,29 @@ class NetworkSyncManager {
   async processSyncQueue(): Promise<SyncResult> {
     if (this.isSyncing) {
       logger.log("[SyncManager] Already syncing, skipping");
+      const [queuePending, ownerOutboxPending] = await Promise.all([
+        syncQueue.getPendingCount(),
+        getPendingOwnerPickupUpdatesCount(),
+      ]);
       return {
         success: false,
         processed: 0,
         failed: 0,
-        pending: await syncQueue.getPendingCount(),
+        pending: queuePending + ownerOutboxPending,
       };
     }
 
     if (!isOnline()) {
       logger.log("[SyncManager] Offline, skipping sync");
+      const [queuePending, ownerOutboxPending] = await Promise.all([
+        syncQueue.getPendingCount(),
+        getPendingOwnerPickupUpdatesCount(),
+      ]);
       return {
         success: false,
         processed: 0,
         failed: 0,
-        pending: await syncQueue.getPendingCount(),
+        pending: queuePending + ownerOutboxPending,
       };
     }
 
@@ -182,15 +194,17 @@ class NetworkSyncManager {
     try {
       logger.log("[SyncManager] Starting queue processing");
 
-      const result = await syncQueue.processQueue(
-        this.handleSyncItem.bind(this),
-      );
+      const [result, ownerOutboxResult] = await Promise.all([
+        syncQueue.processQueue(this.handleSyncItem.bind(this)),
+        syncPendingOwnerPickupUpdates(),
+      ]);
 
       this.lastSyncResult = {
-        success: result.failed === 0,
-        processed: result.processed,
-        failed: result.failed,
-        pending: await syncQueue.getPendingCount(),
+        success: result.failed === 0 && ownerOutboxResult.failed === 0,
+        processed: result.processed + ownerOutboxResult.synced,
+        failed: result.failed + ownerOutboxResult.failed,
+        pending:
+          (await syncQueue.getPendingCount()) + ownerOutboxResult.remaining,
       };
 
       // Reset retry count on successful sync
@@ -209,7 +223,9 @@ class NetworkSyncManager {
         success: false,
         processed: 0,
         failed: 1,
-        pending: await syncQueue.getPendingCount(),
+        pending:
+          (await syncQueue.getPendingCount()) +
+          (await getPendingOwnerPickupUpdatesCount()),
       };
 
       // Schedule retry with exponential backoff
@@ -382,11 +398,20 @@ class NetworkSyncManager {
    * Notify all listeners of status change
    */
   private async notifyListeners(): Promise<void> {
-    const [pendingCount, queueStats] = await Promise.all([
+    const [queuePendingCount, queueStats, ownerOutboxPending] = await Promise.all([
       syncQueue.getPendingCount(),
       syncQueue.getStats(),
+      getPendingOwnerPickupUpdatesCount(),
     ]);
+    const pendingCount = queuePendingCount + ownerOutboxPending;
     const conflictCount = conflictResolver.getPendingConflicts().length;
+    const operationsByType: SyncOperationCounts = {
+      ...queueStats.byOperation,
+    };
+    if (ownerOutboxPending > 0) {
+      operationsByType.OWNER_PICKUP_UPDATE =
+        (operationsByType.OWNER_PICKUP_UPDATE || 0) + ownerOutboxPending;
+    }
 
     this.syncListeners.forEach((listener) => {
       try {
@@ -394,7 +419,7 @@ class NetworkSyncManager {
           isSyncing: this.isSyncing,
           pendingCount,
           conflictCount,
-          operationsByType: queueStats.byOperation,
+          operationsByType,
           lastSyncResult: this.lastSyncResult,
         });
       } catch (error) {
@@ -421,7 +446,7 @@ class NetworkSyncManager {
   } {
     return {
       isSyncing: this.isSyncing,
-      pendingCount: syncQueue.getPendingCount(),
+      pendingCount: getPendingOperationsCount(),
       conflictCount: conflictResolver.getPendingConflicts().length,
       lastSyncResult: this.lastSyncResult,
     };
@@ -452,7 +477,11 @@ export function subscribeSyncStatus(listener: SyncStatusListener): () => void {
  * Get the count of pending sync operations
  */
 export async function getPendingOperationsCount(): Promise<number> {
-  return syncQueue.getPendingCount();
+  const [queuePending, ownerOutboxPending] = await Promise.all([
+    syncQueue.getPendingCount(),
+    getPendingOwnerPickupUpdatesCount(),
+  ]);
+  return queuePending + ownerOutboxPending;
 }
 
 export function getPendingConflictCount(): number {

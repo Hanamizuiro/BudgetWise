@@ -11,6 +11,7 @@ import NotificationsSection from "@/components/features/settings/NotificationsSe
 import SchoolEmailVerificationModal from "@/components/features/settings/SchoolEmailVerificationModal";
 import SecuritySection from "@/components/features/settings/SecuritySection";
 import SupportSection from "@/components/features/settings/SupportSection";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ThemedText } from "@/components/ui/ThemedComponents";
@@ -45,11 +46,6 @@ import {
   type SchoolEmailStatus,
   startSchoolEmailVerification,
 } from "@/services/schoolEmailService";
-import {
-  subscribeToSchoolEmailVerificationsChanges,
-  subscribeToUserProfileChanges,
-  unsubscribeChannel,
-} from "@/services/realtimeSync";
 import { getOwnerStatus } from "@/services/spotSubmissionService";
 import { submitSupportMessage } from "@/services/supportService";
 import { useAppSettingsStore } from "@/stores";
@@ -57,7 +53,6 @@ import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
-import { RealtimeChannel } from "@supabase/supabase-js";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
@@ -141,27 +136,26 @@ export default function SettingsScreen() {
     refreshSchoolStatus();
   }, [refreshSchoolStatus]);
 
-  useEffect(() => {
-    if (!user?.id) return;
-
-    const channels: RealtimeChannel[] = [
-      subscribeToUserProfileChanges(user.id, () => {
-        void refreshSchoolStatus();
-      }),
-      subscribeToSchoolEmailVerificationsChanges(
-        () => {
-          void refreshSchoolStatus();
-        },
-        user.id,
-      ),
-    ];
-
-    return () => {
-      channels.forEach((channel) => {
-        void unsubscribeChannel(channel);
-      });
-    };
-  }, [user?.id, refreshSchoolStatus]);
+  useRealtimeRefresh({
+    tables: [],
+    subscriptions: user?.id
+      ? [
+          {
+            table: "users_profiles",
+            channelName: `users_profile_${user.id}`,
+            filter: `id=eq.${user.id}`,
+          },
+          {
+            table: "school_email_verifications",
+            channelName: "school_email_verifications_changes",
+            filter: `user_id=eq.${user.id}`,
+          },
+        ]
+      : [],
+    onRefresh: refreshSchoolStatus,
+    enabled: !!user?.id,
+    debounceMs: 250,
+  });
 
   // Check owner status and collaborations
   const checkOwnerStatus = useCallback(async () => {

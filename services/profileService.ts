@@ -1,5 +1,6 @@
 import { logger } from "@/utils/logger";
 import { sanitizeInput } from "@/utils/security";
+import { optimizeImageForUpload } from "@/utils/imagePipeline";
 import * as ImagePicker from "expo-image-picker";
 import { isOnline } from "./networkDetector";
 import { supabase } from "./supabase";
@@ -19,8 +20,8 @@ export type UserProfile = {
   email: string;
   full_name: string | null;
   avatar_url: string | null;
-  program: string | null;
-  section: string | null;
+  program?: string | null;
+  section?: string | null;
   default_budget: number | null;
   preferences: Record<string, any>;
   created_at: string;
@@ -95,16 +96,17 @@ export const uploadAvatar = async (
   if (offlineError) return { url: null, error: offlineError };
 
   try {
-    const response = await fetch(imageUri);
+    const optimized = await optimizeImageForUpload(imageUri, "avatar");
+
+    const response = await fetch(optimized.uri);
     const blob = await response.blob();
     const arrayBuffer = await new Response(blob).arrayBuffer();
-    const fileExt = imageUri.split(".").pop()?.toLowerCase() || "jpg";
-    const fileName = `${userId}/${Date.now()}.${fileExt}`;
+    const fileName = `${userId}/${Date.now()}.${optimized.extension}`;
 
     const { data: uploadData, error: uploadError } = await supabase.storage
       .from("avatars")
       .upload(fileName, arrayBuffer, {
-        contentType: `image/${fileExt}`,
+        contentType: optimized.mimeType,
         upsert: true,
       });
 

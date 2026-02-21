@@ -287,8 +287,9 @@ const FavoritesScreen: React.FC = () => {
 
   const renderEmptyState = () => (
     <EmptyState
-      icon="heart-outline"
-      title="No Favorites Yet"
+      icon={isOnline ? "heart-outline" : "cloud-offline-outline"}
+      variant={isOnline ? "empty" : "offline"}
+      title={isOnline ? "No Favorites Yet" : "Favorites Offline"}
       description={
         isOnline
           ? "Save spots you love to build your quick-access list."
@@ -298,7 +299,10 @@ const FavoritesScreen: React.FC = () => {
         label: isOnline ? "Explore Food Spots" : "Retry Sync",
         onPress: () =>
           isOnline ? navigateToTab("/(tabs)/map") : refreshFavorites(),
+        icon: isOnline ? "compass-outline" : "refresh-outline",
+        variant: isOnline ? "primary" : "ghost",
       }}
+      compact
     />
   );
 

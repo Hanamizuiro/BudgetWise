@@ -48,12 +48,12 @@ type FavoritesContextType = {
   hasMore: boolean;
   totalCount: number;
   error: string | null;
-  addFavorite: (spot: UnifiedSpot) => Promise<boolean>;
+  addFavorite: (spot: UnifiedSpot | DiningSpot) => Promise<boolean>;
   removeFavorite: (
     spotId: string,
     spotType?: "dining" | "campus_service",
   ) => Promise<boolean>;
-  toggleFavorite: (spot: UnifiedSpot) => Promise<boolean>;
+  toggleFavorite: (spot: UnifiedSpot | DiningSpot) => Promise<boolean>;
   isFavorite: (spotId: string) => boolean;
   refreshFavorites: () => Promise<void>;
   loadMoreFavorites: () => Promise<void>;
@@ -120,8 +120,8 @@ export const FavoritesProvider = ({ children }: FavoritesProviderProps) => {
 
   // Wrap store actions to maintain context API signature
   const addFavorite = useCallback(
-    async (restaurant: DiningSpot): Promise<boolean> => {
-      return storeAddFavorite(restaurant);
+    async (spot: UnifiedSpot | DiningSpot): Promise<boolean> => {
+      return storeAddFavorite(spot);
     },
     [storeAddFavorite],
   );
@@ -134,8 +134,8 @@ export const FavoritesProvider = ({ children }: FavoritesProviderProps) => {
   );
 
   const toggleFavorite = useCallback(
-    async (restaurant: DiningSpot): Promise<boolean> => {
-      return storeToggleFavorite(restaurant);
+    async (spot: UnifiedSpot | DiningSpot): Promise<boolean> => {
+      return storeToggleFavorite(spot);
     },
     [storeToggleFavorite],
   );

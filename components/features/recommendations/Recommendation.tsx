@@ -219,7 +219,6 @@ export default function RecommendationComponent({
         ref={flashListRef}
         data={dataToShow}
         numColumns={isExpanded ? 2 : 1}
-        estimatedItemSize={200}
         renderItem={renderItem}
         keyExtractor={keyExtractor}
         horizontal={!isExpanded}

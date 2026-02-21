@@ -187,7 +187,7 @@ export const convertToGeoJSON = (
         maxPrice: spot.max_price,
         averageRating: spot.average_rating,
         totalReviews: spot.total_reviews,
-        foodCategory: "food_category" in spot ? spot.food_category : null,
+        foodCategory: "food_category" in spot ? (spot.food_category ?? null) : null,
         affordabilityScore: calculateAffordabilityScore(spot.min_price),
         priceTier: getPriceTier(spot.min_price),
         spotType: spot.spot_type || "dining",

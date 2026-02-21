@@ -4,9 +4,15 @@
  * Offline-first with sync when back online
  */
 
+import EmptyState from "@/components/common/EmptyState";
+import { SalesLoggerSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
+import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
+import { AnimatedCard } from "@/components/ui/motion";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
+import { DesignTokens } from "@/constants/designTokens";
+import { useDomainRealtime } from "@/hooks/useDomainRealtime";
 import { checkIsAdmin } from "@/services/adminService";
 import {
   getRestaurantMenuOffline,
@@ -45,21 +51,16 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Dimensions,
   FlatList,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
-    View,
+  useWindowDimensions,
+  View,
 } from "react-native";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { SafeAreaView } from "react-native-safe-area-context";
-
-const { width: SCREEN_WIDTH } = Dimensions.get("window");
-const GRID_PADDING = 16;
-const GRID_GAP = 10;
-const GRID_ITEM_SIZE = (SCREEN_WIDTH - GRID_PADDING * 2 - GRID_GAP * 2) / 3; // 3 columns with gaps
 
 interface CartItem extends SaleItem {
   id: string;
@@ -71,8 +72,20 @@ type RestaurantData = SpotSubmission | DiningSpot;
 export default function SalesLoggerScreen() {
   const { user } = useAuth();
   const { theme } = useTheme();
-  const styles = useMemo(() => createStyles(theme), [theme]);
+  const { width } = useWindowDimensions();
   const colors = theme.colors;
+  const isCompact = width <= DesignTokens.density.compactWidth;
+  const numColumns = isCompact ? 2 : 3;
+  const gridPadding = DesignTokens.spacing.base;
+  const gridGap = isCompact ? DesignTokens.spacing.sm : DesignTokens.spacing.sm + 2;
+  const gridItemSize = useMemo(
+    () => (width - gridPadding * 2 - gridGap * (numColumns - 1)) / numColumns,
+    [gridGap, gridPadding, numColumns, width],
+  );
+  const styles = useMemo(
+    () => createStyles(theme, gridItemSize, isCompact),
+    [theme, gridItemSize, isCompact],
+  );
   const router = useRouter();
   const params = useLocalSearchParams<{
     adminMode?: string;
@@ -95,6 +108,8 @@ export default function SalesLoggerScreen() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [isNetworkOnline, setIsNetworkOnline] = useState(isOnline());
   const [isCompletingSale, setIsCompletingSale] = useState(false);
+  const isRealtimeRefreshInProgressRef = React.useRef(false);
+  const hasPendingRealtimeRefreshRef = React.useRef(false);
 
   // Calculate cart total
   const cartTotal = useMemo(() => {
@@ -302,6 +317,53 @@ export default function SalesLoggerScreen() {
     return () => unsubscribe();
   }, [pendingSalesCount, handleSyncOfflineSales]);
 
+  const refreshFromRealtime = useCallback(async () => {
+    const restaurantId = getRestaurantId(restaurant);
+    if (!restaurantId) return;
+
+    if (isRealtimeRefreshInProgressRef.current) {
+      hasPendingRealtimeRefreshRef.current = true;
+      return;
+    }
+
+    do {
+      hasPendingRealtimeRefreshRef.current = false;
+      isRealtimeRefreshInProgressRef.current = true;
+
+      const [summary, offlineSales] = await Promise.all([
+        getTodaySummary(restaurantId),
+        getOfflineSales(restaurantId),
+      ]);
+      setTodaySummary(summary);
+      setPendingSalesCount(offlineSales.filter((s) => !s.synced).length);
+
+      isRealtimeRefreshInProgressRef.current = false;
+    } while (hasPendingRealtimeRefreshRef.current);
+  }, [restaurant]);
+
+  const salesRealtimeSubscriptions = useMemo(
+    () => {
+      const restaurantId = getRestaurantId(restaurant);
+      if (!restaurantId) return [];
+      return [
+        {
+          table: "sales_transactions",
+          channelName: "sales_transactions_changes",
+          filter: `dining_spot_id=eq.${restaurantId}`,
+        },
+      ];
+    },
+    [restaurant],
+  );
+
+  useDomainRealtime({
+    domain: "sales",
+    subscriptions: salesRealtimeSubscriptions,
+    onRefresh: refreshFromRealtime,
+    enabled: salesRealtimeSubscriptions.length > 0,
+    bufferMs: 350,
+  });
+
   // Add item to cart
   const handleAddItem = (item: MenuItem) => {
     haptics.light();
@@ -456,12 +518,13 @@ export default function SalesLoggerScreen() {
   };
 
   // Render menu item
-  const renderMenuItem = ({ item }: { item: MenuItem }) => {
+  const renderMenuItem = ({ item, index }: { item: MenuItem; index: number }) => {
     const cartItem = cart.find((c) => c.menuItemId === item.id);
     const quantity = cartItem?.quantity || 0;
 
     return (
-      <View
+      <AnimatedCard
+        delayIndex={index % numColumns}
         style={[
           styles.menuItem,
           {
@@ -509,7 +572,7 @@ export default function SalesLoggerScreen() {
                 },
               ]}
               onPress={() => cartItem && handleRemoveItem(cartItem.id)}
-              >
+            >
               <Ionicons name="remove" size={18} color={colors.error} />
             </SimplePressable>
           )}
@@ -521,29 +584,21 @@ export default function SalesLoggerScreen() {
                 backgroundColor: colors.primary + "15",
                 borderColor: colors.primary,
               },
-            ]}
-            onPress={() => handleAddItem(item)}
+              ]}
+              onPress={() => handleAddItem(item)}
             >
             <Ionicons name="add" size={18} color={colors.primary} />
           </SimplePressable>
         </View>
-      </View>
+      </AnimatedCard>
     );
   };
 
   if (isLoading) {
     return (
-      <View
-        style={[
-          styles.loadingContainer,
-          { backgroundColor: colors.background },
-        ]}
-      >
-        <ActivityIndicator size="large" color={colors.primary} />
-        <ThemedText variant="body" style={{ marginTop: 16 }}>
-          Loading...
-        </ThemedText>
-      </View>
+      <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+        <SalesLoggerSkeleton />
+      </SafeAreaView>
     );
   }
 
@@ -603,6 +658,9 @@ export default function SalesLoggerScreen() {
             </SimplePressable>
           )}
         </View>
+      </View>
+      <View style={styles.syncStatusWrap}>
+        <DomainSyncStatus domain="sales" />
       </View>
 
       {/* Today's Summary Strip */}
@@ -714,10 +772,11 @@ export default function SalesLoggerScreen() {
 
       {/* Menu Grid */}
       <FlatList
+        key={`sales-grid-${numColumns}`}
         data={currentCategoryItems}
         renderItem={renderMenuItem}
         keyExtractor={(item) => item.id}
-        numColumns={3}
+        numColumns={numColumns}
         contentContainerStyle={styles.menuGrid}
         columnWrapperStyle={styles.menuRow}
         refreshControl={
@@ -731,20 +790,17 @@ export default function SalesLoggerScreen() {
           />
         }
         ListEmptyComponent={
-          <View style={styles.emptyMenu}>
-            <Ionicons
-              name="restaurant-outline"
-              size={48}
-              color={colors.textSecondary}
-            />
-            <ThemedText
-              variant="body"
-              color="secondary"
-              style={{ marginTop: 12 }}
-            >
-              No menu items found
-            </ThemedText>
-          </View>
+          <EmptyState
+            variant={isNetworkOnline ? "empty" : "offline"}
+            icon="restaurant-outline"
+            title="No menu items found"
+            description={
+              isNetworkOnline
+                ? "Add menu items to start logging sales."
+                : "You're offline and this stall has no cached menu yet."
+            }
+            compact
+          />
         }
         {...FLATLIST_CONFIG}
       />
@@ -881,7 +937,11 @@ export default function SalesLoggerScreen() {
   );
 }
 
-const createStyles = (theme: { colors: Record<string, string> }) =>
+const createStyles = (
+  theme: { colors: Record<string, string>; shadows?: Record<string, object> },
+  gridItemSize: number,
+  isCompact: boolean,
+) =>
   StyleSheet.create({
     container: { flex: 1 },
     loadingContainer: {
@@ -892,9 +952,13 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
     header: {
       flexDirection: "row",
       alignItems: "center",
-      paddingHorizontal: 16,
-      paddingVertical: 12,
+      paddingHorizontal: DesignTokens.spacing.base,
+      paddingVertical: DesignTokens.spacing.sm + 4,
       borderBottomWidth: 1,
+    },
+    syncStatusWrap: {
+      paddingHorizontal: DesignTokens.spacing.base,
+      paddingTop: DesignTokens.spacing.xs + 2,
     },
     backButton: { padding: 4 },
     headerContent: { flex: 1, alignItems: "center" },
@@ -921,15 +985,11 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
       flexDirection: "row",
       alignItems: "center",
       paddingHorizontal: 16,
-      paddingVertical: 14,
-      marginHorizontal: 16,
-      marginTop: 12,
-      borderRadius: 12,
-      elevation: 2,
-      shadowColor: theme.colors.shadow,
-      shadowOffset: { width: 0, height: 1 },
-      shadowOpacity: 0.1,
-      shadowRadius: 2,
+      paddingVertical: DesignTokens.spacing.md,
+      marginHorizontal: DesignTokens.spacing.base,
+      marginTop: DesignTokens.spacing.sm + 4,
+      borderRadius: DesignTokens.radius.lg,
+      ...(theme.shadows?.sm || {}),
     },
     summaryItem: { flex: 1, alignItems: "center" },
     summaryDivider: {
@@ -940,38 +1000,40 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
     categoryTabs: {
       flexGrow: 0,
       flexShrink: 0,
-      marginTop: 12,
+      marginTop: DesignTokens.spacing.sm + 4,
       marginBottom: 8,
     },
     categoryTabsContent: {
-      paddingHorizontal: 16,
+      paddingHorizontal: DesignTokens.spacing.base,
       paddingVertical: 8,
-      gap: 10,
+      gap: DesignTokens.spacing.sm + 2,
     },
     categoryTab: {
-      paddingHorizontal: 18,
-      paddingVertical: 10,
-      borderRadius: 22,
+      paddingHorizontal: isCompact ? DesignTokens.spacing.md : DesignTokens.spacing.lg,
+      paddingVertical: DesignTokens.spacing.sm + 2,
+      borderRadius: DesignTokens.radius.full,
       borderWidth: 1,
     },
     menuGrid: {
-      padding: GRID_PADDING,
+      padding: DesignTokens.spacing.base,
       paddingTop: 8,
       paddingBottom: 220,
     },
-    menuRow: { gap: GRID_GAP, marginBottom: GRID_GAP },
+    menuRow: {
+      gap: isCompact ? DesignTokens.spacing.sm : DesignTokens.spacing.sm + 2,
+      marginBottom: isCompact ? DesignTokens.spacing.sm : DesignTokens.spacing.sm + 2,
+    },
     menuItem: {
-      width: GRID_ITEM_SIZE,
+      width: gridItemSize,
       aspectRatio: 1,
-      borderRadius: 14,
-      padding: 10,
+      borderRadius: DesignTokens.radius.lg,
+      padding: isCompact ? DesignTokens.spacing.sm : DesignTokens.spacing.sm + 2,
       paddingBottom: 8,
       position: "relative",
-      elevation: 2,
-      shadowColor: theme.colors.shadow,
-      shadowOffset: { width: 0, height: 1 },
-      shadowOpacity: 0.08,
-      shadowRadius: 3,
+      minHeight: isCompact
+        ? DesignTokens.density.compactCardMinHeight
+        : DesignTokens.density.comfyCardMinHeight,
+      ...(theme.shadows?.sm || {}),
     },
     menuItemContent: {
       flex: 1,
@@ -983,7 +1045,9 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
       textAlign: "center",
       marginBottom: 4,
       lineHeight: 16,
-      fontSize: 12,
+      fontSize: isCompact
+        ? DesignTokens.typography.fontSize.xs
+        : DesignTokens.typography.fontSize.sm,
     },
     menuItemControls: {
       flexDirection: "row",
@@ -1034,17 +1098,13 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
       bottom: 0,
       left: 0,
       right: 0,
-      paddingHorizontal: 16,
-      paddingTop: 16,
-      paddingBottom: 24,
+      paddingHorizontal: DesignTokens.spacing.base,
+      paddingTop: DesignTokens.spacing.base,
+      paddingBottom: DesignTokens.spacing.xl,
       borderTopWidth: 1,
-      borderTopLeftRadius: 20,
-      borderTopRightRadius: 20,
-      elevation: 10,
-      shadowColor: theme.colors.shadow,
-      shadowOffset: { width: 0, height: -4 },
-      shadowOpacity: 0.15,
-      shadowRadius: 8,
+      borderTopLeftRadius: DesignTokens.radius.xl,
+      borderTopRightRadius: DesignTokens.radius.xl,
+      ...(theme.shadows?.xl || {}),
     },
     cartHeader: {
       flexDirection: "row",
@@ -1082,15 +1142,11 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      paddingHorizontal: 24,
-      paddingVertical: 18,
-      borderRadius: 14,
+      paddingHorizontal: DesignTokens.spacing.xl,
+      paddingVertical: DesignTokens.spacing.base + 2,
+      borderRadius: DesignTokens.radius.lg,
       marginTop: 4,
-      elevation: 2,
-      shadowColor: theme.colors.shadow,
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.15,
-      shadowRadius: 3,
+      ...(theme.shadows?.md || {}),
     },
   });
 

@@ -1,11 +1,15 @@
+import EmptyState from "@/components/common/EmptyState";
 import VisitFeedbackInsights from "@/components/features/dashboard/VisitFeedbackInsights";
+import { SalesHistorySkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
+import { AnimatedCard } from "@/components/ui/motion";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
+import { DesignTokens } from "@/constants/designTokens";
 import { useAuth } from "@/contexts/AuthContext";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { checkIsAdmin } from "@/services/adminService";
 import {
-  subscribeToVisitFeedbackChanges,
-  unsubscribeChannel,
+  type RealtimePayload,
 } from "@/services/realtimeSync";
 import {
   DiningSpot,
@@ -29,10 +33,10 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
   RefreshControl,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
@@ -58,6 +62,8 @@ const EMPTY_VISIT_SUMMARY: VisitFeedbackSummary = {
 export default function VisitFeedbackScreen() {
   const { user } = useAuth();
   const { theme } = useTheme();
+  const { width } = useWindowDimensions();
+  const isCompact = width <= DesignTokens.density.compactWidth;
   const colors = theme.colors;
   const router = useRouter();
   const { showAlert, AlertComponent } = useCustomAlert();
@@ -175,35 +181,38 @@ export default function VisitFeedbackScreen() {
     loadData();
   }, [loadData]);
 
-  useEffect(() => {
-    const restaurantId = getRestaurantId(restaurant);
-    if (!restaurantId) return;
-
-    const channel = subscribeToVisitFeedbackChanges((payload) => {
+  const shouldRefreshFeedback = useCallback(
+    (payload: RealtimePayload) => {
+      const restaurantId = getRestaurantId(restaurant);
+      if (!restaurantId) return false;
       const row = (payload.new || payload.old) as
         | { dining_spot_id?: string | null }
         | null;
-      if (!row?.dining_spot_id || row.dining_spot_id !== restaurantId) return;
-      loadFeedback(restaurantId);
-    });
+      return !!row?.dining_spot_id && row.dining_spot_id === restaurantId;
+    },
+    [restaurant],
+  );
 
-    return () => {
-      unsubscribeChannel(channel);
-    };
-  }, [restaurant, loadFeedback]);
+  useRealtimeRefresh({
+    tables: [],
+    enabled: !!getRestaurantId(restaurant),
+    debounceMs: 220,
+    subscriptions: [{ table: "visit_feedback" }],
+    shouldRefresh: shouldRefreshFeedback,
+    onRefresh: () => {
+      const restaurantId = getRestaurantId(restaurant);
+      if (!restaurantId) return;
+      void loadFeedback(restaurantId);
+    },
+  });
 
-  const styles = useMemo(() => createStyles(theme), [theme]);
+  const styles = useMemo(() => createStyles(theme, isCompact), [theme, isCompact]);
 
   if (isLoading) {
     return (
       <SafeAreaView style={styles.container}>
         {AlertComponent}
-        <View style={styles.centered}>
-          <ActivityIndicator size="large" color={colors.primary} />
-          <ThemedText variant="body" color="secondary" style={{ marginTop: 12 }}>
-            Loading visit feedback...
-          </ThemedText>
-        </View>
+        <SalesHistorySkeleton />
       </SafeAreaView>
     );
   }
@@ -244,13 +253,37 @@ export default function VisitFeedbackScreen() {
           />
         }
       >
-        <VisitFeedbackInsights summary={summary} recent={recent} />
+        {summary.totalResponses === 0 ? (
+          <EmptyState
+            variant="empty"
+            icon="chatbubble-ellipses-outline"
+            title="No visit feedback yet"
+            description="Responses will appear here once customers submit visit surveys."
+            action={{
+              label: "Refresh",
+              onPress: () => {
+                setIsRefreshing(true);
+                void loadData();
+              },
+              icon: "refresh",
+              variant: "ghost",
+            }}
+            compact
+          />
+        ) : (
+          <AnimatedCard style={styles.insightsCard}>
+            <VisitFeedbackInsights summary={summary} recent={recent} />
+          </AnimatedCard>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-const createStyles = (theme: { colors: Record<string, string> }) =>
+const createStyles = (
+  theme: { colors: Record<string, string>; shadows?: Record<string, object> },
+  isCompact: boolean,
+) =>
   StyleSheet.create({
     container: {
       flex: 1,
@@ -265,16 +298,16 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
     header: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 12,
-      paddingHorizontal: 16,
-      paddingBottom: 12,
+      gap: DesignTokens.spacing.sm + 4,
+      paddingHorizontal: DesignTokens.spacing.base,
+      paddingBottom: DesignTokens.spacing.sm + 4,
       borderBottomWidth: 1,
       borderBottomColor: theme.colors.border,
     },
     backButton: {
       width: 40,
       height: 40,
-      borderRadius: 12,
+      borderRadius: DesignTokens.radius.md,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -282,7 +315,12 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
       flex: 1,
     },
     contentContainer: {
-      padding: 16,
-      paddingBottom: 24,
+      padding: isCompact ? DesignTokens.spacing.md : DesignTokens.spacing.base,
+      paddingBottom: DesignTokens.spacing.xl,
+    },
+    insightsCard: {
+      borderRadius: DesignTokens.radius.xl,
+      overflow: "hidden",
+      ...(theme.shadows?.sm || {}),
     },
   });

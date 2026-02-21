@@ -7,6 +7,7 @@
 import { NotificationItemSkeleton } from "@/components/common/SkeletonLoader";
 import FeatureSyncBadge from "@/components/features/offline/FeatureSyncBadge";
 import { useAuth } from "@/contexts/AuthContext";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { useRenderProfiler } from "@/hooks/useRenderProfiler";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
@@ -17,15 +18,13 @@ import {
   UserNotification,
 } from "@/services/notificationService";
 import {
-  subscribeToUserNotifications,
-  unsubscribeChannel,
+  type RealtimePayload,
 } from "@/services/realtimeSync";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
-import { RealtimeChannel } from "@supabase/supabase-js";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -51,9 +50,6 @@ export default function NotificationsScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [activeFilter, setActiveFilter] = useState<NotificationFilter>("all");
   const [isMarkAllReadInProgress, setIsMarkAllReadInProgress] = useState(false);
-  const realtimeReloadTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  );
   const isNotificationLoadInProgressRef = useRef(false);
   const hasPendingNotificationLoadRef = useRef(false);
 
@@ -145,30 +141,14 @@ export default function NotificationsScreen() {
     isNotificationLoadInProgressRef.current = false;
   }, [user?.id]);
 
-  const scheduleNotificationsReload = useCallback(
-    (delayMs = 500) => {
-      if (realtimeReloadTimeoutRef.current) {
-        clearTimeout(realtimeReloadTimeoutRef.current);
-      }
-      realtimeReloadTimeoutRef.current = setTimeout(() => {
-        realtimeReloadTimeoutRef.current = null;
-        loadNotifications();
-      }, delayMs);
-    },
-    [loadNotifications],
-  );
-
   const { isRefreshing, handleRefresh } = usePullToRefresh(loadNotifications);
 
   useEffect(() => {
     loadNotifications();
   }, [loadNotifications]);
 
-  useEffect(() => {
-    if (!user?.id) return;
-
-    let channel: RealtimeChannel | null = null;
-    channel = subscribeToUserNotifications(user.id, (payload) => {
+  const onNotificationRealtimeEvent = useCallback(
+    (payload: RealtimePayload) => {
       if (payload.eventType === "INSERT") {
         const nextNotification = mapRealtimeNotification(
           payload.new as Record<string, unknown> | null,
@@ -200,20 +180,22 @@ export default function NotificationsScreen() {
           setNotifications((prev) => prev.filter((item) => item.id !== deletedId));
         }
       }
+    },
+    [mapRealtimeNotification],
+  );
 
-      scheduleNotificationsReload();
-    });
-
-    return () => {
-      if (realtimeReloadTimeoutRef.current) {
-        clearTimeout(realtimeReloadTimeoutRef.current);
-        realtimeReloadTimeoutRef.current = null;
-      }
-      if (channel) {
-        unsubscribeChannel(channel);
-      }
-    };
-  }, [mapRealtimeNotification, scheduleNotificationsReload, user?.id]);
+  useRealtimeRefresh({
+    tables: [],
+    enabled: !!user?.id,
+    debounceMs: 500,
+    subscriptions: user?.id
+      ? [{ table: "user_notifications", filter: `user_id=eq.${user.id}` }]
+      : [],
+    onEvent: onNotificationRealtimeEvent,
+    onRefresh: () => {
+      void loadNotifications();
+    },
+  });
 
   const handleNotificationPress = useCallback(async (notification: UserNotification) => {
     haptics.light();

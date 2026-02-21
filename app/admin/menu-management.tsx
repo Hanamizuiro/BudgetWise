@@ -1,8 +1,12 @@
+import EmptyState from "@/components/common/EmptyState";
+import { MenuManagementSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
+import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
+import { AnimatedCard } from "@/components/ui/motion";
 import VariantManager from "@/components/features/admin/VariantManager";
-import FeatureSyncBadge from "@/components/features/offline/FeatureSyncBadge";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { useDomainRealtime } from "@/hooks/useDomainRealtime";
 import {
   createMenuCategory,
   createMenuItem,
@@ -23,10 +27,7 @@ import {
   parseServingSizeToGrams,
 } from "@/services/nutritionService";
 import {
-  subscribeToMenuCategoriesChanges,
-  subscribeToMenuItemsChanges,
-  subscribeToMenuItemVariantsChanges,
-  unsubscribeChannel,
+  type RealtimePayload,
 } from "@/services/realtimeSync";
 import { DiningSpot, getOwnedRestaurants } from "@/services/restaurantService";
 import {
@@ -45,7 +46,6 @@ import {
   validateRequired,
 } from "@/utils/validation";
 import { Ionicons } from "@expo/vector-icons";
-import { RealtimeChannel } from "@supabase/supabase-js";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, {
   memo,
@@ -82,7 +82,7 @@ function useStableCallback<Args extends unknown[], ReturnValue>(
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
+  loadingContainer: { flex: 1, justifyContent: "flex-start", alignItems: "stretch" },
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -897,10 +897,6 @@ export default function MenuManagementScreen() {
   >(new Set());
 
   // Real-time sync refs
-  const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
-  const menuRefreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  );
   const isMenuRefreshInProgressRef = useRef(false);
   const hasPendingMenuRefreshRef = useRef(false);
 
@@ -1063,67 +1059,46 @@ export default function MenuManagementScreen() {
     setBulkTargetSectionId("");
   }, [selectedRestaurant?.id]);
 
-  // Real-time synchronization: Refresh menu when changes detected
-  useEffect(() => {
-    if (!selectedRestaurant) return;
-
-    logger.log("[MenuManagement] Setting up real-time subscriptions");
-
-    const scheduleRealtimeMenuRefresh = () => {
-      if (menuRefreshTimeoutRef.current) {
-        clearTimeout(menuRefreshTimeoutRef.current);
-      }
-      menuRefreshTimeoutRef.current = setTimeout(() => {
-        void runLoadMenu(selectedRestaurant);
-      }, 300);
-    };
-
-    // Subscribe to menu items changes
-    const menuItemsChannel = subscribeToMenuItemsChanges((payload) => {
+  const onMenuRealtimeEvent = useCallback((payload: RealtimePayload) => {
+    if (payload.table === "menu_items") {
       logger.log(
         "[MenuManagement] Menu item changed, refreshing menu:",
         payload.eventType,
       );
-      scheduleRealtimeMenuRefresh();
-    });
-
-    // Subscribe to menu categories changes
-    const categoriesChannel = subscribeToMenuCategoriesChanges((payload) => {
+      return;
+    }
+    if (payload.table === "menu_sections") {
       logger.log(
         "[MenuManagement] Menu category changed, refreshing menu:",
         payload.eventType,
       );
-      scheduleRealtimeMenuRefresh();
-    });
-
-    // Subscribe to menu item variants changes
-    const variantsChannel = subscribeToMenuItemVariantsChanges((payload) => {
+      return;
+    }
+    if (payload.table === "menu_item_variants") {
       logger.log(
         "[MenuManagement] Menu item variant changed, refreshing menu:",
         payload.eventType,
       );
-      scheduleRealtimeMenuRefresh();
-    });
+    }
+  }, []);
 
-    realtimeChannelsRef.current = [
-      menuItemsChannel,
-      categoriesChannel,
-      variantsChannel,
-    ];
-
-    // Cleanup subscriptions
-    return () => {
-      logger.log("[MenuManagement] Cleaning up real-time subscriptions");
-      if (menuRefreshTimeoutRef.current) {
-        clearTimeout(menuRefreshTimeoutRef.current);
-        menuRefreshTimeoutRef.current = null;
-      }
-      realtimeChannelsRef.current.forEach((channel) => {
-        unsubscribeChannel(channel);
-      });
-      realtimeChannelsRef.current = [];
-    };
-  }, [runLoadMenu, selectedRestaurant]);
+  useDomainRealtime({
+    domain: "menu",
+    enabled: !!selectedRestaurant,
+    bufferMs: 300,
+    subscriptions: selectedRestaurant
+      ? [
+          { table: "menu_items", filter: `dining_spot_id=eq.${selectedRestaurant.id}` },
+          { table: "menu_sections", filter: `dining_spot_id=eq.${selectedRestaurant.id}` },
+          { table: "menu_item_variants" },
+        ]
+      : [],
+    onEvent: onMenuRealtimeEvent,
+    onRefresh: () => {
+      if (!selectedRestaurant) return;
+      void runLoadMenu(selectedRestaurant);
+    },
+  });
 
   // ========================================================================
   // Section Management
@@ -2291,7 +2266,7 @@ export default function MenuManagementScreen() {
           { backgroundColor: theme.colors.background },
         ]}
       >
-        <ActivityIndicator size="large" color={theme.colors.primary} />
+        <MenuManagementSkeleton />
       </View>
     );
   }
@@ -2354,86 +2329,58 @@ export default function MenuManagementScreen() {
 
             {/* Show error message if no restaurants found */}
             {loadError && restaurants.length === 0 ? (
-              <View
-                style={[
-                  styles.emptyState,
-                  { backgroundColor: theme.colors.surface },
-                ]}
-              >
-                <Ionicons
-                  name="alert-circle-outline"
-                  size={48}
-                  color={theme.colors.warning}
-                />
-                <ThemedText
-                  variant="body"
-                  style={{ marginTop: 12, textAlign: "center" }}
-                >
-                  {loadError}
-                </ThemedText>
-                <SimplePressable
-                  style={[
-                    styles.retryButton,
-                    { backgroundColor: theme.colors.primary },
-                  ]}
-                  onPress={loadRestaurants}
-                >
-                  <Ionicons
-                    name="refresh"
-                    size={18}
-                    color={theme.colors.textInverse}
-                  />
-                  <Text
-                    style={{
-                      color: theme.colors.textInverse,
-                      marginLeft: 8,
-                      fontWeight: "600",
-                    }}
-                  >
-                    Retry
-                  </Text>
-                </SimplePressable>
-              </View>
+              <EmptyState
+                variant="error"
+                icon="alert-circle-outline"
+                title="Could not load restaurants"
+                description={loadError}
+                action={{
+                  label: "Retry",
+                  onPress: loadRestaurants,
+                  icon: "refresh",
+                }}
+              />
             ) : null}
 
-            {restaurants.map((restaurant) => (
-              <SimplePressable
-                key={restaurant.id}
-                style={[
-                  styles.restaurantCard,
-                  {
-                    backgroundColor: theme.colors.surface,
-                    ...theme.shadows.sm,
-                  },
-                ]}
-                onPress={() => handleSelectRestaurant(restaurant)}
-              >
-                <View style={styles.restaurantInfo}>
-                  <Text
-                    style={[
-                      styles.restaurantName,
-                      { color: theme.colors.text },
-                    ]}
-                  >
-                    {restaurant.name}
-                  </Text>
-                  {restaurant.food_category ? (
+            {restaurants.map((restaurant, index) => (
+              <AnimatedCard key={restaurant.id} delayIndex={index % 6}>
+                <SimplePressable
+                  style={[
+                    styles.restaurantCard,
+                    {
+                      backgroundColor: theme.colors.surface,
+                      ...theme.shadows.sm,
+                    },
+                  ]}
+                  onPress={() => handleSelectRestaurant(restaurant)}
+                >
+                  <View style={styles.restaurantInfo}>
                     <Text
                       style={[
-                        styles.restaurantCategory,
-                        { color: theme.colors.textSecondary },
+                        styles.restaurantName,
+                        { color: theme.colors.text },
                       ]}
                     >
-                      {restaurant.food_category}
+                      {restaurant.name}
                     </Text>
-                  ) : null}
-                </View>
-                <Ionicons
-                  name="chevron-forward"
-                  size={24}
-                  color={theme.colors.textSecondary}
-                />
-              </SimplePressable>
+                    {restaurant.food_category ? (
+                      <Text
+                        style={[
+                          styles.restaurantCategory,
+                          { color: theme.colors.textSecondary },
+                        ]}
+                      >
+                        {restaurant.food_category}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Ionicons
+                    name="chevron-forward"
+                    size={24}
+                    color={theme.colors.textSecondary}
+                  />
+                </SimplePressable>
+              </AnimatedCard>
             ))}
           </View>
         </ScrollView>
@@ -2477,10 +2424,7 @@ export default function MenuManagementScreen() {
                 {isBulkMode ? ` • ${selectedItemIds.size} selected` : ""}
               </Text>
               <View style={styles.selectedStatusRow}>
-                <FeatureSyncBadge
-                  label="Menu"
-                  trackedOperations={["UPDATE_MENU_ITEM"]}
-                />
+                <DomainSyncStatus domain="menu" />
               </View>
             </View>
             <View style={styles.sectionActions}>
@@ -2572,7 +2516,7 @@ export default function MenuManagementScreen() {
 
           {isLoadingMenu ? (
             <View style={styles.loadingContainer}>
-              <ActivityIndicator size="large" color={theme.colors.primary} />
+              <MenuManagementSkeleton />
             </View>
           ) : (
             <ScrollView
@@ -2588,30 +2532,13 @@ export default function MenuManagementScreen() {
               }
             >
               {menu.length === 0 ? (
-                <View style={styles.emptyState}>
-                  <Ionicons
-                    name="restaurant-outline"
-                    size={64}
-                    color={theme.colors.border}
-                  />
-                  <Text
-                    style={[
-                      styles.emptyText,
-                      { color: theme.colors.textSecondary },
-                    ]}
-                  >
-                    No menu sections yet
-                  </Text>
-                  <Text
-                    style={[
-                      styles.emptySubtext,
-                      { color: theme.colors.textSecondary },
-                    ]}
-                  >
-                    Tap the &quot;+ Section&quot; button to add your first menu
-                    section
-                  </Text>
-                </View>
+                <EmptyState
+                  variant="empty"
+                  icon="restaurant-outline"
+                  title="No menu sections yet"
+                  description='Tap the "Section" button to add your first menu section.'
+                  compact
+                />
               ) : (
                 menu.map((section, index) => (
                   <MenuSectionRow

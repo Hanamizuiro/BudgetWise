@@ -2,7 +2,7 @@ import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
-import { compressImage } from "@/utils/imageCompression";
+import { optimizeImageForUpload } from "@/utils/imagePipeline";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
@@ -49,15 +49,14 @@ export function ImageUploadSection({
       if (!result.canceled && result.assets[0]) {
         setIsUploadingImage(true);
         try {
-          const compressedUri = await compressImage(result.assets[0].uri, {
-            maxWidth: 1200,
-            maxHeight: 800,
-            quality: 0.8,
-          });
-          setLocalImageUri(compressedUri);
+          const optimized = await optimizeImageForUpload(
+            result.assets[0].uri,
+            "spot",
+          );
+          setLocalImageUri(optimized.uri);
           showToast({ message: "Image selected", type: "success" });
         } catch (error) {
-          logger.error("[ImageUpload] Error compressing image:", error);
+          logger.error("[ImageUpload] Error optimizing image:", error);
           setLocalImageUri(result.assets[0].uri);
         } finally {
           setIsUploadingImage(false);

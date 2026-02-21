@@ -1,6 +1,10 @@
+import EmptyState from "@/components/common/EmptyState";
+import { AdminListSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
+import { AnimatedCard } from "@/components/ui/motion";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { DesignTokens } from "@/constants/designTokens";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { getAuditLogs } from "@/services/adminService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
@@ -10,7 +14,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
   FlatList,
   RefreshControl,
   StyleSheet,
@@ -310,9 +313,7 @@ export default function AuditLogsScreen() {
           </ThemedText>
           <View style={styles.backButton} />
         </View>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-        </View>
+        <AdminListSkeleton />
         {AlertComponent}
       </SafeAreaView>
     );
@@ -355,35 +356,27 @@ export default function AuditLogsScreen() {
       </View>
 
       {logs.length === 0 ? (
-        <View style={styles.emptyContainer}>
-          <Ionicons
-            name="document-text-outline"
-            size={80}
-            color={theme.colors.textSecondary}
-          />
-          <ThemedText
-            variant="title"
-            weight="semiBold"
-            style={styles.emptyTitle}
-          >
-            No Audit Logs
-          </ThemedText>
-          <Text
-            style={[styles.emptyText, { color: theme.colors.textSecondary }]}
-          >
-            Admin actions will appear here when performed
-          </Text>
-        </View>
+        <EmptyState
+          variant="empty"
+          icon="document-text-outline"
+          title="No audit logs"
+          description="Admin actions will appear here when performed."
+          compact
+        />
       ) : (
         <FlatList
           data={groupedLogs}
           renderItem={({ item: section }) => (
             <View>
               {renderSectionHeader({ section })}
-              {section.data.map((log) => (
-                <View key={log.id} style={styles.logItemContainer}>
+              {section.data.map((log, index) => (
+                <AnimatedCard
+                  key={log.id}
+                  delayIndex={index % 5}
+                  style={styles.logItemContainer}
+                >
                   {renderLogItem({ item: log })}
-                </View>
+                </AnimatedCard>
               ))}
             </View>
           )}
@@ -411,59 +404,86 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: DesignTokens.spacing.base,
+    paddingVertical: DesignTokens.spacing.md,
   },
   backButton: {
-    width: 40,
-    height: 40,
+    width: DesignTokens.spacing["2xl"] + DesignTokens.spacing.xs,
+    height: DesignTokens.spacing["2xl"] + DesignTokens.spacing.xs,
     alignItems: "center",
     justifyContent: "center",
   },
   loadingContainer: { flex: 1, alignItems: "center", justifyContent: "center" },
   statsBar: {
     flexDirection: "row",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: DesignTokens.spacing.base,
+    paddingVertical: DesignTokens.spacing.md,
     justifyContent: "center",
   },
-  statItem: { alignItems: "center", paddingHorizontal: 20 },
-  statValue: { fontSize: 24, fontWeight: "bold" },
-  statLabel: { fontSize: 12, marginTop: 4 },
-  listContent: { padding: 16 },
-  sectionHeader: { paddingVertical: 8, paddingHorizontal: 4, marginBottom: 8 },
-  sectionTitle: { fontSize: 16, fontWeight: "bold" },
-  logItemContainer: { marginBottom: 8 },
-  logCard: { borderRadius: 12, padding: 16 },
-  logHeader: { flexDirection: "row", alignItems: "center", marginBottom: 12 },
+  statItem: { alignItems: "center", paddingHorizontal: DesignTokens.spacing.lg },
+  statValue: { fontSize: DesignTokens.typography.fontSize["2xl"], fontWeight: "bold" },
+  statLabel: {
+    fontSize: DesignTokens.typography.fontSize.xs,
+    marginTop: DesignTokens.spacing.xs,
+  },
+  listContent: { padding: DesignTokens.spacing.base },
+  sectionHeader: {
+    paddingVertical: DesignTokens.spacing.sm,
+    paddingHorizontal: DesignTokens.spacing.xs,
+    marginBottom: DesignTokens.spacing.sm,
+  },
+  sectionTitle: { fontSize: DesignTokens.typography.fontSize.base, fontWeight: "bold" },
+  logItemContainer: { marginBottom: DesignTokens.spacing.sm },
+  logCard: {
+    borderRadius: DesignTokens.radius.md,
+    padding: DesignTokens.spacing.base,
+  },
+  logHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: DesignTokens.spacing.md,
+  },
   actionIconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: DesignTokens.spacing["2xl"] + DesignTokens.spacing.xs,
+    height: DesignTokens.spacing["2xl"] + DesignTokens.spacing.xs,
+    borderRadius: DesignTokens.radius.full,
     alignItems: "center",
     justifyContent: "center",
   },
   logHeaderText: {
     flex: 1,
-    marginLeft: 12,
+    marginLeft: DesignTokens.spacing.md,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
   },
-  actionText: { fontSize: 16, fontWeight: "600" },
-  timeText: { fontSize: 13 },
-  logDetails: { gap: 8 },
-  detailRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
-  detailText: { fontSize: 14, flex: 1 },
-  changesBox: { padding: 12, borderRadius: 8, marginTop: 4 },
-  changeText: { fontSize: 12, marginBottom: 4 },
+  actionText: { fontSize: DesignTokens.typography.fontSize.base, fontWeight: "600" },
+  timeText: { fontSize: DesignTokens.typography.fontSize.sm },
+  logDetails: { gap: DesignTokens.spacing.sm },
+  detailRow: { flexDirection: "row", alignItems: "flex-start", gap: DesignTokens.spacing.sm },
+  detailText: { fontSize: DesignTokens.typography.fontSize.sm, flex: 1 },
+  changesBox: {
+    padding: DesignTokens.spacing.md,
+    borderRadius: DesignTokens.radius.sm,
+    marginTop: DesignTokens.spacing.xs,
+  },
+  changeText: {
+    fontSize: DesignTokens.typography.fontSize.xs,
+    marginBottom: DesignTokens.spacing.xs,
+  },
   emptyContainer: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 32,
+    paddingHorizontal: DesignTokens.spacing["2xl"],
   },
-  emptyTitle: { marginTop: 16, marginBottom: 8 },
-  emptyText: { fontSize: 16, textAlign: "center" },
+  emptyTitle: {
+    marginTop: DesignTokens.spacing.base,
+    marginBottom: DesignTokens.spacing.sm,
+  },
+  emptyText: {
+    fontSize: DesignTokens.typography.fontSize.base,
+    textAlign: "center",
+  },
 });
 

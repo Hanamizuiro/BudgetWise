@@ -88,7 +88,7 @@ describe("Reviews Service", () => {
     photo_urls: [],
   };
   const setupMockChain = (
-    returnValue: { data?: unknown; error?: unknown },
+    returnValue: { data?: unknown; error?: unknown; count?: number | null },
     profilesReturnValue?: { data?: unknown; error?: unknown },
   ) => {
     // Create separate chains for reviews and profiles queries

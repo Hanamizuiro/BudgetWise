@@ -1,17 +1,22 @@
+import EmptyState from "@/components/common/EmptyState";
+import { OwnerPickupOrdersSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
+import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
+import { AnimatedCard } from "@/components/ui/motion";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
+import { DesignTokens } from "@/constants/designTokens";
 import { useAuth } from "@/contexts/AuthContext";
+import { useDomainRealtime } from "@/hooks/useDomainRealtime";
 import { checkIsAdmin } from "@/services/adminService";
+import { subscribeToNetworkChanges } from "@/services/networkDetector";
 import {
   getOwnerPickupOrders,
+  getPendingOwnerPickupUpdatesCount,
   OwnerPickupOrder,
   PickupOrderStatus,
+  syncPendingOwnerPickupUpdates,
   updateOwnerPickupOrder,
 } from "@/services/ownerPickupService";
-import {
-  subscribeToPickupOrdersChanges,
-  unsubscribeChannel,
-} from "@/services/realtimeSync";
 import {
   DiningSpot,
   getDiningSpotById,
@@ -25,19 +30,17 @@ import {
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { formatPickupSchedule } from "@/utils/pickupDateTime";
 import { logger } from "@/utils/logger";
-import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
 import { format } from "date-fns";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { RealtimeChannel } from "@supabase/supabase-js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -67,8 +70,10 @@ function getRestaurantId(rest: RestaurantData | null): string | null {
 export default function OwnerPickupOrdersScreen() {
   const { user } = useAuth();
   const { theme } = useTheme();
+  const { width } = useWindowDimensions();
+  const isCompact = width <= DesignTokens.density.compactWidth;
   const colors = theme.colors;
-  const styles = useMemo(() => createStyles(theme), [theme]);
+  const styles = useMemo(() => createStyles(theme, isCompact), [theme, isCompact]);
   const { showToast } = useToast();
   const router = useRouter();
   const params = useLocalSearchParams<{
@@ -87,7 +92,7 @@ export default function OwnerPickupOrdersScreen() {
   const [ownerNotesDrafts, setOwnerNotesDrafts] = useState<Record<string, string>>(
     {},
   );
-  const pickupOrdersChannelRef = useRef<RealtimeChannel | null>(null);
+  const [pendingOfflineUpdatesCount, setPendingOfflineUpdatesCount] = useState(0);
   const scrollViewRef = useRef<ScrollView>(null);
   const orderPositionsRef = useRef<Record<string, number>>({});
   const isRealtimeRefreshInProgressRef = useRef(false);
@@ -170,8 +175,7 @@ export default function OwnerPickupOrdersScreen() {
     } catch (error) {
       logger.error("[OwnerPickupOrders] Failed to load data:", error);
       showToast({
-        title: "Error",
-        message: "Failed to load pickup queue.",
+        message: "Error: Failed to load pickup queue.",
         type: "error",
       });
     } finally {
@@ -192,6 +196,42 @@ export default function OwnerPickupOrdersScreen() {
     loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    const syncPendingOnReconnect = async () => {
+      const pending = await getPendingOwnerPickupUpdatesCount();
+      setPendingOfflineUpdatesCount(pending);
+      if (pending === 0) return;
+
+      const result = await syncPendingOwnerPickupUpdates();
+      setPendingOfflineUpdatesCount(result.remaining);
+      if (result.synced > 0) {
+        showToast({
+          message: `Synced ${result.synced} offline pickup update${result.synced === 1 ? "" : "s"}.`,
+          type: "success",
+        });
+        await loadOrders(restaurant, statusFilter);
+      }
+      if (result.conflicts > 0) {
+        showToast({
+          message: `${result.conflicts} offline update${result.conflicts === 1 ? "" : "s"} skipped due to newer terminal status on server.`,
+          type: "error",
+        });
+      }
+    };
+
+    const unsubscribe = subscribeToNetworkChanges((status) => {
+      if (status === "online") {
+        void syncPendingOnReconnect();
+      }
+    });
+
+    void syncPendingOnReconnect();
+
+    return () => {
+      unsubscribe();
+    };
+  }, [loadOrders, restaurant, showToast, statusFilter]);
+
   const refreshOrdersFromRealtime = useCallback(async () => {
     const restaurantId = getRestaurantId(restaurant);
     if (!restaurantId) return;
@@ -209,22 +249,28 @@ export default function OwnerPickupOrdersScreen() {
     } while (hasPendingRealtimeRefreshRef.current);
   }, [restaurant, statusFilter, loadOrders]);
 
-  useEffect(() => {
-    const restaurantId = getRestaurantId(restaurant);
-    if (!restaurantId) return;
+  const pickupRealtimeSubscriptions = useMemo(
+    () => {
+      const restaurantId = getRestaurantId(restaurant);
+      if (!restaurantId) return [];
+      return [
+        {
+          table: "pickup_orders",
+          channelName: "pickup_orders_changes",
+          filter: `dining_spot_id=eq.${restaurantId}`,
+        },
+      ];
+    },
+    [restaurant],
+  );
 
-    pickupOrdersChannelRef.current = subscribeToPickupOrdersChanges(
-      () => {
-        void refreshOrdersFromRealtime();
-      },
-      { diningSpotId: restaurantId },
-    );
-
-    return () => {
-      void unsubscribeChannel(pickupOrdersChannelRef.current);
-      pickupOrdersChannelRef.current = null;
-    };
-  }, [restaurant, refreshOrdersFromRealtime]);
+  useDomainRealtime({
+    domain: "orders",
+    subscriptions: pickupRealtimeSubscriptions,
+    onRefresh: refreshOrdersFromRealtime,
+    enabled: pickupRealtimeSubscriptions.length > 0,
+    bufferMs: 300,
+  });
 
   const onRefresh = async () => {
     setIsRefreshing(true);
@@ -266,6 +312,36 @@ export default function OwnerPickupOrdersScreen() {
     actionKey?: string;
   }) => {
     const actionKey = getActionKey(orderId, payload.actionKey || "update");
+    let previousOrdersSnapshot: OwnerPickupOrder[] = [];
+
+    setOrders((prev) => {
+      previousOrdersSnapshot = prev;
+      const next = prev
+        .map((order) => {
+          if (order.id !== orderId) return order;
+
+          return {
+            ...order,
+            status: payload.status ?? order.status,
+            owner_notes:
+              typeof payload.ownerNotes === "string"
+                ? payload.ownerNotes.trim() || null
+                : order.owner_notes,
+          };
+        })
+        .filter((order) => {
+          if (statusFilter === "all") return true;
+          return order.status === statusFilter;
+        });
+
+      return next;
+    });
+
+    if (typeof payload.ownerNotes === "string") {
+      const nextNote = payload.ownerNotes;
+      setOwnerNotesDrafts((prev) => ({ ...prev, [orderId]: nextNote }));
+    }
+
     setActiveActionKey(actionKey);
     const result = await updateOwnerPickupOrder({
       orderId,
@@ -275,23 +351,32 @@ export default function OwnerPickupOrdersScreen() {
     setActiveActionKey(null);
 
     if (!result.success) {
+      setOrders(previousOrdersSnapshot);
       showToast({
-        title: "Update failed",
-        message: result.message || "Could not update pickup order.",
+        message: `Update failed: ${result.message || "Could not update pickup order."}`,
         type: "error",
       });
       return;
     }
 
     showToast({
-      title: "Updated",
-      message: "Pickup order updated.",
+      message:
+        result.message && result.message.includes("Saved offline")
+          ? result.message
+          : "Pickup order updated.",
       type: "success",
     });
-    await loadOrders(restaurant, statusFilter);
+
+    if (result.message?.includes("Saved offline")) {
+      const pending = await getPendingOwnerPickupUpdatesCount();
+      setPendingOfflineUpdatesCount(pending);
+      return;
+    }
+
+    void loadOrders(restaurant, statusFilter);
   };
 
-  const renderActionButtons = (order: OwnerPickupOrder) => {
+  const renderActionButtons = (order: OwnerPickupOrder, noteDraft: string) => {
     const accepting = isActionLoading(order.id, "accept");
     const denying = isActionLoading(order.id, "deny");
     const markingReady = isActionLoading(order.id, "ready");
@@ -301,13 +386,13 @@ export default function OwnerPickupOrdersScreen() {
       if (tone === "success") {
         return {
           background: colors.success || "#43A047",
-          border: colors.successDark || colors.success || "#2E7D32",
+          border: colors.success || "#2E7D32",
         };
       }
       if (tone === "danger") {
         return {
           background: colors.error || "#E53935",
-          border: colors.errorDark || colors.error || "#C62828",
+          border: colors.error || "#C62828",
         };
       }
       return {
@@ -333,6 +418,7 @@ export default function OwnerPickupOrdersScreen() {
             onPress={() =>
               applyOrderUpdate(order.id, {
                 status: "accepted",
+                ownerNotes: noteDraft,
                 actionKey: "accept",
               })
             }
@@ -353,6 +439,7 @@ export default function OwnerPickupOrdersScreen() {
             onPress={() =>
               applyOrderUpdate(order.id, {
                 status: "denied",
+                ownerNotes: noteDraft,
                 actionKey: "deny",
               })
             }
@@ -381,6 +468,7 @@ export default function OwnerPickupOrdersScreen() {
             onPress={() =>
               applyOrderUpdate(order.id, {
                 status: "ready",
+                ownerNotes: noteDraft,
                 actionKey: "ready",
               })
             }
@@ -411,6 +499,7 @@ export default function OwnerPickupOrdersScreen() {
             onPress={() =>
               applyOrderUpdate(order.id, {
                 status: "completed",
+                ownerNotes: noteDraft,
                 actionKey: "completed",
               })
             }
@@ -431,12 +520,7 @@ export default function OwnerPickupOrdersScreen() {
   if (isLoading) {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-        <View style={styles.loadingWrap}>
-          <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
-            Loading pickup queue...
-          </Text>
-        </View>
+        <OwnerPickupOrdersSkeleton />
       </SafeAreaView>
     );
   }
@@ -450,6 +534,9 @@ export default function OwnerPickupOrdersScreen() {
         <Text style={[styles.headerTitle, { color: colors.text }]}>Pickup Orders</Text>
         <View style={{ width: 24 }} />
       </View>
+      <View style={styles.syncStatusRow}>
+        <DomainSyncStatus domain="orders" />
+      </View>
 
       <ScrollView
         ref={scrollViewRef}
@@ -462,6 +549,16 @@ export default function OwnerPickupOrdersScreen() {
           />
         }
       >
+        {pendingOfflineUpdatesCount > 0 ? (
+          <View style={[styles.offlineSyncBanner, { borderColor: colors.border }]}>
+            <Ionicons name="cloud-offline-outline" size={14} color={colors.textSecondary} />
+            <Text style={[styles.offlineSyncBannerText, { color: colors.textSecondary }]}>
+              {pendingOfflineUpdatesCount} pickup update
+              {pendingOfflineUpdatesCount === 1 ? "" : "s"} waiting to sync
+            </Text>
+          </View>
+        ) : null}
+
         <View style={styles.filtersRow}>
           {STATUS_FILTERS.map((filter) => {
             const isActive = statusFilter === filter;
@@ -491,21 +588,17 @@ export default function OwnerPickupOrdersScreen() {
         </View>
 
         {orders.length === 0 ? (
-          <View style={[styles.emptyCard, { backgroundColor: colors.surface }]}>
-            <Ionicons name="file-tray-outline" size={36} color={colors.textSecondary} />
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>No pickup orders</Text>
-            <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
-              Orders with this status will appear here.
-            </Text>
-          </View>
+          <EmptyState
+            variant="empty"
+            icon="receipt-outline"
+            title="No pickup orders"
+            description="Orders with this status will appear here."
+            compact
+          />
         ) : (
-          orders.map((order) => {
+          orders.map((order, index) => {
             const statusColor = statusColors[order.status];
-            const isNoteSaving = isActionLoading(order.id, "note");
             const noteDraft = ownerNotesDrafts[order.id] || "";
-            const originalNote = order.owner_notes || "";
-            const hasUnsavedNoteChanges =
-              noteDraft.trim() !== originalNote.trim();
             const createdAt = format(new Date(order.created_at), "MMM d, h:mm a");
 
             return (
@@ -514,196 +607,155 @@ export default function OwnerPickupOrdersScreen() {
                 onLayout={(event) => {
                   orderPositionsRef.current[order.id] = event.nativeEvent.layout.y;
                 }}
-                style={[
-                  styles.orderCard,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
-                    shadowColor: colors.shadow || "#000",
-                    shadowOpacity: theme.isDark ? 0.2 : 0.06,
-                  },
-                  focusedOrderId === order.id && styles.focusedOrderCard,
-                ]}
               >
-                <View style={styles.orderTopRow}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.orderId, { color: colors.text }]}>
-                      Order #{order.id.slice(0, 8)}
-                    </Text>
-                    <Text style={[styles.orderMeta, { color: colors.textSecondary }]}>
-                      Created {createdAt}
-                    </Text>
-                  </View>
-                  <View style={[styles.statusPill, { backgroundColor: statusColor + "22" }]}>
-                    <Text style={[styles.statusText, { color: statusColor }]}>
-                      {order.status.toUpperCase()}
-                    </Text>
-                  </View>
-                </View>
-
-                <Text style={[styles.orderMeta, { color: colors.textSecondary }]}>
-                  Pickup: {formatPickupSchedule(order.pickup_date, order.pickup_time)}
-                </Text>
-                <Text style={[styles.orderMeta, { color: colors.textSecondary }]}>
-                  {order.items_count} items • ₱{Number(order.total_amount).toFixed(2)}
-                </Text>
-
-                {order.notes ? (
-                  <Text style={[styles.customerNotes, { color: colors.text }]}>
-                    Customer note: {order.notes}
-                  </Text>
-                ) : null}
-
-                <View style={styles.itemsWrap}>
-                  {order.pickup_order_items.map((item) => (
-                    <View key={item.id} style={styles.itemRow}>
-                      <Text style={[styles.itemText, { color: colors.text }]}>
-                        {item.quantity}x {item.item_name}
-                        {item.variant_name ? ` (${item.variant_name})` : ""}
+                <AnimatedCard
+                  delayIndex={index}
+                  style={[
+                    styles.orderCard,
+                    {
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
+                      ...theme.shadows.md,
+                    },
+                    focusedOrderId === order.id && styles.focusedOrderCard,
+                  ]}
+                >
+                  <View style={styles.orderTopRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.orderId, { color: colors.text }]}>
+                        Order #{order.id.slice(0, 8)}
                       </Text>
-                      <Text style={[styles.itemText, { color: colors.textSecondary }]}>
-                        ₱{Number(item.subtotal).toFixed(2)}
+                      <Text style={[styles.orderMeta, { color: colors.textSecondary }]}>
+                        Created {createdAt}
                       </Text>
                     </View>
-                  ))}
-                </View>
+                    <View style={[styles.statusPill, { backgroundColor: statusColor + "22" }]}>
+                      <Text style={[styles.statusText, { color: statusColor }]}>
+                        {order.status.toUpperCase()}
+                      </Text>
+                    </View>
+                  </View>
 
-                <TextInput
-                  style={[
-                    styles.ownerNotesInput,
-                    { borderColor: colors.border, color: colors.text },
-                  ]}
-                  value={noteDraft}
-                  onChangeText={(text) =>
-                    setOwnerNotesDrafts((prev) => ({ ...prev, [order.id]: text }))
-                  }
-                  placeholder="Add owner note"
-                  placeholderTextColor={colors.textSecondary}
-                  multiline
-                />
-                {hasUnsavedNoteChanges ? (
-                  <Text style={[styles.unsavedNoteText, { color: colors.warning || colors.primary }]}>
-                    Unsaved owner note changes
+                  <Text style={[styles.orderMeta, { color: colors.textSecondary }]}>
+                    Pickup: {formatPickupSchedule(order.pickup_date, order.pickup_time)}
                   </Text>
-                ) : null}
+                  <Text style={[styles.orderMeta, { color: colors.textSecondary }]}>
+                    {order.items_count} items • ₱{Number(order.total_amount).toFixed(2)}
+                  </Text>
 
-                <View style={styles.actionsRow}>
-                  <SimplePressable
-                    style={[
-                      styles.actionBtnPremiumWide,
-                      {
-                        backgroundColor: colors.primary,
-                        borderColor: colors.primaryDark || colors.primary,
-                        opacity: isNoteSaving ? 0.7 : 1,
-                      },
-                    ]}
-                    onPress={() =>
-                      hasUnsavedNoteChanges
-                        ? applyOrderUpdate(order.id, {
-                            ownerNotes: noteDraft,
-                            actionKey: "note",
-                          })
-                        : undefined
-                    }
-                    disabled={isNoteSaving || !hasUnsavedNoteChanges}
-                  >
-                    <Ionicons name="document-text-outline" size={16} color={theme.colors.textInverse} />
-                    <Text style={styles.actionBtnText}>
-                      {isNoteSaving ? "Saving..." : "Save Note"}
+                  {order.notes ? (
+                    <Text style={[styles.customerNotes, { color: colors.text }]}>
+                      Customer note: {order.notes}
                     </Text>
-                  </SimplePressable>
-                </View>
+                  ) : null}
 
-                {renderActionButtons(order)}
+                  <View style={styles.itemsWrap}>
+                    {order.pickup_order_items.map((item) => (
+                      <View key={item.id} style={styles.itemRow}>
+                        <Text style={[styles.itemText, { color: colors.text }]}>
+                          {item.quantity}x {item.item_name}
+                          {item.variant_name ? ` (${item.variant_name})` : ""}
+                        </Text>
+                        <Text style={[styles.itemText, { color: colors.textSecondary }]}>
+                          ₱{Number(item.subtotal).toFixed(2)}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+
+                  <TextInput
+                    style={[
+                      styles.ownerNotesInput,
+                      { borderColor: colors.border, color: colors.text },
+                    ]}
+                    value={noteDraft}
+                    onChangeText={(text) =>
+                      setOwnerNotesDrafts((prev) => ({ ...prev, [order.id]: text }))
+                    }
+                    placeholder="Add owner note"
+                    placeholderTextColor={colors.textSecondary}
+                    multiline
+                  />
+                  {renderActionButtons(order, noteDraft)}
+                </AnimatedCard>
               </View>
             );
           })
         )}
-
-        <SimplePressable
-          style={[styles.backToDashboard, { borderColor: colors.border }]}
-          onPress={() => safePush("/(owner)/dashboard")}
-        >
-          <Ionicons name="grid-outline" size={16} color={colors.textSecondary} />
-          <Text style={[styles.backToDashboardText, { color: colors.textSecondary }]}>
-            Back to Dashboard
-          </Text>
-        </SimplePressable>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-const createStyles = (theme: ReturnType<typeof useTheme>["theme"]) =>
+const createStyles = (
+  theme: ReturnType<typeof useTheme>["theme"],
+  isCompact: boolean,
+) =>
   StyleSheet.create({
     container: { flex: 1 },
     header: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      paddingHorizontal: 16,
-      paddingVertical: 14,
+      paddingHorizontal: DesignTokens.spacing.base,
+      paddingVertical: DesignTokens.spacing.sm + 6,
       borderBottomWidth: 1,
     },
     headerTitle: {
-      fontSize: 18,
+      fontSize: DesignTokens.typography.fontSize.lg,
       fontWeight: "800",
     },
     content: {
-      padding: 16,
-      paddingBottom: 28,
+      padding: DesignTokens.spacing.base,
+      paddingBottom: DesignTokens.spacing.xl + DesignTokens.spacing.xs,
     },
-    loadingWrap: {
-      flex: 1,
-      justifyContent: "center",
-      alignItems: "center",
-      gap: 10,
-    },
-    loadingText: {
-      fontSize: 14,
+    syncStatusRow: {
+      paddingHorizontal: DesignTokens.spacing.base,
+      paddingTop: DesignTokens.spacing.xs,
     },
     filtersRow: {
       flexDirection: "row",
       flexWrap: "wrap",
-      gap: 8,
-      marginBottom: 14,
+      gap: DesignTokens.spacing.sm,
+      marginBottom: DesignTokens.spacing.base,
+    },
+    offlineSyncBanner: {
+      borderWidth: 1,
+      borderRadius: DesignTokens.radius.md,
+      paddingVertical: DesignTokens.spacing.sm,
+      paddingHorizontal: DesignTokens.spacing.sm + 2,
+      marginBottom: DesignTokens.spacing.sm,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: DesignTokens.spacing.xs + 2,
+      backgroundColor: theme.isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.02)",
+    },
+    offlineSyncBannerText: {
+      fontSize: 12,
+      fontWeight: "600",
     },
     filterChip: {
       borderWidth: 1,
-      borderRadius: 999,
-      paddingHorizontal: 12,
-      paddingVertical: 7,
+      borderRadius: DesignTokens.radius.full,
+      paddingHorizontal: DesignTokens.spacing.sm + 6,
+      paddingVertical: DesignTokens.spacing.sm,
+      ...theme.shadows.sm,
     },
     filterChipText: {
       fontSize: 12,
       fontWeight: "700",
       textTransform: "capitalize",
-    },
-    emptyCard: {
-      borderRadius: 14,
-      padding: 22,
-      alignItems: "center",
-      gap: 6,
-    },
-    emptyTitle: {
-      fontSize: 17,
-      fontWeight: "700",
-    },
-    emptySubtitle: {
-      fontSize: 13,
-      textAlign: "center",
+      letterSpacing: 0.2,
     },
     orderCard: {
-      borderRadius: 14,
-      padding: 14,
-      marginBottom: 12,
-      shadowColor: "transparent",
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.06,
-      shadowRadius: 6,
-      elevation: 2,
+      borderRadius: DesignTokens.radius.xl,
+      padding: DesignTokens.spacing.base,
+      marginBottom: DesignTokens.spacing.sm + 6,
       borderWidth: 1,
       borderColor: "transparent",
+      minHeight: isCompact
+        ? DesignTokens.density.compactCardMinHeight
+        : DesignTokens.density.comfyCardMinHeight,
     },
     focusedOrderCard: {
       borderColor: theme.colors.primary,
@@ -713,16 +765,16 @@ const createStyles = (theme: ReturnType<typeof useTheme>["theme"]) =>
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      marginBottom: 8,
-      gap: 10,
+      marginBottom: DesignTokens.spacing.sm + 2,
+      gap: DesignTokens.spacing.sm + 2,
     },
     orderId: {
       fontSize: 15,
       fontWeight: "800",
     },
     orderMeta: {
-      fontSize: 12,
-      marginBottom: 2,
+      fontSize: DesignTokens.typography.fontSize.sm,
+      marginBottom: DesignTokens.spacing.xs,
     },
     statusPill: {
       borderRadius: 999,
@@ -740,102 +792,64 @@ const createStyles = (theme: ReturnType<typeof useTheme>["theme"]) =>
       fontWeight: "500",
     },
     itemsWrap: {
-      marginTop: 8,
-      marginBottom: 8,
-      gap: 4,
+      marginTop: DesignTokens.spacing.sm + 2,
+      marginBottom: DesignTokens.spacing.sm + 2,
+      gap: DesignTokens.spacing.xs + 2,
     },
     itemRow: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      gap: 10,
+      gap: DesignTokens.spacing.sm + 2,
     },
     itemText: {
-      fontSize: 13,
+      fontSize: DesignTokens.typography.fontSize.sm,
       flex: 1,
     },
     ownerNotesInput: {
-      marginTop: 6,
+      marginTop: DesignTokens.spacing.sm,
       borderWidth: 1,
-      borderRadius: 10,
-      paddingHorizontal: 10,
-      paddingVertical: 8,
-      minHeight: 56,
+      borderRadius: DesignTokens.radius.lg,
+      paddingHorizontal: DesignTokens.spacing.md,
+      paddingVertical: DesignTokens.spacing.sm + 2,
+      minHeight: isCompact ? 56 : 64,
       textAlignVertical: "top",
-      fontSize: 13,
-    },
-    unsavedNoteText: {
-      marginTop: 6,
-      fontSize: 12,
-      fontWeight: "600",
+      fontSize: DesignTokens.typography.fontSize.sm,
+      backgroundColor: theme.isDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.02)",
     },
     actionsRow: {
       flexDirection: "row",
-      gap: 8,
-      marginTop: 8,
-    },
-    actionBtn: {
-      flex: 1,
-      borderRadius: 10,
-      paddingVertical: 10,
-      alignItems: "center",
-    },
-    actionBtnWide: {
-      flex: 1,
-      borderRadius: 10,
-      paddingVertical: 10,
-      alignItems: "center",
+      gap: DesignTokens.spacing.sm + 2,
+      marginTop: DesignTokens.spacing.sm + 2,
     },
     actionBtnPremium: {
       flex: 1,
-      borderRadius: 12,
+      borderRadius: DesignTokens.radius.lg,
       borderWidth: 1,
-      paddingVertical: 11,
-      paddingHorizontal: 10,
+      paddingVertical: DesignTokens.spacing.md,
+      paddingHorizontal: DesignTokens.spacing.md,
       alignItems: "center",
       justifyContent: "center",
       flexDirection: "row",
-      gap: 6,
-      shadowColor: "#000",
-      shadowOffset: { width: 0, height: 3 },
-      shadowOpacity: theme.isDark ? 0.24 : 0.1,
-      shadowRadius: 6,
-      elevation: 2,
+      gap: DesignTokens.spacing.xs + 2,
+      ...theme.shadows.md,
     },
     actionBtnPremiumWide: {
       flex: 1,
-      borderRadius: 12,
+      borderRadius: DesignTokens.radius.lg,
       borderWidth: 1,
-      paddingVertical: 11,
-      paddingHorizontal: 12,
+      paddingVertical: DesignTokens.spacing.md,
+      paddingHorizontal: DesignTokens.spacing.md,
       alignItems: "center",
       justifyContent: "center",
       flexDirection: "row",
-      gap: 6,
-      shadowColor: "#000",
-      shadowOffset: { width: 0, height: 3 },
-      shadowOpacity: theme.isDark ? 0.24 : 0.1,
-      shadowRadius: 6,
-      elevation: 2,
+      gap: DesignTokens.spacing.xs + 2,
+      ...theme.shadows.sm,
     },
     actionBtnText: {
       color: theme.colors.textInverse,
       fontWeight: "800",
       fontSize: 12,
-      letterSpacing: 0.3,
-    },
-    backToDashboard: {
-      marginTop: 8,
-      borderWidth: 1,
-      borderRadius: 10,
-      paddingVertical: 10,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 8,
-    },
-    backToDashboardText: {
-      fontSize: 12,
-      fontWeight: "700",
+      letterSpacing: 0.4,
     },
   });

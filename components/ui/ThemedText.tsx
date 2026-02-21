@@ -1,6 +1,7 @@
 // ThemedText Component
 // Typography component with consistent styling and dark mode support
 
+import { TextScale } from "@/constants/designTokens";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import React from "react";
 import { Text as RNText, StyleProp, TextStyle } from "react-native";
@@ -47,46 +48,37 @@ export function ThemedText({
 
   const variantStyles: Record<string, TextStyle> = {
     h1: {
-      fontSize: theme.typography.fontSize["4xl"],
-      lineHeight: theme.typography.fontSize["4xl"] * 1.2,
+      ...TextScale.h1,
       fontFamily: theme.typography.fontFamily.headingBold,
     },
     h2: {
-      fontSize: theme.typography.fontSize["3xl"],
-      lineHeight: theme.typography.fontSize["3xl"] * 1.2,
+      ...TextScale.h2,
       fontFamily: theme.typography.fontFamily.heading,
     },
     h3: {
-      fontSize: theme.typography.fontSize["2xl"],
-      lineHeight: theme.typography.fontSize["2xl"] * 1.3,
+      ...TextScale.h3,
       fontFamily: theme.typography.fontFamily.heading,
     },
     h4: {
-      fontSize: theme.typography.fontSize.xl,
-      lineHeight: theme.typography.fontSize.xl * 1.4,
+      ...TextScale.h4,
       fontFamily: theme.typography.fontFamily.semiBold,
     },
     title: {
-      fontSize: theme.typography.fontSize["3xl"],
-      lineHeight: theme.typography.fontSize["3xl"] * 1.2,
+      ...TextScale.title,
       fontFamily: theme.typography.fontFamily.bold,
     },
     subtitle: {
-      fontSize: theme.typography.fontSize.lg,
-      lineHeight: theme.typography.fontSize.lg * 1.4,
+      ...TextScale.subtitle,
       fontFamily: theme.typography.fontFamily.semiBold,
     },
     body: {
-      fontSize: theme.typography.fontSize.base,
-      lineHeight: theme.typography.fontSize.base * 1.5,
+      ...TextScale.body,
     },
     caption: {
-      fontSize: theme.typography.fontSize.sm,
-      lineHeight: theme.typography.fontSize.sm * 1.5,
+      ...TextScale.caption,
     },
     small: {
-      fontSize: theme.typography.fontSize.xs,
-      lineHeight: theme.typography.fontSize.xs * 1.5,
+      ...TextScale.small,
     },
   };
 

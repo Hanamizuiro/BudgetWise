@@ -3,12 +3,16 @@ import { ForYouSkeleton } from "@/components/common/SkeletonLoader";
 import StoreUpdatesModal from "@/components/features/notifications/StoreUpdatesModal";
 import MenuRecommendationSectionComponent from "@/components/features/recommendations/MenuRecommendation";
 import SpotRecommendationSectionComponent from "@/components/features/recommendations/SpotRecommendation";
+import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
 import RestaurantDetailScreen from "@/components/features/restaurant/RestaurantDetailScreen";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useAuth } from "@/contexts/AuthContext";
+import { useDomainRealtime } from "@/hooks/useDomainRealtime";
+import { useJsThreadStallProfiler } from "@/hooks/useJsThreadStallProfiler";
 import { useRenderProfiler } from "@/hooks/useRenderProfiler";
 import { useMenuRecommendations } from "@/hooks/useMenuRecommendations";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { useStoreUpdates } from "@/hooks/useStoreUpdates";
 import {
     ForYouSection,
@@ -24,14 +28,6 @@ import {
     hasCompletedPreferences,
     hasSelectedPreferences,
 } from "@/services/preferencesService";
-import {
-    subscribeToDiningSpotsChanges,
-    subscribeToMenuCategoriesChanges,
-    subscribeToMenuItemVariantsChanges,
-    subscribeToMenuItemsChanges,
-    subscribeToReviewsChanges,
-    unsubscribeChannel,
-} from "@/services/realtimeSync";
 import { DiningSpot, getDiningSpotById } from "@/services/restaurantService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { useNetworkCompat as useNetwork } from "@/stores/networkStore";
@@ -39,9 +35,16 @@ import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList, ListRenderItem } from "@shopify/flash-list";
-import { RealtimeChannel } from "@supabase/supabase-js";
 import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import NetInfo from "@react-native-community/netinfo";
+import React, {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
     Dimensions,
     Modal,
@@ -70,7 +73,6 @@ const RecommendedScreen: React.FC = () => {
   const [detailModalVisible, setDetailModalVisible] = useState(false);
   const [hasPreferences, setHasPreferences] = useState<boolean>(false);
   const isMountedRef = useRef(true);
-  const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
   const hasCheckedPreferences = useRef(false);
   const refreshDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastFocusRefreshRef = useRef(0);
@@ -90,7 +92,44 @@ const RecommendedScreen: React.FC = () => {
     isLoading: isSectionsLoading,
     refresh: refreshSections,
   } = useMenuRecommendations(user?.id);
-  useRenderProfiler("ForYouScreen");
+  const deferredForYouSections = useDeferredValue(forYouSections);
+  useRenderProfiler("ForYouScreen", 10, {
+    sections: deferredForYouSections.length,
+    expanded: expandedSections.size,
+    loadingExpanded: loadingSections.size,
+    hasModal: detailModalVisible,
+  });
+  useJsThreadStallProfiler("ForYouScreen");
+
+  const sectionTitlesByType = useMemo(() => {
+    const menu = new Set<string>();
+    const spot = new Set<string>();
+
+    deferredForYouSections.forEach((section) => {
+      if (section.type === "menu") {
+        menu.add(section.data.title);
+        return;
+      }
+      spot.add(section.data.title);
+    });
+
+    return { menu, spot };
+  }, [deferredForYouSections]);
+
+  const sectionsByTypeAndTitle = useMemo(() => {
+    const menu = new Map<string, ForYouSection>();
+    const spot = new Map<string, ForYouSection>();
+
+    deferredForYouSections.forEach((section) => {
+      if (section.type === "menu") {
+        menu.set(section.data.title, section);
+        return;
+      }
+      spot.set(section.data.title, section);
+    });
+
+    return { menu, spot };
+  }, [deferredForYouSections]);
 
   const invalidateExpandedCacheForTable = useCallback(
     (tableName?: string) => {
@@ -112,15 +151,17 @@ const RecommendedScreen: React.FC = () => {
 
       setSectionFullData((prev) => {
         const next = { ...prev };
-        const titlesToInvalidate = new Set(
-          forYouSections
-            .filter((section) => {
-              if (affectsMenuSections && section.type === "menu") return true;
-              if (affectsSpotSections && section.type === "spot") return true;
-              return false;
-            })
-            .map((section) => section.data.title),
-        );
+        const titlesToInvalidate = new Set<string>();
+        if (affectsMenuSections) {
+          sectionTitlesByType.menu.forEach((title) => {
+            titlesToInvalidate.add(title);
+          });
+        }
+        if (affectsSpotSections) {
+          sectionTitlesByType.spot.forEach((title) => {
+            titlesToInvalidate.add(title);
+          });
+        }
 
         let didChange = false;
         titlesToInvalidate.forEach((title) => {
@@ -133,7 +174,7 @@ const RecommendedScreen: React.FC = () => {
         return didChange ? next : prev;
       });
     },
-    [forYouSections],
+    [sectionTitlesByType.menu, sectionTitlesByType.spot],
   );
 
   const handleToggleSection = useCallback(
@@ -155,10 +196,10 @@ const RecommendedScreen: React.FC = () => {
 
       if (isNowExpanding && !sectionFullData[sectionTitle]) {
         if (!isOnline) {
-          const cachedSection = forYouSections.find(
-            (section) =>
-              section.type === sectionType && section.data.title === sectionTitle,
-          );
+          const cachedSection =
+            sectionType === "menu"
+              ? sectionsByTypeAndTitle.menu.get(sectionTitle)
+              : sectionsByTypeAndTitle.spot.get(sectionTitle);
           if (cachedSection) {
             setSectionFullData((prev) => ({
               ...prev,
@@ -215,7 +256,7 @@ const RecommendedScreen: React.FC = () => {
         }
       }
     },
-    [forYouSections, isOnline, sectionFullData, user?.id],
+    [isOnline, sectionFullData, sectionsByTypeAndTitle.menu, sectionsByTypeAndTitle.spot, user?.id],
   );
 
   const handleToggleMenuSection = useCallback((title: string) => {
@@ -249,6 +290,16 @@ const RecommendedScreen: React.FC = () => {
 
     const checkPreferences = async () => {
       try {
+        const netState = await NetInfo.fetch();
+        const isDefinitelyOffline =
+          netState.isConnected === false ||
+          netState.isInternetReachable === false;
+
+        // Safe mode: never route to preferences while offline.
+        if (isDefinitelyOffline || !isOnline) {
+          return;
+        }
+
         hasCheckedPreferences.current = true;
         const hasCompletedPrefs = await hasCompletedPreferences(user.id);
         setHasPreferences(hasCompletedPrefs);
@@ -259,12 +310,13 @@ const RecommendedScreen: React.FC = () => {
           });
         }
       } catch (error) {
+        hasCheckedPreferences.current = false;
         logger.error("[ForYou] Error checking preferences:", error);
       }
     };
 
     checkPreferences();
-  }, [user?.id, router]);
+  }, [isOnline, user?.id, router]);
 
   const handleRefresh = useCallback(async () => {
     if (isRefreshing) return;
@@ -302,45 +354,41 @@ const RecommendedScreen: React.FC = () => {
     }, [scheduleRefresh, user?.id]),
   );
 
-  useEffect(() => {
-    if (!user) return;
-    const spotsChannel = subscribeToDiningSpotsChanges((payload) => {
+  useRealtimeRefresh({
+    tables: [],
+    subscriptions: user
+      ? [
+          { table: "dining_spots", channelName: "dining_spots_changes" },
+          { table: "reviews", channelName: "reviews_changes" },
+        ]
+      : [],
+    enabled: !!user,
+    debounceMs: 250,
+    onEvent: (payload) => {
       invalidateExpandedCacheForTable(payload.table);
-      scheduleRefresh();
-    });
-    const reviewsChannel = subscribeToReviewsChanges((payload) => {
+    },
+    onRefresh: scheduleRefresh,
+  });
+
+  useDomainRealtime({
+    domain: "menu",
+    subscriptions: user
+      ? [
+          { table: "menu_items", channelName: "menu_items_changes" },
+          { table: "menu_sections", channelName: "menu_sections_changes" },
+          {
+            table: "menu_item_variants",
+            channelName: "menu_item_variants_changes",
+          },
+        ]
+      : [],
+    enabled: !!user,
+    bufferMs: 250,
+    onEvent: (payload) => {
       invalidateExpandedCacheForTable(payload.table);
-      scheduleRefresh();
-    });
-    const menuItemsChannel = subscribeToMenuItemsChanges((payload) => {
-      invalidateExpandedCacheForTable(payload.table);
-      scheduleRefresh();
-    });
-    const menuSectionsChannel = subscribeToMenuCategoriesChanges((payload) => {
-      invalidateExpandedCacheForTable(payload.table);
-      scheduleRefresh();
-    });
-    const menuVariantsChannel = subscribeToMenuItemVariantsChanges((payload) => {
-      invalidateExpandedCacheForTable(payload.table);
-      scheduleRefresh();
-    });
-    realtimeChannelsRef.current = [
-      spotsChannel,
-      reviewsChannel,
-      menuItemsChannel,
-      menuSectionsChannel,
-      menuVariantsChannel,
-    ];
-    return () => {
-      realtimeChannelsRef.current.forEach((channel) => {
-        if (channel) unsubscribeChannel(channel);
-      });
-      if (refreshDebounceRef.current) {
-        clearTimeout(refreshDebounceRef.current);
-      }
-      realtimeChannelsRef.current = [];
-    };
-  }, [invalidateExpandedCacheForTable, scheduleRefresh, user]);
+    },
+    onRefresh: scheduleRefresh,
+  });
 
   const handleMenuItemPress = useCallback(
     async (item: MenuItem, spotId: string, _spotName: string) => {
@@ -422,6 +470,9 @@ const RecommendedScreen: React.FC = () => {
             </SimplePressable>
           ) : null}
         </View>
+        <View style={styles.syncStatusRow}>
+          <DomainSyncStatus domain="menu" />
+        </View>
       </View>
     ),
     [hasPreferences, router, theme.colors, user],
@@ -458,8 +509,10 @@ const RecommendedScreen: React.FC = () => {
   // Filter out empty sections
   const visibleSections = useMemo(
     () =>
-      forYouSections.filter((section) => section.data.recommendations?.length > 0),
-    [forYouSections],
+      deferredForYouSections.filter(
+        (section) => section.data.recommendations?.length > 0,
+      ),
+    [deferredForYouSections],
   );
 
   const sectionKeyExtractor = useCallback(
@@ -476,22 +529,30 @@ const RecommendedScreen: React.FC = () => {
       <FlashList
         data={visibleSections}
         renderItem={renderSectionItem}
-        estimatedItemSize={200}
         drawDistance={700}
         keyExtractor={sectionKeyExtractor}
         contentContainerStyle={styles.listContent}
         ListHeaderComponent={headerComponent}
         ListEmptyComponent={
             <EmptyState
-                icon="restaurant-outline"
-                title={user ? "No Recommendations Yet" : "Welcome to BudgetWise"}
+                icon={isOnline ? "restaurant-outline" : "cloud-offline-outline"}
+                variant={isOnline ? "empty" : "offline"}
+                title={
+                  isOnline
+                    ? user
+                      ? "No Recommendations Yet"
+                      : "Welcome to BudgetWise"
+                    : "You're Offline"
+                }
                 description={
-                    user
-                    ? "Complete your preferences to discover personalized food spots just for you"
-                    : "Sign in to get personalized food spot recommendations"
+                    isOnline
+                      ? user
+                        ? "Complete your preferences to discover personalized food spots just for you"
+                        : "Sign in to get personalized food spot recommendations"
+                      : "Showing cached recommendations. Reconnect for fresh updates."
                 }
                 action={
-                    user
+                    isOnline && user
                     ? {
                         label: "Set Preferences",
                         onPress: () => router.push("/(tabs)/preferences?firstTime=true"),
@@ -499,6 +560,7 @@ const RecommendedScreen: React.FC = () => {
                         }
                     : undefined
                 }
+                compact
             />
         }
         refreshControl={
@@ -562,6 +624,9 @@ const styles = StyleSheet.create({
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'flex-start',
+  },
+  syncStatusRow: {
+    marginTop: 10,
   },
   headerTitle: {
     fontSize: 34,

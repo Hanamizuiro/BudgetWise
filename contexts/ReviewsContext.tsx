@@ -141,14 +141,14 @@ export const ReviewsProvider: React.FC<ReviewsProviderProps> = ({
 
       try {
         // Load reviews
-        const reviewsData = await getRestaurantReviews(restaurantId);
+        const reviewsResult = await getRestaurantReviews(restaurantId);
         
         // Check if we're still looking at the same restaurant
         if (currentRestaurantId.current !== restaurantId || !isMountedRef.current) {
           return;
         }
         
-        safeSetState(setReviews, reviewsData);
+        safeSetState(setReviews, reviewsResult.data);
 
         // Load user's own review if authenticated
         if (user) {
@@ -222,15 +222,19 @@ export const ReviewsProvider: React.FC<ReviewsProviderProps> = ({
       const optimisticReview: OptimisticReview = {
         id: tempId,
         user_id: user.id,
+        dining_spot_id: restaurantId,
+        campus_service_id: null,
         restaurant_id: restaurantId,
         rating,
         title: title || null,
         comment: comment || null,
         visit_date: visitDate || null,
+        is_visible: true,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
         user_name: profile.full_name || "Anonymous",
         user_avatar: profile.avatar_url || null,
+        user_avatar_url: profile.avatar_url || null,
         photo_urls: null,
         isOptimistic: true,
         tempId,
@@ -241,12 +245,15 @@ export const ReviewsProvider: React.FC<ReviewsProviderProps> = ({
       setUserReview({
         id: tempId,
         user_id: user.id,
+        dining_spot_id: restaurantId,
+        campus_service_id: null,
         restaurant_id: restaurantId,
         rating,
         title: title || null,
         comment: comment || null,
         visit_date: visitDate || null,
         photo_urls: null,
+        is_visible: true,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       });

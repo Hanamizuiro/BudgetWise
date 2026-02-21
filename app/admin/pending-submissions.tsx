@@ -1,8 +1,12 @@
 import OptimizedImage from "@/components/common/OptimizedImage";
+import EmptyState from "@/components/common/EmptyState";
+import { AdminListSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
+import { AnimatedCard } from "@/components/ui/motion";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { DesignTokens } from "@/constants/designTokens";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
@@ -195,13 +199,20 @@ export default function PendingSubmissionsScreen() {
     }
   };
 
-  const renderSubmissionItem = ({ item }: { item: RestaurantSubmission }) => (
-    <View
-      style={[
-        styles.submissionCard,
-        { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
-      ]}
-    >
+  const renderSubmissionItem = ({
+    item,
+    index,
+  }: {
+    item: RestaurantSubmission;
+    index: number;
+  }) => (
+    <AnimatedCard delayIndex={index % 8}>
+      <View
+        style={[
+          styles.submissionCard,
+          { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
+        ]}
+      >
       {/* Image */}
       {item.image_url && (
         <OptimizedImage
@@ -345,7 +356,8 @@ export default function PendingSubmissionsScreen() {
           </SimplePressable>
         </View>
       </View>
-    </View>
+      </View>
+    </AnimatedCard>
   );
 
   if (isLoading) {
@@ -366,9 +378,7 @@ export default function PendingSubmissionsScreen() {
             }}
           />
         </View>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-        </View>
+        <AdminListSkeleton />
         {AlertComponent}
       </SafeAreaView>
     );
@@ -402,23 +412,13 @@ export default function PendingSubmissionsScreen() {
             />
           }
         >
-          <Ionicons
-            name="checkmark-done-circle-outline"
-            size={80}
-            color={theme.colors.textSecondary}
+          <EmptyState
+            variant="empty"
+            icon="checkmark-done-circle-outline"
+            title="All caught up"
+            description="No pending restaurant submissions at the moment."
+            compact
           />
-          <ThemedText
-            variant="title"
-            weight="semiBold"
-            style={styles.emptyTitle}
-          >
-            All Caught Up!
-          </ThemedText>
-          <Text
-            style={[styles.emptyText, { color: theme.colors.textSecondary }]}
-          >
-            No pending restaurant submissions at the moment
-          </Text>
         </ScrollView>
       ) : (
         <FlashList
@@ -548,8 +548,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: DesignTokens.spacing.base,
+    paddingVertical: DesignTokens.spacing.md,
   },
   headerShadowWrap: {
     shadowColor: "#000",
@@ -559,8 +559,8 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   backButton: {
-    width: 40,
-    height: 40,
+    width: DesignTokens.spacing["2xl"] + DesignTokens.spacing.xs,
+    height: DesignTokens.spacing["2xl"] + DesignTokens.spacing.xs,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -574,11 +574,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   listContent: {
-    padding: 16,
+    padding: DesignTokens.spacing.base,
   },
   submissionCard: {
-    marginBottom: 16,
-    borderRadius: 12,
+    marginBottom: DesignTokens.spacing.base,
+    borderRadius: DesignTokens.radius.md,
     overflow: "hidden",
   },
   submissionImage: {
@@ -586,72 +586,72 @@ const styles = StyleSheet.create({
     height: 200,
   },
   submissionContent: {
-    padding: 16,
+    padding: DesignTokens.spacing.base,
   },
   submissionHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 8,
+    marginBottom: DesignTokens.spacing.sm,
   },
   submissionName: {
     flex: 1,
     marginRight: 8,
   },
   categoryBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 12,
+    paddingHorizontal: DesignTokens.spacing.md,
+    paddingVertical: DesignTokens.spacing.xs,
+    borderRadius: DesignTokens.radius.md,
   },
   categoryText: {
-    fontSize: 12,
+    fontSize: DesignTokens.typography.fontSize.xs,
     fontWeight: "600",
   },
   description: {
-    fontSize: 14,
-    marginBottom: 12,
+    fontSize: DesignTokens.typography.fontSize.sm,
+    marginBottom: DesignTokens.spacing.md,
     lineHeight: 20,
   },
   detailsRow: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: 8,
+    marginBottom: DesignTokens.spacing.sm,
   },
   detailText: {
-    fontSize: 14,
-    marginLeft: 8,
+    fontSize: DesignTokens.typography.fontSize.sm,
+    marginLeft: DesignTokens.spacing.sm,
     flex: 1,
   },
   actionButtons: {
     flexDirection: "row",
-    marginTop: 16,
-    gap: 12,
+    marginTop: DesignTokens.spacing.base,
+    gap: DesignTokens.spacing.md,
   },
   actionButton: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 12,
-    borderRadius: 8,
+    paddingVertical: DesignTokens.spacing.md,
+    borderRadius: DesignTokens.radius.sm,
     gap: 6,
   },
   actionButtonText: {
-    fontSize: 16,
+    fontSize: DesignTokens.typography.fontSize.base,
     fontWeight: "600",
   },
   emptyContainer: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 32,
+    paddingHorizontal: DesignTokens.spacing["2xl"],
   },
   emptyTitle: {
     marginTop: 16,
     marginBottom: 8,
   },
   emptyText: {
-    fontSize: 16,
+    fontSize: DesignTokens.typography.fontSize.base,
     textAlign: "center",
   },
   modalOverlay: {
@@ -659,51 +659,51 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0, 0, 0, 0.5)",
     justifyContent: "center",
     alignItems: "center",
-    padding: 20,
+    padding: DesignTokens.spacing.lg,
   },
   modalContent: {
     width: "100%",
     maxWidth: 400,
-    borderRadius: 12,
-    padding: 20,
+    borderRadius: DesignTokens.radius.md,
+    padding: DesignTokens.spacing.lg,
   },
   modalTitle: {
     marginBottom: 8,
   },
   modalSubtitle: {
-    fontSize: 16,
-    marginBottom: 20,
+    fontSize: DesignTokens.typography.fontSize.base,
+    marginBottom: DesignTokens.spacing.lg,
   },
   modalLabel: {
-    fontSize: 14,
+    fontSize: DesignTokens.typography.fontSize.sm,
     fontWeight: "600",
-    marginBottom: 8,
+    marginBottom: DesignTokens.spacing.sm,
   },
   reasonInput: {
     borderWidth: 1,
-    borderRadius: 8,
-    padding: 12,
-    fontSize: 16,
+    borderRadius: DesignTokens.radius.sm,
+    padding: DesignTokens.spacing.md,
+    fontSize: DesignTokens.typography.fontSize.base,
     minHeight: 100,
-    marginBottom: 20,
+    marginBottom: DesignTokens.spacing.lg,
   },
   modalButtons: {
     flexDirection: "row",
-    gap: 12,
+    gap: DesignTokens.spacing.md,
   },
   modalButton: {
     flex: 1,
-    paddingVertical: 12,
-    borderRadius: 8,
+    paddingVertical: DesignTokens.spacing.md,
+    borderRadius: DesignTokens.radius.sm,
     alignItems: "center",
     justifyContent: "center",
   },
   modalButtonText: {
-    fontSize: 16,
+    fontSize: DesignTokens.typography.fontSize.base,
     fontWeight: "600",
   },
   modalButtonTextPrimary: {
-    fontSize: 16,
+    fontSize: DesignTokens.typography.fontSize.base,
     fontWeight: "600",
   },
 });

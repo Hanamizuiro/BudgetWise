@@ -65,7 +65,7 @@ export default function SearchHistory({
         },
       ]}
     >
-      <View style={styles.header}>
+      <View style={[styles.header, { borderBottomColor: theme.colors.border }]}>
         <Text style={[styles.title, { color: theme.colors.textSecondary }]}>
           Recent Searches
         </Text>
@@ -83,6 +83,8 @@ export default function SearchHistory({
         ListEmptyComponent={
           <EmptyState
             icon="search-outline"
+            variant="empty"
+            compact
             title="No Recent Searches"
             description="Your search history will appear here. Start exploring your favorite food spots!"
           />
@@ -113,7 +115,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#e0e0e0",
+    borderBottomColor: "transparent",
   },
   title: {
     fontSize: 12,

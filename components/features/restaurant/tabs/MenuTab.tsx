@@ -1,8 +1,13 @@
 import { NutritionalInfoModal } from "@/components/features/restaurant/NutritionalInfoModal";
 import PriceSparkline from "@/components/features/restaurant/PriceSparkline";
+import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
 import { SmartFoodDescription } from "@/components/features/restaurant/SmartFoodDescription";
+import { MenuTabSkeleton } from "@/components/features/restaurant/tabs/TabSkeletons";
+import EmptyState from "@/components/common/EmptyState";
 import CustomAlert from "@/components/ui/CustomAlert";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { AnimatedCard } from "@/components/ui/motion";
+import { useDomainRealtime } from "@/hooks/useDomainRealtime";
 import {
   getRestaurantMenuOffline,
   MenuCategoryWithItems,
@@ -10,12 +15,6 @@ import {
   MenuItemVariant,
 } from "@/services/menuService";
 import { createPickupOrder } from "@/services/pickupOrderService";
-import {
-  subscribeToMenuCategoriesChanges,
-  subscribeToMenuItemsChanges,
-  subscribeToMenuItemVariantsChanges,
-  unsubscribeChannel,
-} from "@/services/realtimeSync";
 import { supabase } from "@/services/supabase";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { menuItemLabel } from "@/utils/accessibility";
@@ -23,11 +22,9 @@ import { logger } from "@/utils/logger";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
-import { RealtimeChannel } from "@supabase/supabase-js";
 import { Picker } from "@react-native-picker/picker";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -35,6 +32,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View
 } from "react-native";
 
@@ -104,6 +102,8 @@ export default function MenuTab({
   showPickupActions = false,
 }: MenuTabProps) {
   const { theme } = useTheme();
+  const { width: screenWidth } = useWindowDimensions();
+  const isCompactScreen = screenWidth <= 360;
   const kioskPalette = useMemo(
     () => ({
       canvas: theme.isDark ? "#0F1115" : theme.colors.surface,
@@ -160,8 +160,6 @@ export default function MenuTab({
     }
   }, [highlightedItemId]);
 
-  // Real-time sync refs
-  const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
   const menuItemIdsRef = useRef<Set<string>>(new Set());
   const isMountedRef = useRef(true);
   const refreshInFlightRef = useRef(false);
@@ -386,66 +384,38 @@ export default function MenuTab({
     }
   }, [highlightedItemId, loading, menuCategories, onScrollTo, useBottomSheet]);
 
-  // Real-time synchronization: Refresh menu when admin updates it
-  useEffect(() => {
-    logger.log(
-      "[MenuTab] Setting up real-time subscriptions for restaurant:",
-      restaurantId,
-    );
-
-    // Subscribe to menu items changes
-    const menuItemsChannel = subscribeToMenuItemsChanges(
-      (payload) => {
-        logger.log(
-          "[MenuTab] Menu item changed, refreshing menu:",
-          payload.eventType,
-        );
-        fetchMenu();
+  useDomainRealtime({
+    domain: "menu",
+    subscriptions: [
+      {
+        table: "menu_items",
+        channelName: "menu_items_changes",
+        filter: `dining_spot_id=eq.${restaurantId}`,
       },
-      restaurantId,
-    );
-
-    // Subscribe to menu categories changes
-    const categoriesChannel = subscribeToMenuCategoriesChanges(
-      (payload) => {
-        logger.log(
-          "[MenuTab] Menu category changed, refreshing menu:",
-          payload.eventType,
-        );
-        fetchMenu();
+      {
+        table: "menu_sections",
+        channelName: "menu_sections_changes",
+        filter: `dining_spot_id=eq.${restaurantId}`,
       },
-      restaurantId,
-    );
-
-    // Subscribe to menu item variants changes
-    const variantsChannel = subscribeToMenuItemVariantsChanges((payload) => {
-      logger.log(
-        "[MenuTab] Menu item variant changed, refreshing menu:",
-        payload.eventType,
-      );
+      {
+        table: "menu_item_variants",
+        channelName: "menu_item_variants_changes",
+      },
+    ],
+    onEvent: (payload) => {
+      logger.log("[MenuTab] Realtime event:", payload.table, payload.eventType);
+    },
+    shouldRefresh: (payload) => {
+      if (payload.table !== "menu_item_variants") return true;
       const variant = (payload.new || payload.old) as
-        | { menu_item_id: string }
+        | { menu_item_id?: string | null }
         | null;
-      if (variant && menuItemIdsRef.current.has(variant.menu_item_id)) {
-        fetchMenu();
-      }
-    });
-
-    realtimeChannelsRef.current = [
-      menuItemsChannel,
-      categoriesChannel,
-      variantsChannel,
-    ];
-
-    // Cleanup subscriptions on unmount
-    return () => {
-      logger.log("[MenuTab] Cleaning up real-time subscriptions");
-      realtimeChannelsRef.current.forEach((channel) => {
-        unsubscribeChannel(channel);
-      });
-      realtimeChannelsRef.current = [];
-    };
-  }, [restaurantId, fetchMenu]);
+      if (!variant?.menu_item_id) return true;
+      return menuItemIdsRef.current.has(variant.menu_item_id);
+    },
+    onRefresh: fetchMenu,
+    bufferMs: 250,
+  });
 
   // Helper function to get current price for an item
   const getCurrentPrice = (itemId: string, basePrice: number): number => {
@@ -619,6 +589,9 @@ export default function MenuTab({
 
   const renderHeader = () => (
     <>
+      <View style={styles.syncStatusRow}>
+        <DomainSyncStatus domain="menu" />
+      </View>
       {showPickupActions && menuCategories.length > 0 && (
         <ScrollView
           horizontal
@@ -645,26 +618,13 @@ export default function MenuTab({
         </ScrollView>
       )}
       {menuCategories.length === 0 && !loading && (
-        <View
-          style={[
-            styles.noticeCard,
-            {
-              backgroundColor: theme.colors.primary,
-              borderColor: theme.colors.primaryDark,
-            },
-          ]}
-        >
-          <Ionicons
-            name="information-circle"
-            size={24}
-            color={theme.colors.textInverse}
-          />
-          <Text
-            style={[styles.noticeText, { color: theme.colors.textInverse }]}
-          >
-            Menu not available yet. Owners can add their menu soon!
-          </Text>
-        </View>
+        <EmptyState
+          variant="empty"
+          icon="restaurant-outline"
+          title="Menu Not Available Yet"
+          description="This stall has not published menu items yet. Check back soon."
+          compact
+        />
       )}
     </>
   );
@@ -697,7 +657,7 @@ export default function MenuTab({
         </Text>
       )}
 
-      {category.items.map((item) => {
+      {category.items.map((item, itemIndex) => {
         const variants = itemVariants[item.id] || [];
         const hasVariants = item.has_variants && variants.length > 0;
         const currentPrice = hasVariants
@@ -738,22 +698,25 @@ export default function MenuTab({
               item.calories ?? undefined,
             )}
             accessibilityRole="text"
-            style={[
-              styles.menuItem,
-              {
-                backgroundColor: showPickupActions ? kioskPalette.card : theme.colors.surface,
-                borderColor: showPickupActions ? kioskPalette.cardBorder : "rgba(0,0,0,0.03)",
-                shadowOpacity: showPickupActions && theme.isDark ? 0 : 0.06,
-                elevation: showPickupActions && theme.isDark ? 0 : 4,
-              },
-              isHighlighted && {
-                borderColor: theme.colors.primary,
-                borderWidth: 2,
-              },
-              item.is_available === false && [styles.unavailableItem, { backgroundColor: theme.colors.background }],
-            ]}
           >
-            <View style={styles.itemHeader}>
+            <AnimatedCard
+              delayIndex={itemIndex}
+              style={[
+                styles.menuItem,
+                {
+                  backgroundColor: showPickupActions ? kioskPalette.card : theme.colors.surface,
+                  borderColor: showPickupActions ? kioskPalette.cardBorder : "rgba(0,0,0,0.03)",
+                  shadowOpacity: showPickupActions && theme.isDark ? 0 : 0.06,
+                  elevation: showPickupActions && theme.isDark ? 0 : 4,
+                },
+                isHighlighted && {
+                  borderColor: theme.colors.primary,
+                  borderWidth: 2,
+                },
+                item.is_available === false && [styles.unavailableItem, { backgroundColor: theme.colors.background }],
+              ]}
+            >
+              <View style={styles.itemHeader}>
               <View style={styles.itemTitleRow}>
                 <Text style={[styles.itemName, { color: theme.colors.text }]}>
                   {item.name}
@@ -833,13 +796,7 @@ export default function MenuTab({
             {hasVariants && (
               <View style={styles.variantSelector}>
                 <Text style={styles.variantLabel}>Options</Text>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  style={styles.variantOptions}
-                  contentContainerStyle={styles.variantOptionsContent}
-                  nestedScrollEnabled
-                >
+                <View style={styles.variantOptionsGrid}>
                   {variants.map((variant) => {
                     const isSelected = selectedVariants[item.id] === variant.id;
                     return (
@@ -847,6 +804,7 @@ export default function MenuTab({
                         key={variant.id}
                         style={[
                           styles.variantOption,
+                          isCompactScreen && styles.variantOptionCompact,
                           {
                             backgroundColor: isSelected
                               ? theme.colors.primary
@@ -866,13 +824,14 @@ export default function MenuTab({
                         <Text
                           style={[
                             styles.variantOptionText,
+                            isCompactScreen && styles.variantOptionTextCompact,
                             {
                               color: isSelected
                                 ? theme.colors.textInverse
                                 : theme.colors.text,
                             },
                           ]}
-                          numberOfLines={1}
+                          numberOfLines={isCompactScreen ? 2 : 1}
                         >
                           {variant.name}
                           {variant.size_value ? ` (${variant.size_value})` : ""}
@@ -892,7 +851,7 @@ export default function MenuTab({
                       </SimplePressable>
                     );
                   })}
-                </ScrollView>
+                </View>
               </View>
             )}
 
@@ -969,6 +928,7 @@ export default function MenuTab({
                 })()}
               </View>
             )}
+            </AnimatedCard>
           </View>
         );
       })}
@@ -977,13 +937,8 @@ export default function MenuTab({
 
   if (loading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={theme.colors.primary} />
-        <Text
-          style={[styles.loadingText, { color: theme.colors.textSecondary }]}
-        >
-          Loading menu...
-        </Text>
+      <View style={[styles.loadingContainer, { backgroundColor: theme.colors.surface }]}>
+        <MenuTabSkeleton />
       </View>
     );
   }
@@ -1366,38 +1321,14 @@ const styles = StyleSheet.create({
   },
   loadingContainer: {
     flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 40,
-  },
-  loadingText: {
-    fontSize: 16,
-    marginTop: 12,
-  },
-  noticeCard: {
-    flexDirection: "row",
-    padding: 16,
-    borderRadius: 16,
-    borderWidth: 0,
-    marginBottom: 24,
-    marginHorizontal: 16,
-    gap: 12,
-    alignItems: "flex-start",
-    // Premium Shadow
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  noticeText: {
-    flex: 1,
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: "500",
+    paddingVertical: 8,
   },
   categorySection: {
     marginBottom: 32, // More space between sections
+  },
+  syncStatusRow: {
+    marginBottom: 10,
+    paddingHorizontal: 2,
   },
   categoryChipsRow: {
     paddingHorizontal: 16,
@@ -1566,28 +1497,39 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
-  variantOptions: {
-    marginHorizontal: -2,
-  },
-  variantOptionsContent: {
+  variantOptionsGrid: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "stretch",
-    paddingHorizontal: 2,
+    gap: 8,
   },
   variantOption: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    flexBasis: "30%",
+    flexGrow: 1,
+    flexShrink: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
     borderRadius: 12,
     borderWidth: 1,
-    marginRight: 8,
     minWidth: 96,
-    maxWidth: 180,
     alignItems: "center",
+    minHeight: 56,
+  },
+  variantOptionCompact: {
+    flexBasis: "48%",
+    minWidth: 0,
+    paddingHorizontal: 10,
   },
   variantOptionText: {
     fontSize: 13,
     fontWeight: "600",
     marginBottom: 2,
+    textAlign: "center",
+    lineHeight: 16,
+  },
+  variantOptionTextCompact: {
+    fontSize: 12,
+    lineHeight: 15,
   },
   variantPrice: {
     fontSize: 12,

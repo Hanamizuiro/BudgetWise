@@ -82,13 +82,27 @@ export async function setSetting<K extends keyof AppSettings>(
  */
 export async function getAllSettings(): Promise<AppSettings> {
   try {
-    const settings: AppSettings = { ...DEFAULT_SETTINGS };
+    const [
+      allowReviewImages,
+      showGpsAccuracy,
+      dataSaverMode,
+      wifiOnlySync,
+      mapStyle,
+    ] = await Promise.all([
+      getSetting("allowReviewImages"),
+      getSetting("showGpsAccuracy"),
+      getSetting("dataSaverMode"),
+      getSetting("wifiOnlySync"),
+      getSetting("mapStyle"),
+    ]);
 
-    for (const key of Object.keys(DEFAULT_SETTINGS) as (keyof AppSettings)[]) {
-      settings[key] = await getSetting(key);
-    }
-
-    return settings;
+    return {
+      allowReviewImages,
+      showGpsAccuracy,
+      dataSaverMode,
+      wifiOnlySync,
+      mapStyle,
+    };
   } catch (error) {
     logger.error("[AppSettings] Error getting all settings:", error);
     return DEFAULT_SETTINGS;

@@ -1,8 +1,12 @@
+import EmptyState from "@/components/common/EmptyState";
+import { AdminListSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
+import { AnimatedCard, AnimatedTabTransition } from "@/components/ui/motion";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ScreenLayout } from "@/components/ui/ScreenLayout";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { DesignTokens } from "@/constants/designTokens";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { checkIsAdmin } from "@/services/adminService";
@@ -317,16 +321,9 @@ export default function ReportsScreen() {
 
   if (!isAdmin || isLoading) {
     return (
-      <ScreenLayout centered>
+      <ScreenLayout noPadding style={{ backgroundColor: theme.colors.background }}>
         {AlertComponent}
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text
-            style={[styles.loadingText, { color: theme.colors.textSecondary }]}
-          >
-            {isLoading ? "Loading reports..." : "Checking access..."}
-          </Text>
-        </View>
+        <AdminListSkeleton />
       </ScreenLayout>
     );
   }
@@ -357,6 +354,7 @@ export default function ReportsScreen() {
           />
         }
       >
+        <AnimatedTabTransition>
         {/* Stats Overview */}
         {stats && (
           <View style={styles.statsRow}>
@@ -476,39 +474,26 @@ export default function ReportsScreen() {
           </ThemedText>
 
           {reports.length === 0 ? (
-            <View
-              style={[
-                styles.emptyState,
-                { backgroundColor: theme.colors.surface },
-              ]}
-            >
-              <Ionicons
-                name="checkmark-circle"
-                size={48}
-                color={theme.colors.success}
-              />
-              <Text
-                style={[
-                  styles.emptyText,
-                  { color: theme.colors.textSecondary },
-                ]}
-              >
-                No pending reports
-              </Text>
-            </View>
+            <EmptyState
+              variant="empty"
+              icon="checkmark-circle"
+              title="No pending reports"
+              description="You're all caught up for this filter."
+              compact
+            />
           ) : (
-            reports.map((report) => (
-              <SimplePressable
-                key={report.id}
-                style={[
-                  styles.reportCard,
-                  {
-                    backgroundColor: theme.colors.surface,
-                    ...theme.shadows.sm,
-                  },
-                ]}
-                onPress={() => setSelectedReport(report)}
-              >
+            reports.map((report, index) => (
+              <AnimatedCard key={report.id} delayIndex={index % 8}>
+                <SimplePressable
+                  style={[
+                    styles.reportCard,
+                    {
+                      backgroundColor: theme.colors.surface,
+                      ...theme.shadows.sm,
+                    },
+                  ]}
+                  onPress={() => setSelectedReport(report)}
+                >
                 <View style={styles.reportHeader}>
                   <View
                     style={[
@@ -592,10 +577,12 @@ export default function ReportsScreen() {
                 >
                   Reported {formatDate(report.created_at)}
                 </Text>
-              </SimplePressable>
+                </SimplePressable>
+              </AnimatedCard>
             ))
           )}
         </View>
+        </AnimatedTabTransition>
       </ScrollView>
 
       {/* Report Detail Modal */}
@@ -912,8 +899,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   loadingText: {
-    marginTop: 16,
-    fontSize: 16,
+    marginTop: DesignTokens.spacing.base,
+    fontSize: DesignTokens.typography.fontSize.base,
   },
   header: {
     flexDirection: "row",
@@ -937,61 +924,62 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    padding: 20,
+    padding: DesignTokens.spacing.lg,
   },
   statsRow: {
     flexDirection: "row",
-    gap: 12,
-    marginBottom: 20,
+    gap: DesignTokens.spacing.md,
+    marginBottom: DesignTokens.spacing.lg,
   },
   statCard: {
     flex: 1,
-    padding: 16,
-    borderRadius: 12,
+    padding: DesignTokens.spacing.base,
+    borderRadius: DesignTokens.radius.md,
     alignItems: "center",
   },
   statValue: {
-    fontSize: 24,
+    fontSize: DesignTokens.typography.fontSize["2xl"],
     fontWeight: "bold",
   },
   statLabel: {
-    fontSize: 12,
-    marginTop: 4,
+    fontSize: DesignTokens.typography.fontSize.xs,
+    marginTop: DesignTokens.spacing.xs,
   },
   filterContainer: {
-    marginBottom: 20,
+    marginBottom: DesignTokens.spacing.lg,
   },
   filterChip: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    marginRight: 8,
+    paddingHorizontal: DesignTokens.spacing.base,
+    paddingVertical: DesignTokens.spacing.sm,
+    borderRadius: DesignTokens.radius.full,
+    marginRight: DesignTokens.spacing.sm,
   },
   filterChipText: {
-    fontSize: 14,
+    fontSize: DesignTokens.typography.fontSize.sm,
     fontWeight: "500",
   },
   section: {
-    marginBottom: 24,
+    marginBottom: DesignTokens.spacing.xl,
   },
   sectionTitle: {
-    fontSize: 18,
+    fontSize: DesignTokens.typography.fontSize.lg,
     fontWeight: "bold",
-    marginBottom: 16,
+    marginBottom: DesignTokens.spacing.base,
   },
   emptyState: {
-    padding: 40,
-    borderRadius: 12,
+    padding: DesignTokens.spacing["2xl"],
+    borderRadius: DesignTokens.radius.md,
     alignItems: "center",
-    gap: 12,
+    gap: DesignTokens.spacing.md,
   },
   emptyText: {
-    fontSize: 16,
+    fontSize: DesignTokens.typography.fontSize.base,
   },
   reportCard: {
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 12,
+    padding: DesignTokens.spacing.base,
+    borderRadius: DesignTokens.radius.md,
+    marginBottom: DesignTokens.spacing.md,
+    minHeight: DesignTokens.density.comfyCardMinHeight,
   },
   reportHeader: {
     flexDirection: "row",
@@ -1001,20 +989,20 @@ const styles = StyleSheet.create({
   typeIcon: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: DesignTokens.radius.full,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 12,
+    marginRight: DesignTokens.spacing.md,
   },
   reportInfo: {
     flex: 1,
   },
   reportCategory: {
-    fontSize: 16,
+    fontSize: DesignTokens.typography.fontSize.base,
     fontWeight: "600",
   },
   reportType: {
-    fontSize: 13,
+    fontSize: DesignTokens.typography.fontSize.sm,
     marginTop: 2,
     textTransform: "capitalize",
   },

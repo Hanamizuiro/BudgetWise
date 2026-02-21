@@ -1,5 +1,10 @@
 import { supabase } from "@/services/supabase";
 import { logger } from "@/utils/logger";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import {
+  getNormalizedMyOrders,
+  upsertNormalizedMyOrders,
+} from "./entityCache";
 
 export type PickupOrderItemInput = {
   itemId: string;
@@ -40,6 +45,52 @@ export type MyPickupOrder = {
   created_at: string;
   pickup_order_items: MyPickupOrderItem[];
 };
+
+const MY_PICKUP_ORDERS_CACHE_PREFIX = "@budgetwise_cache_my_pickup_orders_";
+const DEFAULT_MY_ORDERS_CACHE_KEY = "me";
+
+async function resolveMyOrdersCacheKey(): Promise<string> {
+  try {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    return user?.id ?? DEFAULT_MY_ORDERS_CACHE_KEY;
+  } catch {
+    return DEFAULT_MY_ORDERS_CACHE_KEY;
+  }
+}
+
+function buildMyPickupOrdersCacheKey(status?: PickupOrderStatus | "all"): string {
+  return `${MY_PICKUP_ORDERS_CACHE_PREFIX}${status ?? "all"}`;
+}
+
+async function readMyPickupOrdersCache(
+  status?: PickupOrderStatus | "all",
+): Promise<MyPickupOrder[] | null> {
+  try {
+    const raw = await AsyncStorage.getItem(buildMyPickupOrdersCacheKey(status));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as MyPickupOrder[];
+    return Array.isArray(parsed) ? parsed : null;
+  } catch (error) {
+    logger.error("[PickupOrder] Failed reading pickup orders cache:", error);
+    return null;
+  }
+}
+
+async function writeMyPickupOrdersCache(
+  status: PickupOrderStatus | "all" | undefined,
+  data: MyPickupOrder[],
+): Promise<void> {
+  try {
+    await AsyncStorage.setItem(
+      buildMyPickupOrdersCacheKey(status),
+      JSON.stringify(data),
+    );
+  } catch (error) {
+    logger.error("[PickupOrder] Failed writing pickup orders cache:", error);
+  }
+}
 
 type CreatePickupOrderRow = {
   success: boolean | null;
@@ -91,6 +142,7 @@ export async function getMyPickupOrders(
   status?: PickupOrderStatus | "all",
   limit: number = 100,
 ): Promise<MyPickupOrder[]> {
+  const cacheKey = await resolveMyOrdersCacheKey();
   try {
     const safeLimit = Math.min(Math.max(limit, 1), 200);
     let query = supabase
@@ -109,13 +161,21 @@ export async function getMyPickupOrders(
 
     if (error) {
       logger.error("[PickupOrder] Failed to load my pickup orders:", error);
-      return [];
+      const cached = await readMyPickupOrdersCache(status);
+      return cached ?? [];
     }
 
-    return (data as MyPickupOrder[]) ?? [];
+    const orders = (data as MyPickupOrder[]) ?? [];
+    await writeMyPickupOrdersCache(status, orders);
+    upsertNormalizedMyOrders(cacheKey, orders);
+    return orders;
   } catch (error) {
     logger.error("[PickupOrder] Unexpected my pickup orders error:", error);
-    return [];
+    const cached = await readMyPickupOrdersCache(status);
+    if (cached && cached.length > 0) {
+      return cached;
+    }
+    return getNormalizedMyOrders<MyPickupOrder>(cacheKey);
   }
 }
 

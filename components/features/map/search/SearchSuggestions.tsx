@@ -1,11 +1,17 @@
 import { SimplePressable } from "@/components/ui/ThemedPressable";
-import { FlashList, ListRenderItem } from "@shopify/flash-list";
 import { GeocodingFeature } from "@/services/mapboxGeocoding";
 import { SearchResult } from "@/services/restaurantService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useMemo } from "react";
-import { Dimensions, StyleSheet, Text, View } from "react-native";
+import {
+  Dimensions,
+  FlatList,
+  ListRenderItem,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import SuggestionItem from "./SuggestionItem";
 
 interface SearchSuggestionsProps {
@@ -38,18 +44,28 @@ export default function SearchSuggestions({
 }: SearchSuggestionsProps) {
   const { theme } = useTheme();
   const isBudgetSearch = /^[₱]?\d+(?:\.\d{1,2})?$/.test(budget.trim());
+  const validSuggestions = useMemo(
+    () =>
+      suggestions.filter((result) => {
+        if (result.type === "restaurant") return !!result.restaurant;
+        if (result.type === "menu_item") return !!result.menuItem;
+        if (result.type === "service_item") return !!result.serviceItem;
+        return false;
+      }),
+    [suggestions],
+  );
 
   // Memoize the combined data list
   const listData = useMemo(() => {
     const items: SearchListItem[] = [];
 
     // 1. Suggestions
-    suggestions.slice(0, displayLimit).forEach((s) => {
+    validSuggestions.slice(0, displayLimit).forEach((s) => {
       items.push({ type: "suggestion", data: s });
     });
 
     // 2. Load More Button (if needed)
-    if (suggestions.length > displayLimit) {
+    if (validSuggestions.length > displayLimit) {
       items.push({ type: "loadMore" });
     }
 
@@ -62,7 +78,7 @@ export default function SearchSuggestions({
     }
 
     return items;
-  }, [suggestions, displayLimit, geocodeResults]);
+  }, [validSuggestions, displayLimit, geocodeResults]);
 
   const renderItem = useCallback<ListRenderItem<SearchListItem>>(({ item, index }) => {
     if (item.type === "suggestion") {
@@ -152,14 +168,14 @@ export default function SearchSuggestions({
         >
           <Ionicons name="chevron-down" size={18} color={theme.colors.primary} />
           <Text style={[styles.loadMoreText, { color: theme.colors.primary }]}>
-            Show more ({suggestions.length - displayLimit} remaining)
+            Show more ({validSuggestions.length - displayLimit} remaining)
           </Text>
         </SimplePressable>
       );
     }
 
     return null;
-  }, [onSuggestionPress, onPlaceSelect, onLoadMore, theme, suggestions.length, displayLimit]);
+  }, [onSuggestionPress, onPlaceSelect, onLoadMore, theme, validSuggestions.length, displayLimit]);
 
   const keyExtractor = useCallback((item: SearchListItem, index: number) => {
     if (item.type === "suggestion") {
@@ -225,16 +241,15 @@ export default function SearchSuggestions({
           <Text
             style={[styles.resultsCountText, { color: theme.colors.primary }]}
           >
-            {suggestions.length}
+            {validSuggestions.length}
           </Text>
         </View>
       </View>
 
-      <FlashList
+      <FlatList
         data={listData}
         style={styles.list}
         contentContainerStyle={styles.listContent}
-        estimatedItemSize={72}
         scrollEnabled
         showsVerticalScrollIndicator={true}
         removeClippedSubviews={false}
@@ -242,6 +257,9 @@ export default function SearchSuggestions({
         nestedScrollEnabled={true}
         renderItem={renderItem}
         keyExtractor={keyExtractor}
+        initialNumToRender={12}
+        maxToRenderPerBatch={12}
+        windowSize={7}
       />
     </View>
   );
@@ -269,7 +287,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   listContent: {
-    paddingBottom: 20, // Add more padding at bottom for easier scrolling
+    paddingBottom: 14,
   },
   footer: {
     paddingBottom: 16,
@@ -291,6 +309,7 @@ const styles = StyleSheet.create({
   resultsHeaderTitle: {
     fontSize: 14,
     fontWeight: "600",
+    flexShrink: 1,
   },
   resultsCountBadge: {
     paddingHorizontal: 10,
@@ -320,11 +339,12 @@ const styles = StyleSheet.create({
   },
   suggestionItem: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     paddingVertical: 12,
     paddingHorizontal: 14,
     borderBottomWidth: 1,
     gap: 12,
+    minHeight: 76,
   },
   suggestionIcon: {
     width: 40,

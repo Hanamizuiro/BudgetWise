@@ -1,4 +1,8 @@
+import EmptyState from "@/components/common/EmptyState";
+import { ServiceItemsTabSkeleton } from "@/components/features/restaurant/tabs/TabSkeletons";
+import { AnimatedCard } from "@/components/ui/motion";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import {
     createServiceItem,
     deleteServiceItem,
@@ -7,13 +11,11 @@ import {
     updateServiceItem,
 } from "@/services/adminService";
 import {
-    subscribeToServiceItemsChanges,
-    unsubscribeChannel,
+    type RealtimePayload,
 } from "@/services/realtimeSync";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
-import { RealtimeChannel } from "@supabase/supabase-js";
 import React, { useCallback, useEffect, useState } from "react";
 import {
     ActivityIndicator,
@@ -25,6 +27,7 @@ import {
     StyleSheet,
     Text,
     TextInput,
+    useWindowDimensions,
     View
 } from "react-native";
 
@@ -62,6 +65,8 @@ export default function ServiceItemsTab({
   onScrollTo,
 }: ServiceItemsTabProps) {
   const { theme } = useTheme();
+  const { width: screenWidth } = useWindowDimensions();
+  const isCompactScreen = screenWidth <= 360;
   const elevatedCardStyle = {
     borderColor: theme.colors.border,
     shadowColor: theme.colors.shadow || "#000",
@@ -77,7 +82,6 @@ export default function ServiceItemsTab({
   const [highlightedItem, setHighlightedItem] = useState<string | null>(
     highlightedItemId || null,
   );
-  const realtimeChannelsRef = React.useRef<RealtimeChannel[]>([]);
   const scrollViewRef = React.useRef<ScrollView>(null);
   const itemRefsMap = React.useRef<Record<string, View | null>>({});
   const highlightTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(
@@ -88,17 +92,10 @@ export default function ServiceItemsTab({
   const isMountedRef = React.useRef(true);
   const refreshInFlightRef = React.useRef(false);
   const refreshQueuedRef = React.useRef(false);
-  const refreshTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  );
 
   useEffect(() => {
     return () => {
       isMountedRef.current = false;
-      if (refreshTimeoutRef.current) {
-        clearTimeout(refreshTimeoutRef.current);
-        refreshTimeoutRef.current = null;
-      }
     };
   }, []);
 
@@ -150,42 +147,23 @@ export default function ServiceItemsTab({
     loadItems({ showLoader: true });
   }, [loadItems]);
 
-  // Real-time synchronization: Refresh service items when they change.
-  useEffect(() => {
-    const scheduleRefresh = () => {
-      if (refreshTimeoutRef.current) {
-        clearTimeout(refreshTimeoutRef.current);
-      }
-      refreshTimeoutRef.current = setTimeout(() => {
-        refreshTimeoutRef.current = null;
-        void loadItems();
-      }, 240);
-    };
-
-    const serviceItemsChannel = subscribeToServiceItemsChanges(
-      (payload) => {
-        logger.log(
-          "[ServiceItemsTab] Service item changed, refreshing items:",
-          payload.eventType,
-        );
-        scheduleRefresh();
-      },
-      diningSpotId,
+  const onServiceItemsRealtimeEvent = useCallback((payload: RealtimePayload) => {
+    logger.log(
+      "[ServiceItemsTab] Service item changed, refreshing items:",
+      payload.eventType,
     );
+  }, []);
 
-    realtimeChannelsRef.current = [serviceItemsChannel];
-
-    return () => {
-      if (refreshTimeoutRef.current) {
-        clearTimeout(refreshTimeoutRef.current);
-        refreshTimeoutRef.current = null;
-      }
-      realtimeChannelsRef.current.forEach((channel) => {
-        void unsubscribeChannel(channel);
-      });
-      realtimeChannelsRef.current = [];
-    };
-  }, [diningSpotId, loadItems]);
+  useRealtimeRefresh({
+    tables: [],
+    enabled: !!diningSpotId,
+    debounceMs: 240,
+    subscriptions: [{ table: "service_items", filter: `campus_service_id=eq.${diningSpotId}` }],
+    onEvent: onServiceItemsRealtimeEvent,
+    onRefresh: () => {
+      void loadItems();
+    },
+  });
 
   // Auto-scroll to highlighted item after items load
   useEffect(() => {
@@ -463,35 +441,24 @@ export default function ServiceItemsTab({
 
       {isLoading ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={theme.colors.primary} />
+          <ServiceItemsTabSkeleton />
         </View>
       ) : items.length === 0 ? (
         <View style={{ flex: 1 }}>
           {renderHeader()}
           {isAdmin ? (
-            <View style={styles.emptyState}>
-              <Ionicons
-                name="list-outline"
-                size={48}
-                color={theme.colors.textSecondary}
-              />
-              <Text
-                style={[
-                  styles.emptyText,
-                  { color: theme.colors.textSecondary },
-                ]}
-              >
-                No items listed yet
-              </Text>
-              <Text
-                style={[
-                  styles.emptyHint,
-                  { color: theme.colors.textSecondary },
-                ]}
-              >
-                Tap &quot;Add Item&quot; to add services or products
-              </Text>
-            </View>
+            <EmptyState
+              variant="empty"
+              icon="list-outline"
+              title="No Items Listed Yet"
+              description='Tap "Add Item" to publish services or products.'
+              action={{
+                label: "Add Item",
+                onPress: openAddModal,
+                icon: "add",
+              }}
+              compact
+            />
           ) : null}
         </View>
       ) : (
@@ -513,34 +480,35 @@ export default function ServiceItemsTab({
                   </Text>
                 </View>
 
-                {groupedItems[category].map((item) => {
+                {groupedItems[category].map((item, itemIndex) => {
                   const isHighlighted = highlightedItem === item.id;
 
                   return (
-                    <SimplePressable
-                      key={item.id}
-                      ref={(ref) => {
-                        if (ref) {
-                          itemRefsMap.current[item.id] = ref;
-                        }
-                      }}
-                      style={[
-                        styles.itemCard,
-                        isHighlighted && styles.itemCardHighlighted,
-                        {
-                          backgroundColor: theme.colors.surface,
-                          borderColor: isHighlighted
-                            ? theme.colors.primary + "80"
-                            : theme.colors.border,
-                          ...elevatedCardStyle,
-                        },
-                        isHighlighted && {
-                          shadowColor: theme.colors.primary,
-                        },
-                      ]}
-                      onPress={() => isAdmin && openEditModal(item)}
-                      activeOpacity={isAdmin ? 0.7 : 1}
-                    >
+                    <AnimatedCard key={item.id} delayIndex={itemIndex}>
+                      <SimplePressable
+                        ref={(ref) => {
+                          if (ref) {
+                            itemRefsMap.current[item.id] = ref;
+                          }
+                        }}
+                        style={[
+                          styles.itemCard,
+                          isCompactScreen && styles.itemCardCompact,
+                          isHighlighted && styles.itemCardHighlighted,
+                          {
+                            backgroundColor: theme.colors.surface,
+                            ...elevatedCardStyle,
+                            borderColor: isHighlighted
+                              ? theme.colors.primary + "80"
+                              : theme.colors.border,
+                          },
+                          isHighlighted && {
+                            shadowColor: theme.colors.primary,
+                          },
+                        ]}
+                        onPress={() => isAdmin && openEditModal(item)}
+                        activeOpacity={isAdmin ? 0.7 : 1}
+                      >
                       <View style={styles.itemHeader}>
                         <View style={styles.itemTitleRow}>
                           <Text
@@ -640,7 +608,8 @@ export default function ServiceItemsTab({
                           </SimplePressable>
                         </View>
                       ) : null}
-                    </SimplePressable>
+                      </SimplePressable>
+                    </AnimatedCard>
                   );
                 })}
               </View>
@@ -904,26 +873,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingVertical: 48,
-  },
-  emptyState: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingVertical: 48,
-  },
-  emptyText: {
-    fontSize: 18,
-    fontWeight: "700",
-    marginTop: 12,
-  },
-  emptyHint: {
-    fontSize: 14,
-    marginTop: 6,
-    opacity: 0.6,
+    paddingVertical: 4,
   },
   noticeCard: {
     flexDirection: "row",
@@ -978,6 +928,12 @@ const styles = StyleSheet.create({
     elevation: 4,
     borderWidth: 1,
     borderColor: "transparent",
+    minHeight: 102,
+  },
+  itemCardCompact: {
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    minHeight: 96,
   },
   itemCardHighlighted: {
     borderWidth: 1.5,

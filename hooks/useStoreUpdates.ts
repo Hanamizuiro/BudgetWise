@@ -10,13 +10,10 @@ import {
   getUnreadStoreUpdates,
   UserStoreUpdate,
 } from "@/services/storeUpdateService";
-import {
-  subscribeToStoreUpdates,
-  unsubscribeChannel,
-} from "@/services/realtimeSync";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
+import { type RealtimePayload } from "@/services/realtimeSync";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, AppStateStatus } from "react-native";
-import { RealtimeChannel } from "@supabase/supabase-js";
 
 interface UseStoreUpdatesResult {
   updates: UserStoreUpdate[];
@@ -113,22 +110,23 @@ export function useStoreUpdates(userId: string | null): UseStoreUpdatesResult {
     };
   }, [userId, fetchUpdates]);
 
-  // Refresh updates when store_updates table receives new rows
-  useEffect(() => {
-    if (!userId) return;
+  const shouldRefreshFromStoreUpdate = useCallback(
+    (payload: RealtimePayload) => {
+      return payload.eventType === "INSERT";
+    },
+    [],
+  );
 
-    let channel: RealtimeChannel | null = null;
-    channel = subscribeToStoreUpdates((payload) => {
-      if (payload.eventType !== "INSERT") return;
-      fetchUpdates();
-    });
-
-    return () => {
-      if (channel) {
-        unsubscribeChannel(channel);
-      }
-    };
-  }, [userId, fetchUpdates]);
+  useRealtimeRefresh({
+    tables: [],
+    enabled: !!userId,
+    debounceMs: 200,
+    subscriptions: [{ table: "store_updates" }],
+    shouldRefresh: shouldRefreshFromStoreUpdate,
+    onRefresh: () => {
+      void fetchUpdates();
+    },
+  });
 
   return {
     updates,

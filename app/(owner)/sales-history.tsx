@@ -3,9 +3,15 @@
  * View historical sales data with date picker and PDF export
  */
 
+import EmptyState from "@/components/common/EmptyState";
+import { SalesHistorySkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
+import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
+import { AnimatedCard, AnimatedTabTransition } from "@/components/ui/motion";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ThemedText } from "@/components/ui/ThemedComponents";
+import { DesignTokens } from "@/constants/designTokens";
 import { useAuth } from "@/contexts/AuthContext";
+import { useDomainRealtime } from "@/hooks/useDomainRealtime";
 import { checkIsAdmin } from "@/services/adminService";
 import {
   DiningSpot,
@@ -45,7 +51,8 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-    View,
+  useWindowDimensions,
+  View,
 } from "react-native";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -65,8 +72,10 @@ type RestaurantData = SpotSubmission | DiningSpot;
 export default function SalesHistoryScreen() {
   const { user } = useAuth();
   const { theme } = useTheme();
+  const { width } = useWindowDimensions();
+  const isCompact = width <= DesignTokens.density.compactWidth;
   const colors = theme.colors;
-  const styles = useMemo(() => createStyles(theme), [theme]);
+  const styles = useMemo(() => createStyles(theme, isCompact), [theme, isCompact]);
   const router = useRouter();
   const params = useLocalSearchParams<{
     adminMode?: string;
@@ -90,6 +99,9 @@ export default function SalesHistoryScreen() {
   const [isDeletingTransaction, setIsDeletingTransaction] = useState<
     string | null
   >(null);
+  const isRealtimeRefreshInProgressRef = React.useRef(false);
+  const hasPendingRealtimeRefreshRef = React.useRef(false);
+  const selectedDateRef = React.useRef<string | null>(null);
 
   // Calculate totals for the period
   const periodTotals = useMemo(() => {
@@ -212,8 +224,12 @@ export default function SalesHistoryScreen() {
     loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    selectedDateRef.current = selectedDate;
+  }, [selectedDate]);
+
   // Load detailed report for a date
-  const loadDayReport = async (date: string) => {
+  const loadDayReport = useCallback(async (date: string) => {
     const restaurantId = getRestaurantId(restaurant);
     if (!restaurantId) return;
 
@@ -237,7 +253,47 @@ export default function SalesHistoryScreen() {
     } finally {
       setIsLoadingReport(false);
     }
-  };
+  }, [restaurant, showAlert]);
+
+  const refreshFromRealtime = useCallback(async () => {
+    if (isRealtimeRefreshInProgressRef.current) {
+      hasPendingRealtimeRefreshRef.current = true;
+      return;
+    }
+
+    do {
+      hasPendingRealtimeRefreshRef.current = false;
+      isRealtimeRefreshInProgressRef.current = true;
+      await loadData();
+      if (selectedDateRef.current) {
+        await loadDayReport(selectedDateRef.current);
+      }
+      isRealtimeRefreshInProgressRef.current = false;
+    } while (hasPendingRealtimeRefreshRef.current);
+  }, [loadData, loadDayReport]);
+
+  const salesRealtimeSubscriptions = useMemo(
+    () => {
+      const restaurantId = getRestaurantId(restaurant);
+      if (!restaurantId) return [];
+      return [
+        {
+          table: "sales_transactions",
+          channelName: "sales_transactions_changes",
+          filter: `dining_spot_id=eq.${restaurantId}`,
+        },
+      ];
+    },
+    [restaurant],
+  );
+
+  useDomainRealtime({
+    domain: "sales",
+    subscriptions: salesRealtimeSubscriptions,
+    onRefresh: refreshFromRealtime,
+    enabled: salesRealtimeSubscriptions.length > 0,
+    bufferMs: 350,
+  });
 
   // Delete a transaction from the log (for corrections)
   const handleDeleteTransaction = async (transaction: Sale) => {
@@ -550,123 +606,127 @@ export default function SalesHistoryScreen() {
   };
 
   // Render day item
-  const renderDayItem = ({ item }: { item: DailySummary }) => {
+  const renderDayItem = ({ item, index }: { item: DailySummary; index: number }) => {
     const isSelected = selectedDate === item.date;
     const isToday = item.date === new Date().toISOString().split("T")[0];
 
     return (
-      <SimplePressable
-        style={[
-          styles.dayCard,
-          {
-            backgroundColor: isSelected ? colors.primary : colors.surface,
-            borderColor: isToday ? colors.primary : colors.border,
-            borderWidth: isToday ? 2 : 1,
-          },
-        ]}
-        onPress={() => loadDayReport(item.date)}
-      >
-        <View style={styles.dayHeader}>
-          <ThemedText
-            variant="body"
-            weight="semiBold"
-            style={{ color: isSelected ? "white" : colors.text }}
-          >
-            {formatDate(item.date)}
-          </ThemedText>
-          {isToday && (
-            <View
-              style={[
-                styles.todayBadge,
-                { backgroundColor: isSelected ? "white" : colors.primary },
-              ]}
+      <AnimatedCard delayIndex={index % 5}>
+        <SimplePressable
+          style={[
+            styles.dayCard,
+            {
+              backgroundColor: isSelected ? colors.primary : colors.surface,
+              borderColor: isToday ? colors.primary : colors.border,
+              borderWidth: isToday ? 2 : 1,
+            },
+          ]}
+          onPress={() => loadDayReport(item.date)}
+        >
+          <View style={styles.dayHeader}>
+            <ThemedText
+              variant="body"
+              weight="semiBold"
+              style={{ color: isSelected ? "white" : colors.text }}
             >
-              <Text
+              {formatDate(item.date)}
+            </ThemedText>
+            {isToday && (
+              <View
                 style={[
-                  styles.todayBadgeText,
-                  { color: isSelected ? colors.primary : "white" },
+                  styles.todayBadge,
+                  { backgroundColor: isSelected ? "white" : colors.primary },
                 ]}
               >
-                TODAY
-              </Text>
+                <Text
+                  style={[
+                    styles.todayBadgeText,
+                    { color: isSelected ? colors.primary : "white" },
+                  ]}
+                >
+                  TODAY
+                </Text>
+              </View>
+            )}
+          </View>
+          <View style={styles.dayStats}>
+            <View style={styles.dayStat}>
+              <ThemedText
+                variant="h4"
+                weight="bold"
+                style={[
+                  {
+                    color: isSelected ? "white" : colors.primary,
+                    fontSize: isCompact
+                      ? DesignTokens.typography.fontSize.lg
+                      : DesignTokens.typography.fontSize.xl,
+                  },
+                ]}
+              >
+                ₱{item.totalRevenue.toFixed(0)}
+              </ThemedText>
+              <ThemedText
+                variant="small"
+                style={{
+                  color: isSelected
+                    ? "rgba(255,255,255,0.8)"
+                    : colors.textSecondary,
+                }}
+              >
+                Revenue
+              </ThemedText>
             </View>
-          )}
-        </View>
-        <View style={styles.dayStats}>
-          <View style={styles.dayStat}>
-            <ThemedText
-              variant="h4"
-              weight="bold"
-              style={{ color: isSelected ? "white" : colors.primary }}
-            >
-              ₱{item.totalRevenue.toFixed(0)}
-            </ThemedText>
-            <ThemedText
-              variant="small"
-              style={{
-                color: isSelected
-                  ? "rgba(255,255,255,0.8)"
-                  : colors.textSecondary,
-              }}
-            >
-              Revenue
-            </ThemedText>
+            <View style={styles.dayStatDivider} />
+            <View style={styles.dayStat}>
+              <ThemedText
+                variant="body"
+                weight="bold"
+                style={{ color: isSelected ? "white" : colors.text }}
+              >
+                {item.totalTransactions}
+              </ThemedText>
+              <ThemedText
+                variant="small"
+                style={{
+                  color: isSelected
+                    ? "rgba(255,255,255,0.8)"
+                    : colors.textSecondary,
+                }}
+              >
+                Sales
+              </ThemedText>
+            </View>
+            <View style={styles.dayStatDivider} />
+            <View style={styles.dayStat}>
+              <ThemedText
+                variant="body"
+                weight="bold"
+                style={{ color: isSelected ? "white" : colors.text }}
+              >
+                {item.totalItemsSold}
+              </ThemedText>
+              <ThemedText
+                variant="small"
+                style={{
+                  color: isSelected
+                    ? "rgba(255,255,255,0.8)"
+                    : colors.textSecondary,
+                }}
+              >
+                Items
+              </ThemedText>
+            </View>
           </View>
-          <View style={styles.dayStatDivider} />
-          <View style={styles.dayStat}>
-            <ThemedText
-              variant="body"
-              weight="bold"
-              style={{ color: isSelected ? "white" : colors.text }}
-            >
-              {item.totalTransactions}
-            </ThemedText>
-            <ThemedText
-              variant="small"
-              style={{
-                color: isSelected
-                  ? "rgba(255,255,255,0.8)"
-                  : colors.textSecondary,
-              }}
-            >
-              Sales
-            </ThemedText>
-          </View>
-          <View style={styles.dayStatDivider} />
-          <View style={styles.dayStat}>
-            <ThemedText
-              variant="body"
-              weight="bold"
-              style={{ color: isSelected ? "white" : colors.text }}
-            >
-              {item.totalItemsSold}
-            </ThemedText>
-            <ThemedText
-              variant="small"
-              style={{
-                color: isSelected
-                  ? "rgba(255,255,255,0.8)"
-                  : colors.textSecondary,
-              }}
-            >
-              Items
-            </ThemedText>
-          </View>
-        </View>
-      </SimplePressable>
+        </SimplePressable>
+      </AnimatedCard>
     );
   };
 
   if (isLoading) {
     return (
-      <View
-        style={[
-          styles.loadingContainer,
-          { backgroundColor: colors.background },
-        ]}
-      >
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
+      <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+        <SalesHistorySkeleton />
+      </SafeAreaView>
     );
   }
 
@@ -698,6 +758,9 @@ export default function SalesHistoryScreen() {
         >
           <Ionicons name="add" size={20} color="white" />
         </SimplePressable>
+      </View>
+      <View style={styles.syncStatusWrap}>
+        <DomainSyncStatus domain="sales" />
       </View>
 
       {/* Date range selector */}
@@ -778,34 +841,25 @@ export default function SalesHistoryScreen() {
           />
         }
         ListEmptyComponent={
-          <View style={styles.emptyState}>
-            <Ionicons
-              name="receipt-outline"
-              size={64}
-              color={colors.textSecondary}
-            />
-            <ThemedText
-              variant="body"
-              color="secondary"
-              style={{ marginTop: 16, textAlign: "center" }}
-            >
-              No sales recorded yet.{"\n"}Start logging sales to see your
-              history!
-            </ThemedText>
-            <SimplePressable
-              style={[styles.startButton, { backgroundColor: colors.primary }]}
-              onPress={() => safePush("/(owner)/sales-logger" as any)}
-            >
-              <Text style={styles.startButtonText}>Log First Sale</Text>
-            </SimplePressable>
-          </View>
+          <EmptyState
+            variant="empty"
+            icon="receipt-outline"
+            title="No sales recorded yet"
+            description="Start logging sales to view your history and day-by-day reports."
+            action={{
+              label: "Log First Sale",
+              onPress: () => safePush("/(owner)/sales-logger" as any),
+            }}
+          />
         }
         {...FLATLIST_CONFIG}
       />
 
       {/* Day detail panel */}
       {selectedDate && (
-        <View style={[styles.detailPanel, { backgroundColor: colors.surface }]}>
+        <AnimatedTabTransition
+          style={[styles.detailPanel, { backgroundColor: colors.surface }]}
+        >
           <View style={styles.detailHeader}>
             <View>
               <ThemedText variant="body" weight="bold">
@@ -1008,13 +1062,16 @@ export default function SalesHistoryScreen() {
               )}
             </ScrollView>
           ) : null}
-        </View>
+        </AnimatedTabTransition>
       )}
     </SafeAreaView>
   );
 }
 
-const createStyles = (theme: { colors: Record<string, string> }) =>
+const createStyles = (
+  theme: { colors: Record<string, string>; shadows?: Record<string, object> },
+  isCompact: boolean,
+) =>
   StyleSheet.create({
     container: { flex: 1 },
     loadingContainer: {
@@ -1025,9 +1082,13 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
     header: {
       flexDirection: "row",
       alignItems: "center",
-      paddingHorizontal: 16,
-      paddingVertical: 12,
+      paddingHorizontal: DesignTokens.spacing.base,
+      paddingVertical: DesignTokens.spacing.sm + 4,
       borderBottomWidth: 1,
+    },
+    syncStatusWrap: {
+      paddingHorizontal: DesignTokens.spacing.base,
+      paddingTop: DesignTokens.spacing.xs + 2,
     },
     backButton: { padding: 4 },
     headerContent: { flex: 1, alignItems: "center" },
@@ -1040,33 +1101,40 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
     },
     dateRangeRow: {
       flexDirection: "row",
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      gap: 8,
+      paddingHorizontal: DesignTokens.spacing.base,
+      paddingVertical: DesignTokens.spacing.sm + 4,
+      gap: DesignTokens.spacing.sm,
     },
     dateRangeOption: {
       flex: 1,
-      paddingVertical: 8,
-      borderRadius: 8,
+      paddingVertical: DesignTokens.spacing.sm,
+      borderRadius: DesignTokens.radius.sm,
       borderWidth: 1,
       alignItems: "center",
     },
     dateRangeText: { fontSize: 13, fontWeight: "600" },
     periodSummary: {
       flexDirection: "row",
-      marginHorizontal: 16,
-      padding: 16,
-      borderRadius: 12,
-      marginBottom: 12,
+      marginHorizontal: DesignTokens.spacing.base,
+      padding: DesignTokens.spacing.base,
+      borderRadius: DesignTokens.radius.lg,
+      marginBottom: DesignTokens.spacing.sm + 4,
+      ...(theme.shadows?.sm || {}),
     },
     periodStat: { flex: 1, alignItems: "center" },
     periodDivider: { width: 1, backgroundColor: theme.colors.border },
-    daysList: { padding: 16, paddingBottom: 300 },
+    daysList: {
+      padding: DesignTokens.spacing.base,
+      paddingBottom: 300,
+      gap: DesignTokens.spacing.sm,
+    },
     dayCard: {
-      padding: 16,
-      borderRadius: 12,
-      marginBottom: 12,
+      padding: isCompact ? DesignTokens.spacing.md : DesignTokens.spacing.base,
+      borderRadius: DesignTokens.radius.lg,
       borderWidth: 1,
+      minHeight: isCompact
+        ? DesignTokens.density.compactCardMinHeight
+        : DesignTokens.density.comfyCardMinHeight,
     },
     dayHeader: {
       flexDirection: "row",
@@ -1087,28 +1155,16 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
       height: 30,
       backgroundColor: theme.colors.borderLight,
     },
-    emptyState: { alignItems: "center", paddingVertical: 60 },
-    startButton: {
-      marginTop: 20,
-      paddingHorizontal: 24,
-      paddingVertical: 12,
-      borderRadius: 8,
-    },
-    startButtonText: { color: theme.colors.textInverse, fontWeight: "600" },
     detailPanel: {
       position: "absolute",
       bottom: 0,
       left: 0,
       right: 0,
       maxHeight: "50%",
-      borderTopLeftRadius: 20,
-      borderTopRightRadius: 20,
-      padding: 16,
-      shadowColor: theme.colors.shadow,
-      shadowOffset: { width: 0, height: -2 },
-      shadowOpacity: 0.1,
-      shadowRadius: 10,
-      elevation: 10,
+      borderTopLeftRadius: DesignTokens.radius.xl,
+      borderTopRightRadius: DesignTokens.radius.xl,
+      padding: DesignTokens.spacing.base,
+      ...(theme.shadows?.xl || {}),
     },
     detailHeader: {
       flexDirection: "row",

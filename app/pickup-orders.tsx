@@ -1,20 +1,17 @@
 import { SimplePressable } from "@/components/ui/ThemedPressable";
+import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
 import { useAuth } from "@/contexts/AuthContext";
+import { useDomainRealtime } from "@/hooks/useDomainRealtime";
 import {
   getMyPickupOrders,
   MyPickupOrder,
   PickupOrderStatus,
 } from "@/services/pickupOrderService";
-import {
-  subscribeToPickupOrdersChanges,
-  unsubscribeChannel,
-} from "@/services/realtimeSync";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { formatPickupSchedule } from "@/utils/pickupDateTime";
 import { Ionicons } from "@expo/vector-icons";
 import { format } from "date-fns";
 import { useRouter } from "expo-router";
-import { RealtimeChannel } from "@supabase/supabase-js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -49,14 +46,13 @@ export default function PickupOrdersScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [orders, setOrders] = useState<MyPickupOrder[]>([]);
-  const pickupOrdersChannelRef = useRef<RealtimeChannel | null>(null);
   const isRealtimeRefreshInProgressRef = useRef(false);
   const hasPendingRealtimeRefreshRef = useRef(false);
   const statusColors: Record<PickupOrderStatus, string> = useMemo(
     () => ({
       pending: colors.warning || "#FF9800",
       accepted: colors.info || colors.primary,
-      ready: colors.secondary || "#9C27B0",
+      ready: colors.purple || colors.info || "#9C27B0",
       completed: colors.success || "#4CAF50",
       denied: colors.error || "#F44336",
       cancelled: colors.textSecondary || "#9E9E9E",
@@ -95,21 +91,15 @@ export default function PickupOrdersScreen() {
     } while (hasPendingRealtimeRefreshRef.current);
   }, [loadOrders]);
 
-  useEffect(() => {
-    if (!user?.id) return;
-
-    pickupOrdersChannelRef.current = subscribeToPickupOrdersChanges(
-      () => {
-        void refreshOrdersFromRealtime();
-      },
-      { userId: user.id },
-    );
-
-    return () => {
-      void unsubscribeChannel(pickupOrdersChannelRef.current);
-      pickupOrdersChannelRef.current = null;
-    };
-  }, [user?.id, refreshOrdersFromRealtime]);
+  useDomainRealtime({
+    domain: "orders",
+    subscriptions: user?.id
+      ? [{ table: "pickup_orders", filter: `user_id=eq.${user.id}` }]
+      : [],
+    onRefresh: refreshOrdersFromRealtime,
+    enabled: !!user?.id,
+    bufferMs: 300,
+  });
 
   const onRefresh = async () => {
     setIsRefreshing(true);
@@ -137,6 +127,9 @@ export default function PickupOrdersScreen() {
         </SimplePressable>
         <Text style={[styles.headerTitle, { color: colors.text }]}>My Pickup Orders</Text>
         <View style={{ width: 24 }} />
+      </View>
+      <View style={styles.syncStatusRow}>
+        <DomainSyncStatus domain="orders" />
       </View>
 
       <ScrollView
@@ -276,6 +269,10 @@ const createStyles = (theme: ReturnType<typeof useTheme>["theme"]) =>
       borderBottomWidth: 1,
     },
     headerTitle: { fontSize: 18, fontWeight: "800" },
+    syncStatusRow: {
+      paddingHorizontal: 16,
+      paddingTop: 8,
+    },
     content: { padding: 16, paddingBottom: 24 },
     loadingWrap: {
       flex: 1,

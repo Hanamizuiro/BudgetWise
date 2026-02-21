@@ -1,16 +1,18 @@
 import EmptyState from "@/components/common/EmptyState";
 import FeatureSyncBadge from "@/components/features/offline/FeatureSyncBadge";
+import { ReviewsTabSkeleton } from "@/components/features/restaurant/tabs/TabSkeletons";
 import OptimizedImage from "@/components/common/OptimizedImage";
 import ReportModal from "@/components/common/ReportModal";
 import ReviewSortSelector from "@/components/features/reviews/ReviewSortSelector";
 import ReviewVoteButtons from "@/components/features/reviews/ReviewVoteButtons";
+import { AnimatedCard } from "@/components/ui/motion";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import {
-    subscribeToReviewsChanges,
-    unsubscribeChannel,
+    type RealtimePayload,
 } from "@/services/realtimeSync";
 import {
     deleteReview,
@@ -19,15 +21,14 @@ import {
     ReviewWithProfile,
 } from "@/services/reviewsService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { useNetworkCompat as useNetwork } from "@/stores/networkStore";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
-import { RealtimeChannel } from "@supabase/supabase-js";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-    ActivityIndicator,
     RefreshControl,
     ScrollView,
     StyleSheet,
@@ -52,6 +53,7 @@ export default function ReviewsTab({
 }: ReviewsTabProps) {
   const { user } = useAuth();
   const { theme } = useTheme();
+  const { isOnline } = useNetwork();
   const { showAlert, AlertComponent } = useCustomAlert();
   const [reviews, setReviews] = useState<ReviewWithProfile[]>([]);
   const [userReview, setUserReview] = useState<ReviewWithProfile | null>(null);
@@ -70,9 +72,6 @@ export default function ReviewsTab({
     }),
     [theme.isDark, theme.colors.surface, theme.colors.border],
   );
-
-  // Real-time sync refs
-  const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
 
   const fetchReviews = useCallback(async () => {
     try {
@@ -114,38 +113,38 @@ export default function ReviewsTab({
     }
   }, [refreshTrigger, fetchReviews]);
 
-  // Real-time synchronization: Refresh reviews when new reviews are added
-  useEffect(() => {
+  const onReviewRealtimeEvent = useCallback((payload: RealtimePayload) => {
     logger.log(
-      "[ReviewsTab] Setting up real-time subscriptions for restaurant:",
-      restaurantId,
+      "[ReviewsTab] Review changed, refreshing reviews:",
+      payload.eventType,
     );
+  }, []);
 
-    // Subscribe to reviews changes
-    const reviewsChannel = subscribeToReviewsChanges((payload) => {
-      logger.log(
-        "[ReviewsTab] Review changed, refreshing reviews:",
-        payload.eventType,
+  const shouldRefreshReviews = useCallback(
+    (payload: RealtimePayload) => {
+      const reviewData = (payload.new || payload.old) as
+        | { dining_spot_id?: string | null; campus_service_id?: string | null }
+        | null;
+      return !!(
+        reviewData &&
+        (reviewData.dining_spot_id === restaurantId ||
+          reviewData.campus_service_id === restaurantId)
       );
-      // Only refresh if the change is for this restaurant (check both dining_spot_id and campus_service_id)
-      const reviewData = (payload.new || payload.old) as any;
-      if (reviewData && (reviewData.dining_spot_id === restaurantId || reviewData.campus_service_id === restaurantId)) {
-        fetchReviews();
-      }
-    });
+    },
+    [restaurantId],
+  );
 
-
-    realtimeChannelsRef.current = [reviewsChannel];
-
-    // Cleanup subscriptions on unmount
-    return () => {
-      logger.log("[ReviewsTab] Cleaning up real-time subscriptions");
-      realtimeChannelsRef.current.forEach((channel) => {
-        unsubscribeChannel(channel);
-      });
-      realtimeChannelsRef.current = [];
-    };
-  }, [restaurantId, fetchReviews]);
+  useRealtimeRefresh({
+    tables: [],
+    enabled: !!restaurantId,
+    debounceMs: 180,
+    subscriptions: [{ table: "reviews" }],
+    onEvent: onReviewRealtimeEvent,
+    shouldRefresh: shouldRefreshReviews,
+    onRefresh: () => {
+      void fetchReviews();
+    },
+  });
 
   const handleDeleteReview = useCallback(async (reviewId: string) => {
     haptics.warning();
@@ -212,7 +211,7 @@ export default function ReviewsTab({
     const isUserReview = user?.id === item.user_id;
 
     return (
-      <View
+      <AnimatedCard
         style={[
           styles.reviewCard,
           {
@@ -382,24 +381,39 @@ export default function ReviewsTab({
             isOwnReview={isUserReview}
           />
         )}
-      </View>
+      </AnimatedCard>
     );
   }, [user, theme, palette, onWriteReview, handleDeleteReview, renderStars]);
 
   const renderEmpty = () => (
     <EmptyState
-      icon="chatbox-outline"
-      title="No reviews yet"
+      icon={isOnline ? "chatbox-outline" : "cloud-offline-outline"}
+      variant={isOnline ? "empty" : "offline"}
+      title={isOnline ? "No reviews yet" : "Reviews Unavailable Offline"}
       description={
-        user
-          ? "Be the first to share your experience!"
-          : "Sign in to add the first review for this spot."
+        isOnline
+          ? user
+            ? "Be the first to share your experience!"
+            : "Sign in to add the first review for this spot."
+          : "Reconnect to load the latest reviews and sync your changes."
       }
       action={{
-        label: user ? "Write a Review" : "Sign In to Review",
-        onPress: () => onWriteReview(),
-        icon: user ? "create-outline" : "log-in-outline",
+        label: isOnline
+          ? user
+            ? "Write a Review"
+            : "Sign In to Review"
+          : "Retry",
+        onPress: () => {
+          if (isOnline) {
+            onWriteReview();
+            return;
+          }
+          void handleRefresh();
+        },
+        icon: isOnline ? (user ? "create-outline" : "log-in-outline") : "refresh-outline",
+        variant: isOnline ? "primary" : "ghost",
       }}
+      compact
     />
   );
 
@@ -468,7 +482,7 @@ export default function ReviewsTab({
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={theme.colors.primary} />
+        <ReviewsTabSkeleton />
       </View>
     );
   }
@@ -561,10 +575,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 40,
+    paddingVertical: 8,
   },
   writeReviewButton: {
     flexDirection: "row",

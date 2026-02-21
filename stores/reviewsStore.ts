@@ -108,12 +108,12 @@ export const useReviewsStore = create<ReviewsState>()((set, get) => ({
     set({ currentRestaurantId: restaurantId, isLoading: true, error: null });
 
     try {
-      const reviewsData = await getRestaurantReviews(restaurantId);
+      const reviewsResult = await getRestaurantReviews(restaurantId);
 
       // Check if we're still looking at the same restaurant
       if (get().currentRestaurantId !== restaurantId) return;
 
-      set({ reviews: reviewsData });
+      set({ reviews: reviewsResult.data });
 
       // Load user's own review if authenticated
       const { userId } = get();
@@ -157,15 +157,19 @@ export const useReviewsStore = create<ReviewsState>()((set, get) => ({
     const optimisticReview: OptimisticReview = {
       id: tempId,
       user_id: userId,
+      dining_spot_id: restaurantId,
+      campus_service_id: null,
       restaurant_id: restaurantId,
       rating,
       title: title || null,
       comment: comment || null,
       visit_date: visitDate || null,
+      is_visible: true,
       created_at: now,
       updated_at: now,
       user_name: userProfile.full_name || 'Anonymous',
       user_avatar: userProfile.avatar_url || null,
+      user_avatar_url: userProfile.avatar_url || null,
       photo_urls: null,
       isOptimistic: true,
       tempId,
@@ -177,12 +181,15 @@ export const useReviewsStore = create<ReviewsState>()((set, get) => ({
       userReview: {
         id: tempId,
         user_id: userId,
+        dining_spot_id: restaurantId,
+        campus_service_id: null,
         restaurant_id: restaurantId,
         rating,
         title: title || null,
         comment: comment || null,
         visit_date: visitDate || null,
         photo_urls: null,
+        is_visible: true,
         created_at: now,
         updated_at: now,
       },

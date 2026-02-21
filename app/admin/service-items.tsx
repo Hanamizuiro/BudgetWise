@@ -1,3 +1,7 @@
+import EmptyState from "@/components/common/EmptyState";
+import { AdminListSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
+import { AnimatedCard } from "@/components/ui/motion";
+import { DesignTokens } from "@/constants/designTokens";
 import { ScreenLayout } from "@/components/ui/ScreenLayout";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
@@ -24,7 +28,8 @@ import {
   Switch,
   Text,
   TextInput,
-    View,
+  useWindowDimensions,
+  View,
 } from "react-native";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -58,6 +63,8 @@ const INITIAL_SECTION_FORM: SectionFormData = {
 
 export default function ServiceItemsScreen() {
   const { theme } = useTheme();
+  const { width } = useWindowDimensions();
+  const isCompact = width <= DesignTokens.density.compactWidth;
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ spotId: string; spotName: string }>();
   const spotId = params.spotId;
@@ -79,6 +86,7 @@ export default function ServiceItemsScreen() {
   const [itemForm, setItemForm] = useState<ItemFormData>(INITIAL_ITEM_FORM);
 
   const [isSaving, setIsSaving] = useState(false);
+  const styles = React.useMemo(() => createStyles(isCompact), [isCompact]);
 
   const fetchItems = useCallback(async () => {
     if (!spotId) return;
@@ -370,46 +378,25 @@ export default function ServiceItemsScreen() {
       </View>
 
       {isLoading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-        </View>
+        <AdminListSkeleton />
       ) : (
         <ScrollView
           style={styles.scrollView}
           contentContainerStyle={styles.scrollContent}
         >
           {sections.length === 0 ? (
-            <View style={styles.emptyContainer}>
-              <Ionicons
-                name="folder-open-outline"
-                size={64}
-                color={theme.colors.textSecondary}
-              />
-              <ThemedText
-                variant="body"
-                style={{
-                  color: theme.colors.textSecondary,
-                  marginTop: 16,
-                  textAlign: "center",
-                }}
-              >
-                No sections yet
-              </ThemedText>
-              <ThemedText
-                variant="caption"
-                style={{
-                  color: theme.colors.textSecondary,
-                  marginTop: 8,
-                  textAlign: "center",
-                }}
-              >
-                Tap &quot;+ Section&quot; to create your first section
-              </ThemedText>
-            </View>
+            <EmptyState
+              variant="empty"
+              icon="folder-open-outline"
+              title="No sections yet"
+              description='Tap "Section" to create your first section.'
+              compact
+            />
           ) : (
-            sections.map((section) => (
-              <View
+            sections.map((section, index) => (
+              <AnimatedCard
                 key={section.name}
+                delayIndex={index % 8}
                 style={[
                   styles.sectionCard,
                   {
@@ -552,7 +539,7 @@ export default function ServiceItemsScreen() {
                     </SimplePressable>
                   ))
                 )}
-              </View>
+              </AnimatedCard>
             ))
           )}
           <View style={{ height: 40 }} />
@@ -820,7 +807,8 @@ export default function ServiceItemsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (isCompact: boolean) =>
+  StyleSheet.create({
   container: {
     flex: 1,
   },
@@ -837,13 +825,13 @@ const styles = StyleSheet.create({
   addSectionButton: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    gap: 4,
+    paddingHorizontal: DesignTokens.spacing.md,
+    paddingVertical: DesignTokens.spacing.sm,
+    borderRadius: DesignTokens.radius.sm,
+    gap: DesignTokens.spacing.xs,
   },
   addSectionText: {
-    fontSize: 14,
+    fontSize: DesignTokens.typography.fontSize.sm,
     fontWeight: "600",
   },
   loadingContainer: {
@@ -855,7 +843,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    padding: 16,
+    padding: DesignTokens.spacing.base,
   },
   emptyContainer: {
     flex: 1,
@@ -865,14 +853,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32,
   },
   sectionCard: {
-    borderRadius: 12,
-    marginBottom: 16,
+    borderRadius: DesignTokens.radius.md,
+    marginBottom: DesignTokens.spacing.base,
     overflow: "hidden",
+    minHeight: isCompact
+      ? DesignTokens.density.compactCardMinHeight
+      : DesignTokens.density.comfyCardMinHeight,
   },
   sectionHeader: {
     flexDirection: "row",
     alignItems: "center",
-    padding: 16,
+    padding: DesignTokens.spacing.base,
   },
   sectionActions: {
     flexDirection: "row",
@@ -882,15 +873,15 @@ const styles = StyleSheet.create({
     padding: 8,
   },
   emptyItems: {
-    padding: 16,
+    padding: DesignTokens.spacing.base,
     alignItems: "center",
     borderTopWidth: 1,
   },
   itemCard: {
     flexDirection: "row",
     alignItems: "center",
-    padding: 12,
-    paddingLeft: 16,
+    padding: DesignTokens.spacing.md,
+    paddingLeft: DesignTokens.spacing.base,
     borderTopWidth: 1,
   },
   itemInfo: {
@@ -913,25 +904,25 @@ const styles = StyleSheet.create({
   },
   modalContent: {
     flex: 1,
-    padding: 16,
+    padding: DesignTokens.spacing.base,
   },
   sectionIndicator: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    marginBottom: 16,
+    paddingHorizontal: DesignTokens.spacing.md,
+    paddingVertical: DesignTokens.spacing.sm,
+    borderRadius: DesignTokens.radius.sm,
+    marginBottom: DesignTokens.spacing.base,
   },
   inputGroup: {
-    marginBottom: 20,
+    marginBottom: DesignTokens.spacing.lg,
   },
   input: {
     borderWidth: 1,
-    borderRadius: 8,
-    padding: 12,
-    fontSize: 16,
-    marginTop: 8,
+    borderRadius: DesignTokens.radius.sm,
+    padding: DesignTokens.spacing.md,
+    fontSize: DesignTokens.typography.fontSize.base,
+    marginTop: DesignTokens.spacing.sm,
   },
   textArea: {
     height: 80,
@@ -946,12 +937,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 12,
-    marginTop: 16,
-    gap: 8,
+    paddingVertical: DesignTokens.spacing.md,
+    marginTop: DesignTokens.spacing.base,
+    gap: DesignTokens.spacing.sm,
   },
   deleteItemText: {
-    fontSize: 16,
+    fontSize: DesignTokens.typography.fontSize.base,
     fontWeight: "500",
   },
 });

@@ -129,12 +129,15 @@ export default function SubmitSpotScreen() {
     const blob = await response.blob();
     const arrayBuffer = await new Response(blob).arrayBuffer();
 
-    const fileName = `submissions/${submissionId}/${Date.now()}.jpg`;
+    const fileExt =
+      localImageUri.split(".").pop()?.toLowerCase() === "webp" ? "webp" : "jpg";
+    const contentType = fileExt === "webp" ? "image/webp" : "image/jpeg";
+    const fileName = `submissions/${submissionId}/${Date.now()}.${fileExt}`;
 
     const { error: uploadError } = await supabase.storage
       .from("restaurant-images")
       .upload(fileName, arrayBuffer, {
-        contentType: "image/jpeg",
+        contentType,
         upsert: true,
       });
 

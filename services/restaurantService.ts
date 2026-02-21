@@ -83,7 +83,7 @@ const formatPeso = (value: number) =>
 
 export const formatPriceRange = (
   spot: Partial<
-    Pick<DiningSpot, "price_range_text" | "min_price" | "max_price">
+    Pick<DiningSpot, "price_range_text" | "min_price" | "max_price" | "price_range">
   >,
 ): string => {
   const text = spot.price_range_text?.trim();

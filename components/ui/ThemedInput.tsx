@@ -107,7 +107,6 @@ export function ThemedInput({
             props.accessibilityHint,
             error,
           )}
-          accessibilityInvalid={!!error}
           accessibilityLabel={props.accessibilityLabel ?? a11yLabel}
           accessibilityHint={props.accessibilityHint}
           accessibilityState={{

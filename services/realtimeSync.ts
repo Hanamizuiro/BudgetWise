@@ -21,9 +21,73 @@ export interface RealtimePayload<T = any> {
   new: T | null;
   old: T | null;
   table: string;
+  /**
+   * Stable idempotency key for this event. Use to ignore duplicates.
+   */
+  eventKey?: string;
+  /**
+   * Unix epoch timestamp in ms when the event was committed/observed.
+   */
+  eventTimestamp?: number;
 }
 
 export type RealtimeCallback<T = any> = (payload: RealtimePayload<T>) => void;
+
+export type RealtimeTableSubscriptionSpec = {
+  table: string;
+  /**
+   * Optional explicit channel name. If omitted, `${table}_changes` is used.
+   */
+  channelName?: string;
+  /**
+   * Optional Postgres realtime filter, e.g. `user_id=eq.xxx`.
+   */
+  filter?: string;
+};
+
+export type RealtimeHealthState = "idle" | "live" | "reconnecting";
+
+export interface ManagedRealtimeSubscription {
+  id: string;
+  getHealth: () => RealtimeHealthState;
+  subscribeHealth: (listener: (state: RealtimeHealthState) => void) => () => void;
+  cleanup: () => Promise<void>;
+}
+
+export type RealtimeChannelLifecycleStatus =
+  | "SUBSCRIBED"
+  | "CHANNEL_ERROR"
+  | "TIMED_OUT"
+  | "CLOSED"
+  | "SUBSCRIBING";
+
+export interface RealtimeSubscriptionStatusPayload {
+  status: RealtimeChannelLifecycleStatus | string;
+  table: string;
+  channelName: string;
+  topic: string;
+  errorMessage?: string;
+}
+
+type SubscribeToTableOptions = {
+  debounceMs?: number;
+  onStatus?: (payload: RealtimeSubscriptionStatusPayload) => void;
+};
+
+type SubscribeToTableSetOptions = {
+  debounceMs?: number;
+  onStatus?: (payload: RealtimeSubscriptionStatusPayload) => void;
+};
+
+export type ManagedTableSetOptions = {
+  id?: string;
+  specs: RealtimeTableSubscriptionSpec[];
+  callback: RealtimeCallback;
+  bufferMs?: number;
+  minBackoffMs?: number;
+  maxBackoffMs?: number;
+  maxBackoffAttempts?: number;
+};
 
 interface CallbackDispatcher<T extends (...args: any[]) => any> {
   enqueue: (...args: Parameters<T>) => void;
@@ -100,6 +164,12 @@ function shouldSkipDuplicateEvent(fingerprint: string): boolean {
   return !!lastSeenAt && now - lastSeenAt < EVENT_DEDUP_WINDOW_MS;
 }
 
+function clampRealtimeBufferMs(bufferMs?: number): number {
+  const fallback = typeof TIMING.DEBOUNCE_DELAY === "number" ? TIMING.DEBOUNCE_DELAY : 300;
+  const value = typeof bufferMs === "number" ? bufferMs : fallback;
+  return Math.max(200, Math.min(500, value));
+}
+
 /**
  * Dispatches the first event immediately, then batches follow-up events
  * during the cooldown window and flushes them in order.
@@ -173,6 +243,7 @@ export function subscribeToTable<T = any>(
   channelName: string,
   callback: RealtimeCallback<T>,
   filter?: string,
+  options: SubscribeToTableOptions = {},
 ): RealtimeChannel {
   const uniqueChannelName = createUniqueChannelName(channelName);
   logger.log(
@@ -181,7 +252,7 @@ export function subscribeToTable<T = any>(
 
   const callbackDispatcher = createRealtimeDispatcher(
     callback,
-    TIMING.DEBOUNCE_DELAY,
+    clampRealtimeBufferMs(options.debounceMs),
   );
 
   const channel = supabase
@@ -195,8 +266,8 @@ export function subscribeToTable<T = any>(
         filter: filter,
       },
       (payload) => {
-        const fingerprint = buildEventFingerprint(tableName, payload);
-        if (shouldSkipDuplicateEvent(fingerprint)) {
+        const eventKey = buildEventFingerprint(tableName, payload);
+        if (shouldSkipDuplicateEvent(eventKey)) {
           logger.log(
             `[RealtimeSync] Skipping duplicate ${tableName} event (${payload.eventType})`,
           );
@@ -213,12 +284,25 @@ export function subscribeToTable<T = any>(
           new: payload.new as T | null,
           old: payload.old as T | null,
           table: tableName,
+          eventKey,
+          eventTimestamp: payload.commit_timestamp
+            ? Number.isNaN(Date.parse(payload.commit_timestamp))
+              ? Date.now()
+              : Date.parse(payload.commit_timestamp)
+            : Date.now(),
         };
 
         callbackDispatcher.enqueue(realtimePayload);
       },
     )
     .subscribe((status, err) => {
+      options.onStatus?.({
+        status,
+        table: tableName,
+        channelName: uniqueChannelName,
+        topic: channel.topic,
+        errorMessage: err?.message,
+      });
       if (status === "SUBSCRIBED") {
         logger.log(
           `[RealtimeSync] Successfully subscribed to ${tableName} (${uniqueChannelName})`,
@@ -397,8 +481,18 @@ export function subscribeToOwnerRegistrationsChanges(callback: RealtimeCallback)
   return subscribeToTable("restaurant_owners", "owner_registrations_changes", callback);
 }
 
-export function subscribeToSalesTransactionsChanges(callback: RealtimeCallback) {
-  return subscribeToTable("sales_transactions", "sales_transactions_changes", callback);
+export function subscribeToSalesTransactionsChanges(
+  callback: RealtimeCallback,
+  options?: {
+    diningSpotId?: string;
+  },
+) {
+  return subscribeToTable(
+    "sales_transactions",
+    "sales_transactions_changes",
+    callback,
+    options?.diningSpotId ? `dining_spot_id=eq.${options.diningSpotId}` : undefined,
+  );
 }
 
 export function subscribeToVisitFeedbackChanges(callback: RealtimeCallback) {
@@ -495,6 +589,186 @@ export function subscribeToAllChanges(
     logger.error("[RealtimeSync] Error subscribing to all changes:", error);
   }
   return channels;
+}
+
+/**
+ * Subscribe to a set of tables using a single callback.
+ * Useful for screen-level refresh flows that need filtered table subscriptions
+ * with shared debounce/coalescing logic in the consumer.
+ */
+export function subscribeToTableSet(
+  specs: RealtimeTableSubscriptionSpec[],
+  callback: RealtimeCallback,
+  options: SubscribeToTableSetOptions = {},
+): RealtimeChannel[] {
+  const uniqueSpecs = Array.from(
+    new Map(
+      specs
+        .filter((spec) => !!spec.table)
+        .map((spec) => {
+          const channelName = spec.channelName || `${spec.table}_changes`;
+          const key = `${spec.table}|${channelName}|${spec.filter || ""}`;
+          return [key, { ...spec, channelName }];
+        }),
+    ).values(),
+  );
+
+  return uniqueSpecs.map((spec) =>
+    subscribeToTable(
+      spec.table,
+      spec.channelName || `${spec.table}_changes`,
+      callback,
+      spec.filter,
+      options,
+    ),
+  );
+}
+
+export function subscribeToManagedTableSet({
+  id,
+  specs,
+  callback,
+  bufferMs,
+  minBackoffMs = 1000,
+  maxBackoffMs = 30000,
+  maxBackoffAttempts = 8,
+}: ManagedTableSetOptions): ManagedRealtimeSubscription {
+  const managedId = id || `managed_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const normalizedSpecs = Array.from(
+    new Map(
+      specs
+        .filter((spec) => !!spec.table)
+        .map((spec) => {
+          const channelName = spec.channelName || `${spec.table}_changes`;
+          const key = `${spec.table}|${channelName}|${spec.filter || ""}`;
+          return [key, { ...spec, channelName }];
+        }),
+    ).values(),
+  );
+
+  const healthListeners = new Set<(state: RealtimeHealthState) => void>();
+  const channelStatuses = new Map<string, RealtimeChannelLifecycleStatus | string>();
+  let activeChannels: RealtimeChannel[] = [];
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let reconnectAttempts = 0;
+  let isDisposed = false;
+  let lifecycleGeneration = 0;
+  let health: RealtimeHealthState =
+    normalizedSpecs.length > 0 ? "reconnecting" : "idle";
+  let restartChain = Promise.resolve();
+
+  const clampedBufferMs = clampRealtimeBufferMs(bufferMs);
+  const minDelay = Math.max(300, minBackoffMs);
+  const maxDelay = Math.max(minDelay, maxBackoffMs);
+
+  const notifyHealth = (nextState: RealtimeHealthState) => {
+    if (health === nextState) return;
+    health = nextState;
+    healthListeners.forEach((listener) => {
+      try {
+        listener(nextState);
+      } catch (err) {
+        logger.error("[RealtimeSync] Error in health listener:", err);
+      }
+    });
+  };
+
+  const clearReconnectTimer = () => {
+    if (!reconnectTimer) return;
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  };
+
+  const subscribeOnce = () => {
+    if (isDisposed) return;
+    if (normalizedSpecs.length === 0) {
+      notifyHealth("idle");
+      return;
+    }
+
+    lifecycleGeneration += 1;
+    const currentGeneration = lifecycleGeneration;
+    channelStatuses.clear();
+    notifyHealth("reconnecting");
+
+    activeChannels = subscribeToTableSet(normalizedSpecs, callback, {
+      debounceMs: clampedBufferMs,
+      onStatus: (statusPayload) => {
+        if (isDisposed || currentGeneration !== lifecycleGeneration) return;
+        channelStatuses.set(statusPayload.topic, statusPayload.status);
+
+        if (statusPayload.status === "SUBSCRIBED") {
+          const allSubscribed = activeChannels.every(
+            (channel) => channelStatuses.get(channel.topic) === "SUBSCRIBED",
+          );
+          if (allSubscribed) {
+            reconnectAttempts = 0;
+            clearReconnectTimer();
+            notifyHealth("live");
+          }
+          return;
+        }
+
+        if (
+          statusPayload.status === "CHANNEL_ERROR" ||
+          statusPayload.status === "TIMED_OUT" ||
+          statusPayload.status === "CLOSED"
+        ) {
+          notifyHealth("reconnecting");
+          if (reconnectTimer || isDisposed) return;
+
+          const attempt = Math.min(reconnectAttempts, Math.max(0, maxBackoffAttempts - 1));
+          const maxJitterDelay = Math.min(maxDelay, minDelay * Math.pow(2, attempt));
+          const delay = Math.round(Math.random() * maxJitterDelay);
+          reconnectAttempts += 1;
+
+          logger.warn(
+            `[RealtimeSync] Managed subscription "${managedId}" reconnect in ${delay}ms (attempt ${reconnectAttempts})`,
+          );
+
+          reconnectTimer = setTimeout(() => {
+            reconnectTimer = null;
+            restartChain = restartChain.then(async () => {
+              if (isDisposed) return;
+              const channelsToCleanup = activeChannels;
+              activeChannels = [];
+              if (channelsToCleanup.length > 0) {
+                await cleanupAllSubscriptions(channelsToCleanup);
+              }
+              subscribeOnce();
+            });
+          }, delay);
+        }
+      },
+    });
+  };
+
+  subscribeOnce();
+
+  return {
+    id: managedId,
+    getHealth: () => health,
+    subscribeHealth: (listener) => {
+      healthListeners.add(listener);
+      listener(health);
+      return () => {
+        healthListeners.delete(listener);
+      };
+    },
+    cleanup: async () => {
+      isDisposed = true;
+      clearReconnectTimer();
+      notifyHealth("idle");
+      const channelsToCleanup = activeChannels;
+      activeChannels = [];
+      if (channelsToCleanup.length > 0) {
+        await cleanupAllSubscriptions(channelsToCleanup);
+      }
+      await restartChain;
+      healthListeners.clear();
+      channelStatuses.clear();
+    },
+  };
 }
 
 export async function cleanupAllSubscriptions(channels: RealtimeChannel[]) {

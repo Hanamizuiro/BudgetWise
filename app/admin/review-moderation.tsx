@@ -1,8 +1,12 @@
 import OptimizedImage from "@/components/common/OptimizedImage";
+import EmptyState from "@/components/common/EmptyState";
+import { AdminListSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
+import { AnimatedCard } from "@/components/ui/motion";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ScreenLayout } from "@/components/ui/ScreenLayout";
 import { ThemedText } from "@/components/ui/ThemedComponents";
+import { DesignTokens } from "@/constants/designTokens";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { checkIsAdmin } from "@/services/adminService";
@@ -18,7 +22,7 @@ import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -28,7 +32,8 @@ import {
   StyleSheet,
   Text,
   TextInput,
-    View,
+  useWindowDimensions,
+  View,
 } from "react-native";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 
@@ -36,6 +41,9 @@ type FilterType = "all" | "visible" | "hidden";
 
 export default function ReviewModerationScreen() {
   const { theme } = useTheme();
+  const { width } = useWindowDimensions();
+  const isCompact = width <= DesignTokens.density.compactWidth;
+  const styles = useMemo(() => createStyles(theme, isCompact), [theme, isCompact]);
   const { user } = useAuth();
   const router = useRouter();
   const { showAlert, AlertComponent } = useCustomAlert();
@@ -350,16 +358,9 @@ export default function ReviewModerationScreen() {
 
   if (!isAdmin || isLoading) {
     return (
-      <ScreenLayout centered>
+      <ScreenLayout noPadding style={{ backgroundColor: theme.colors.background }}>
         {AlertComponent}
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={theme.colors.primary} />
-          <Text
-            style={[styles.loadingText, { color: theme.colors.textSecondary }]}
-          >
-            {isLoading ? "Loading reviews..." : "Checking access..."}
-          </Text>
-        </View>
+        <AdminListSkeleton />
       </ScreenLayout>
     );
   }
@@ -442,37 +443,27 @@ export default function ReviewModerationScreen() {
 
         {/* Reviews List */}
         {reviews.length === 0 ? (
-          <View
-            style={[
-              styles.emptyState,
-              { backgroundColor: theme.colors.surface },
-            ]}
-          >
-            <Ionicons
-              name="chatbubbles-outline"
-              size={48}
-              color={theme.colors.textSecondary}
-            />
-            <Text
-              style={[styles.emptyText, { color: theme.colors.textSecondary }]}
-            >
-              No reviews found
-            </Text>
-          </View>
+          <EmptyState
+            variant="empty"
+            icon="chatbubbles-outline"
+            title="No reviews found"
+            description="Try a different filter or refresh."
+            compact
+          />
         ) : (
-          reviews.map((review) => (
-            <SimplePressable
-              key={review.id}
-              style={[
-                styles.reviewCard,
-                {
-                  backgroundColor: theme.colors.surface,
-                  ...theme.shadows.sm,
-                  opacity: review.is_hidden ? 0.7 : 1,
-                },
-              ]}
-              onPress={() => setSelectedReview(review)}
-            >
+          reviews.map((review, index) => (
+            <AnimatedCard key={review.id} delayIndex={index % 8}>
+              <SimplePressable
+                style={[
+                  styles.reviewCard,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    ...theme.shadows.sm,
+                    opacity: review.is_hidden ? 0.7 : 1,
+                  },
+                ]}
+                onPress={() => setSelectedReview(review)}
+              >
               {review.is_hidden && (
                 <View
                   style={[
@@ -607,7 +598,8 @@ export default function ReviewModerationScreen() {
                   </Text>
                 </View>
               )}
-            </SimplePressable>
+              </SimplePressable>
+            </AnimatedCard>
           ))
         )}
       </ScrollView>
@@ -1025,7 +1017,11 @@ export default function ReviewModerationScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (
+  theme: { colors: Record<string, string> },
+  isCompact: boolean,
+) =>
+  StyleSheet.create({
   container: {
     flex: 1,
   },
@@ -1060,28 +1056,28 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    padding: 20,
+    padding: isCompact ? DesignTokens.spacing.base : DesignTokens.spacing.lg,
   },
   filterContainer: {
     flexDirection: "row",
-    gap: 8,
-    marginBottom: 16,
+    gap: DesignTokens.spacing.sm,
+    marginBottom: DesignTokens.spacing.base,
   },
   filterTab: {
     flex: 1,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 8,
+    paddingVertical: DesignTokens.spacing.sm + 2,
+    paddingHorizontal: DesignTokens.spacing.md,
+    borderRadius: DesignTokens.radius.sm,
     borderWidth: 1,
     alignItems: "center",
   },
   filterTabText: {
-    fontSize: 14,
+    fontSize: DesignTokens.typography.fontSize.sm,
     fontWeight: "500",
   },
   reviewCount: {
-    fontSize: 14,
-    marginBottom: 16,
+    fontSize: DesignTokens.typography.fontSize.sm,
+    marginBottom: DesignTokens.spacing.base,
   },
   emptyState: {
     padding: 40,
@@ -1093,11 +1089,14 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   reviewCard: {
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 12,
+    padding: isCompact ? DesignTokens.spacing.md : DesignTokens.spacing.base,
+    borderRadius: DesignTokens.radius.md,
+    marginBottom: DesignTokens.spacing.md,
     position: "relative",
     overflow: "hidden",
+    minHeight: isCompact
+      ? DesignTokens.density.compactCardMinHeight
+      : DesignTokens.density.comfyCardMinHeight,
   },
   hiddenBanner: {
     position: "absolute",
@@ -1183,10 +1182,10 @@ const styles = StyleSheet.create({
   moderationNote: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    marginTop: 12,
-    padding: 8,
-    borderRadius: 6,
+    gap: DesignTokens.spacing.xs + 2,
+    marginTop: DesignTokens.spacing.md,
+    padding: DesignTokens.spacing.sm,
+    borderRadius: DesignTokens.radius.xs + 2,
   },
   moderationNoteText: {
     fontSize: 12,

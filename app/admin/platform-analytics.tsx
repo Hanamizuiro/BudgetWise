@@ -1,3 +1,4 @@
+import { AdminDashboardSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
 import PlatformAnalytics from "@/components/features/admin/PlatformAnalytics";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { useAuth } from "@/contexts/AuthContext";
@@ -6,10 +7,8 @@ import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    StyleSheet,
-    Text,
-    View,
+  StyleSheet,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -50,16 +49,8 @@ export default function PlatformAnalyticsScreen() {
 
   if (isLoading) {
     return (
-      <View
-        style={[
-          styles.loadingContainer,
-          { backgroundColor: theme.colors.background },
-        ]}
-      >
-        <ActivityIndicator size="large" color={theme.colors.primary} />
-        <Text style={[styles.loadingText, { color: theme.colors.text }]}>
-          Verifying access...
-        </Text>
+      <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+        <AdminDashboardSkeleton />
       </View>
     );
   }
@@ -92,15 +83,6 @@ export default function PlatformAnalyticsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  loadingText: {
-    marginTop: 16,
-    fontSize: 16,
   },
 });
 

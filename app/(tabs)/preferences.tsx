@@ -1,10 +1,10 @@
 import CustomAlert, { AlertButton } from "@/components/ui/CustomAlert";
 import { ThemedButton, ThemedText } from "@/components/ui/ThemedComponents";
 import { useAuth } from "@/contexts/AuthContext";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { isOnline } from "@/services/networkDetector";
 import {
-    subscribeToDiningSpotsChanges,
-    unsubscribeChannel,
+    type RealtimePayload,
 } from "@/services/realtimeSync";
 import {
     loadPreferences,
@@ -16,7 +16,7 @@ import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
-import { RealtimeChannel } from "@supabase/supabase-js";
+import NetInfo from "@react-native-community/netinfo";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -82,9 +82,6 @@ export default function PreferencesScreen() {
   const params = useLocalSearchParams();
   const { user, session } = useAuth();
   const isMountedRef = useRef(true);
-  const categoryRefreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  );
 
   const isFirstTime = params.firstTime === "true";
 
@@ -114,6 +111,53 @@ export default function PreferencesScreen() {
   const [saving, setSaving] = useState(false);
   const [categories, setCategories] = useState<FoodCategoryOption[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
+
+  // Offline-first launch guard for first-time setup:
+  // do not trap users on preferences when connectivity is unavailable.
+  useEffect(() => {
+    if (!isFirstTime) return;
+
+    let isMounted = true;
+
+    const redirectToForYou = () => {
+      requestAnimationFrame(() => {
+        if (!isMounted) return;
+        router.replace("/(tabs)/for-you");
+      });
+    };
+
+    const resolveInitialConnectivity = async () => {
+      try {
+        const netState = await NetInfo.fetch();
+        const isOffline =
+          netState.isConnected === false ||
+          netState.isInternetReachable === false;
+
+        if (isOffline || !isOnline()) {
+          redirectToForYou();
+        }
+      } catch {
+        if (!isOnline()) {
+          redirectToForYou();
+        }
+      }
+    };
+
+    const unsubscribe = NetInfo.addEventListener((state) => {
+      const isOffline =
+        state.isConnected === false || state.isInternetReachable === false;
+      if (isOffline) {
+        redirectToForYou();
+      }
+    });
+
+    void resolveInitialConnectivity();
+
+    return () => {
+      isMounted = false;
+      unsubscribe();
+    };
+  }, [isFirstTime, router]);
 
   // Alert states
   const [alertVisible, setAlertVisible] = useState(false);
@@ -236,38 +280,25 @@ export default function PreferencesScreen() {
     loadCategories();
   }, [loadCategories]);
 
-  // Realtime updates: refresh category options when stalls update food categories.
-  useEffect(() => {
-    let channel: RealtimeChannel | null = null;
+  const shouldRefreshCategories = useCallback((payload: RealtimePayload) => {
+    const nextRow = payload.new as { food_category?: string | null } | null;
+    const prevRow = payload.old as { food_category?: string | null } | null;
+    return (
+      payload.eventType !== "UPDATE" ||
+      (nextRow?.food_category ?? null) !== (prevRow?.food_category ?? null)
+    );
+  }, []);
 
-    channel = subscribeToDiningSpotsChanges((payload) => {
-      const nextRow = payload.new as { food_category?: string | null } | null;
-      const prevRow = payload.old as { food_category?: string | null } | null;
-      const shouldRefresh =
-        payload.eventType !== "UPDATE" ||
-        (nextRow?.food_category ?? null) !== (prevRow?.food_category ?? null);
-
-      if (!shouldRefresh) return;
-
-      if (categoryRefreshTimeoutRef.current) {
-        clearTimeout(categoryRefreshTimeoutRef.current);
-      }
-
-      categoryRefreshTimeoutRef.current = setTimeout(() => {
-        loadCategories(true);
-      }, 250);
-    });
-
-    return () => {
-      if (categoryRefreshTimeoutRef.current) {
-        clearTimeout(categoryRefreshTimeoutRef.current);
-        categoryRefreshTimeoutRef.current = null;
-      }
-      if (channel) {
-        unsubscribeChannel(channel);
-      }
-    };
-  }, [loadCategories]);
+  useRealtimeRefresh({
+    tables: [],
+    enabled: true,
+    debounceMs: 250,
+    subscriptions: [{ table: "dining_spots" }],
+    shouldRefresh: shouldRefreshCategories,
+    onRefresh: () => {
+      void loadCategories(true);
+    },
+  });
 
   // Ensure previously selected categories remain visible even if not returned by service
   useEffect(() => {
@@ -322,6 +353,14 @@ export default function PreferencesScreen() {
 
     // Check network connectivity before saving
     if (!isOnline()) {
+      if (isFirstTime) {
+        // First-time flow must remain escapable while offline.
+        requestAnimationFrame(() => {
+          router.replace("/(tabs)/for-you");
+        });
+        return;
+      }
+
       haptics.error();
       showAlert(
         "No Internet Connection",
@@ -445,13 +484,11 @@ export default function PreferencesScreen() {
   const skipSetup = async () => {
     if (!isFirstTime || !user?.id) return;
 
-    // Check network connectivity before saving
+    // Never block first-time users offline; bypass directly.
     if (!isOnline()) {
-      haptics.error();
-      showAlert(
-        "No Internet Connection",
-        "Please check your connection and try again.",
-      );
+      requestAnimationFrame(() => {
+        router.replace("/(tabs)/for-you");
+      });
       return;
     }
 

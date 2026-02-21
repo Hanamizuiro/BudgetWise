@@ -1,19 +1,14 @@
 import OptimizedImage from "@/components/common/OptimizedImage";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { useDomainRealtime } from "@/hooks/useDomainRealtime";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import {
   DiningSpot,
   getDiningSpotById,
   getDiningSpotLivePriceRange,
 } from "@/services/restaurantService";
 import {
-  subscribeToCampusServicesChanges,
-  subscribeToDiningSpotsChanges,
-  subscribeToMenuCategoriesChanges,
-  subscribeToMenuItemsChanges,
-  subscribeToMenuItemVariantsChanges,
-  subscribeToReviewsChanges,
-  subscribeToServiceItemsChanges,
-  unsubscribeChannel,
+  type RealtimePayload,
 } from "@/services/realtimeSync";
 import { supabase } from "@/services/supabase";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
@@ -22,7 +17,6 @@ import { getVersionedImageUrl } from "@/utils/image";
 import { logger } from "@/utils/logger";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { RealtimeChannel } from "@supabase/supabase-js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Linking,
@@ -70,8 +64,7 @@ export default function OverviewTab({
   const { theme } = useTheme();
   const [liveSpot, setLiveSpot] = useState<SpotType>(initialSpot);
   const spot = liveSpot;
-  const channelsRef = useRef<RealtimeChannel[]>([]);
-  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshWithLivePriceRef = useRef(false);
   const isMountedRef = useRef(true);
 
   useEffect(() => {
@@ -122,102 +115,99 @@ export default function OverviewTab({
     setLiveSpot((prev) => ({ ...(prev as CampusService), ...(data as CampusService) }));
   }, [initialSpot.id]);
 
-  useEffect(() => {
-    const scheduleRefresh = (includeLivePrice = false) => {
-      if (refreshTimerRef.current) {
-        clearTimeout(refreshTimerRef.current);
-      }
-      refreshTimerRef.current = setTimeout(() => {
-        if (isCampusService(initialSpot)) {
-          void refreshCampusService();
-        } else {
-          void refreshDiningSpot(includeLivePrice);
+  const handleRealtimeEvent = useCallback(
+    (payload: RealtimePayload) => {
+      if (payload.table === "dining_spots") {
+        const updatedSpot = payload.new as DiningSpot | null;
+        if (updatedSpot && isMountedRef.current) {
+          setLiveSpot((prev) => ({ ...(prev as DiningSpot), ...updatedSpot }));
         }
-      }, 220);
-    };
-
-    const diningChannel = subscribeToDiningSpotsChanges((payload) => {
-      const updatedSpot = payload.new as DiningSpot | null;
-      if (!updatedSpot || updatedSpot.id !== initialSpot.id) return;
-      if (isMountedRef.current) {
-        setLiveSpot((prev) => ({ ...(prev as DiningSpot), ...updatedSpot }));
+        return;
       }
-      scheduleRefresh();
-    });
 
-    const campusChannel = subscribeToCampusServicesChanges((payload) => {
-      const updatedService = payload.new as CampusService | null;
-      if (!updatedService || updatedService.id !== initialSpot.id) return;
-      if (isMountedRef.current) {
-        setLiveSpot((prev) => ({
-          ...(prev as CampusService),
-          ...updatedService,
-        }));
+      if (payload.table === "campus_services") {
+        const updatedService = payload.new as CampusService | null;
+        if (updatedService && isMountedRef.current) {
+          setLiveSpot((prev) => ({
+            ...(prev as CampusService),
+            ...updatedService,
+          }));
+        }
+        return;
       }
-      scheduleRefresh();
-    });
 
-    const reviewsChannel = subscribeToReviewsChanges((payload) => {
-      const row = (payload.new || payload.old) as
-        | { dining_spot_id?: string | null }
-        | null;
-      if (!row?.dining_spot_id || row.dining_spot_id !== initialSpot.id) return;
-      scheduleRefresh();
-    });
-
-    const menuItemsChannel = subscribeToMenuItemsChanges(
-      () => scheduleRefresh(true),
-      initialSpot.id,
-    );
-
-    const menuCategoriesChannel = subscribeToMenuCategoriesChanges(
-      () => scheduleRefresh(true),
-      initialSpot.id,
-    );
-
-    const serviceItemsChannel = subscribeToServiceItemsChanges(
-      () => scheduleRefresh(true),
-      initialSpot.id,
-    );
-
-    const menuVariantsChannel = subscribeToMenuItemVariantsChanges(async (payload) => {
-      if (isCampusService(initialSpot)) return;
-      const variant = (payload.new || payload.old) as
-        | { menu_item_id?: string | null }
-        | null;
-      if (!variant?.menu_item_id) return;
-
-      const { data: menuItem } = await supabase
-        .from("menu_items")
-        .select("dining_spot_id")
-        .eq("id", variant.menu_item_id)
-        .maybeSingle();
-
-      if (menuItem?.dining_spot_id !== initialSpot.id) return;
-      scheduleRefresh(true);
-    });
-
-    channelsRef.current = [
-      diningChannel,
-      campusChannel,
-      reviewsChannel,
-      menuItemsChannel,
-      menuCategoriesChannel,
-      serviceItemsChannel,
-      menuVariantsChannel,
-    ];
-
-    return () => {
-      if (refreshTimerRef.current) {
-        clearTimeout(refreshTimerRef.current);
-        refreshTimerRef.current = null;
+      if (
+        payload.table === "menu_items" ||
+        payload.table === "menu_sections" ||
+        payload.table === "menu_item_variants" ||
+        payload.table === "service_items"
+      ) {
+        refreshWithLivePriceRef.current = true;
       }
-      channelsRef.current.forEach((channel) => {
-        void unsubscribeChannel(channel);
-      });
-      channelsRef.current = [];
-    };
-  }, [initialSpot, refreshDiningSpot, refreshCampusService]);
+    },
+    [],
+  );
+
+  const shouldRefreshFromRealtime = useCallback(
+    (payload: RealtimePayload) => {
+      if (payload.table === "service_items") {
+        const serviceItem = (payload.new || payload.old) as
+          | { dining_spot_id?: string | null; campus_service_id?: string | null }
+          | null;
+        return (
+          serviceItem?.dining_spot_id === initialSpot.id ||
+          serviceItem?.campus_service_id === initialSpot.id
+        );
+      }
+      return true;
+    },
+    [initialSpot.id],
+  );
+
+  useRealtimeRefresh({
+    tables: [],
+    enabled: !!initialSpot?.id,
+    debounceMs: 220,
+    subscriptions: [
+      { table: "dining_spots", filter: `id=eq.${initialSpot.id}` },
+      { table: "campus_services", filter: `id=eq.${initialSpot.id}` },
+      { table: "reviews", filter: `dining_spot_id=eq.${initialSpot.id}` },
+      { table: "service_items" },
+    ],
+    onEvent: handleRealtimeEvent,
+    shouldRefresh: shouldRefreshFromRealtime,
+    onRefresh: () => {
+      const includeLivePrice = refreshWithLivePriceRef.current;
+      refreshWithLivePriceRef.current = false;
+      if (isCampusService(initialSpot)) {
+        void refreshCampusService();
+      } else {
+        void refreshDiningSpot(includeLivePrice);
+      }
+    },
+  });
+
+  useDomainRealtime({
+    domain: "menu",
+    enabled: !!initialSpot?.id,
+    bufferMs: 220,
+    subscriptions: [
+      { table: "menu_items", filter: `dining_spot_id=eq.${initialSpot.id}` },
+      { table: "menu_sections", filter: `dining_spot_id=eq.${initialSpot.id}` },
+      { table: "menu_item_variants" },
+    ],
+    onEvent: handleRealtimeEvent,
+    shouldRefresh: shouldRefreshFromRealtime,
+    onRefresh: () => {
+      const includeLivePrice = refreshWithLivePriceRef.current;
+      refreshWithLivePriceRef.current = false;
+      if (isCampusService(initialSpot)) {
+        void refreshCampusService();
+      } else {
+        void refreshDiningSpot(includeLivePrice);
+      }
+    },
+  });
 
   const elevatedCardStyle = {
     borderColor: theme.colors.border,

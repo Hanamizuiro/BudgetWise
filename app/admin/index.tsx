@@ -1,7 +1,10 @@
+import { AdminDashboardSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
+import { AnimatedTabTransition } from "@/components/ui/motion";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ThemedSwitch, ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { DesignTokens } from "@/constants/designTokens";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   checkIsAdmin,
@@ -16,13 +19,13 @@ import { logger } from "@/utils/logger";
 import { AppRoute, safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
 import { Href, useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -38,6 +41,7 @@ const IMPLEMENTED_ADMIN_ROUTES = new Set<AppRoute>([
   "/admin/reports",
   "/admin/review-moderation",
   "/admin/support-messages",
+  "/admin/offline-queue",
   "/(owner)/dashboard",
 ]);
 
@@ -46,6 +50,9 @@ const PLANNED_ADMIN_ROUTES = new Set<string>([]);
 
 export default function AdminDashboardScreen() {
   const { theme } = useTheme();
+  const { width } = useWindowDimensions();
+  const isCompact = width <= DesignTokens.density.compactWidth;
+  const styles = useMemo(() => createStyles(theme, isCompact), [theme, isCompact]);
   const { user } = useAuth();
   const router = useRouter();
   const { showAlert, AlertComponent } = useCustomAlert();
@@ -156,17 +163,9 @@ export default function AdminDashboardScreen() {
 
   if (isLoading) {
     return (
-      <View
-        style={[
-          styles.loadingContainer,
-          { backgroundColor: theme.colors.background },
-        ]}
-      >
-        <ActivityIndicator size="large" color={theme.colors.primary} />
-        <ThemedText variant="body" color="secondary" style={styles.loadingText}>
-          Loading admin dashboard...
-        </ThemedText>
-      </View>
+      <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
+        <AdminDashboardSkeleton />
+      </SafeAreaView>
     );
   }
 
@@ -187,7 +186,6 @@ export default function AdminDashboardScreen() {
 
       <ScrollView
         style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
@@ -197,6 +195,7 @@ export default function AdminDashboardScreen() {
           />
         }
       >
+        <AnimatedTabTransition style={styles.scrollContent}>
         {/* Stats Overview */}
         <View style={styles.section}>
           <ThemedText variant="h3" style={styles.sectionTitle}>
@@ -838,6 +837,49 @@ export default function AdminDashboardScreen() {
               color={theme.colors.textSecondary}
             />
           </SimplePressable>
+
+          <SimplePressable
+            style={[
+              styles.actionCard,
+              { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
+            ]}
+            onPress={() => navigateTo("/admin/offline-queue")}
+          >
+            <View style={styles.actionLeft}>
+              <View
+                style={[
+                  styles.actionIcon,
+                  { backgroundColor: theme.colors.purpleBackground },
+                ]}
+              >
+                <Ionicons
+                  name="cloud-upload-outline"
+                  size={24}
+                  color={theme.colors.purple}
+                />
+              </View>
+              <View>
+                <Text
+                  style={[styles.actionTitle, { color: theme.colors.text }]}
+                >
+                  Offline Queue Inspector
+                </Text>
+                <Text
+                  style={[
+                    styles.actionSubtitle,
+                    { color: theme.colors.textSecondary },
+                  ]}
+                >
+                  Inspect outbox, conflicts, and sync retries
+                </Text>
+              </View>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={20}
+              color={theme.colors.textSecondary}
+            />
+          </SimplePressable>
         </View>
 
         {/* Quick Stats */}
@@ -915,12 +957,17 @@ export default function AdminDashboardScreen() {
             </View>
           </View>
         ) : null}
+        </AnimatedTabTransition>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (
+  theme: { colors: Record<string, string>; shadows?: Record<string, object> },
+  isCompact: boolean,
+) =>
+  StyleSheet.create({
   container: {
     flex: 1,
   },
@@ -930,105 +977,111 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   loadingText: {
-    marginTop: 16,
-    fontSize: 16,
+    marginTop: DesignTokens.spacing.base,
+    fontSize: DesignTokens.typography.fontSize.base,
   },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
-    padding: 20,
+    padding: isCompact ? DesignTokens.spacing.base : DesignTokens.spacing.lg,
   },
   section: {
-    marginBottom: 32,
+    marginBottom: DesignTokens.spacing["2xl"],
   },
   sectionTitle: {
-    fontSize: 18,
+    fontSize: DesignTokens.typography.fontSize.lg,
     fontWeight: "bold",
-    marginBottom: 16,
+    marginBottom: DesignTokens.spacing.base,
   },
   statsGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 12,
+    gap: DesignTokens.spacing.md,
   },
   statCard: {
     width: "48%",
-    padding: 20,
-    borderRadius: 16,
+    padding: isCompact ? DesignTokens.spacing.base : DesignTokens.spacing.lg,
+    borderRadius: DesignTokens.radius.lg,
     alignItems: "center",
-    gap: 8,
+    gap: DesignTokens.spacing.sm,
+    minHeight: isCompact
+      ? DesignTokens.density.compactCardMinHeight
+      : DesignTokens.density.comfyCardMinHeight,
   },
   statValue: {
-    fontSize: 32,
+    fontSize: isCompact
+      ? DesignTokens.typography.fontSize["2xl"]
+      : DesignTokens.typography.fontSize["3xl"],
     fontWeight: "bold",
   },
   statLabel: {
-    fontSize: 14,
+    fontSize: DesignTokens.typography.fontSize.sm,
     textAlign: "center",
   },
   actionCard: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 12,
+    padding: DesignTokens.spacing.base,
+    borderRadius: DesignTokens.radius.md,
+    marginBottom: DesignTokens.spacing.md,
+    ...(theme.shadows?.sm || {}),
   },
   actionLeft: {
     flexDirection: "row",
     alignItems: "center",
     flex: 1,
-    gap: 12,
+    gap: DesignTokens.spacing.md,
   },
   actionIcon: {
     width: 48,
     height: 48,
-    borderRadius: 24,
+    borderRadius: DesignTokens.radius.full,
     alignItems: "center",
     justifyContent: "center",
   },
   actionTitle: {
-    fontSize: 16,
+    fontSize: DesignTokens.typography.fontSize.base,
     fontWeight: "600",
   },
   actionSubtitle: {
-    fontSize: 13,
+    fontSize: DesignTokens.typography.fontSize.sm,
     marginTop: 2,
   },
   actionRight: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: DesignTokens.spacing.sm,
   },
   badge: {
     minWidth: 24,
     height: 24,
-    borderRadius: 12,
+    borderRadius: DesignTokens.radius.full,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 8,
+    paddingHorizontal: DesignTokens.spacing.sm,
   },
   badgeText: {
-    fontSize: 12,
+    fontSize: DesignTokens.typography.fontSize.xs,
     fontWeight: "bold",
   },
   detailCard: {
-    padding: 20,
-    borderRadius: 12,
-    gap: 12,
+    padding: DesignTokens.spacing.lg,
+    borderRadius: DesignTokens.radius.md,
+    gap: DesignTokens.spacing.md,
   },
   detailRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingVertical: 8,
+    paddingVertical: DesignTokens.spacing.sm,
   },
   detailLabel: {
-    fontSize: 15,
+    fontSize: DesignTokens.typography.fontSize.base,
   },
   detailValue: {
-    fontSize: 18,
+    fontSize: DesignTokens.typography.fontSize.lg,
     fontWeight: "bold",
   },
 });

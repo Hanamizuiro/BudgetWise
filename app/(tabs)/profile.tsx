@@ -1,4 +1,5 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
+import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
 import {
   ThemedAvatar,
   ThemedButton,
@@ -10,22 +11,17 @@ import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { APP_INFO } from "@/constants/config";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNotifications } from "@/contexts/NotificationContext";
+import { useDomainRealtime } from "@/hooks/useDomainRealtime";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { checkIsAdmin } from "@/services/adminService";
 import { getMyActivePickupOrdersCount } from "@/services/pickupOrderService";
 import { pickAndUploadAvatar, updateProfile } from "@/services/profileService";
-import {
-  subscribeToPickupOrdersChanges,
-  subscribeToUserProfileChanges,
-  unsubscribeChannel,
-} from "@/services/realtimeSync";
 import { getOwnedRestaurants } from "@/services/restaurantService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
-import { RealtimeChannel } from "@supabase/supabase-js";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -54,6 +50,12 @@ export default function ProfileScreen() {
   const [program, setProgram] = useState(profile?.program || "");
   const [section, setSection] = useState(profile?.section || "");
   const [isUpdatingAcademic, setIsUpdatingAcademic] = useState(false);
+  const [optimisticProfilePatch, setOptimisticProfilePatch] = useState<{
+    full_name?: string | null;
+    avatar_url?: string | null;
+    program?: string | null;
+    section?: string | null;
+  }>({});
   const [isAdmin, setIsAdmin] = useState(false);
   const [hasApprovedSpot, setHasApprovedSpot] = useState(false);
   const [activePickupCount, setActivePickupCount] = useState(0);
@@ -62,11 +64,19 @@ export default function ProfileScreen() {
   const isPickupCountRefreshInProgressRef = useRef(false);
   const hasPendingPickupCountRefreshRef = useRef(false);
 
+  const displayedFullName =
+    optimisticProfilePatch.full_name ?? profile?.full_name ?? "";
+  const displayedAvatarUrl =
+    optimisticProfilePatch.avatar_url ?? profile?.avatar_url ?? null;
+  const displayedProgram = optimisticProfilePatch.program ?? profile?.program ?? "";
+  const displayedSection = optimisticProfilePatch.section ?? profile?.section ?? "";
+
   useEffect(() => {
     setFullName(profile?.full_name || "");
     setProgram(profile?.program || "");
     setSection(profile?.section || "");
-  }, [profile?.full_name, profile?.program, profile?.section]);
+    setOptimisticProfilePatch({});
+  }, [profile?.avatar_url, profile?.full_name, profile?.program, profile?.section]);
 
   const checkAdminStatus = useCallback(async () => {
     if (!user) return;
@@ -173,55 +183,59 @@ export default function ProfileScreen() {
     ]),
   );
 
-  useEffect(() => {
-    if (!user?.id) return;
+  useDomainRealtime({
+    domain: "orders",
+    subscriptions: user?.id
+      ? [{ table: "pickup_orders", filter: `user_id=eq.${user.id}` }]
+      : [],
+    onRefresh: refreshActivePickupCountFromRealtime,
+    enabled: !!user?.id,
+    bufferMs: 300,
+  });
 
-    const channel: RealtimeChannel = subscribeToPickupOrdersChanges(
-      () => {
-        void refreshActivePickupCountFromRealtime();
-      },
-      { userId: user.id },
-    );
-
-    return () => {
-      void unsubscribeChannel(channel);
-    };
-  }, [user?.id, refreshActivePickupCountFromRealtime]);
-
-  useEffect(() => {
-    if (!user?.id) return;
-
-    const profileChannel: RealtimeChannel = subscribeToUserProfileChanges(
-      user.id,
-      () => {
-        void refreshProfile();
-      },
-    );
-
-    return () => {
-      void unsubscribeChannel(profileChannel);
-    };
-  }, [user?.id, refreshProfile]);
+  useRealtimeRefresh({
+    tables: [],
+    subscriptions: user?.id
+      ? [
+          {
+            table: "users_profiles",
+            channelName: `users_profile_${user.id}`,
+            filter: `id=eq.${user.id}`,
+          },
+        ]
+      : [],
+    onRefresh: refreshProfile,
+    enabled: !!user?.id,
+    debounceMs: 250,
+  });
 
   const handleUpdateName = async () => {
     if (!user || !fullName.trim()) {
       return;
     }
 
+    const trimmedFullName = fullName.trim();
+    const previousName = displayedFullName;
+
     setIsUpdating(true);
+    setIsEditingName(false);
+    setOptimisticProfilePatch((prev) => ({ ...prev, full_name: trimmedFullName }));
     try {
       const { error } = await updateProfile(user.id, {
-        full_name: fullName.trim(),
+        full_name: trimmedFullName,
       });
 
       if (error) {
+        setOptimisticProfilePatch((prev) => ({ ...prev, full_name: previousName }));
+        setIsEditingName(true);
         logger.error("[Profile] Update failed:", error.message);
       } else {
-        await refreshProfile();
-        setIsEditingName(false);
+        void refreshProfile();
         // Silent success - no alert
       }
     } catch (err) {
+      setOptimisticProfilePatch((prev) => ({ ...prev, full_name: previousName }));
+      setIsEditingName(true);
       logger.error("[Profile] Error updating name:", err);
     } finally {
       setIsUpdating(false);
@@ -252,12 +266,19 @@ export default function ProfileScreen() {
       }
 
       if (url) {
+        const previousAvatarUrl = displayedAvatarUrl;
+        setOptimisticProfilePatch((prev) => ({ ...prev, avatar_url: url }));
+
         // Update the user profile with the new avatar URL
         const { error: updateError } = await updateProfile(user.id, {
           avatar_url: url,
         });
 
         if (updateError) {
+          setOptimisticProfilePatch((prev) => ({
+            ...prev,
+            avatar_url: previousAvatarUrl,
+          }));
           showAlert({
             title: "Update Failed",
             message: updateError.message,
@@ -267,7 +288,7 @@ export default function ProfileScreen() {
         }
 
         // Refresh the profile to show the new avatar
-        await refreshProfile();
+        void refreshProfile();
         showAlert({
           title: "Success",
           message: "Profile picture updated successfully!",
@@ -302,6 +323,14 @@ export default function ProfileScreen() {
     }
 
     setIsUpdatingAcademic(true);
+    const previousProgram = displayedProgram;
+    const previousSection = displayedSection;
+    setIsEditingAcademic(false);
+    setOptimisticProfilePatch((prev) => ({
+      ...prev,
+      program: trimmedProgram,
+      section: trimmedSection,
+    }));
     try {
       const { error } = await updateProfile(user.id, {
         program: trimmedProgram,
@@ -309,6 +338,12 @@ export default function ProfileScreen() {
       });
 
       if (error) {
+        setOptimisticProfilePatch((prev) => ({
+          ...prev,
+          program: previousProgram,
+          section: previousSection,
+        }));
+        setIsEditingAcademic(true);
         showAlert({
           title: "Update Failed",
           message: error.message,
@@ -317,9 +352,14 @@ export default function ProfileScreen() {
         return;
       }
 
-      await refreshProfile();
-      setIsEditingAcademic(false);
+      void refreshProfile();
     } catch (error) {
+      setOptimisticProfilePatch((prev) => ({
+        ...prev,
+        program: previousProgram,
+        section: previousSection,
+      }));
+      setIsEditingAcademic(true);
       logger.error("[Profile] Error updating academic fields:", error);
     } finally {
       setIsUpdatingAcademic(false);
@@ -364,6 +404,9 @@ export default function ProfileScreen() {
         entering={FadeInDown.duration(500)}
         style={[styles.content, { paddingTop: insets.top + 16 }]}
       >
+        <View style={styles.syncStatusRow}>
+          <DomainSyncStatus domain="orders" />
+        </View>
         {/* Profile Header */}
         <Animated.View
           entering={FadeInUp.delay(100).springify()}
@@ -371,8 +414,8 @@ export default function ProfileScreen() {
         >
           <View style={styles.avatarContainer}>
             <ThemedAvatar
-              source={profile?.avatar_url ? { uri: profile.avatar_url } : null}
-              name={profile?.full_name || user?.email}
+              source={displayedAvatarUrl ? { uri: displayedAvatarUrl } : null}
+              name={displayedFullName || user?.email}
               size="xl"
             />
             <SimplePressable
@@ -428,7 +471,7 @@ export default function ProfileScreen() {
                 <SimplePressable
                   onPress={() => {
                     setIsEditingName(false);
-                    setFullName(profile?.full_name || "");
+                    setFullName(displayedFullName);
                   }}
                   disabled={isUpdating}
                   style={[
@@ -449,11 +492,11 @@ export default function ProfileScreen() {
               <SimplePressable
                 onPress={() => setIsEditingName(true)}
                 style={styles.nameButton}
-                accessibilityLabel={`Edit name. Current name: ${profile?.full_name || "User"}`}
+                accessibilityLabel={`Edit name. Current name: ${displayedFullName || "User"}`}
                 accessibilityRole="button"
               >
                 <ThemedText variant="h3" weight="bold">
-                  {profile?.full_name || "User"}
+                  {displayedFullName || "User"}
                 </ThemedText>
                 <Ionicons
                   name="pencil"
@@ -555,8 +598,8 @@ export default function ProfileScreen() {
                       <SimplePressable
                         onPress={() => {
                           setIsEditingAcademic(false);
-                          setProgram(profile?.program || "");
-                          setSection(profile?.section || "");
+                          setProgram(displayedProgram || "");
+                          setSection(displayedSection || "");
                         }}
                         disabled={isUpdatingAcademic}
                         style={[
@@ -575,8 +618,8 @@ export default function ProfileScreen() {
                 ) : (
                   <View style={styles.academicDisplayRow}>
                     <ThemedText variant="body" weight="medium">
-                      {profile?.program?.trim() || "Not set"} /{" "}
-                      {profile?.section?.trim() || "Not set"}
+                      {displayedProgram?.trim() || "Not set"} /{" "}
+                      {displayedSection?.trim() || "Not set"}
                     </ThemedText>
                     <SimplePressable
                       onPress={() => setIsEditingAcademic(true)}
@@ -908,6 +951,9 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 24,
     paddingVertical: 32,
+  },
+  syncStatusRow: {
+    marginBottom: 12,
   },
   profileHeader: {
     alignItems: "center",

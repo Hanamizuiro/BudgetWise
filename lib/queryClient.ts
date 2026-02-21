@@ -188,6 +188,15 @@ export const queryKeys = {
     trending: () => [...queryKeys.recommendations.all, "trending"] as const,
   },
 
+  // Pickup Orders
+  pickupOrders: {
+    all: ["pickupOrders"] as const,
+    active: (userId: string) =>
+      [...queryKeys.pickupOrders.all, "active", userId] as const,
+    list: (userId: string, status: string) =>
+      [...queryKeys.pickupOrders.all, "list", userId, status] as const,
+  },
+
   // Admin
   admin: {
     all: ["admin"] as const,

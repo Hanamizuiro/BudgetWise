@@ -1,7 +1,8 @@
+import EmptyState from "@/components/common/EmptyState";
+import { useNetworkCompat as useNetwork } from "@/stores/networkStore";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
-import { Ionicons } from "@expo/vector-icons";
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 interface NoResultsProps {
   query: string;
@@ -17,13 +18,15 @@ export default function NoResults({
   isLocationQuery = false,
 }: NoResultsProps) {
   const { theme } = useTheme();
+  const { isOnline } = useNetwork();
 
   const getMessage = () => {
+    if (!isOnline) return "Search is limited while offline";
     if (activeLayerMode === "services") {
       return `No services found for "${query}"`;
     }
     if (isBudgetSearch) {
-      return `No meals found within ₱${query.replace("₱", "")} budget`;
+      return `No meals found within ₱${query.replace("₱", "")}`;
     }
     if (isLocationQuery) {
       return `No nearby spots found for "${query}"`;
@@ -32,16 +35,19 @@ export default function NoResults({
   };
 
   const getHint = () => {
+    if (!isOnline) {
+      return "Reconnect to search all stores and menu items.";
+    }
     if (activeLayerMode === "services") {
-      return 'Try searching for specific services like "printing" or "photocopy"';
+      return 'Try terms like "printing", "photocopy", or "binding".';
     }
     if (isBudgetSearch) {
-      return "Try a higher budget or search for specific dishes";
+      return "Try a slightly higher budget or search a specific dish.";
     }
     if (isLocationQuery) {
-      return "Try a broader location, or search by food/store name instead";
+      return "Try a broader location, or search by food/store name.";
     }
-    return "Try searching for store's names, food, or enter a budget (e.g. 100)";
+    return 'Try searching store names, dishes, or a budget like "100".';
   };
 
   return (
@@ -55,19 +61,13 @@ export default function NoResults({
         },
       ]}
     >
-      <View style={styles.content}>
-        <Ionicons
-          name="search-outline"
-          size={32}
-          color={theme.colors.textSecondary}
-        />
-        <Text style={[styles.text, { color: theme.colors.textSecondary }]}>
-          {getMessage()}
-        </Text>
-        <Text style={[styles.hint, { color: theme.colors.textSecondary }]}>
-          {getHint()}
-        </Text>
-      </View>
+      <EmptyState
+        compact
+        variant={isOnline ? "empty" : "offline"}
+        icon={isOnline ? "search-outline" : "cloud-offline-outline"}
+        title={getMessage()}
+        description={getHint()}
+      />
     </View>
   );
 }
@@ -83,24 +83,5 @@ const styles = StyleSheet.create({
     zIndex: 999,
     elevation: 5,
     overflow: "hidden",
-  },
-  content: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 32,
-    paddingHorizontal: 24,
-    gap: 8,
-  },
-  text: {
-    fontSize: 15,
-    fontWeight: "600",
-    textAlign: "center",
-    marginTop: 12,
-  },
-  hint: {
-    fontSize: 13,
-    textAlign: "center",
-    opacity: 0.8,
-    lineHeight: 18,
   },
 });

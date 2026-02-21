@@ -1,6 +1,10 @@
+import EmptyState from "@/components/common/EmptyState";
+import { AdminListSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
+import { AnimatedCard } from "@/components/ui/motion";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { DesignTokens } from "@/constants/designTokens";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   AdminRole,
@@ -19,7 +23,7 @@ import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
 import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -56,6 +60,7 @@ export default function ManageAdminsScreen() {
   );
   const [selectedRole, setSelectedRole] = useState<AdminRole>("super_admin");
   const [actionLoading, setActionLoading] = useState(false);
+  const styles = useMemo(() => createStyles(theme), [theme]);
 
   const loadUsers = useCallback(async () => {
     try {
@@ -238,11 +243,18 @@ export default function ManageAdminsScreen() {
       : theme.colors.textSecondary;
   };
 
-  const renderUserItem = ({ item }: { item: UserWithAdminStatus }) => {
+  const renderUserItem = ({
+    item,
+    index,
+  }: {
+    item: UserWithAdminStatus;
+    index: number;
+  }) => {
     const isCurrentUser = item.id === user?.id;
 
     return (
-      <View
+      <AnimatedCard
+        delayIndex={index % 8}
         style={[
           styles.userCard,
           { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
@@ -356,22 +368,14 @@ export default function ManageAdminsScreen() {
             )}
           </View>
         )}
-      </View>
+      </AnimatedCard>
     );
   };
 
   if (isLoading) {
     return (
-      <View
-        style={[
-          styles.loadingContainer,
-          { backgroundColor: theme.colors.background },
-        ]}
-      >
-        <ActivityIndicator size="large" color={theme.colors.primary} />
-        <Text style={[styles.loadingText, { color: theme.colors.text }]}>
-          Loading users...
-        </Text>
+      <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+        <AdminListSkeleton />
       </View>
     );
   }
@@ -444,18 +448,13 @@ export default function ManageAdminsScreen() {
           />
         }
         ListEmptyComponent={
-          <View style={styles.emptyContainer}>
-            <Ionicons
-              name="people-outline"
-              size={64}
-              color={theme.colors.textSecondary}
-            />
-            <Text
-              style={[styles.emptyText, { color: theme.colors.textSecondary }]}
-            >
-              No users found
-            </Text>
-          </View>
+          <EmptyState
+            variant="empty"
+            icon="people-outline"
+            title="No users found"
+            description="Try a different name or email filter."
+            compact
+          />
         }
         {...FLASHLIST_CONFIG}
       />
@@ -571,7 +570,8 @@ export default function ManageAdminsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (theme: { colors: Record<string, string> }) =>
+  StyleSheet.create({
   container: {
     flex: 1,
   },
@@ -581,8 +581,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   loadingText: {
-    marginTop: 16,
-    fontSize: 16,
+    marginTop: DesignTokens.spacing.base,
+    fontSize: DesignTokens.typography.fontSize.base,
   },
   header: {
     flexDirection: "row",
@@ -603,32 +603,33 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
   },
   searchContainer: {
-    padding: 16,
+    padding: DesignTokens.spacing.base,
   },
   searchBar: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 12,
+    paddingHorizontal: DesignTokens.spacing.base,
+    paddingVertical: DesignTokens.spacing.md,
+    borderRadius: DesignTokens.radius.md,
     borderWidth: 1,
-    gap: 12,
+    gap: DesignTokens.spacing.md,
   },
   searchInput: {
     flex: 1,
-    fontSize: 16,
+    fontSize: DesignTokens.typography.fontSize.base,
   },
   listContent: {
-    padding: 16,
+    padding: DesignTokens.spacing.base,
     paddingTop: 0,
   },
   userCard: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 12,
+    padding: DesignTokens.spacing.base,
+    borderRadius: DesignTokens.radius.md,
+    marginBottom: DesignTokens.spacing.md,
+    minHeight: DesignTokens.density.comfyCardMinHeight,
   },
   userInfo: {
     flexDirection: "row",
@@ -636,7 +637,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   avatarContainer: {
-    marginRight: 12,
+    marginRight: DesignTokens.spacing.md,
   },
   avatar: {
     width: 48,
@@ -648,30 +649,27 @@ const styles = StyleSheet.create({
   userDetails: {
     flex: 1,
   },
-  userName: {
-    fontSize: 16,
-    fontWeight: "600",
-  },
+  userName: { fontSize: DesignTokens.typography.fontSize.base, fontWeight: "600" },
   userEmail: {
-    fontSize: 13,
+    fontSize: DesignTokens.typography.fontSize.sm,
     marginTop: 2,
   },
   roleContainer: {
     flexDirection: "row",
-    marginTop: 6,
+    marginTop: DesignTokens.spacing.xs + 2,
   },
   roleBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
+    paddingHorizontal: DesignTokens.spacing.sm,
+    paddingVertical: DesignTokens.spacing.xs,
+    borderRadius: DesignTokens.radius.xs + 2,
   },
   roleText: {
-    fontSize: 11,
+    fontSize: DesignTokens.typography.fontSize.xs,
     fontWeight: "bold",
   },
   actions: {
     flexDirection: "row",
-    gap: 8,
+    gap: DesignTokens.spacing.sm,
   },
   actionButton: {
     width: 36,
@@ -683,98 +681,98 @@ const styles = StyleSheet.create({
   promoteButton: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    gap: 6,
+    paddingHorizontal: DesignTokens.spacing.md,
+    paddingVertical: DesignTokens.spacing.sm,
+    borderRadius: DesignTokens.radius.sm,
+    gap: DesignTokens.spacing.xs + 2,
   },
   promoteButtonText: {
-    fontSize: 13,
+    fontSize: DesignTokens.typography.fontSize.sm,
     fontWeight: "600",
   },
   emptyContainer: {
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 64,
+    paddingVertical: DesignTokens.spacing["4xl"],
   },
   emptyText: {
-    fontSize: 16,
-    marginTop: 16,
+    fontSize: DesignTokens.typography.fontSize.base,
+    marginTop: DesignTokens.spacing.base,
   },
   modalOverlay: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.5)",
     justifyContent: "center",
     alignItems: "center",
-    padding: 20,
+    padding: DesignTokens.spacing.lg,
   },
   modalContent: {
     width: "100%",
     maxWidth: 400,
-    borderRadius: 16,
-    padding: 24,
+    borderRadius: DesignTokens.radius.lg,
+    padding: DesignTokens.spacing.xl,
   },
   modalTitle: {
-    fontSize: 20,
+    fontSize: DesignTokens.typography.fontSize.xl,
     fontWeight: "bold",
     textAlign: "center",
   },
   modalSubtitle: {
-    fontSize: 14,
+    fontSize: DesignTokens.typography.fontSize.sm,
     textAlign: "center",
     marginTop: 4,
-    marginBottom: 24,
+    marginBottom: DesignTokens.spacing.xl,
   },
   roleOptions: {
-    gap: 12,
+    gap: DesignTokens.spacing.md,
   },
   roleOption: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    padding: 16,
-    borderRadius: 12,
+    padding: DesignTokens.spacing.base,
+    borderRadius: DesignTokens.radius.md,
     borderWidth: 2,
   },
   roleOptionContent: {
     flexDirection: "row",
     alignItems: "center",
     flex: 1,
-    gap: 12,
+    gap: DesignTokens.spacing.md,
   },
   roleOptionText: {
     flex: 1,
   },
   roleOptionTitle: {
-    fontSize: 16,
+    fontSize: DesignTokens.typography.fontSize.base,
     fontWeight: "600",
   },
   roleOptionDescription: {
-    fontSize: 12,
+    fontSize: DesignTokens.typography.fontSize.xs,
     marginTop: 2,
   },
   modalActions: {
     flexDirection: "row",
-    gap: 12,
-    marginTop: 24,
+    gap: DesignTokens.spacing.md,
+    marginTop: DesignTokens.spacing.xl,
   },
   modalButton: {
     flex: 1,
-    paddingVertical: 14,
-    borderRadius: 10,
+    paddingVertical: DesignTokens.spacing.md + 2,
+    borderRadius: DesignTokens.radius.md - 2,
     alignItems: "center",
     justifyContent: "center",
   },
   cancelButton: {},
   cancelButtonText: {
-    fontSize: 16,
+    fontSize: DesignTokens.typography.fontSize.base,
     fontWeight: "600",
   },
   confirmButton: {
     minHeight: 48,
   },
   confirmButtonText: {
-    fontSize: 16,
+    fontSize: DesignTokens.typography.fontSize.base,
     fontWeight: "600",
   },
 });

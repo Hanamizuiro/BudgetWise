@@ -36,6 +36,10 @@ import { SearchProvider } from "@/contexts/SearchContext";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { queryClient } from "@/lib/queryClient";
 import {
+  cleanupQueryCachePersistence,
+  initializeQueryCachePersistence,
+} from "@/lib/queryPersistence";
+import {
   captureError,
   initializeErrorTracking,
   wrapWithSentry,
@@ -44,6 +48,7 @@ import {
   cleanupSyncManager,
   initializeSyncManager,
 } from "@/services/networkSyncManager";
+import { precacheCriticalScreens } from "@/services/launchPrecache";
 import { secureGet, secureRemove } from "@/services/secureStorage";
 import { supabase } from "@/services/supabase";
 import { initializeNetworkStore } from "@/stores/networkStore";
@@ -55,42 +60,6 @@ import {
 } from "@/utils/envCheck";
 import { logger } from "@/utils/logger";
 import { secureCompare } from "@/utils/security";
-
-// Check environment variables on app startup
-if (__DEV__) {
-  logger.log("=".repeat(80));
-  logger.log("APP STARTING - Environment Check");
-  logger.log("=".repeat(80));
-}
-
-const envCheck = checkEnvironmentVariables();
-if (!envCheck.allPresent) {
-  logger.error("CRITICAL: Missing environment variables!");
-  logger.error("Missing:", envCheck.missing);
-  logger.error("Message:", getEnvErrorMessage(envCheck));
-
-  // Show alert to user in production
-  if (!__DEV__) {
-    setTimeout(() => {
-      alert(`Configuration Error: ${getEnvErrorMessage(envCheck)}`);
-    }, 1000);
-  }
-} else {
-  if (__DEV__) {
-    logger.log("All environment variables present");
-  }
-}
-
-// Initialize error tracking early (before any errors can occur)
-// Uses Sentry (free tier: 5K errors/month) + Supabase (unlimited)
-initializeErrorTracking({
-  enableSentry: true,
-  enableSupabase: true,
-});
-logger.log("✅ Error tracking initialized");
-if (__DEV__) {
-  logger.log("=".repeat(80));
-}
 
 // Suppress known harmless warnings
 LogBox.ignoreLogs([
@@ -193,6 +162,20 @@ function RootLayoutNav() {
 
     cleanupRealtime();
   }, [session?.user?.id, setupGlobalSubscriptions, cleanupRealtime]);
+
+  // Warm critical user-facing screens in the background at launch.
+  useEffect(() => {
+    const userId = session?.user?.id;
+    if (!userId) return;
+
+    const task = InteractionManager.runAfterInteractions(() => {
+      void precacheCriticalScreens(userId);
+    });
+
+    return () => {
+      task.cancel();
+    };
+  }, [session?.user?.id]);
 
   // Check preferences status when user session changes - REMOVED
   // Preferences are now fully handled by the modal in for-you.tsx
@@ -537,15 +520,67 @@ function RootLayout() {
   useEffect(() => {
     const cleanupTheme = initializeThemeStore();
     const cleanupNetwork = initializeNetworkStore();
-    const syncTask = InteractionManager.runAfterInteractions(() => {
-      initializeSyncManager();
+
+    let isCancelled = false;
+    let frameId: number | null = null;
+    let interactionTask: ReturnType<typeof InteractionManager.runAfterInteractions> | null =
+      null;
+
+    frameId = requestAnimationFrame(() => {
+      interactionTask = InteractionManager.runAfterInteractions(() => {
+        void (async () => {
+          if (isCancelled) return;
+
+          if (__DEV__) {
+            logger.log("=".repeat(80));
+            logger.log("APP STARTUP DEFERRED INIT");
+            logger.log("=".repeat(80));
+          }
+
+          const envCheck = checkEnvironmentVariables();
+          if (!envCheck.allPresent) {
+            logger.error("CRITICAL: Missing environment variables!");
+            logger.error("Missing:", envCheck.missing);
+            logger.error("Message:", getEnvErrorMessage(envCheck));
+
+            if (!__DEV__) {
+              setTimeout(() => {
+                alert(`Configuration Error: ${getEnvErrorMessage(envCheck)}`);
+              }, 1000);
+            }
+          } else if (__DEV__) {
+            logger.log("All environment variables present");
+          }
+
+          initializeErrorTracking({
+            enableSentry: true,
+            enableSupabase: true,
+          });
+          logger.log("✅ Error tracking initialized");
+
+          await initializeQueryCachePersistence();
+
+          if (!isCancelled) {
+            initializeSyncManager();
+          }
+
+          if (__DEV__) {
+            logger.log("=".repeat(80));
+          }
+        })();
+      });
     });
 
     return () => {
-      syncTask.cancel();
+      isCancelled = true;
+      if (frameId !== null) {
+        cancelAnimationFrame(frameId);
+      }
+      interactionTask?.cancel();
       cleanupTheme();
       cleanupNetwork();
       cleanupSyncManager();
+      cleanupQueryCachePersistence();
     };
   }, []);
 

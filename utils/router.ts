@@ -45,6 +45,7 @@ export type AppRoute =
   | "/(owner)"
   | "/(owner)/dashboard"
   | "/(owner)/edit-restaurant"
+  | "/(owner)/pickup-orders"
   | "/(owner)/sales-logger"
   | "/(owner)/sales-history"
   | "/(owner)/visit-feedback"
@@ -70,7 +71,8 @@ export type AppRoute =
   | "/admin/campus-services"
   | "/admin/reports"
   | "/admin/review-moderation"
-  | "/admin/support-messages";
+  | "/admin/support-messages"
+  | "/admin/offline-queue";
 
 // Define valid tab routes (for direct tab navigation)
 export type TabRoute =
@@ -88,6 +90,7 @@ export type RoutesWithParams = {
   "/(tabs)/preferences": { firstTime?: "true" | "false" };
   "/admin/menu-management": { ownerOnly?: "true" };
   "/(owner)/edit-restaurant": { restaurantId?: string };
+  "/(owner)/pickup-orders": { restaurantId?: string; adminMode?: "true" };
   "/(owner)/sales-logger": { restaurantId?: string; adminMode?: "true" };
   "/(owner)/sales-history": { restaurantId?: string; adminMode?: "true" };
   "/(owner)/visit-feedback": { restaurantId?: string; adminMode?: "true" };

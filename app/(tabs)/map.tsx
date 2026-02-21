@@ -8,6 +8,7 @@ import MapLayerToggle from "@/components/features/map/MapLayerToggle";
 import NavigationPanel from "@/components/features/map/NavigationPanel";
 import OfflineMapSettings from "@/components/features/map/OfflineMapSettings";
 import SearchBar from "@/components/features/map/SearchBar";
+import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
 import RestaurantBottomSheet from "@/components/features/restaurant/RestaurantBottomSheet";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
@@ -16,17 +17,16 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useMapFocus } from "@/contexts/MapFocusContext";
 import { useAStarPathfinding } from "@/hooks/useAStarPathfinding";
 import { useDebounce } from "@/hooks/useDebounce";
+import { useDomainRealtime } from "@/hooks/useDomainRealtime";
+import { useJsThreadStallProfiler } from "@/hooks/useJsThreadStallProfiler";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { useRenderProfiler } from "@/hooks/useRenderProfiler";
 import { trackFirstValueEvent } from "@/services/activationService";
 import { pathToGeoJSON } from "@/services/astarPathfinding";
 import { getDirections as getMapboxDirections } from "@/services/mapboxDirections";
 import { isOnline } from "@/services/networkDetector";
 import {
-  subscribeToCampusServicesChanges,
-  subscribeToDiningSpotsChanges,
-  subscribeToMenuItemsChanges,
-  subscribeToReviewsChanges,
-  unsubscribeChannel,
+  type RealtimePayload,
 } from "@/services/realtimeSync";
 import {
   CampusService,
@@ -54,7 +54,6 @@ import {
 } from "@/utils/mapClustering";
 import { Ionicons } from "@expo/vector-icons";
 import BottomSheet from "@gorhom/bottom-sheet";
-import { RealtimeChannel } from "@supabase/supabase-js";
 import Constants from "expo-constants";
 import * as Location from "expo-location";
 import { getDistance } from "geolib";
@@ -73,6 +72,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { useShallow } from "zustand/react/shallow";
 import IsochroneLayer from "../../components/features/map/IsochroneLayer";
 
 // Initialize Mapbox with error handling, but guard against module load failures so tabs can still register
@@ -176,8 +176,6 @@ const BSU_COORDINATES = [
 
 const MapScreen: React.FC = () => {
   initializeMapboxModule();
-  useRenderProfiler("MapScreen");
-
   const { theme } = useTheme();
   const { user } = useAuth();
   const { request: focusRequest, clearRequest } = useMapFocus();
@@ -237,8 +235,12 @@ const MapScreen: React.FC = () => {
   // Layer visibility from store - persisted via MMKV
   const { showFoodSpots, showCampusServices, show3DBuildings, setActiveLayerMode } =
     useMapLayerStore();
-  const activeFilters = useSearchStore((s) => s.activeFilters);
-  const setActiveFilters = useSearchStore((s) => s.setActiveFilters);
+  const { activeFilters, setActiveFilters } = useSearchStore(
+    useShallow((s) => ({
+      activeFilters: s.activeFilters,
+      setActiveFilters: s.setActiveFilters,
+    })),
+  );
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null); // GPS accuracy in meters
   const [userHeading, setUserHeading] = useState<number | null>(null); // Compass heading
   const [isRerouting, setIsRerouting] = useState(false); // Show rerouting state
@@ -274,7 +276,6 @@ const MapScreen: React.FC = () => {
   const [searchDismissSignal, setSearchDismissSignal] = useState(0); // Increment to force-close SearchBar overlays
   const isFilterSheetOpenRef = useRef(false); // Ref for immediate access in callbacks
 
-  const realtimeChannelsRef = useRef<RealtimeChannel[]>([]);
   const isMountedRef = useRef(true);
   const fetchSpotsRef = useRef<(forceFresh?: boolean) => Promise<void>>(() =>
     Promise.resolve(),
@@ -282,9 +283,6 @@ const MapScreen: React.FC = () => {
   const isFetchSpotsInProgressRef = useRef(false);
   const hasPendingFetchSpotsRef = useRef(false);
   const pendingForceFreshRef = useRef(false);
-  const realtimeRefreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  );
   const maxBudgetRef = useRef<number | undefined>(undefined);
   const lastRealtimeRefreshAtRef = useRef(0);
   const lastMapBearingRef = useRef(0);
@@ -334,6 +332,24 @@ const MapScreen: React.FC = () => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const cameraRef = useRef<any>(null);
   const snapPoints = useMemo(() => ["25%", "50%", "90%"], []);
+  const bottomSheetBackgroundStyle = useMemo(
+    () => ({
+      backgroundColor: theme.colors.surface,
+      borderRadius: 24,
+    }),
+    [theme.colors.surface],
+  );
+  const bottomSheetHandleIndicatorStyle = useMemo(
+    () => ({ backgroundColor: theme.colors.border }),
+    [theme.colors.border],
+  );
+  const searchUserLocation = useMemo(
+    () => ({
+      latitude: Number(userLocation.latitude.toFixed(4)),
+      longitude: Number(userLocation.longitude.toFixed(4)),
+    }),
+    [userLocation.latitude, userLocation.longitude],
+  );
 
   useEffect(() => {
     isNavigatingRef.current = isNavigating;
@@ -447,14 +463,17 @@ const MapScreen: React.FC = () => {
     };
   }, [diningSpots, normalizeDietaryFilterTag]);
 
+  const selectedCategoryFilters = useMemo(
+    () => (activeFilters.categories || []).map((category) => category.toLowerCase()),
+    [activeFilters.categories],
+  );
+  const selectedDietaryFilters = useMemo(
+    () => (activeFilters.dietary || []).map(normalizeDietaryFilterTag),
+    [activeFilters.dietary, normalizeDietaryFilterTag],
+  );
+
   // Filter spots based on layer toggles + active search filters
   const filteredSpots = useMemo(() => {
-    const selectedCategories = (activeFilters.categories || []).map((category) =>
-      category.toLowerCase(),
-    );
-    const selectedDietary = (activeFilters.dietary || []).map(
-      normalizeDietaryFilterTag,
-    );
     return allSpots.filter((spot) => {
       // Layer-level visibility
       if (spot.spot_type === "dining" && !showFoodSpots) return false;
@@ -462,11 +481,11 @@ const MapScreen: React.FC = () => {
         return false;
 
       // Dietary filters are based on nutrition/menu dietary_tags in the database.
-      if (selectedDietary.length > 0) {
+      if (selectedDietaryFilters.length > 0) {
         if (spot.spot_type !== "dining") return false;
         const spotDietaryTags = dietaryTagsByDiningSpot[spot.id];
         if (!spotDietaryTags || spotDietaryTags.size === 0) return false;
-        const matchesDietary = selectedDietary.every((tag) =>
+        const matchesDietary = selectedDietaryFilters.every((tag) =>
           spotDietaryTags.has(tag),
         );
         if (!matchesDietary) return false;
@@ -485,9 +504,9 @@ const MapScreen: React.FC = () => {
           return false;
         }
 
-        if (selectedCategories.length > 0) {
+        if (selectedCategoryFilters.length > 0) {
           const category = spot.food_category?.toLowerCase() || "";
-          const categoryMatches = selectedCategories.some((selected) =>
+          const categoryMatches = selectedCategoryFilters.some((selected) =>
             category.includes(selected),
           );
           if (!categoryMatches) return false;
@@ -500,9 +519,11 @@ const MapScreen: React.FC = () => {
     allSpots,
     showFoodSpots,
     showCampusServices,
-    activeFilters,
+    activeFilters.minRating,
+    activeFilters.openNow,
     isSpotOpenNow,
-    normalizeDietaryFilterTag,
+    selectedCategoryFilters,
+    selectedDietaryFilters,
     dietaryTagsByDiningSpot,
   ]);
 
@@ -510,10 +531,32 @@ const MapScreen: React.FC = () => {
     () =>
       Boolean(activeFilters.openNow) ||
       Boolean(activeFilters.minRating) ||
-      (activeFilters.categories?.length || 0) > 0 ||
-      (activeFilters.dietary?.length || 0) > 0,
-    [activeFilters],
+      selectedCategoryFilters.length > 0 ||
+      selectedDietaryFilters.length > 0,
+    [
+      activeFilters.openNow,
+      activeFilters.minRating,
+      selectedCategoryFilters.length,
+      selectedDietaryFilters.length,
+    ],
   );
+
+  useRenderProfiler("MapScreen", 10, {
+    allSpots: allSpots.length,
+    filteredSpots: filteredSpots.length,
+    hasSelectedSpot: !!selectedSpot,
+    isNavigating,
+    isSearchActive,
+  });
+  useJsThreadStallProfiler("MapScreen");
+
+  const handleOpenFilterSheet = useCallback(() => {
+    // Close restaurant bottom sheet when opening filter
+    sheetRef.current?.close();
+    isFilterSheetOpenRef.current = true;
+    setIsFilterSheetOpen(true);
+    filterSheetRef.current?.open();
+  }, []);
 
   // Keep persisted category filters in sync with live category options.
   // When admins rename/remove categories, stale selected filters can hide all spots.
@@ -1460,24 +1503,21 @@ const MapScreen: React.FC = () => {
     void runFetchSpots();
   }, [runFetchSpots]);
 
-  // Real-time synchronization: Refresh data when admin updates database
-  // Using ref to avoid recreating subscriptions when fetchSpots changes
-  useEffect(() => {
-    logger.log("[Map] Setting up real-time subscriptions");
-    const shouldIncludeDiningSpot = (spot: DiningSpot) => {
-      if (spot.is_visible === false) return false;
-      const currentMaxBudget = maxBudgetRef.current;
-      if (currentMaxBudget && currentMaxBudget > 0) {
-        return (
-          spot.min_price !== null &&
-          spot.min_price !== undefined &&
-          spot.min_price <= currentMaxBudget
-        );
-      }
-      return true;
-    };
+  const shouldIncludeDiningSpot = useCallback((spot: DiningSpot) => {
+    if (spot.is_visible === false) return false;
+    const currentMaxBudget = maxBudgetRef.current;
+    if (currentMaxBudget && currentMaxBudget > 0) {
+      return (
+        spot.min_price !== null &&
+        spot.min_price !== undefined &&
+        spot.min_price <= currentMaxBudget
+      );
+    }
+    return true;
+  }, []);
 
-    const applyDiningSpotRealtimeChange = (payload: {
+  const applyDiningSpotRealtimeChange = useCallback(
+    (payload: {
       eventType: "INSERT" | "UPDATE" | "DELETE";
       new: DiningSpot | null;
       old: DiningSpot | null;
@@ -1500,8 +1540,7 @@ const MapScreen: React.FC = () => {
 
         if (!payload.new) return prevSpots;
 
-        const existingSpot =
-          existingIndex >= 0 ? prevSpots[existingIndex] : undefined;
+        const existingSpot = existingIndex >= 0 ? prevSpots[existingIndex] : undefined;
         const mergedSpot = {
           ...existingSpot,
           ...payload.new,
@@ -1544,13 +1583,16 @@ const MapScreen: React.FC = () => {
 
         return mergedSelectedSpot;
       });
-    };
+    },
+    [shouldIncludeDiningSpot],
+  );
 
-    const shouldIncludeCampusService = (service: CampusService) => {
-      return service.is_visible !== false;
-    };
+  const shouldIncludeCampusService = useCallback((service: CampusService) => {
+    return service.is_visible !== false;
+  }, []);
 
-    const applyCampusServiceRealtimeChange = (payload: {
+  const applyCampusServiceRealtimeChange = useCallback(
+    (payload: {
       eventType: "INSERT" | "UPDATE" | "DELETE";
       new: CampusService | null;
       old: CampusService | null;
@@ -1618,9 +1660,12 @@ const MapScreen: React.FC = () => {
 
         return mergedSelectedSpot;
       });
-    };
+    },
+    [shouldIncludeCampusService],
+  );
 
-    const refreshDietaryProfileForSpot = async (spotId?: string | null) => {
+  const refreshDietaryProfileForSpot = useCallback(
+    async (spotId?: string | null) => {
       if (!spotId) return;
       const profile = await getDiningSpotDietaryProfiles([spotId]);
       setDietaryTagsByDiningSpot((prev) => {
@@ -1633,87 +1678,94 @@ const MapScreen: React.FC = () => {
         }
         return next;
       });
-    };
+    },
+    [normalizeDietaryFilterTag],
+  );
 
-    const scheduleRealtimeRefresh = () => {
-      const now = Date.now();
-      if (now - lastRealtimeRefreshAtRef.current < 1200) {
+  const handleMapRealtimeEvent = useCallback(
+    (payload: RealtimePayload) => {
+      if (payload.table === "dining_spots") {
+        logger.log("[Map] Food spot changed, refreshing data:", payload.eventType);
+        applyDiningSpotRealtimeChange({
+          eventType: payload.eventType,
+          new: payload.new as DiningSpot | null,
+          old: payload.old as DiningSpot | null,
+        });
         return;
       }
-      lastRealtimeRefreshAtRef.current = now;
-      if (realtimeRefreshTimeoutRef.current) {
-        clearTimeout(realtimeRefreshTimeoutRef.current);
+
+      if (payload.table === "reviews") {
+        logger.log("[Map] Review changed, refreshing data:", payload.eventType);
+        return;
       }
-      realtimeRefreshTimeoutRef.current = setTimeout(() => {
-        void fetchSpotsRef.current(true);
-      }, 300);
-    };
 
-    // Subscribe to dining spots changes - use ref to get latest fetchSpots
-    const diningSpotsChannel = subscribeToDiningSpotsChanges((payload) => {
-      logger.log(
-        "[Map] Food spot changed, refreshing data:",
-        payload.eventType,
-      );
-      applyDiningSpotRealtimeChange({
-        eventType: payload.eventType,
-        new: payload.new as DiningSpot | null,
-        old: payload.old as DiningSpot | null,
-      });
-      scheduleRealtimeRefresh();
-    });
-
-    // Subscribe to reviews changes (affects ratings)
-    const reviewsChannel = subscribeToReviewsChanges((payload) => {
-      logger.log("[Map] Review changed, refreshing data:", payload.eventType);
-      scheduleRealtimeRefresh();
-    });
-
-    const menuItemsChannel = subscribeToMenuItemsChanges((payload) => {
-      logger.log("[Map] Menu item changed, refreshing data:", payload.eventType);
-      const maybePayload = payload as {
-        new?: { dining_spot_id?: string | null };
-        old?: { dining_spot_id?: string | null };
-      };
-      const changedDiningSpotId =
-        maybePayload.new?.dining_spot_id || maybePayload.old?.dining_spot_id;
-      void refreshDietaryProfileForSpot(changedDiningSpotId);
-      scheduleRealtimeRefresh();
-    });
-
-    const campusServicesChannel = subscribeToCampusServicesChanges((payload) => {
-      logger.log(
-        "[Map] Campus service changed, refreshing data:",
-        payload.eventType,
-      );
-      applyCampusServiceRealtimeChange({
-        eventType: payload.eventType,
-        new: payload.new as CampusService | null,
-        old: payload.old as CampusService | null,
-      });
-      scheduleRealtimeRefresh();
-    });
-
-    realtimeChannelsRef.current = [
-      diningSpotsChannel,
-      reviewsChannel,
-      menuItemsChannel,
-      campusServicesChannel,
-    ];
-
-    // Cleanup subscriptions on unmount
-    return () => {
-      logger.log("[Map] Cleaning up real-time subscriptions");
-      if (realtimeRefreshTimeoutRef.current) {
-        clearTimeout(realtimeRefreshTimeoutRef.current);
-        realtimeRefreshTimeoutRef.current = null;
+      if (payload.table === "menu_items") {
+        logger.log("[Map] Menu item changed, refreshing data:", payload.eventType);
+        const maybePayload = payload as {
+          new?: { dining_spot_id?: string | null };
+          old?: { dining_spot_id?: string | null };
+        };
+        const changedDiningSpotId =
+          maybePayload.new?.dining_spot_id || maybePayload.old?.dining_spot_id;
+        void refreshDietaryProfileForSpot(changedDiningSpotId);
+        return;
       }
-      realtimeChannelsRef.current.forEach((channel) => {
-        unsubscribeChannel(channel);
-      });
-      realtimeChannelsRef.current = [];
-    };
-  }, [normalizeDietaryFilterTag]);
+
+      if (payload.table === "campus_services") {
+        logger.log(
+          "[Map] Campus service changed, refreshing data:",
+          payload.eventType,
+        );
+        applyCampusServiceRealtimeChange({
+          eventType: payload.eventType,
+          new: payload.new as CampusService | null,
+          old: payload.old as CampusService | null,
+        });
+      }
+    },
+    [
+      applyCampusServiceRealtimeChange,
+      applyDiningSpotRealtimeChange,
+      refreshDietaryProfileForSpot,
+    ],
+  );
+
+  const shouldRefreshMapFromRealtime = useCallback((_: RealtimePayload) => {
+    const now = Date.now();
+    if (now - lastRealtimeRefreshAtRef.current < 1200) {
+      return false;
+    }
+    lastRealtimeRefreshAtRef.current = now;
+    return true;
+  }, []);
+
+  useRealtimeRefresh({
+    tables: [],
+    enabled: true,
+    debounceMs: 300,
+    subscriptions: [
+      { table: "dining_spots" },
+      { table: "reviews" },
+      { table: "campus_services" },
+    ],
+    onEvent: handleMapRealtimeEvent,
+    shouldRefresh: shouldRefreshMapFromRealtime,
+    onRefresh: () => {
+      void fetchSpotsRef.current(true);
+    },
+  });
+
+  useDomainRealtime({
+    domain: "menu",
+    enabled: true,
+    bufferMs: 300,
+    subscriptions: [{ table: "menu_items" }],
+    onEvent: handleMapRealtimeEvent,
+    shouldRefresh: shouldRefreshMapFromRealtime,
+    onRefresh: () => {
+      void fetchSpotsRef.current(true);
+    },
+  });
 
   // **OPTIMIZED: Ultra-responsive marker press handler**
   const handleMarkerPress = useCallback(
@@ -2973,6 +3025,13 @@ const MapScreen: React.FC = () => {
         </View>
       )}
 
+      {/* Sync status badge for menu/domain updates */}
+      {!isNavigating && !selectedSpot && (
+        <View style={styles.searchSyncStatusRow}>
+          <DomainSyncStatus domain="menu" />
+        </View>
+      )}
+
       {/* Search Bar - Hidden when navigating or viewing restaurant details */}
       {!isNavigating && !selectedSpot && (
         <SearchBar
@@ -2980,15 +3039,9 @@ const MapScreen: React.FC = () => {
           onBudgetChange={handleBudgetChange}
           allSpots={allSpots}
           onRestaurantSelect={handleMarkerPress}
-          userLocation={userLocation}
+          userLocation={searchUserLocation}
           maxBudget={maxBudget}
-          onFilterPress={() => {
-            // Close restaurant bottom sheet when opening filter
-            sheetRef.current?.close();
-            isFilterSheetOpenRef.current = true;
-            setIsFilterSheetOpen(true);
-            filterSheetRef.current?.open();
-          }}
+          onFilterPress={handleOpenFilterSheet}
           onToggleSuggestions={setIsSearchActive}
           dismissOverlaySignal={searchDismissSignal}
         />
@@ -3002,11 +3055,8 @@ const MapScreen: React.FC = () => {
         enablePanDownToClose={true}
         enableDynamicSizing={false}
         onClose={handleSheetClose}
-        backgroundStyle={{
-          backgroundColor: theme.colors.surface,
-          borderRadius: 24,
-        }}
-        handleIndicatorStyle={{ backgroundColor: theme.colors.border }}
+        backgroundStyle={bottomSheetBackgroundStyle}
+        handleIndicatorStyle={bottomSheetHandleIndicatorStyle}
         animateOnMount={false}
         enableContentPanningGesture={true}
         enableHandlePanningGesture={true}
@@ -3274,6 +3324,12 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 11,
     fontWeight: "600",
+  },
+  searchSyncStatusRow: {
+    position: "absolute",
+    top: 112,
+    left: 16,
+    zIndex: 9999,
   },
   // Destination marker
   destinationMarker: {

@@ -14,7 +14,9 @@ import { useMapLayerStore, useSearchStore } from "@/stores";
 import type { UnifiedSpot } from "@/types";
 import { logger } from "@/utils/logger";
 import React, {
+    memo,
     useCallback,
+    useDeferredValue,
     useEffect,
     useMemo,
     useRef,
@@ -25,6 +27,7 @@ import NoResults from "./search/NoResults";
 import SearchHistory from "./search/SearchHistory";
 import SearchInput from "./search/SearchInput";
 import SearchSuggestions from "./search/SearchSuggestions";
+import SearchSuggestionsSkeleton from "./search/SearchSuggestionsSkeleton";
 import ServiceCategoryFilters from "./search/ServiceCategoryFilters";
 
 interface SearchBarProps {
@@ -44,7 +47,7 @@ interface SearchBarProps {
   dismissOverlaySignal?: number; // Increment to force-close search overlays from parent (map tap)
 }
 
-export default function SearchBar({
+function SearchBar({
   budget,
   onBudgetChange,
   allSpots,
@@ -76,6 +79,7 @@ export default function SearchBar({
   const [displayLimit, setDisplayLimit] = useState(15);
   const [hasMoreResults, setHasMoreResults] = useState(false);
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+  const deferredBudget = useDeferredValue(budget);
   const isLoadingMoreRef = useRef(false);
   const latestSearchRequestIdRef = useRef(0);
   const allSpotsById = useMemo(() => {
@@ -174,8 +178,10 @@ export default function SearchBar({
 
   // Notify parent when any search overlay (suggestions, history, or no results) is visible
   useEffect(() => {
-    onToggleSuggestions?.(showSuggestions || showHistory || (noResults && budget.trim().length > 0));
-  }, [showSuggestions, showHistory, noResults, budget, onToggleSuggestions]);
+    onToggleSuggestions?.(
+      showSuggestions || showHistory || (noResults && deferredBudget.trim().length > 0),
+    );
+  }, [showSuggestions, showHistory, noResults, deferredBudget, onToggleSuggestions]);
 
   // Force-close overlays when parent requests dismissal (e.g., tapping empty map).
   useEffect(() => {
@@ -634,7 +640,7 @@ export default function SearchBar({
       clearTimeout(debounceTimer.current);
     }
 
-    if (budget.trim() === "") {
+    if (deferredBudget.trim() === "") {
       setSuggestions([]);
       setShowSuggestions(false);
       setIsSearching(false);
@@ -645,7 +651,7 @@ export default function SearchBar({
     }
 
     debounceTimer.current = setTimeout(() => {
-      performSearch(budget);
+      performSearch(deferredBudget);
     }, 300); // 300ms debounce
 
     return () => {
@@ -653,7 +659,7 @@ export default function SearchBar({
         clearTimeout(debounceTimer.current);
       }
     };
-  }, [budget, performSearch]);
+  }, [deferredBudget, performSearch]);
 
   // Keep cache fresh when map data changes without force-refreshing user scroll state.
   useEffect(() => {
@@ -663,7 +669,7 @@ export default function SearchBar({
   // Soft-sync visible results with latest spot fields to reflect realtime map updates
   // without resetting list pagination/scroll position.
   useEffect(() => {
-    if (!budget.trim()) return;
+    if (!deferredBudget.trim()) return;
 
     setSuggestions((prev) => {
       let hasChanges = false;
@@ -697,7 +703,7 @@ export default function SearchBar({
 
       return hasChanges ? next : prev;
     });
-  }, [allSpotsById, budget]);
+  }, [allSpotsById, deferredBudget]);
 
   const handleSuggestionPress = async (result: SearchResult) => {
     isSelectingRef.current = true;
@@ -854,7 +860,7 @@ export default function SearchBar({
   };
 
   const handleSubmitSearch = useCallback(() => {
-    const query = budget.trim();
+    const query = deferredBudget.trim();
     if (!query) return;
 
     // Prevent blur timing from collapsing overlay right after enter key.
@@ -868,10 +874,10 @@ export default function SearchBar({
     setTimeout(() => {
       isSelectingRef.current = false;
     }, 420);
-  }, [budget, performSearch]);
+  }, [deferredBudget, performSearch]);
 
   const isLikelyLocationQuery = useMemo(() => {
-    const query = budget.trim().toLowerCase();
+    const query = deferredBudget.trim().toLowerCase();
     if (!query) return false;
     return (
       /(?:street|st\.|road|rd\.|avenue|ave|building|gate|barangay|brgy|hall|library|park)/i.test(
@@ -879,7 +885,7 @@ export default function SearchBar({
       ) ||
       /(?:near|beside|across|opposite|around)\b/i.test(query)
     );
-  }, [budget]);
+  }, [deferredBudget]);
 
   const handleClearSearch = () => {
     onBudgetChange("");
@@ -938,7 +944,7 @@ export default function SearchBar({
       />
 
       {activeLayerMode === "services" &&
-        !budget.trim() &&
+        !deferredBudget.trim() &&
         !showSuggestions &&
         !showHistory && (
           <ServiceCategoryFilters
@@ -946,13 +952,17 @@ export default function SearchBar({
           />
         )}
 
-      {noResults && budget.trim().length > 0 && !isSearching ? (
+      {noResults && deferredBudget.trim().length > 0 && !isSearching ? (
         <NoResults
-          query={budget}
+          query={deferredBudget}
           activeLayerMode={activeLayerMode}
-          isBudgetSearch={/^[₱]?\d+(?:\.\d{1,2})?$/.test(budget.trim())}
+          isBudgetSearch={/^[₱]?\d+(?:\.\d{1,2})?$/.test(deferredBudget.trim())}
           isLocationQuery={isLikelyLocationQuery}
         />
+      ) : null}
+
+      {isSearching && deferredBudget.trim().length > 0 && !showSuggestions ? (
+        <SearchSuggestionsSkeleton />
       ) : null}
 
       {showHistory && searchHistory.length > 0 ? (
@@ -969,7 +979,7 @@ export default function SearchBar({
         <SearchSuggestions
           suggestions={suggestions}
           geocodeResults={geocodeResults}
-          budget={budget}
+          budget={deferredBudget}
           displayLimit={displayLimit}
           onSuggestionPress={handleSuggestionPress}
           onPlaceSelect={handlePlaceSelect}
@@ -980,3 +990,27 @@ export default function SearchBar({
     </>
   );
 }
+
+function areSearchBarPropsEqual(
+  prev: SearchBarProps,
+  next: SearchBarProps,
+): boolean {
+  if (prev.budget !== next.budget) return false;
+  if (prev.maxBudget !== next.maxBudget) return false;
+  if (prev.dismissOverlaySignal !== next.dismissOverlaySignal) return false;
+  if (prev.onBudgetChange !== next.onBudgetChange) return false;
+  if (prev.onRestaurantSelect !== next.onRestaurantSelect) return false;
+  if (prev.onFilterPress !== next.onFilterPress) return false;
+  if (prev.onLocationSelect !== next.onLocationSelect) return false;
+  if (prev.onToggleSuggestions !== next.onToggleSuggestions) return false;
+
+  const prevLat = prev.userLocation?.latitude;
+  const prevLng = prev.userLocation?.longitude;
+  const nextLat = next.userLocation?.latitude;
+  const nextLng = next.userLocation?.longitude;
+  if (prevLat !== nextLat || prevLng !== nextLng) return false;
+
+  return prev.allSpots === next.allSpots;
+}
+
+export default memo(SearchBar, areSearchBarPropsEqual);
