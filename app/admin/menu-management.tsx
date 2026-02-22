@@ -1,9 +1,10 @@
-import EmptyState from "@/components/common/EmptyState";
+import EmptyStateView from "@/components/common/EmptyState";
 import { MenuManagementSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
 import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
 import { AnimatedCard } from "@/components/ui/motion";
 import VariantManager from "@/components/features/admin/VariantManager";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useDomainRealtime } from "@/hooks/useDomainRealtime";
@@ -2278,39 +2279,22 @@ export default function MenuManagementScreen() {
     <View
       style={[styles.container, { backgroundColor: theme.colors.background }]}
     >
-      {/* Header */}
-      <View
-        style={[
-          styles.header,
-          {
-            backgroundColor: theme.colors.surface,
-            borderBottomColor: theme.colors.border,
-            paddingTop: insets.top + 16,
-          },
-        ]}
-      >
-        <SimplePressable
-          onPress={() => router.back()}
-          style={styles.backButton}
-        >
-          <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-        </SimplePressable>
-        <View style={styles.headerTitleWrap}>
-          <ThemedText style={styles.headerTitle} numberOfLines={1}>
-            {isOwnerOnly ? "Menu Management" : "Admin Menu Management"}
-          </ThemedText>
-          <ThemedText
-            style={styles.headerSubtitle}
-            color="secondary"
-            numberOfLines={1}
-          >
-            {isOwnerOnly
-              ? "Manage sections and items for your stall"
-              : "Choose a stall and update sections, items, and prices"}
-          </ThemedText>
-        </View>
-        <View style={{ width: 40 }} />
-      </View>
+      <PageHeader
+        title={isOwnerOnly ? "Menu Management" : "Admin Menu Management"}
+        subtitle={
+          isOwnerOnly
+            ? "Manage sections and items for your stall"
+            : "Choose a stall and update sections, items, and prices"
+        }
+        align="center"
+        onBackPress={() => router.back()}
+        containerStyle={{
+          borderBottomColor: theme.colors.border,
+          paddingHorizontal: 16,
+          paddingTop: insets.top + 14,
+          paddingBottom: 14,
+        }}
+      />
 
       {!selectedRestaurant ? (
         /* Restaurant Selection */
@@ -2332,7 +2316,7 @@ export default function MenuManagementScreen() {
 
             {/* Show error message if no restaurants found */}
             {loadError && restaurants.length === 0 ? (
-              <EmptyState
+              <EmptyStateView
                 variant="error"
                 icon="alert-circle-outline"
                 title="Could not load restaurants"
@@ -2535,7 +2519,7 @@ export default function MenuManagementScreen() {
               }
             >
               {menu.length === 0 ? (
-                <EmptyState
+                <EmptyStateView
                   variant="empty"
                   icon="restaurant-outline"
                   title="No menu sections yet"

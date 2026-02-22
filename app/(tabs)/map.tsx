@@ -1,10 +1,10 @@
-import FilterSheet, {
+import FilterSheetComponent, {
   FilterSheetRef,
 } from "@/components/features/map/FilterSheet";
 import LongPressLocationPopup, {
   LongPressLocation,
 } from "@/components/features/map/LongPressLocationPopup";
-import MapLayerToggle from "@/components/features/map/MapLayerToggle";
+import MapLayerToggleComponent from "@/components/features/map/MapLayerToggle";
 import NavigationPanel from "@/components/features/map/NavigationPanel";
 import OfflineMapSettings from "@/components/features/map/OfflineMapSettings";
 import SearchBar from "@/components/features/map/SearchBar";
@@ -26,6 +26,7 @@ import { pathToGeoJSON } from "@/services/astarPathfinding";
 import { getDirections as getMapboxDirections } from "@/services/mapboxDirections";
 import { getItem, removeItem, setItem } from "@/services/mmkvStorage";
 import { isOnline } from "@/services/networkDetector";
+import { trackQualitySignal } from "@/services/qualityTelemetryService";
 import {
   type RealtimePayload,
 } from "@/services/realtimeSync";
@@ -184,6 +185,13 @@ const NAVIGATION_OVERVIEW_PREVIEW_MS = 520;
 const MAX_REASONABLE_ROUTE_DISTANCE_METERS = 5000; // 5km max for campus navigation
 const MAX_ASTAR_DETOUR_RATIO = 4.5; // Reject fallback if excessively longer than straight-line
 const DIRECT_ESTIMATE_MIN_DISTANCE_METERS = 8;
+const CAMPUS_CENTER_COORDINATES = {
+  latitude: LOCATION.BSU_COORDINATES.latitude,
+  longitude: LOCATION.BSU_COORDINATES.longitude,
+};
+const MAX_DISTANCE_FROM_CAMPUS_METERS = 50000; // 50km
+const MAX_DESTINATION_DISTANCE_FROM_CAMPUS_METERS = 20000; // 20km
+const MAX_DIRECT_ROUTE_DISTANCE_METERS = 10000; // 10km
 
 type DirectionsRequestOptions = {
   isReroute?: boolean;
@@ -300,11 +308,11 @@ const MapScreen: React.FC = () => {
   );
 
   // Walk radius (isochrone) visibility toggle
-  const [showWalkRadius, setShowWalkRadius] = useState(false);
+  const [showWalkRadius, _setShowWalkRadius] = useState(false);
   // Offline map settings modal
   const [showOfflineMapModal, setShowOfflineMapModal] = useState(false);
   // Track if filter sheet is open to prevent overlapping with restaurant sheet
-  const [isFilterSheetOpen, setIsFilterSheetOpen] = useState(false);
+  const [_isFilterSheetOpen, setIsFilterSheetOpen] = useState(false);
   const [isSearchActive, setIsSearchActive] = useState(false); // Track if search overlay is visible
   const [searchDismissSignal, setSearchDismissSignal] = useState(0); // Increment to force-close SearchBar overlays
   const isFilterSheetOpenRef = useRef(false); // Ref for immediate access in callbacks
@@ -1384,6 +1392,7 @@ const MapScreen: React.FC = () => {
                 routeStepsRef.current.length > 0 &&
                 currentStepIndexRef.current < routeStepsRef.current.length
               ) {
+                let stepDistanceToManeuver: number | null = null;
                 const currentStep =
                   routeStepsRef.current[currentStepIndexRef.current];
                 if (currentStep && currentStep.maneuver) {
@@ -1395,7 +1404,7 @@ const MapScreen: React.FC = () => {
                       stepLocation[1],
                       stepLocation[0],
                     );
-                    setDistanceToNextTurn(distanceToManeuver);
+                    stepDistanceToManeuver = distanceToManeuver;
 
                     // Auto-advance to next step if within threshold of maneuver
                     if (
@@ -1608,6 +1617,11 @@ const MapScreen: React.FC = () => {
 
                     // Update remaining distance (along route, not straight line)
                     setDistanceToDestination(remainingDistance);
+                    const nextTurnDistance =
+                      stepDistanceToManeuver === null
+                        ? remainingDistance
+                        : Math.min(stepDistanceToManeuver, remainingDistance);
+                    setDistanceToNextTurn(nextTurnDistance);
 
                     // Blend route profile speed with observed speed for more stable ETA.
                     const routeProfileSpeed =
@@ -2155,8 +2169,14 @@ const MapScreen: React.FC = () => {
           // If a specific item is being highlighted (from search), open to full height
           // to ensure there's enough room to scroll to it.
           // Note: menuItemId comes from Food search, _highlightedServiceItemId might already be in spot from Services search
-          const isHighlighting =
-            menuItemId || (spot as any)._highlightedServiceItemId;
+          const highlightedServiceItemId =
+            "_highlightedServiceItemId" in spot &&
+            typeof (spot as { _highlightedServiceItemId?: unknown })
+              ._highlightedServiceItemId === "string"
+              ? (spot as { _highlightedServiceItemId?: string })
+                  ._highlightedServiceItemId
+              : undefined;
+          const isHighlighting = Boolean(menuItemId || highlightedServiceItemId);
 
           if (isHighlighting) {
             sheetRef.current?.snapToIndex(2); // Open at 90% (full)
@@ -2397,7 +2417,15 @@ const MapScreen: React.FC = () => {
         return;
       }
 
-      if (!destinationSpot.latitude || !destinationSpot.longitude) {
+      const destinationLatitude = Number(destinationSpot.latitude);
+      const destinationLongitude = Number(destinationSpot.longitude);
+      const hasValidDestinationCoordinates =
+        Number.isFinite(destinationLatitude) &&
+        Number.isFinite(destinationLongitude) &&
+        Math.abs(destinationLatitude) <= 90 &&
+        Math.abs(destinationLongitude) <= 180;
+
+      if (!hasValidDestinationCoordinates) {
         logger.error("[Directions] Missing coordinates:", destinationSpot.name);
         showAlert({
           title: "Invalid Location",
@@ -2446,25 +2474,71 @@ const MapScreen: React.FC = () => {
         return;
       }
 
-      // Pre-check: Validate that user location is within reasonable distance of the campus
-      // Campus is roughly at 14.86°N, 120.81°E (Philippines)
-      // If user location is more than 50km away, it's likely an emulator/mock location
-      const CAMPUS_CENTER = { latitude: 14.858, longitude: 120.814 };
-      const MAX_DISTANCE_FROM_CAMPUS = 50000; // 50km
+      // Pre-check: Validate that user location is within reasonable distance of campus.
+      const distanceFromCampus = getDistance(
+        currentLocation,
+        CAMPUS_CENTER_COORDINATES,
+      );
 
-      const distanceFromCampus = getDistance(currentLocation, CAMPUS_CENTER);
-
-      if (distanceFromCampus > MAX_DISTANCE_FROM_CAMPUS) {
+      if (distanceFromCampus > MAX_DISTANCE_FROM_CAMPUS_METERS) {
         logger.warn("[Directions] User location too far from campus:", {
           userLocation: currentLocation,
           distanceFromCampus: distanceFromCampus,
-          campusCenter: CAMPUS_CENTER,
+          campusCenter: CAMPUS_CENTER_COORDINATES,
         });
 
         showAlert({
           title: "Location Not Available",
           message:
             "Your current location appears to be outside the campus area. Please make sure you're on campus or check your device's location settings.",
+          buttons: [{ text: "OK" }],
+        });
+        setIsLoadingRoute(false);
+        return;
+      }
+
+      // Prevent obviously bad destination coordinates from starting navigation.
+      const destinationDistanceFromCampus = getDistance(
+        {
+          latitude: destinationLatitude,
+          longitude: destinationLongitude,
+        },
+        CAMPUS_CENTER_COORDINATES,
+      );
+      if (
+        destinationDistanceFromCampus > MAX_DESTINATION_DISTANCE_FROM_CAMPUS_METERS
+      ) {
+        logger.warn("[Directions] Destination is too far from campus:", {
+          destination: destinationSpot.name,
+          destinationDistanceFromCampus,
+          destinationCoordinates: {
+            latitude: destinationLatitude,
+            longitude: destinationLongitude,
+          },
+        });
+        showAlert({
+          title: "Destination Not Supported",
+          message:
+            "This destination appears outside the campus navigation area. Please pick a nearby stall.",
+          buttons: [{ text: "OK" }],
+        });
+        setIsLoadingRoute(false);
+        return;
+      }
+
+      const directDistanceFromCurrentLocation = getDistance(currentLocation, {
+        latitude: destinationLatitude,
+        longitude: destinationLongitude,
+      });
+      if (directDistanceFromCurrentLocation > MAX_DIRECT_ROUTE_DISTANCE_METERS) {
+        logger.warn("[Directions] Destination too far from current location:", {
+          destination: destinationSpot.name,
+          directDistanceFromCurrentLocation,
+        });
+        showAlert({
+          title: "Destination Too Far",
+          message:
+            "This destination is too far for campus walk navigation. Please choose a closer stall.",
           buttons: [{ text: "OK" }],
         });
         setIsLoadingRoute(false);
@@ -2485,8 +2559,8 @@ const MapScreen: React.FC = () => {
       let routeGeometry: LineStringGeometry | null = null;
       let nextRouteModeLabel = "Live route";
       const straightLineDistance = getDistance(currentLocation, {
-        latitude: destinationSpot.latitude,
-        longitude: destinationSpot.longitude,
+        latitude: destinationLatitude,
+        longitude: destinationLongitude,
       });
       const minimumDirectDistance = Math.max(
         straightLineDistance,
@@ -2527,8 +2601,8 @@ const MapScreen: React.FC = () => {
 
       const tryApplyAStarFallback = (modeLabel: string): boolean => {
         const astarResult = calculateAStarPath(currentLocation, {
-          latitude: destinationSpot.latitude,
-          longitude: destinationSpot.longitude,
+          latitude: destinationLatitude,
+          longitude: destinationLongitude,
         });
 
         if (!astarResult.success || astarResult.path.length === 0) {
@@ -2594,8 +2668,8 @@ const MapScreen: React.FC = () => {
       if (online) {
         // Use the Mapbox SDK service when online
         const result = await getMapboxDirections(currentLocation, {
-          latitude: destinationSpot.latitude,
-          longitude: destinationSpot.longitude,
+          latitude: destinationLatitude,
+          longitude: destinationLongitude,
         });
 
         if (!result.success || !result.route) {
@@ -2708,47 +2782,95 @@ const MapScreen: React.FC = () => {
         setIsLoadingRoute(false);
       };
 
+      const maxAllowedRouteDistanceFromDirect = Math.max(
+        minimumDirectDistance * MAX_ASTAR_DETOUR_RATIO,
+        minimumDirectDistance + 600,
+      );
+      if (totalDistance > maxAllowedRouteDistanceFromDirect) {
+        logger.warn("[Directions] Rejecting unrealistic detour route:", {
+          destination: destinationSpot.name,
+          totalDistance,
+          minimumDirectDistance,
+          maxAllowedRouteDistanceFromDirect,
+          routeMode: nextRouteModeLabel,
+        });
+        void trackQualitySignal({
+          type: "navigation_distance_mismatch",
+          userId: user?.id,
+          metricValue: totalDistance,
+          metadata: {
+            destinationId: destinationSpot.id,
+            destinationName: destinationSpot.name,
+            routeMode: nextRouteModeLabel,
+            directDistance: minimumDirectDistance,
+            maxAllowedRouteDistanceFromDirect,
+          },
+          dedupeKey: `${destinationSpot.id}:detour-reject`,
+          throttleMs: 120_000,
+        });
+        setIsLoadingRoute(false);
+        showAlert({
+          title: "Route Not Reliable",
+          message:
+            "We couldn't compute a reliable route right now. Please retry in a few seconds.",
+          buttons: [{ text: "OK" }],
+        });
+        return;
+      }
+
       if (totalDistance > MAX_REASONABLE_ROUTE_DISTANCE_METERS) {
         logger.warn("[Directions] Long route detected:", {
           distance: totalDistance,
           duration: totalDuration,
           destination: destinationSpot.name,
           destCoords: {
-            lat: destinationSpot.latitude,
-            lon: destinationSpot.longitude,
+            lat: destinationLatitude,
+            lon: destinationLongitude,
           },
           origin: currentLocation,
         });
-
-        if (isRerouteRequest) {
-          logger.warn(
-            "[Directions] Rejecting reroute with unrealistic distance; keeping current route",
-          );
-          setIsLoadingRoute(false);
-          return;
-        }
+        void trackQualitySignal({
+          type: "navigation_distance_mismatch",
+          userId: user?.id,
+          metricValue: totalDistance,
+          metadata: {
+            destinationId: destinationSpot.id,
+            destinationName: destinationSpot.name,
+            routeMode: nextRouteModeLabel,
+            directDistance: minimumDirectDistance,
+            maxReasonableDistance: MAX_REASONABLE_ROUTE_DISTANCE_METERS,
+          },
+          dedupeKey: `${destinationSpot.id}:max-distance-reject`,
+          throttleMs: 120_000,
+        });
 
         showAlert({
-          title: "Long Route",
-          message: `This route is ${(totalDistance / 1000).toFixed(1)} km. That's quite a walk! Are you sure you want to navigate?`,
-          buttons: [
-            {
-              text: "Cancel",
-              style: "cancel",
-              onPress: () => {
-                setIsLoadingRoute(false);
-              },
-            },
-            {
-              text: "Navigate",
-              onPress: () => {
-                // Continue with navigation
-                applyRoute();
-              },
-            },
-          ],
+          title: "Route Too Long",
+          message:
+            "The computed route is outside the supported campus range. Please choose a closer destination.",
+          buttons: [{ text: "OK" }],
         });
+        setIsLoadingRoute(false);
         return;
+      }
+
+      if (
+        nextRouteModeLabel !== "Live route" &&
+        totalDistance > minimumDirectDistance * 1.8
+      ) {
+        void trackQualitySignal({
+          type: "navigation_distance_mismatch",
+          userId: user?.id,
+          metricValue: totalDistance,
+          metadata: {
+            destinationId: destinationSpot.id,
+            destinationName: destinationSpot.name,
+            routeMode: nextRouteModeLabel,
+            directDistance: minimumDirectDistance,
+          },
+          dedupeKey: `${destinationSpot.id}:fallback-distance-anomaly`,
+          throttleMs: 120_000,
+        });
       }
 
       applyRoute();
@@ -2944,6 +3066,12 @@ const MapScreen: React.FC = () => {
     return undefined;
   }, [distanceFromRoute, gpsQualityLabel, isGpsWeak, snapConfidenceLabel]);
 
+  const showFilterEmptyState =
+    !isNavigating &&
+    (showFoodSpots || showCampusServices) &&
+    hasActiveMapFilters &&
+    filteredSpots.length === 0;
+
   // Check if all required Mapbox components are available
   const isMapboxReady =
     !!MapView &&
@@ -3079,14 +3207,17 @@ const MapScreen: React.FC = () => {
               ShapeSource={ShapeSource}
               FillLayer={FillLayer}
               LineLayer={LineLayer}
-              onLoad={(data: any) => {
+              onLoad={(data: { features?: unknown[] }) => {
+                const contourCount = Array.isArray(data.features)
+                  ? data.features.length
+                  : 0;
                 logger.log(
                   "[Map] Isochrone loaded:",
-                  data.features.length,
+                  contourCount,
                   "contours",
                 );
               }}
-              onError={(error: any) => {
+              onError={(error: unknown) => {
                 logger.error("[Map] Isochrone error:", error);
               }}
             />
@@ -3475,7 +3606,7 @@ const MapScreen: React.FC = () => {
       </BottomSheet>
 
       {/* Filter Bottom Sheet - Rendered after restaurant sheet so it appears on top */}
-      <FilterSheet
+      <FilterSheetComponent
         ref={filterSheetRef}
         categoryOptions={availableFoodCategories}
         onFiltersApplied={(filters) => {
@@ -3493,7 +3624,7 @@ const MapScreen: React.FC = () => {
 
       {/* Layer Toggle Controls - Floating switches for Food/Services visibility */}
       {!isNavigating && !selectedSpot && !isSearchActive && (
-        <MapLayerToggle disabled={isLoadingRoute} />
+        <MapLayerToggleComponent disabled={isLoadingRoute} />
       )}
 
       {/* Compass Button - Resets map bearing to North */}
@@ -3612,10 +3743,7 @@ const MapScreen: React.FC = () => {
         </View>
       )}
 
-      {!isNavigating &&
-        (showFoodSpots || showCampusServices) &&
-        hasActiveMapFilters &&
-        filteredSpots.length === 0 && (
+      {showFilterEmptyState ? (
           <View style={styles.emptyStateOverlay}>
             <View
               style={[
@@ -3664,7 +3792,7 @@ const MapScreen: React.FC = () => {
               </SimplePressable>
             </View>
           </View>
-        )}
+        ) : null}
 
       {/* Long Press Location Popup - Shows reverse geocoded address */}
       <LongPressLocationPopup

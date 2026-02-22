@@ -30,7 +30,10 @@ jest.mock("@/services/networkDetector", () => ({
 
 jest.mock("@/services/offlineCache", () => ({
   cacheMenu: jest.fn(),
+  cacheMenuVariants: jest.fn(),
   getCachedMenu: jest.fn(),
+  getCachedMenuOffline: jest.fn(),
+  getCachedMenuVariantsOffline: jest.fn(),
   clearMenuCache: jest.fn(),
 }));
 
@@ -67,6 +70,7 @@ import {
   cacheMenu,
   clearMenuCache,
   getCachedMenu,
+  getCachedMenuOffline,
 } from "@/services/offlineCache";
 
 describe("Menu Service", () => {
@@ -197,7 +201,7 @@ describe("Menu Service", () => {
 
     it("should fall back to cache on error", async () => {
       setupMockChain({ data: null, error: { message: "Database error" } });
-      (getCachedMenu as jest.Mock).mockResolvedValueOnce({
+      (getCachedMenuOffline as jest.Mock).mockResolvedValueOnce({
         categories: [mockCategory],
         items: [mockMenuItem],
       });

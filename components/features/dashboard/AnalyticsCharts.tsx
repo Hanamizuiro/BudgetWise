@@ -5,6 +5,7 @@
  */
 
 import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import {
     AnalyticsSummary,
     DailyAnalytics,
@@ -16,7 +17,7 @@ import {
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
-import React, { memo, useCallback, useEffect, useState } from "react";
+import React, { memo, useCallback, useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
     Dimensions,
@@ -42,13 +43,38 @@ const TIME_RANGES: { value: TimeRange; label: string; days: number }[] = [
   { value: "90d", label: "90 Days", days: 90 },
 ];
 
-function AnalyticsCharts({ spotId, onRefresh }: AnalyticsChartsProps) {
+function AnalyticsCharts({ spotId, onRefresh: _onRefresh }: AnalyticsChartsProps) {
   const { theme } = useTheme();
   const [loading, setLoading] = useState(true);
   const [timeRange, setTimeRange] = useState<TimeRange>("30d");
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
   const [dailyData, setDailyData] = useState<DailyAnalytics[]>([]);
   const [trafficSources, setTrafficSources] = useState<TrafficSource[]>([]);
+  void _onRefresh;
+
+  const realtimeSubscriptions = useMemo(
+    () =>
+      spotId
+        ? [
+            {
+              table: "spot_analytics",
+              channelName: "spot_analytics_changes",
+              filter: `spot_id=eq.${spotId}`,
+            },
+            {
+              table: "favorites",
+              channelName: "favorites_changes",
+              filter: `dining_spot_id=eq.${spotId}`,
+            },
+            {
+              table: "reviews",
+              channelName: "reviews_changes",
+              filter: `dining_spot_id=eq.${spotId}`,
+            },
+          ]
+        : [],
+    [spotId],
+  );
 
   const loadAnalytics = useCallback(async () => {
     if (!spotId) return;
@@ -76,6 +102,14 @@ function AnalyticsCharts({ spotId, onRefresh }: AnalyticsChartsProps) {
   useEffect(() => {
     loadAnalytics();
   }, [loadAnalytics]);
+
+  useRealtimeRefresh({
+    tables: [],
+    subscriptions: realtimeSubscriptions,
+    onRefresh: loadAnalytics,
+    enabled: realtimeSubscriptions.length > 0,
+    debounceMs: 350,
+  });
 
   const renderTrendIndicator = (trend: number) => {
     if (trend === 0) return null;

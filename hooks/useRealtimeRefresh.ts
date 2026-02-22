@@ -1,10 +1,15 @@
 import { useRealtimeStore } from "@/stores/realtimeStore";
 import {
+  subscribeToNetworkChanges,
+  type NetworkStatus,
+} from "@/services/networkDetector";
+import {
   cleanupAllSubscriptions,
   type RealtimePayload,
   type RealtimeTableSubscriptionSpec,
   subscribeToTableSet,
 } from "@/services/realtimeSync";
+import { AppState, type AppStateStatus } from "react-native";
 import { useEffect, useMemo, useRef } from "react";
 
 type UseRealtimeRefreshOptions = {
@@ -16,6 +21,8 @@ type UseRealtimeRefreshOptions = {
   subscriptions?: RealtimeTableSubscriptionSpec[];
   onEvent?: (payload: RealtimePayload) => void;
   shouldRefresh?: (payload: RealtimePayload) => boolean;
+  refreshOnReconnect?: boolean;
+  refreshOnForeground?: boolean;
 };
 
 /**
@@ -31,6 +38,8 @@ export const useRealtimeRefresh = ({
   subscriptions = [],
   onEvent,
   shouldRefresh,
+  refreshOnReconnect = true,
+  refreshOnForeground = true,
 }: UseRealtimeRefreshOptions) => {
   const hasMountedRef = useRef(false);
   const refreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -39,6 +48,9 @@ export const useRealtimeRefresh = ({
   const onRefreshRef = useRef(onRefresh);
   const onEventRef = useRef(onEvent);
   const shouldRefreshRef = useRef(shouldRefresh);
+  const hasSeenNetworkStatusRef = useRef(false);
+  const previousNetworkStatusRef = useRef<NetworkStatus>("unknown");
+  const previousAppStateRef = useRef<AppStateStatus>(AppState.currentState);
 
   useEffect(() => {
     onRefreshRef.current = onRefresh;
@@ -123,6 +135,49 @@ export const useRealtimeRefresh = ({
     },
     [debounceMs],
   );
+
+  useEffect(() => {
+    if (!enabled || !refreshOnReconnect) return;
+
+    const unsubscribe = subscribeToNetworkChanges((status) => {
+      if (!hasSeenNetworkStatusRef.current) {
+        hasSeenNetworkStatusRef.current = true;
+        previousNetworkStatusRef.current = status;
+        return;
+      }
+
+      const wasOnline = previousNetworkStatusRef.current === "online";
+      previousNetworkStatusRef.current = status;
+
+      if (!wasOnline && status === "online") {
+        scheduleRefresh();
+      }
+    });
+
+    return () => {
+      unsubscribe();
+      hasSeenNetworkStatusRef.current = false;
+      previousNetworkStatusRef.current = "unknown";
+    };
+  }, [enabled, refreshOnReconnect, scheduleRefresh]);
+
+  useEffect(() => {
+    if (!enabled || !refreshOnForeground) return;
+
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      const previousState = previousAppStateRef.current;
+      previousAppStateRef.current = nextState;
+
+      if (previousState !== "active" && nextState === "active") {
+        scheduleRefresh();
+      }
+    });
+
+    return () => {
+      subscription.remove();
+      previousAppStateRef.current = AppState.currentState;
+    };
+  }, [enabled, refreshOnForeground, scheduleRefresh]);
 
   useEffect(() => {
     if (!enabled || !hasScopedSubscriptions || !subscriptionsKey) return;

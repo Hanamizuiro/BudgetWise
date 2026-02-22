@@ -9,6 +9,7 @@ import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
 import { DesignTokens } from "@/constants/designTokens";
 import { useAuth } from "@/contexts/AuthContext";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import {
   CampusServiceSpot,
   checkIsAdmin,
@@ -20,7 +21,6 @@ import {
   updateCampusService,
 } from "@/services/adminService";
 import { supabase } from "@/services/supabase";
-import { useRealtimeTableVersion } from "@/stores/realtimeStore";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { CampusServiceCategory } from "@/types";
 import { compressImage } from "@/utils/imageCompression";
@@ -28,7 +28,7 @@ import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -67,6 +67,11 @@ type UserOption = {
   full_name: string | null;
   email: string | null;
   restaurant_owner_id: string | null;
+};
+
+type CampusServiceRealtimeRow = Partial<CampusServiceSpot> & {
+  id?: string | null;
+  owner_id?: string | null;
 };
 
 const INITIAL_FORM: FormData = {
@@ -154,11 +159,24 @@ export default function CampusServicesScreen() {
   const [ownerPickerVisible, setOwnerPickerVisible] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState("");
 
-  const campusServicesRealtimeVersion = useRealtimeTableVersion(
-    "campus_services",
-  );
-  const ownersRealtimeVersion = useRealtimeTableVersion("restaurant_owners");
-  const profilesRealtimeVersion = useRealtimeTableVersion("users_profiles");
+  const loadServices = useCallback(async () => {
+    const data = await getCampusServices();
+    setServices(
+      [...data].sort((a, b) =>
+        (a.name || "").localeCompare(b.name || "", undefined, {
+          sensitivity: "base",
+        }),
+      ),
+    );
+    setIsRefreshing(false);
+  }, []);
+
+  const loadOwners = useCallback(async () => {
+    setLoadingOwners(true);
+    const users = await getAllUsersForOwnerAssignment();
+    setAvailableUsers(users);
+    setLoadingOwners(false);
+  }, []);
 
   const checkAdminAccess = useCallback(async () => {
     if (!user) {
@@ -184,7 +202,7 @@ export default function CampusServicesScreen() {
 
     await Promise.all([loadServices(), loadOwners()]);
     setIsLoading(false);
-  }, [user, router, showAlert]);
+  }, [loadOwners, loadServices, router, showAlert, user]);
 
   useEffect(() => {
     checkAdminAccess();
@@ -196,41 +214,180 @@ export default function CampusServicesScreen() {
     }, [checkAdminAccess]),
   );
 
-  const loadServices = async () => {
-    const data = await getCampusServices();
-    setServices(data);
-    setIsRefreshing(false);
-  };
-
-  const loadOwners = async () => {
-    setLoadingOwners(true);
-    const users = await getAllUsersForOwnerAssignment();
-    setAvailableUsers(users);
-    setLoadingOwners(false);
-  };
-
-  // Owner display uses joined owner/profile data, so refresh when those tables change too.
-  useEffect(() => {
-    const hasRealtimeEvent =
-      campusServicesRealtimeVersion > 0 ||
-      ownersRealtimeVersion > 0 ||
-      profilesRealtimeVersion > 0;
-    if (!hasRealtimeEvent) return;
-
-    logger.log(
-      "[CampusServices] Related real-time event detected, reloading services and owners...",
-    );
-    void Promise.all([loadServices(), loadOwners()]);
-  }, [
-    campusServicesRealtimeVersion,
-    ownersRealtimeVersion,
-    profilesRealtimeVersion,
-  ]);
-
-  const handleRefresh = () => {
+  const handleRefresh = useCallback(() => {
     setIsRefreshing(true);
-    loadServices();
-  };
+    void loadServices();
+  }, [loadServices]);
+
+  const getOwnerInfoByUserId = useCallback(async (userId: string) => {
+    const [{ data: profile }, { data: owner }] = await Promise.all([
+      supabase
+        .from("users_profiles")
+        .select("id,full_name,email")
+        .eq("id", userId)
+        .maybeSingle(),
+      supabase
+        .from("restaurant_owners")
+        .select("user_id,owner_name,business_name")
+        .eq("user_id", userId)
+        .maybeSingle(),
+    ]);
+
+    return {
+      user_id: userId,
+      full_name: profile?.full_name || null,
+      email: profile?.email || null,
+      owner_name: owner?.owner_name || null,
+      business_name: owner?.business_name || null,
+    };
+  }, []);
+
+  const removeServiceByRealtime = useCallback((serviceId: string) => {
+    setServices((prev) => prev.filter((service) => service.id !== serviceId));
+  }, []);
+
+  const upsertServiceByRealtime = useCallback(
+    async (row: CampusServiceRealtimeRow) => {
+      const serviceId = row.id;
+      if (!serviceId) return;
+
+      const ownerInfo =
+        typeof row.owner_id === "string" && row.owner_id
+          ? await getOwnerInfoByUserId(row.owner_id)
+          : row.owner_id === null
+            ? null
+            : undefined;
+
+      setServices((prev) => {
+        const existingIndex = prev.findIndex((service) => service.id === serviceId);
+        if (existingIndex === -1) {
+          if (!row.name) return prev;
+
+          const inserted: CampusServiceSpot = {
+            id: serviceId,
+            name: row.name,
+            description: row.description ?? null,
+            address: row.address ?? null,
+            latitude: Number(row.latitude ?? 0),
+            longitude: Number(row.longitude ?? 0),
+            service_category: row.service_category ?? "",
+            image_url: row.image_url ?? null,
+            phone: row.phone ?? null,
+            hours: row.hours ?? null,
+            is_visible: row.is_visible ?? true,
+            has_items: row.has_items ?? false,
+            owner_id: row.owner_id ?? null,
+            accepts_gcash: row.accepts_gcash ?? false,
+            average_rating: Number(row.average_rating ?? 0),
+            total_reviews: Number(row.total_reviews ?? 0),
+            created_at:
+              typeof row.created_at === "string"
+                ? row.created_at
+                : new Date().toISOString(),
+            owner_info: ownerInfo ?? null,
+          };
+
+          return [...prev, inserted].sort((a, b) =>
+            (a.name || "").localeCompare(b.name || "", undefined, {
+              sensitivity: "base",
+            }),
+          );
+        }
+
+        const existing = prev[existingIndex];
+        const merged: CampusServiceSpot = {
+          ...existing,
+          ...(row as Partial<CampusServiceSpot>),
+          owner_info: ownerInfo ?? existing.owner_info ?? null,
+        };
+
+        const next = [...prev];
+        next[existingIndex] = merged;
+        return next.sort((a, b) =>
+          (a.name || "").localeCompare(b.name || "", undefined, {
+            sensitivity: "base",
+          }),
+        );
+      });
+    },
+    [getOwnerInfoByUserId],
+  );
+
+  const refreshOwnerDisplayByUserId = useCallback(
+    async (userId: string) => {
+      const ownerInfo = await getOwnerInfoByUserId(userId);
+      setServices((prev) =>
+        prev.map((service) =>
+          service.owner_id === userId
+            ? {
+                ...service,
+                owner_info: ownerInfo,
+              }
+            : service,
+        ),
+      );
+    },
+    [getOwnerInfoByUserId],
+  );
+
+  const realtimeSubscriptions = useMemo(
+    () => [
+      { table: "campus_services", channelName: "admin_campus_services_changes" },
+      {
+        table: "restaurant_owners",
+        channelName: "admin_campus_services_owner_changes",
+      },
+      {
+        table: "users_profiles",
+        channelName: "admin_campus_services_profile_changes",
+      },
+    ],
+    [],
+  );
+
+  const handleRealtimeEvent = useCallback(
+    (payload: { table: string; eventType: string; new: unknown; old: unknown }) => {
+      if (payload.table === "campus_services") {
+        const row = (payload.new ?? payload.old) as CampusServiceRealtimeRow | null;
+        const serviceId = row?.id;
+        if (!serviceId) return;
+
+        if (payload.eventType === "DELETE") {
+          removeServiceByRealtime(serviceId);
+          return;
+        }
+
+        void upsertServiceByRealtime(row);
+        return;
+      }
+
+      if (payload.table === "restaurant_owners") {
+        const row = (payload.new ?? payload.old) as
+          | { user_id?: string | null }
+          | null;
+        if (!row?.user_id) return;
+        void refreshOwnerDisplayByUserId(row.user_id);
+        return;
+      }
+
+      if (payload.table === "users_profiles") {
+        const row = (payload.new ?? payload.old) as { id?: string | null } | null;
+        if (!row?.id) return;
+        void refreshOwnerDisplayByUserId(row.id);
+      }
+    },
+    [refreshOwnerDisplayByUserId, removeServiceByRealtime, upsertServiceByRealtime],
+  );
+
+  useRealtimeRefresh({
+    tables: [],
+    subscriptions: realtimeSubscriptions,
+    onEvent: handleRealtimeEvent,
+    shouldRefresh: () => false,
+    onRefresh: loadServices,
+    enabled: true,
+    debounceMs: 250,
+  });
 
   const openAddModal = () => {
     setEditingService(null);

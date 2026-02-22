@@ -119,6 +119,12 @@ type CreatePickupOrderRow = {
   pickup_order_id: string | null;
 };
 
+type CancelPickupOrderRow = {
+  success: boolean | null;
+  message: string | null;
+  updated_status: PickupOrderStatus | null;
+};
+
 function isLikelyNetworkErrorMessage(message: string): boolean {
   const normalized = message.toLowerCase();
   return (
@@ -129,6 +135,16 @@ function isLikelyNetworkErrorMessage(message: string): boolean {
     normalized.includes("timed out") ||
     normalized.includes("connection") ||
     normalized.includes("offline")
+  );
+}
+
+function isMissingCancelPickupRpc(message: string): boolean {
+  const normalized = message.toLowerCase();
+  return (
+    normalized.includes("cancel_my_pickup_order") &&
+    (normalized.includes("could not find the function") ||
+      normalized.includes("function public.cancel_my_pickup_order") ||
+      normalized.includes("schema cache"))
   );
 }
 
@@ -160,6 +176,71 @@ function buildPickupOrderDedupeKey(params: {
     (params.notes || "").trim().toLowerCase(),
     itemKey,
   ].join(":");
+}
+
+function normalizePickupStatus(
+  status: PickupOrderStatus | string | null | undefined,
+): PickupOrderStatus {
+  const normalized = String(status ?? "").trim().toLowerCase();
+  if (normalized === "pending") return "pending";
+  if (normalized === "accepted") return "accepted";
+  if (normalized === "ready") return "ready";
+  if (normalized === "completed") return "completed";
+  if (normalized === "denied") return "denied";
+  return "cancelled";
+}
+
+function buildPickupCancelDedupeKey(orderId: string): string {
+  return `pickup-cancel:${orderId}`;
+}
+
+async function persistLocalPickupStatus(
+  orderId: string,
+  nextStatus: PickupOrderStatus,
+): Promise<void> {
+  const cacheKey = await resolveMyOrdersCacheKey();
+  const normalized = getNormalizedMyOrders<MyPickupOrder>(cacheKey);
+  const currentOrders =
+    normalized.length > 0
+      ? normalized
+      : ((await readMyPickupOrdersCache(cacheKey, "all")) ?? []);
+
+  if (currentOrders.length === 0) {
+    return;
+  }
+
+  let didUpdate = false;
+  const updatedAll = currentOrders.map((order) => {
+    if (order.id !== orderId) return order;
+    didUpdate = true;
+    return { ...order, status: nextStatus };
+  });
+
+  if (!didUpdate) {
+    return;
+  }
+
+  await writeMyPickupOrdersCache(cacheKey, "all", updatedAll);
+  const allStatuses: PickupOrderStatus[] = [
+    "pending",
+    "accepted",
+    "ready",
+    "completed",
+    "denied",
+    "cancelled",
+  ];
+  await Promise.all(
+    allStatuses.map((status) =>
+      writeMyPickupOrdersCache(
+        cacheKey,
+        status,
+        updatedAll.filter(
+          (order) => normalizePickupStatus(order.status) === status,
+        ),
+      ),
+    ),
+  );
+  upsertNormalizedMyOrders(cacheKey, updatedAll);
 }
 
 async function enqueuePickupOrderCreate(params: {
@@ -205,6 +286,30 @@ async function enqueuePickupOrderCreate(params: {
   return {
     success: true,
     message: "Saved offline. Your order will submit when connection is restored.",
+  };
+}
+
+async function enqueuePickupOrderCancel(
+  orderId: string,
+): Promise<{ success: boolean; message: string; updatedStatus: PickupOrderStatus }> {
+  await syncQueue.enqueue(
+    "CANCEL_PICKUP_ORDER",
+    { orderId },
+    {
+      priority: 3,
+      maxRetries: 6,
+      dedupeKey: buildPickupCancelDedupeKey(orderId),
+      conflictPolicy: "client-wins",
+    },
+  );
+
+  await persistLocalPickupStatus(orderId, "cancelled");
+
+  return {
+    success: true,
+    message:
+      "Cancellation saved offline. We will sync it as soon as your connection returns.",
+    updatedStatus: "cancelled",
   };
 }
 
@@ -351,4 +456,164 @@ export async function getMyActivePickupOrdersCount(): Promise<number> {
     logger.error("[PickupOrder] Unexpected active pickup count error:", error);
     return 0;
   }
+}
+
+function canCustomerCancelPickup(status: PickupOrderStatus): boolean {
+  return status === "pending" || status === "accepted";
+}
+
+export async function cancelMyPickupOrder(orderId: string): Promise<{
+  success: boolean;
+  message: string;
+  updatedStatus?: PickupOrderStatus;
+}> {
+  return cancelMyPickupOrderInternal(orderId);
+}
+
+async function cancelMyPickupOrderInternal(
+  orderId: string,
+  options: { fromSync?: boolean } = {},
+): Promise<{
+  success: boolean;
+  message: string;
+  updatedStatus?: PickupOrderStatus;
+}> {
+  if (!orderId) {
+    return { success: false, message: "Order is required" };
+  }
+
+  if (!options.fromSync && !isOnline()) {
+    return enqueuePickupOrderCancel(orderId);
+  }
+
+  try {
+    const { data: existingOrder, error: existingOrderError } = await supabase
+      .from("pickup_orders")
+      .select("id,status")
+      .eq("id", orderId)
+      .maybeSingle();
+
+    if (existingOrderError) {
+      logger.error("[PickupOrder] Failed to load order before cancellation:", existingOrderError);
+      return {
+        success: false,
+        message: existingOrderError.message || "Failed to load order",
+      };
+    }
+
+    if (!existingOrder) {
+      return {
+        success: false,
+        message: "Pickup order not found",
+      };
+    }
+
+    const status = existingOrder.status as PickupOrderStatus;
+    if (!canCustomerCancelPickup(status)) {
+      if (options.fromSync && status === "cancelled") {
+        await persistLocalPickupStatus(orderId, "cancelled");
+        return {
+          success: true,
+          message: "Pickup order already cancelled.",
+          updatedStatus: "cancelled",
+        };
+      }
+      return {
+        success: false,
+        message:
+          status === "ready"
+            ? "This order is already ready and can no longer be cancelled."
+            : "This order can no longer be cancelled.",
+      };
+    }
+
+    const { data, error } = await supabase.rpc("cancel_my_pickup_order", {
+      p_order_id: orderId,
+    });
+
+    if (error) {
+      const missingRpc = isMissingCancelPickupRpc(error.message || "");
+      const shouldQueueOffline =
+        !options.fromSync && isLikelyNetworkErrorMessage(error.message || "");
+
+      if (shouldQueueOffline) {
+        return enqueuePickupOrderCancel(orderId);
+      }
+
+      if (missingRpc) {
+        const { data: fallbackData, error: fallbackError } = await supabase
+          .from("pickup_orders")
+          .update({
+            status: "cancelled",
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", orderId)
+          .in("status", ["pending", "accepted"])
+          .select("status")
+          .maybeSingle();
+
+        if (!fallbackError && fallbackData?.status) {
+          const normalizedStatus = normalizePickupStatus(fallbackData.status);
+          await persistLocalPickupStatus(orderId, normalizedStatus);
+          return {
+            success: true,
+            message: "Pickup order cancelled",
+            updatedStatus: normalizedStatus,
+          };
+        }
+      }
+
+      logger.error("[PickupOrder] cancel_my_pickup_order RPC failed:", error);
+      return {
+        success: false,
+        message: missingRpc
+          ? "Cancel feature is not ready on this database yet. Please run latest migrations."
+          : error.message || "Failed to cancel pickup order",
+      };
+    }
+
+    const row = (Array.isArray(data) ? data[0] : data) as
+      | CancelPickupOrderRow
+      | null;
+
+    if (!row) {
+      return {
+        success: false,
+        message: "No response from pickup cancel RPC",
+      };
+    }
+
+    if (row.success && row.updated_status) {
+      await persistLocalPickupStatus(orderId, normalizePickupStatus(row.updated_status));
+    }
+
+    return {
+      success: !!row.success,
+      message: row.message || "Pickup order update processed",
+      updatedStatus: row.updated_status
+        ? normalizePickupStatus(row.updated_status)
+        : undefined,
+    };
+  } catch (error) {
+    logger.error("[PickupOrder] Unexpected cancel pickup order error:", error);
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Unexpected pickup order cancellation error";
+    if (!options.fromSync && isLikelyNetworkErrorMessage(message)) {
+      return enqueuePickupOrderCancel(orderId);
+    }
+    return {
+      success: false,
+      message,
+    };
+  }
+}
+
+export async function cancelMyPickupOrderFromSync(orderId: string): Promise<{
+  success: boolean;
+  message: string;
+  updatedStatus?: PickupOrderStatus;
+}> {
+  return cancelMyPickupOrderInternal(orderId, { fromSync: true });
 }

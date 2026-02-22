@@ -449,7 +449,7 @@ export type MenuItemFormData = z.infer<typeof menuItemSchema>;
 export const spotSubmissionSchema = z.object({
   name: z
     .string()
-    .min(1, "Eatery name is required")
+    .min(1, "Stall name is required")
     .min(3, "Name must be at least 3 characters")
     .max(100, "Name is too long"),
   description: z.string().max(500, "Description is too long").optional(),

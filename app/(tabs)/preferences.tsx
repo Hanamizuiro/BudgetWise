@@ -569,7 +569,10 @@ export default function PreferencesScreen() {
   if (loading || categoriesLoading) {
     return (
       <View
-        style={[styles.container, { backgroundColor: theme.colors.background }]}
+        style={[
+          styles.loadingContainer,
+          { backgroundColor: theme.colors.background },
+        ]}
       >
         <ActivityIndicator size="large" color={theme.colors.primary} />
       </View>
@@ -726,6 +729,11 @@ export default function PreferencesScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  loadingContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
   header: {
     flexDirection: "row",

@@ -13,16 +13,16 @@ import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useMemo, useState } from "react";
 import {
-    ActivityIndicator,
-    Keyboard,
-    KeyboardAvoidingView,
-    Platform,
-    Pressable,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableWithoutFeedback,
-    View,
+  ActivityIndicator,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableWithoutFeedback,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -36,7 +36,10 @@ export default function JoinTeamScreen() {
   const normalizedInitialCode = useMemo(
     () =>
       initialCode
-        ? initialCode.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8)
+        ? initialCode
+            .toUpperCase()
+            .replace(/[^A-Z0-9]/g, "")
+            .slice(0, 8)
         : "",
     [initialCode],
   );
@@ -83,7 +86,7 @@ export default function JoinTeamScreen() {
     if (result.success) {
       haptics.success();
       showAlert({
-        title: "Welcome to the Team! 🎉",
+        title: "Welcome to the Team!",
         message: "You've successfully joined the store.",
         buttons: [
           {

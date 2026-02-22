@@ -631,7 +631,7 @@ export async function getPreferenceBasedMenuItems(
       spotName: (item as any).spot_name,
       spotId: (item as any).spot_id,
       spotImage: (item as any).spot_image,
-      reason: matchedPreference ? `Matches your '${matchedPreference}' interest in ${matchedField}` : "",
+      reason: matchedPreference ? `${matchedPreference} • ${matchedField}` : "",
       score: calculateMenuScore(item, {
         categoryMatch: true,
         sectionMatch,
@@ -1032,9 +1032,7 @@ export async function getPreferenceBasedSpots(
         const reviewBoost = Math.min(18, (spot.total_reviews || 0) * 0.35);
         return {
           spot,
-          reason: matchedPreference
-            ? `Matches your '${matchedPreference}' interest in ${matchedField}`
-            : "",
+          reason: matchedPreference ? `${matchedPreference} • ${matchedField}` : "",
           score: 70 + rating * 8 + reviewBoost,
         };
       },

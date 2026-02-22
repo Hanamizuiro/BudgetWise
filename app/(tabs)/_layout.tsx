@@ -18,6 +18,7 @@ export default function TabLayout() {
   const [hasOwnedStores, setHasOwnedStores] = useState(false);
   const [activePickupCount, setActivePickupCount] = useState(0);
   const [pendingPickupCount, setPendingPickupCount] = useState(0);
+  const [ownedSpotIds, setOwnedSpotIds] = useState<string[]>([]);
   const lastOwnershipRefreshAtRef = useRef(0);
   const isOwnershipRefreshInProgressRef = useRef(false);
   const hasPendingOwnershipRefreshRef = useRef(false);
@@ -27,6 +28,7 @@ export default function TabLayout() {
       setHasOwnedStores(false);
       setActivePickupCount(0);
       setPendingPickupCount(0);
+      setOwnedSpotIds([]);
       lastOwnershipRefreshAtRef.current = Date.now();
       return;
     }
@@ -48,17 +50,24 @@ export default function TabLayout() {
       hasPendingOwnershipRefreshRef.current = false;
       isOwnershipRefreshInProgressRef.current = true;
       try {
-        const ownedRestaurants = await getOwnedRestaurants(true, true);
-        const ownedSpotIds = (ownedRestaurants ?? []).map(
-          (restaurant) => restaurant.id,
-        );
+        const ownedRestaurants = await getOwnedRestaurants(true, true, {
+          forceRefresh: force,
+        });
+        const nextOwnedSpotIds = Array.from(
+          new Set(
+            (ownedRestaurants ?? [])
+              .map((restaurant) => restaurant.id)
+              .filter(Boolean),
+          ),
+        ).sort();
 
-        setHasOwnedStores(ownedSpotIds.length > 0);
+        setOwnedSpotIds(nextOwnedSpotIds);
+        setHasOwnedStores(nextOwnedSpotIds.length > 0);
 
         const [myActiveOrdersCount, ownerPendingOrdersCount] = await Promise.all(
           [
             getMyActivePickupOrdersCount(),
-            getPendingPickupOrdersCountForDiningSpots(ownedSpotIds),
+            getPendingPickupOrdersCountForDiningSpots(nextOwnedSpotIds),
           ],
         );
 
@@ -69,11 +78,29 @@ export default function TabLayout() {
         setHasOwnedStores(false);
         setActivePickupCount(0);
         setPendingPickupCount(0);
+        setOwnedSpotIds([]);
       } finally {
         isOwnershipRefreshInProgressRef.current = false;
       }
     } while (hasPendingOwnershipRefreshRef.current);
   }, [user]);
+
+  const ownershipRealtimeSubscriptions = useMemo(() => {
+    if (!user?.id) return [];
+
+    const ownerPickupSpecs = ownedSpotIds.map((spotId) => ({
+      table: "pickup_orders",
+      channelName: `pickup_orders_owner_${spotId}`,
+      filter: `dining_spot_id=eq.${spotId}`,
+    }));
+
+    return [
+      { table: "dining_spots", filter: `owner_id=eq.${user.id}` },
+      { table: "restaurant_collaborators", filter: `user_id=eq.${user.id}` },
+      { table: "pickup_orders", filter: `user_id=eq.${user.id}` },
+      ...ownerPickupSpecs,
+    ];
+  }, [ownedSpotIds, user?.id]);
 
   // Re-check ownership every time the tab layout gains focus
   useFocusEffect(
@@ -84,11 +111,7 @@ export default function TabLayout() {
 
   useRealtimeRefresh({
     tables: [],
-    subscriptions: [
-      { table: "dining_spots" },
-      { table: "restaurant_collaborators" },
-      { table: "pickup_orders" },
-    ],
+    subscriptions: ownershipRealtimeSubscriptions,
     enabled: !!user,
     onRefresh: () => {
       void checkOwnership(true);

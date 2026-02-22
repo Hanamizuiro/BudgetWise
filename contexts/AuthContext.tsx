@@ -117,16 +117,16 @@ export function AuthProvider({ children }: AuthProviderProps) {
           // When offline, try to get cached session from local storage quickly
           logger.log("[Auth] Offline mode - checking cached session");
           try {
-            const { data } = await withTimeout(
-              supabase.auth.getSession(),
+            const cachedSession = await withTimeout(
+              getCurrentSession(),
               3000, // Shorter timeout for offline - just check local storage
               "Offline session check timed out",
             );
 
-            if (data.session?.user) {
+            if (cachedSession?.user) {
               logger.log("[Auth] Found cached session for offline use");
-              setSession(data.session);
-              setUser(data.session.user);
+              setSession(cachedSession);
+              setUser(cachedSession.user);
               // Don't fetch profile when offline - use cached or null
             } else {
               logger.log(
@@ -232,16 +232,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
       if (nextAppState === "active") {
         logger.log("[Auth] App became active, refreshing session...");
         try {
-          // Get fresh session from Supabase
-          const {
-            data: { session: freshSession },
-            error,
-          } = await supabase.auth.getSession();
-
-          if (error) {
-            logger.error("[Auth] Error refreshing session:", error);
-            return;
-          }
+          // Get fresh session with corruption-safe recovery
+          const freshSession = await getCurrentSession();
 
           if (freshSession) {
             // Start auto refresh to keep session alive

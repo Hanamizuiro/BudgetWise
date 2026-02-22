@@ -4,11 +4,16 @@ import {
   type RealtimeTableSubscriptionSpec,
 } from "@/services/realtimeSync";
 import {
+  subscribeToNetworkChanges,
+  type NetworkStatus,
+} from "@/services/networkDetector";
+import {
   type RealtimeDomain,
   useRealtimeDomainStore,
 } from "@/stores/realtimeDomainStore";
 import { logger } from "@/utils/logger";
 import { useEffect, useMemo, useRef } from "react";
+import { AppState, type AppStateStatus } from "react-native";
 
 type UseDomainRealtimeOptions = {
   domain: RealtimeDomain;
@@ -18,10 +23,12 @@ type UseDomainRealtimeOptions = {
   bufferMs?: number;
   onEvent?: (payload: RealtimePayload) => void;
   shouldRefresh?: (payload: RealtimePayload) => boolean;
+  refreshOnReconnect?: boolean;
+  refreshOnForeground?: boolean;
 };
 
 const DOMAIN_OWNERSHIP: Record<RealtimeDomain, ReadonlySet<string>> = {
-  orders: new Set(["pickup_orders"]),
+  orders: new Set(["pickup_orders", "pickup_order_items"]),
   sales: new Set(["sales_transactions"]),
   menu: new Set(["menu_items", "menu_sections", "menu_item_variants"]),
 };
@@ -38,6 +45,8 @@ export function useDomainRealtime({
   bufferMs = 300,
   onEvent,
   shouldRefresh,
+  refreshOnReconnect = true,
+  refreshOnForeground = true,
 }: UseDomainRealtimeOptions) {
   const boundedBufferMs = clampBufferMs(bufferMs);
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -46,6 +55,10 @@ export function useDomainRealtime({
   const onRefreshRef = useRef(onRefresh);
   const onEventRef = useRef(onEvent);
   const shouldRefreshRef = useRef(shouldRefresh);
+  const hasSeenNetworkStatusRef = useRef(false);
+  const previousNetworkStatusRef = useRef<NetworkStatus>("unknown");
+  const hasSeenLiveStateRef = useRef(false);
+  const previousAppStateRef = useRef<AppStateStatus>(AppState.currentState);
   const publishEvent = useRealtimeDomainStore((state) => state.publishEvent);
   const setHealth = useRealtimeDomainStore((state) => state.setHealth);
   const resetDomain = useRealtimeDomainStore((state) => state.resetDomain);
@@ -154,14 +167,54 @@ export function useDomainRealtime({
 
     const unsubscribeHealth = managed.subscribeHealth((healthState) => {
       setHealth(domain, healthState);
+      if (!refreshOnReconnect || healthState !== "live") return;
+      if (!hasSeenLiveStateRef.current) {
+        hasSeenLiveStateRef.current = true;
+        return;
+      }
+      scheduleRefresh();
     });
 
+    const unsubscribeNetwork = refreshOnReconnect
+      ? subscribeToNetworkChanges((status) => {
+          if (!hasSeenNetworkStatusRef.current) {
+            hasSeenNetworkStatusRef.current = true;
+            previousNetworkStatusRef.current = status;
+            return;
+          }
+
+          const wasOnline = previousNetworkStatusRef.current === "online";
+          previousNetworkStatusRef.current = status;
+
+          if (!wasOnline && status === "online") {
+            scheduleRefresh();
+          }
+        })
+      : () => {};
+
+    const appStateSubscription =
+      refreshOnForeground
+        ? AppState.addEventListener("change", (nextState) => {
+            const previousState = previousAppStateRef.current;
+            previousAppStateRef.current = nextState;
+            if (previousState !== "active" && nextState === "active") {
+              scheduleRefresh();
+            }
+          })
+        : null;
+
     return () => {
+      unsubscribeNetwork();
       unsubscribeHealth();
+      appStateSubscription?.remove();
       if (refreshTimerRef.current) {
         clearTimeout(refreshTimerRef.current);
         refreshTimerRef.current = null;
       }
+      hasSeenNetworkStatusRef.current = false;
+      previousNetworkStatusRef.current = "unknown";
+      hasSeenLiveStateRef.current = false;
+      previousAppStateRef.current = AppState.currentState;
       isRefreshInProgressRef.current = false;
       hasPendingRefreshRef.current = false;
       setHealth(domain, "idle");
@@ -172,6 +225,8 @@ export function useDomainRealtime({
     boundedBufferMs,
     domain,
     enabled,
+    refreshOnForeground,
+    refreshOnReconnect,
     publishEvent,
     resetDomain,
     setHealth,

@@ -368,6 +368,15 @@ function RestaurantBottomSheet({
       if (payload.table === "campus_services" || payload.table === "visit_feedback") {
         return false;
       }
+      if (payload.table === "service_items") {
+        const serviceItem = (payload.new || payload.old) as
+          | { dining_spot_id?: string | null; campus_service_id?: string | null }
+          | null;
+        return (
+          serviceItem?.dining_spot_id === spotId ||
+          serviceItem?.campus_service_id === spotId
+        );
+      }
       if (payload.table === "menu_item_variants") {
         if (spot && "service_category" in spot) return false;
         const variant = (payload.new || payload.old) as
@@ -391,7 +400,7 @@ function RestaurantBottomSheet({
       ? [
           { table: "dining_spots", filter: `id=eq.${spotId}` },
           { table: "reviews", filter: `dining_spot_id=eq.${spotId}` },
-          { table: "service_items", filter: `campus_service_id=eq.${spotId}` },
+          { table: "service_items" },
           { table: "campus_services", filter: `id=eq.${spotId}` },
           { table: "visit_feedback", filter: `dining_spot_id=eq.${spotId}` },
         ]

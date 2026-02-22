@@ -1,7 +1,9 @@
 import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useDomainRealtime } from "@/hooks/useDomainRealtime";
 import {
+  cancelMyPickupOrder,
   getMyPickupOrders,
   MyPickupOrder,
   PickupOrderStatus,
@@ -24,15 +26,32 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 type StatusFilter = PickupOrderStatus | "all";
 
-const STATUS_FILTERS: StatusFilter[] = [
-  "all",
-  "pending",
-  "accepted",
-  "ready",
-  "completed",
-  "denied",
-  "cancelled",
+const STATUS_FILTER_ROWS: StatusFilter[][] = [
+  ["all", "pending", "accepted", "ready"],
+  ["completed", "denied", "cancelled"],
 ];
+
+function normalizePickupStatus(
+  status: PickupOrderStatus | string | null | undefined,
+): PickupOrderStatus {
+  const normalized = String(status ?? "").trim().toLowerCase();
+  if (normalized === "pending") return "pending";
+  if (normalized === "accepted") return "accepted";
+  if (normalized === "ready") return "ready";
+  if (normalized === "completed") return "completed";
+  if (normalized === "denied") return "denied";
+  if (normalized === "cancelled") return "cancelled";
+  return "cancelled";
+}
+
+function getOrderIdFromPickupItemRealtimeRow(
+  payload: { new: unknown; old: unknown },
+): string | null {
+  const row = (payload.new ?? payload.old) as
+    | { pickup_order_id?: string | null }
+    | null;
+  return row?.pickup_order_id ?? null;
+}
 
 export default function PickupOrdersScreen() {
   const { user } = useAuth();
@@ -40,9 +59,13 @@ export default function PickupOrdersScreen() {
   const colors = theme.colors;
   const styles = useMemo(() => createStyles(theme), [theme]);
   const router = useRouter();
+  const { showToast } = useToast();
 
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [activeCancelOrderId, setActiveCancelOrderId] = useState<string | null>(
+    null,
+  );
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [orders, setOrders] = useState<MyPickupOrder[]>([]);
   const isRealtimeRefreshInProgressRef = useRef(false);
@@ -90,12 +113,25 @@ export default function PickupOrdersScreen() {
     } while (hasPendingRealtimeRefreshRef.current);
   }, [loadOrders]);
 
+  const visibleOrderIds = useMemo(() => {
+    return new Set(orders.map((order) => order.id));
+  }, [orders]);
+
   useDomainRealtime({
     domain: "orders",
     subscriptions: user?.id
-      ? [{ table: "pickup_orders", filter: `user_id=eq.${user.id}` }]
+      ? [
+          { table: "pickup_orders", filter: `user_id=eq.${user.id}` },
+          { table: "pickup_order_items" },
+        ]
       : [],
     onRefresh: refreshOrdersFromRealtime,
+    shouldRefresh: (payload) => {
+      if (payload.table !== "pickup_order_items") return true;
+      const orderId = getOrderIdFromPickupItemRealtimeRow(payload);
+      if (!orderId) return false;
+      return visibleOrderIds.has(orderId);
+    },
     enabled: !!user?.id,
     bufferMs: 300,
   });
@@ -104,6 +140,41 @@ export default function PickupOrdersScreen() {
     setIsRefreshing(true);
     await loadOrders();
   };
+
+  const canCancelOrder = useCallback(
+    (status: PickupOrderStatus) => {
+      const normalizedStatus = normalizePickupStatus(status);
+      return normalizedStatus === "pending" || normalizedStatus === "accepted";
+    },
+    [],
+  );
+
+  const handleCancelOrder = useCallback(
+    async (order: MyPickupOrder) => {
+      if (activeCancelOrderId || !canCancelOrder(order.status)) {
+        return;
+      }
+
+      setActiveCancelOrderId(order.id);
+      const result = await cancelMyPickupOrder(order.id);
+      setActiveCancelOrderId(null);
+
+      if (!result.success) {
+        showToast({
+          message: result.message || "Could not cancel pickup order.",
+          type: "error",
+        });
+        return;
+      }
+
+      showToast({
+        message: result.message || "Pickup order cancelled.",
+        type: "success",
+      });
+      await loadOrders();
+    },
+    [activeCancelOrderId, canCancelOrder, loadOrders, showToast],
+  );
 
   if (isLoading) {
     return (
@@ -138,32 +209,42 @@ export default function PickupOrdersScreen() {
           />
         }
       >
-        <View style={styles.filtersRow}>
-          {STATUS_FILTERS.map((filter) => {
-            const isActive = filter === statusFilter;
-            return (
-              <SimplePressable
-                key={filter}
-                style={[
-                  styles.filterChip,
-                  {
-                    borderColor: isActive ? colors.primary : colors.border,
-                    backgroundColor: isActive ? colors.primary : colors.surface,
-                  },
-                ]}
-                onPress={() => setStatusFilter(filter)}
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    { color: isActive ? colors.textInverse : colors.textSecondary },
-                  ]}
-                >
-                  {filter === "all" ? "All" : filter}
-                </Text>
-              </SimplePressable>
-            );
-          })}
+        <View style={styles.filtersWrap}>
+          {STATUS_FILTER_ROWS.map((row, rowIndex) => (
+            <View key={`pickup-filter-row-${rowIndex}`} style={styles.filtersRow}>
+              {row.map((filter, filterIndex) => {
+                const isActive = filter === statusFilter;
+                const isLastInRow = filterIndex === row.length - 1;
+                return (
+                  <SimplePressable
+                    key={filter}
+                    testID={`customer-pickup-filter-${filter}`}
+                    style={[
+                      styles.filterChip,
+                      !isLastInRow && styles.filterChipSpacing,
+                      {
+                        borderColor: isActive ? colors.primary : colors.border,
+                        backgroundColor: isActive ? colors.primary : colors.surface,
+                      },
+                    ]}
+                    onPress={() => setStatusFilter(filter)}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.86}
+                      style={[
+                        styles.filterChipText,
+                        { color: isActive ? colors.textInverse : colors.textSecondary },
+                      ]}
+                    >
+                      {filter === "all" ? "All" : filter}
+                    </Text>
+                  </SimplePressable>
+                );
+              })}
+            </View>
+          ))}
         </View>
 
         {orders.length === 0 ? (
@@ -176,7 +257,8 @@ export default function PickupOrdersScreen() {
           </View>
         ) : (
           orders.map((order) => {
-            const statusColor = statusColors[order.status];
+            const normalizedStatus = normalizePickupStatus(order.status);
+            const statusColor = statusColors[normalizedStatus];
             const createdAt = format(new Date(order.created_at), "MMM d, h:mm a");
             return (
               <View
@@ -199,10 +281,19 @@ export default function PickupOrdersScreen() {
                       Submitted {createdAt}
                     </Text>
                   </View>
-                  <View style={[styles.statusPill, { backgroundColor: statusColor + "18", borderColor: statusColor + "55" }]}>
+                  <View
+                    testID={`customer-pickup-status-${normalizedStatus}`}
+                    style={[
+                      styles.statusPill,
+                      {
+                        backgroundColor: statusColor + "18",
+                        borderColor: statusColor + "55",
+                      },
+                    ]}
+                  >
                     <Ionicons name="time-outline" size={12} color={statusColor} />
                     <Text style={[styles.statusText, { color: statusColor }]}>
-                      {order.status.toUpperCase()}
+                      {normalizedStatus.toUpperCase()}
                     </Text>
                   </View>
                 </View>
@@ -244,6 +335,31 @@ export default function PickupOrdersScreen() {
                     </View>
                   ))}
                 </View>
+
+                {canCancelOrder(normalizedStatus) ? (
+                  <SimplePressable
+                    testID="customer-pickup-action-cancel"
+                    style={[
+                      styles.cancelButton,
+                      {
+                        borderColor: colors.error,
+                        backgroundColor: colors.error + "14",
+                        opacity: activeCancelOrderId === order.id ? 0.75 : 1,
+                      },
+                    ]}
+                    onPress={() =>
+                      handleCancelOrder({ ...order, status: normalizedStatus })
+                    }
+                    disabled={activeCancelOrderId !== null}
+                  >
+                    <Ionicons name="close-circle-outline" size={16} color={colors.error} />
+                    <Text style={[styles.cancelButtonText, { color: colors.error }]}>
+                      {activeCancelOrderId === order.id
+                        ? "Cancelling..."
+                        : "Cancel Order"}
+                    </Text>
+                  </SimplePressable>
+                ) : null}
               </View>
             );
           })
@@ -273,22 +389,31 @@ const createStyles = (theme: ReturnType<typeof useTheme>["theme"]) =>
       gap: 10,
     },
     loadingText: { fontSize: 14 },
+    filtersWrap: {
+      marginBottom: 14,
+      gap: 8,
+    },
     filtersRow: {
       flexDirection: "row",
-      flexWrap: "wrap",
-      gap: 8,
-      marginBottom: 14,
+      alignItems: "stretch",
     },
+    filterChipSpacing: { marginRight: 8 },
     filterChip: {
+      flex: 1,
       borderWidth: 1,
       borderRadius: 999,
+      minHeight: 42,
       paddingHorizontal: 12,
       paddingVertical: 8,
+      alignItems: "center",
+      justifyContent: "center",
     },
     filterChipText: {
       fontSize: 12,
       fontWeight: "700",
       textTransform: "capitalize",
+      textAlign: "center",
+      includeFontPadding: false,
     },
     emptyCard: {
       borderRadius: 14,
@@ -372,5 +497,21 @@ const createStyles = (theme: ReturnType<typeof useTheme>["theme"]) =>
     itemText: {
       fontSize: 13,
       flex: 1,
+    },
+    cancelButton: {
+      marginTop: 10,
+      borderWidth: 1,
+      borderRadius: 12,
+      paddingVertical: 10,
+      paddingHorizontal: 12,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+    },
+    cancelButtonText: {
+      fontSize: 12,
+      fontWeight: "800",
+      letterSpacing: 0.3,
     },
   });

@@ -20,6 +20,7 @@ import {
     setBadgeCount,
     type UserNotification,
 } from "@/services/notificationService";
+import { type RealtimePayload } from "@/services/realtimeSync";
 import { logger } from "@/utils/logger";
 import { useRouter } from "expo-router";
 import React, {
@@ -49,6 +50,38 @@ interface NotificationContextValue {
   pushSupported: boolean;
 }
 
+const mapRealtimeType = (
+  value: unknown,
+): UserNotification["notificationType"] => {
+  const normalized = typeof value === "string" ? value.toLowerCase() : "";
+  if (
+    normalized === "price_change" ||
+    normalized === "new_menu_item" ||
+    normalized === "new_restaurant" ||
+    normalized === "favorite_spot_update" ||
+    normalized === "promotion" ||
+    normalized === "review_reply" ||
+    normalized === "order_status"
+  ) {
+    return normalized;
+  }
+  return "new_restaurant";
+};
+
+const mapRealtimePriority = (
+  value: unknown,
+): UserNotification["priority"] => {
+  if (
+    value === "critical" ||
+    value === "high" ||
+    value === "normal" ||
+    value === "low"
+  ) {
+    return value;
+  }
+  return "normal";
+};
+
 // ============================================================================
 // Context
 // ============================================================================
@@ -76,6 +109,128 @@ export function NotificationProvider({
   const responseListenerRef = useRef<any>(null);
   const isUnreadRefreshInProgressRef = useRef(false);
   const hasPendingUnreadRefreshRef = useRef(false);
+
+  const applyNotificationsUpdate = useCallback(
+    (updater: (prev: UserNotification[]) => UserNotification[]) => {
+      setNotifications((prev) => {
+        const next = updater(prev);
+        const count = next.filter((notification) => !notification.isRead).length;
+        setUnreadCount(count);
+        void setBadgeCount(count);
+        return next;
+      });
+    },
+    [],
+  );
+
+  const mapRealtimeNotification = useCallback(
+    (row: Record<string, unknown> | null): UserNotification | null => {
+      if (!row || typeof row.id !== "string" || typeof row.user_id !== "string") {
+        return null;
+      }
+
+      return {
+        id: row.id,
+        userId: row.user_id,
+        restaurantId:
+          typeof row.restaurant_id === "string" ? row.restaurant_id : "",
+        restaurantName:
+          typeof row.restaurant_name === "string" && row.restaurant_name.length > 0
+            ? row.restaurant_name
+            : "Store Update",
+        notificationType: mapRealtimeType(row.notification_type ?? row.type),
+        menuItemId:
+          typeof row.menu_item_id === "string" ? row.menu_item_id : undefined,
+        menuItemName:
+          typeof row.menu_item_name === "string"
+            ? row.menu_item_name
+            : undefined,
+        oldPrice:
+          typeof row.old_price === "number" ? row.old_price : undefined,
+        newPrice:
+          typeof row.new_price === "number" ? row.new_price : undefined,
+        changePercent:
+          typeof row.change_percent === "number" ? row.change_percent : undefined,
+        changeType:
+          row.change_type === "increase" || row.change_type === "decrease"
+            ? row.change_type
+            : undefined,
+        isRead: Boolean(row.is_read),
+        readAt: typeof row.read_at === "string" ? row.read_at : null,
+        pushSent: Boolean(row.push_sent),
+        pushSentAt:
+          typeof row.push_sent_at === "string" ? row.push_sent_at : null,
+        eventKey:
+          typeof row.event_key === "string" ? row.event_key : undefined,
+        collapseKey:
+          typeof row.collapse_key === "string" ? row.collapse_key : undefined,
+        deepLink:
+          typeof row.deep_link === "string" ? row.deep_link : undefined,
+        imageUrl:
+          typeof row.image_url === "string" ? row.image_url : undefined,
+        templateKey:
+          typeof row.template_key === "string" ? row.template_key : undefined,
+        templateParams:
+          row.template_params && typeof row.template_params === "object"
+            ? (row.template_params as Record<string, unknown>)
+            : undefined,
+        experimentVariant:
+          typeof row.experiment_variant === "string"
+            ? row.experiment_variant
+            : undefined,
+        priority: mapRealtimePriority(row.priority),
+        createdAt:
+          typeof row.created_at === "string"
+            ? row.created_at
+            : new Date().toISOString(),
+        metadata:
+          row.metadata && typeof row.metadata === "object"
+            ? (row.metadata as Record<string, unknown>)
+            : undefined,
+      };
+    },
+    [],
+  );
+
+  const onNotificationRealtimeEvent = useCallback(
+    (payload: RealtimePayload) => {
+      if (payload.eventType === "INSERT") {
+        const notification = mapRealtimeNotification(
+          payload.new as Record<string, unknown> | null,
+        );
+        if (!notification) return;
+        applyNotificationsUpdate((prev) => {
+          const deduped = prev.filter((item) => item.id !== notification.id);
+          return [notification, ...deduped];
+        });
+        return;
+      }
+
+      if (payload.eventType === "UPDATE") {
+        const updated = mapRealtimeNotification(
+          payload.new as Record<string, unknown> | null,
+        );
+        if (!updated) return;
+        applyNotificationsUpdate((prev) =>
+          prev.map((item) => (item.id === updated.id ? updated : item)),
+        );
+        return;
+      }
+
+      if (payload.eventType === "DELETE") {
+        const deletedId =
+          payload.old &&
+          typeof (payload.old as Record<string, unknown>).id === "string"
+            ? ((payload.old as Record<string, unknown>).id as string)
+            : null;
+        if (!deletedId) return;
+        applyNotificationsUpdate((prev) =>
+          prev.filter((item) => item.id !== deletedId),
+        );
+      }
+    },
+    [applyNotificationsUpdate, mapRealtimeNotification],
+  );
 
   // Handle navigation when notification is tapped
   const handleNotificationNavigation = useCallback(
@@ -146,16 +301,13 @@ export function NotificationProvider({
       hasPendingUnreadRefreshRef.current = false;
       try {
         const data = await getUserNotifications(user.id);
-        setNotifications(data);
-        const count = data.filter((n) => !n.isRead).length;
-        setUnreadCount(count);
-        setBadgeCount(count);
+        applyNotificationsUpdate(() => data);
       } catch (error) {
         logger.error("[NotificationContext] Failed to get notifications:", error);
       }
     } while (hasPendingUnreadRefreshRef.current);
     isUnreadRefreshInProgressRef.current = false;
-  }, [user]);
+  }, [applyNotificationsUpdate, user]);
 
   useRealtimeRefresh({
     tables: [],
@@ -163,10 +315,8 @@ export function NotificationProvider({
       ? [{ table: "user_notifications", filter: `user_id=eq.${user.id}` }]
       : [],
     enabled: !!user,
-    onRefresh: () => {
-      logger.log("[NotificationContext] Real-time notification event detected, refreshing...");
-      refreshUnreadCount();
-    },
+    onEvent: onNotificationRealtimeEvent,
+    onRefresh: () => refreshUnreadCount(),
   });
 
   // Register for push notifications when user logs in
@@ -238,10 +388,8 @@ export function NotificationProvider({
             notification.request.content.title,
           );
 
-          // Update unread count
-          setUnreadCount((prev) => prev + 1);
-          // Also refresh all notifications to get the new one
-          refreshUnreadCount();
+          // Refresh to reconcile with server-side ordering/preference filters.
+          void refreshUnreadCount();
         },
       );
 

@@ -24,7 +24,10 @@ import {
   getPendingOwnerPickupUpdatesCount,
   syncPendingOwnerPickupUpdates,
 } from "./ownerPickupService";
-import { createPickupOrder } from "./pickupOrderService";
+import {
+  cancelMyPickupOrderFromSync,
+  createPickupOrder,
+} from "./pickupOrderService";
 import {
   logNotificationInteraction,
   markAllNotificationsAsRead,
@@ -49,7 +52,7 @@ const MENU_OPERATIONS = new Set([
   "UPLOAD_IMAGE",
 ]);
 
-const ORDER_OPERATIONS = new Set(["CREATE_PICKUP_ORDER"]);
+const ORDER_OPERATIONS = new Set(["CREATE_PICKUP_ORDER", "CANCEL_PICKUP_ORDER"]);
 const NOTIFICATION_OPERATIONS = new Set([
   "MARK_NOTIFICATION_READ",
   "MARK_ALL_NOTIFICATIONS_READ",
@@ -365,6 +368,12 @@ class NetworkSyncManager {
             }[];
           };
           const result = await createPickupOrder(data, { fromSync: true });
+          return result.success;
+        }
+
+        case "CANCEL_PICKUP_ORDER": {
+          const data = item.data as { orderId: string };
+          const result = await cancelMyPickupOrderFromSync(data.orderId);
           return result.success;
         }
 

@@ -19,6 +19,7 @@ export const OWNER_PICKUP_CONFLICT_POLICY = "server_wins_terminal" as const;
 
 export const SYNC_OPERATION_CONFLICT_STRATEGIES = {
   CREATE_PICKUP_ORDER: "client-wins",
+  CANCEL_PICKUP_ORDER: "client-wins",
   CREATE_REVIEW: "client-wins",
   UPDATE_REVIEW: "latest-wins",
   DELETE_REVIEW: "client-wins",

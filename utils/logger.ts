@@ -93,6 +93,14 @@ const sanitizeForLogging = (value: unknown, depth: number = 0): unknown => {
   if (depth > 10) return '[MAX_DEPTH]';
   
   if (value === null || value === undefined) return value;
+
+  if (value instanceof Error) {
+    return {
+      name: value.name,
+      message: value.message,
+      stack: value.stack,
+    };
+  }
   
   if (typeof value === 'string') {
     return maskSensitiveString(value);

@@ -469,6 +469,154 @@ export async function updateNotificationPreferences(
 // Flag to track if notifications table exists (avoid repeated error logs)
 let notificationsTableChecked = false;
 let notificationsTableExists = true;
+const NOTIFICATION_FETCH_MAX_ATTEMPTS = 3;
+const NOTIFICATION_FETCH_BASE_RETRY_MS = 350;
+const NOTIFICATION_FETCH_MAX_RETRY_MS = 2500;
+const RETRYABLE_NOTIFICATION_HTTP_CODES = new Set([
+  408, 409, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 525, 526,
+]);
+
+type NotificationFetchError = {
+  code?: string | number | null;
+  status?: string | number | null;
+  message?: string | null;
+  details?: string | null;
+  hint?: string | null;
+};
+
+const wait = (ms: number) =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+function toNotificationFetchError(error: unknown): NotificationFetchError {
+  if (!error || typeof error !== "object") {
+    return {};
+  }
+
+  const value = error as Record<string, unknown>;
+  return {
+    code:
+      typeof value.code === "string" || typeof value.code === "number"
+        ? value.code
+        : undefined,
+    status:
+      typeof value.status === "string" || typeof value.status === "number"
+        ? value.status
+        : undefined,
+    message: typeof value.message === "string" ? value.message : undefined,
+    details: typeof value.details === "string" ? value.details : undefined,
+    hint: typeof value.hint === "string" ? value.hint : undefined,
+  };
+}
+
+function parseNumericStatus(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value;
+  }
+  if (typeof value === "string") {
+    const parsed = Number.parseInt(value, 10);
+    if (Number.isFinite(parsed)) {
+      return parsed;
+    }
+  }
+  return null;
+}
+
+function extractNotificationFetchMessage(error: NotificationFetchError): string {
+  return (
+    error.message ||
+    error.details ||
+    error.hint ||
+    (error.code !== undefined && error.code !== null ? String(error.code) : "")
+  );
+}
+
+function isRetryableNotificationFetchError(error: NotificationFetchError): boolean {
+  const code = parseNumericStatus(error.code);
+  const status = parseNumericStatus(error.status);
+  if (
+    (code !== null && RETRYABLE_NOTIFICATION_HTTP_CODES.has(code)) ||
+    (status !== null && RETRYABLE_NOTIFICATION_HTTP_CODES.has(status))
+  ) {
+    return true;
+  }
+
+  const normalized = extractNotificationFetchMessage(error).toLowerCase();
+  return (
+    normalized.includes("error code: 522") ||
+    normalized.includes("gateway") ||
+    normalized.includes("cloudflare") ||
+    normalized.includes("origin") ||
+    normalized.includes("network request failed") ||
+    normalized.includes("failed to fetch") ||
+    normalized.includes("networkerror") ||
+    normalized.includes("timeout") ||
+    normalized.includes("timed out") ||
+    normalized.includes("connection") ||
+    normalized.includes("temporarily unavailable")
+  );
+}
+
+function isNotificationsSchemaMissingError(error: NotificationFetchError): boolean {
+  const normalized = extractNotificationFetchMessage(error).toLowerCase();
+  return (
+    error.code === "PGRST205" ||
+    error.code === "42703" ||
+    (normalized.includes("relation") &&
+      normalized.includes("user_notifications") &&
+      normalized.includes("does not exist")) ||
+    (normalized.includes("column") &&
+      normalized.includes("user_notifications") &&
+      normalized.includes("does not exist"))
+  );
+}
+
+async function fetchUserNotificationRows(
+  userId: string,
+  limit: number,
+): Promise<{ data: RawNotificationRow[] | null; error: NotificationFetchError | null }> {
+  const { data, error } = await supabase
+    .from("user_notifications")
+    .select(
+      `
+        id,
+        user_id,
+        restaurant_id,
+        restaurant_name,
+        notification_type,
+        type,
+        menu_item_id,
+        menu_item_name,
+        old_price,
+        new_price,
+        change_percent,
+        change_type,
+        is_read,
+        read_at,
+        push_sent,
+        push_sent_at,
+        event_key,
+        collapse_key,
+        deep_link,
+        image_url,
+        template_key,
+        template_params,
+        experiment_variant,
+        priority,
+        created_at,
+        metadata
+      `,
+    )
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+
+  return {
+    data: (data || null) as RawNotificationRow[] | null,
+    error: error ? toNotificationFetchError(error) : null,
+  };
+}
 
 const toFiniteNumberOrUndefined = (value: unknown): number | undefined => {
   if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -628,57 +776,53 @@ export async function getUserNotifications(
 
   try {
     const preferences = await getNotificationPreferences(userId);
+    let data: RawNotificationRow[] | null = null;
+    let fetchError: NotificationFetchError | null = null;
+    let attempt = 0;
 
-    const { data, error } = await supabase
-      .from("user_notifications")
-      .select(
-        `
-        id,
-        user_id,
-        restaurant_id,
-        restaurant_name,
-        notification_type,
-        type,
-        menu_item_id,
-        menu_item_name,
-        old_price,
-        new_price,
-        change_percent,
-        change_type,
-        is_read,
-        read_at,
-        push_sent,
-        push_sent_at,
-        event_key,
-        collapse_key,
-        deep_link,
-        image_url,
-        template_key,
-        template_params,
-        experiment_variant,
-        priority,
-        created_at,
-        metadata
-      `,
-      )
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false })
-      .limit(limit);
+    while (attempt < NOTIFICATION_FETCH_MAX_ATTEMPTS) {
+      attempt += 1;
+      const result = await fetchUserNotificationRows(userId, limit);
+      data = result.data;
+      fetchError = result.error;
 
-    if (error) {
-      // Check for table/column not found errors
-      if (error.code === "PGRST205" || error.code === "42703") {
+      if (!fetchError || isNotificationsSchemaMissingError(fetchError)) {
+        break;
+      }
+
+      if (
+        !isRetryableNotificationFetchError(fetchError) ||
+        attempt >= NOTIFICATION_FETCH_MAX_ATTEMPTS
+      ) {
+        break;
+      }
+
+      const delay = Math.min(
+        NOTIFICATION_FETCH_BASE_RETRY_MS * Math.pow(2, attempt - 1) +
+          Math.random() * 250,
+        NOTIFICATION_FETCH_MAX_RETRY_MS,
+      );
+      await wait(delay);
+    }
+
+    if (fetchError) {
+      if (isNotificationsSchemaMissingError(fetchError)) {
         notificationsTableChecked = true;
         notificationsTableExists = false;
         logger.warn(
-          "[Notifications] price_change_notifications table not configured. Feature disabled.",
+          "[Notifications] user_notifications table/columns not configured. Feature disabled.",
         );
         return [];
       }
-      logger.error(
-        "[Notifications] Failed to fetch price notifications:",
-        error,
-      );
+
+      if (isRetryableNotificationFetchError(fetchError)) {
+        logger.warn(
+          `[Notifications] Notification fetch temporarily unavailable after ${attempt} attempt(s). Using cached notifications.`,
+          fetchError,
+        );
+      } else {
+        logger.error("[Notifications] Failed to fetch notifications:", fetchError);
+      }
       return await readCachedUserNotifications(userId);
     }
 
@@ -783,7 +927,15 @@ export async function getUserNotifications(
     await writeCachedUserNotifications(userId, digested);
     return digested;
   } catch (error) {
-    logger.error("[Notifications] Error fetching notifications:", error);
+    const normalizedError = toNotificationFetchError(error);
+    if (isRetryableNotificationFetchError(normalizedError)) {
+      logger.warn(
+        "[Notifications] Notification fetch interrupted by transient network issue. Using cached notifications.",
+        normalizedError,
+      );
+    } else {
+      logger.error("[Notifications] Error fetching notifications:", error);
+    }
     return await readCachedUserNotifications(userId);
   }
 }

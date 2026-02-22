@@ -122,31 +122,32 @@ const MenuRecommendationCard = memo(function MenuRecommendationCard({
           )}
         </View>
 
-        <View style={styles.metaChipWrap}>
-          <View
-            style={[
-              styles.metaChip,
-              { backgroundColor: theme.colors.surfaceVariant, borderColor: theme.colors.border },
-            ]}
-          >
-            <Ionicons name="storefront-outline" size={11} color={theme.colors.primary} />
+        <View style={styles.metaList}>
+          <View style={styles.metaRow}>
+            <Ionicons
+              name="storefront-outline"
+              size={12}
+              color={theme.colors.primary}
+            />
             <Text
-              style={[styles.metaChipText, { color: theme.colors.primary }]}
-              numberOfLines={2}
+              style={[styles.metaRowPrimaryText, { color: theme.colors.primary }]}
+              numberOfLines={1}
             >
               {spotName}
             </Text>
           </View>
-          <View
-            style={[
-              styles.metaChip,
-              { backgroundColor: theme.colors.surfaceVariant, borderColor: theme.colors.border },
-            ]}
-          >
-            <Ionicons name="sparkles-outline" size={11} color={theme.colors.textSecondary} />
+          <View style={styles.metaRow}>
+            <Ionicons
+              name="sparkles-outline"
+              size={11}
+              color={theme.colors.textSecondary}
+            />
             <Text
-              style={[styles.metaChipTextSecondary, { color: theme.colors.textSecondary }]}
-              numberOfLines={2}
+              style={[
+                styles.metaRowSecondaryText,
+                { color: theme.colors.textSecondary },
+              ]}
+              numberOfLines={1}
             >
               {displayReason}
             </Text>
@@ -295,7 +296,7 @@ function MenuRecommendationComponent({
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
         decelerationRate="fast"
-        snapToInterval={186}
+        snapToInterval={172}
         ListHeaderComponent={<View style={{ width: 20 }} />}
         ListFooterComponent={
           <>
@@ -381,12 +382,12 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   cardWrapper: {
-    marginRight: 16,
+    marginRight: 12,
   },
   card: {
-    width: 170,
-    height: 200,
-    borderRadius: 20,
+    width: 160,
+    height: 172,
+    borderRadius: 18,
     overflow: "hidden",
     borderWidth: StyleSheet.hairlineWidth,
     shadowColor: "#000",
@@ -394,20 +395,21 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 10,
     elevation: 4,
-    padding: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
   cardTopRow: {
     flexDirection: "row",
     alignItems: "flex-start",
     justifyContent: "space-between",
-    gap: 8,
-    marginBottom: 10,
+    gap: 6,
+    marginBottom: 8,
   },
   popularBadge: {
     backgroundColor: "#FF4500",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 10,
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
@@ -426,51 +428,43 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   loadingCard: {
-    width: 160,
-    height: 190,
+    width: 152,
+    height: 164,
     marginRight: 12,
-    borderRadius: 20,
+    borderRadius: 18,
     justifyContent: "center",
     alignItems: "center",
   },
   itemName: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: "800",
-    lineHeight: 22,
+    lineHeight: 20,
     flex: 1,
   },
-  metaChipWrap: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    columnGap: 8,
-    rowGap: 8,
-    alignItems: "flex-start",
-    marginBottom: 12,
+  metaList: {
+    gap: 4,
+    marginBottom: 8,
   },
-  metaChip: {
-    maxWidth: "100%",
+  metaRow: {
     flexDirection: "row",
     alignItems: "center",
-    columnGap: 6,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    borderRadius: 100,
-    borderWidth: StyleSheet.hairlineWidth,
+    gap: 6,
   },
-  metaChipText: {
-    fontSize: 11,
+  metaRowPrimaryText: {
+    fontSize: 12,
     fontWeight: "600",
     flexShrink: 1,
   },
-  metaChipTextSecondary: {
+  metaRowSecondaryText: {
     fontSize: 11,
     fontWeight: "500",
     flexShrink: 1,
+    opacity: 0.95,
   },
   priceContainer: {
     gap: 4,
     marginTop: "auto",
-    paddingTop: 12,
+    paddingTop: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   priceLabelRow: {
@@ -483,14 +477,14 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   price: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "800",
     letterSpacing: -0.5,
   },
   // See All Card styles
   seeAllCard: {
-    width: 120,
-    borderRadius: 20,
+    width: 112,
+    borderRadius: 18,
     overflow: "hidden",
     borderWidth: 0,
     shadowColor: "#000",
@@ -500,20 +494,20 @@ const styles = StyleSheet.create({
     elevation: 4,
     alignItems: "center",
     justifyContent: "center",
-    padding: 16,
-    height: 200,
-    marginRight: 16,
+    padding: 14,
+    height: 172,
+    marginRight: 12,
   },
   seeAllIconCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 12,
+    marginBottom: 10,
   },
   seeAllText: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "700",
     marginBottom: 4,
   },

@@ -90,6 +90,7 @@ ALTER TABLE admin_audit_logs ENABLE ROW LEVEL SECURITY;
 -- =============================================================================
 
 -- Owners and collaborators can view sales for their dining spots
+DROP POLICY IF EXISTS "Owners can view sales transactions" ON sales_transactions;
 CREATE POLICY "Owners can view sales transactions" ON sales_transactions
 FOR SELECT USING (
     auth.uid() IS NOT NULL
@@ -112,6 +113,7 @@ FOR SELECT USING (
 );
 
 -- Owners and collaborators can insert sales
+DROP POLICY IF EXISTS "Owners can insert sales transactions" ON sales_transactions;
 CREATE POLICY "Owners can insert sales transactions" ON sales_transactions
 FOR INSERT WITH CHECK (
     auth.uid() IS NOT NULL
@@ -134,6 +136,7 @@ FOR INSERT WITH CHECK (
 );
 
 -- Owners can delete their sales
+DROP POLICY IF EXISTS "Owners can delete sales transactions" ON sales_transactions;
 CREATE POLICY "Owners can delete sales transactions" ON sales_transactions
 FOR DELETE USING (
     auth.uid() IS NOT NULL
@@ -154,6 +157,7 @@ FOR DELETE USING (
 -- =============================================================================
 
 -- Users can view transaction items if they can view the parent transaction
+DROP POLICY IF EXISTS "Owners can view transaction items" ON transaction_items;
 CREATE POLICY "Owners can view transaction items" ON transaction_items
 FOR SELECT USING (
     auth.uid() IS NOT NULL
@@ -177,6 +181,7 @@ FOR SELECT USING (
 );
 
 -- Users can insert transaction items if they can insert into the parent transaction
+DROP POLICY IF EXISTS "Owners can insert transaction items" ON transaction_items;
 CREATE POLICY "Owners can insert transaction items" ON transaction_items
 FOR INSERT WITH CHECK (
     auth.uid() IS NOT NULL
@@ -204,12 +209,14 @@ FOR INSERT WITH CHECK (
 -- =============================================================================
 
 -- Only admins can view audit logs
+DROP POLICY IF EXISTS "Admins can view audit logs" ON admin_audit_logs;
 CREATE POLICY "Admins can view audit logs" ON admin_audit_logs
 FOR SELECT USING (
     EXISTS (SELECT 1 FROM admin_users WHERE user_id = auth.uid())
 );
 
 -- Only admins can insert audit logs
+DROP POLICY IF EXISTS "Admins can insert audit logs" ON admin_audit_logs;
 CREATE POLICY "Admins can insert audit logs" ON admin_audit_logs
 FOR INSERT WITH CHECK (
     EXISTS (SELECT 1 FROM admin_users WHERE user_id = auth.uid())

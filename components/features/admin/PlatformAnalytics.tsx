@@ -9,7 +9,7 @@ import {
   PlatformSalesOverview,
   TopPerformingSpot,
 } from "@/services/adminService";
-import { useDomainRealtime } from "@/hooks/useDomainRealtime";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
@@ -106,6 +106,14 @@ export default function PlatformAnalytics() {
   const [topSpots, setTopSpots] = useState<TopPerformingSpot[]>([]);
   const [growthData, setGrowthData] = useState<PlatformGrowthData[]>([]);
 
+  const realtimeSubscriptions = useMemo(
+    () => [
+      { table: "sales_transactions", channelName: "sales_transactions_changes" },
+      { table: "dining_spots", channelName: "dining_spots_changes" },
+    ],
+    [],
+  );
+
   const loadData = useCallback(async () => {
     try {
       const { start, end } = getDateRange(dateRange);
@@ -131,16 +139,16 @@ export default function PlatformAnalytics() {
     loadData();
   }, [loadData]);
 
-  useDomainRealtime({
-    domain: "sales",
-    subscriptions: [{ table: "sales_transactions" }],
+  useRealtimeRefresh({
+    tables: [],
+    subscriptions: realtimeSubscriptions,
     onRefresh: () => {
       logger.log(
-        "[PlatformAnalytics] Real-time sales update detected, reloading data...",
+        "[PlatformAnalytics] Real-time update detected, reloading data...",
       );
-      loadData();
+      return loadData();
     },
-    bufferMs: 300,
+    debounceMs: 300,
   });
 
   const handleRefresh = () => {

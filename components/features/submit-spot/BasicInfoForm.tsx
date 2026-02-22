@@ -41,7 +41,7 @@ export function BasicInfoForm({
         name="name"
         render={({ field: { onChange, value } }) => (
           <ThemedInput
-            label="Store/Eatery Name *"
+            label="Store/Stall Name *"
             placeholder="Enter your store name"
             value={value}
             onChangeText={onChange}

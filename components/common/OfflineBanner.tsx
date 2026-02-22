@@ -1,18 +1,21 @@
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { trackQualitySignal } from "@/services/qualityTelemetryService";
 import {
     isOnline,
     subscribeToNetworkChanges,
 } from "@/services/networkDetector";
 import { getPendingOperationsCount, subscribeSyncStatus } from "@/services/networkSyncManager";
 import { Ionicons } from "@expo/vector-icons";
+import { usePathname } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Animated,
-    StyleSheet,
-    Text,
-        View,
+  ActivityIndicator,
+  Animated,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 interface OfflineBannerProps {
@@ -27,12 +30,15 @@ export default function OfflineBanner({
   showSyncStatus = true,
 }: OfflineBannerProps) {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
+  const pathname = usePathname();
   const [isOffline, setIsOffline] = useState(!isOnline());
   const [isDismissed, setIsDismissed] = useState(false);
-  const [slideAnim] = useState(new Animated.Value(-60));
+  const [slideAnim] = useState(new Animated.Value(-120));
   const [pendingCount, setPendingCount] = useState(0);
   const [conflictCount, setConflictCount] = useState(0);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [shownAt, setShownAt] = useState<number | null>(null);
 
   useEffect(() => {
     // Subscribe to network changes
@@ -73,11 +79,22 @@ export default function OfflineBanner({
   useEffect(() => {
     const shouldShow = (isOffline || conflictCount > 0) && !isDismissed;
     Animated.timing(slideAnim, {
-      toValue: shouldShow ? 0 : -60,
+      toValue: shouldShow ? 0 : -120,
       duration: 300,
       useNativeDriver: true,
     }).start();
   }, [isOffline, conflictCount, isDismissed, slideAnim]);
+
+  useEffect(() => {
+    const shouldShow = (isOffline || conflictCount > 0) && !isDismissed;
+    if (shouldShow && shownAt === null) {
+      setShownAt(Date.now());
+      return;
+    }
+    if (!shouldShow && shownAt !== null) {
+      setShownAt(null);
+    }
+  }, [conflictCount, isDismissed, isOffline, shownAt]);
 
   useEffect(() => {
     if (conflictCount > 0) {
@@ -104,6 +121,25 @@ export default function OfflineBanner({
     return "You're offline. Showing cached data.";
   };
 
+  const canDismiss = dismissible && !isSyncing;
+
+  const handleDismiss = () => {
+    if (shownAt && Date.now() - shownAt <= 2_000) {
+      void trackQualitySignal({
+        type: "offline_banner_collision",
+        metadata: {
+          screen: pathname,
+          pendingCount,
+          conflictCount,
+          dismissedAfterMs: Date.now() - shownAt,
+        },
+        dedupeKey: `${pathname}:quick-dismiss`,
+        throttleMs: 90_000,
+      });
+    }
+    setIsDismissed(true);
+  };
+
   return (
     <Animated.View
       style={[
@@ -115,6 +151,8 @@ export default function OfflineBanner({
               : isSyncing
                 ? theme.colors.info || "#3B82F6"
                 : theme.colors.warning || "#F59E0B",
+          paddingTop: Math.max(insets.top + 6, 10),
+          paddingBottom: 10,
           transform: [{ translateY: slideAnim }],
         },
       ]}
@@ -131,17 +169,19 @@ export default function OfflineBanner({
             color="#FFFFFF" 
           />
         )}
-        <Text style={styles.text}>{getMessage()}</Text>
+        <Text style={styles.text} numberOfLines={2}>
+          {getMessage()}
+        </Text>
       </View>
-      {dismissible && !isSyncing && (
+      {canDismiss ? (
         <SimplePressable
-          onPress={() => setIsDismissed(true)}
+          onPress={handleDismiss}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           style={styles.dismissButton}
         >
           <Ionicons name="close" size={18} color="#FFFFFF" />
         </SimplePressable>
-      )}
+      ) : null}
     </Animated.View>
   );
 }
@@ -157,7 +197,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 16,
-    paddingVertical: 10,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.2,

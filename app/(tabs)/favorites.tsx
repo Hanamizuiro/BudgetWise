@@ -1,10 +1,7 @@
-import EmptyState from "@/components/common/EmptyState";
+import EmptyStateView from "@/components/common/EmptyState";
 import OptimizedImage from "@/components/common/OptimizedImage";
 import { RestaurantCardSkeleton } from "@/components/common/SkeletonLoader";
 import SwipeableRow, { SwipeAction } from "@/components/common/SwipeableRow";
-import OfflineIndicator, {
-    OfflineChip,
-} from "@/components/features/offline/OfflineIndicator";
 import RestaurantDetailScreen from "@/components/features/restaurant/RestaurantDetailScreen";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useFavorites } from "@/contexts/FavoritesContext";
@@ -286,7 +283,7 @@ const FavoritesScreen: React.FC = () => {
   };
 
   const renderEmptyState = () => (
-    <EmptyState
+    <EmptyStateView
       icon={isOnline ? "heart-outline" : "cloud-offline-outline"}
       variant={isOnline ? "empty" : "offline"}
       title={isOnline ? "No Favorites Yet" : "Favorites Offline"}
@@ -361,7 +358,6 @@ const FavoritesScreen: React.FC = () => {
             <Text style={[styles.headerTitle, { color: theme.colors.text }]}>
               My Favorites
             </Text>
-            {!isOnline && <OfflineChip />}
           </View>
           <Text
             style={[
@@ -439,8 +435,6 @@ const FavoritesScreen: React.FC = () => {
         ) : null}
       </Modal>
 
-      {/* Offline/Sync Indicator */}
-      <OfflineIndicator position="bottom" edgeOffset={90} />
     </View>
   );
 };

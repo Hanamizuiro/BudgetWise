@@ -162,7 +162,9 @@ export default function SalesHistoryScreen() {
         setSalesHistory(history);
       } else {
         // Owner mode: first try to load owned restaurants directly
-        const ownedRestaurants = await getOwnedRestaurants(true, true);
+        const ownedRestaurants = await getOwnedRestaurants(true, true, {
+          forceRefresh: true,
+        });
 
         if (ownedRestaurants.length > 0) {
           const selectedRestaurant = ownedRestaurants[0];
@@ -1010,7 +1012,7 @@ export default function SalesHistoryScreen() {
                             {transaction.itemsCount !== 1 ? "s" : ""} •{" "}
                             {new Date(transaction.soldAt).toLocaleTimeString(
                               "en-PH",
-                              { hour: "2-digit", minute: "2-digit" },
+                              { hour: "2-digit", minute: "2-digit", hour12: true },
                             )}
                           </ThemedText>
                           <View style={styles.transactionItems}>

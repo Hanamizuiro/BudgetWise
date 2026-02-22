@@ -28,13 +28,15 @@ export default function DashboardTabScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [hasOwnedSpots, setHasOwnedSpots] = useState(false);
 
-  const checkOwnership = useCallback(async () => {
+  const checkOwnership = useCallback(async (forceRefresh = false) => {
     if (!user) {
       setIsLoading(false);
       return;
     }
     try {
-      const ownedRestaurants = await getOwnedRestaurants(true, true);
+      const ownedRestaurants = await getOwnedRestaurants(true, true, {
+        forceRefresh,
+      });
       setHasOwnedSpots(ownedRestaurants && ownedRestaurants.length > 0);
     } catch (error) {
       logger.error("[Dashboard] Failed to check restaurant ownership:", error);
@@ -50,7 +52,7 @@ export default function DashboardTabScreen() {
   useRealtimeRefresh({
     tables: ["dining_spots", "restaurant_collaborators"],
     enabled: !!user,
-    onRefresh: checkOwnership,
+    onRefresh: () => checkOwnership(true),
   });
 
   if (isLoading) {

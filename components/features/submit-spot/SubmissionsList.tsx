@@ -57,10 +57,7 @@ export function SubmissionsList({
       {submissions.map((submission) => (
         <View
           key={submission.id}
-          style={[
-            styles.submissionCard,
-            { backgroundColor: colors.surface },
-          ]}
+          style={[styles.submissionCard, { backgroundColor: colors.surface }]}
         >
           <View style={styles.submissionHeader}>
             <View style={styles.submissionInfo}>
@@ -81,7 +78,11 @@ export function SubmissionsList({
               ]}
             >
               <Ionicons
-                name={getStatusIcon(submission.submission_status) as keyof typeof Ionicons.glyphMap}
+                name={
+                  getStatusIcon(
+                    submission.submission_status,
+                  ) as keyof typeof Ionicons.glyphMap
+                }
                 size={16}
                 color={getStatusColor(submission.submission_status)}
               />
@@ -93,9 +94,7 @@ export function SubmissionsList({
                   },
                 ]}
               >
-                {submission.submission_status
-                  .replace("_", " ")
-                  .toUpperCase()}
+                {submission.submission_status.replace("_", " ").toUpperCase()}
               </Text>
             </View>
           </View>
@@ -119,26 +118,17 @@ export function SubmissionsList({
                 { backgroundColor: colors.errorBackground },
               ]}
             >
-              <ThemedText
-                variant="small"
-                style={{ color: colors.error }}
-              >
-                <ThemedText weight="semiBold">
-                  Rejection Reason:{" "}
-                </ThemedText>
+              <ThemedText variant="small" style={{ color: colors.error }}>
+                <ThemedText weight="semiBold">Rejection Reason: </ThemedText>
                 {submission.rejection_reason}
               </ThemedText>
             </View>
           ) : null}
           <View
-            style={[
-              styles.submissionFooter,
-              { borderTopColor: colors.border },
-            ]}
+            style={[styles.submissionFooter, { borderTopColor: colors.border }]}
           >
             <ThemedText variant="small" color="secondary">
-              Submitted{" "}
-              {new Date(submission.created_at).toLocaleDateString()}
+              Submitted {new Date(submission.created_at).toLocaleDateString()}
             </ThemedText>
           </View>
         </View>
@@ -154,7 +144,9 @@ export function SubmissionsList({
             size={20}
             color={colors.textInverse}
           />
-          <Text style={[styles.resubmitButtonText, { color: colors.textInverse }]}>
+          <Text
+            style={[styles.resubmitButtonText, { color: colors.textInverse }]}
+          >
             Submit New Application
           </Text>
         </SimplePressable>
@@ -170,12 +162,8 @@ export function SubmissionsList({
             size={24}
             color={colors.textSecondary}
           />
-          <ThemedText
-            variant="body"
-            color="secondary"
-            style={styles.infoText}
-          >
-            You can only submit one eatery. Thank you for contributing!
+          <ThemedText variant="body" color="secondary" style={styles.infoText}>
+            You can only submit one stall. Thank you for contributing!
           </ThemedText>
         </View>
       )}

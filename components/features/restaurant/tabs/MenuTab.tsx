@@ -20,6 +20,7 @@ import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { menuItemLabel } from "@/utils/accessibility";
 import { logger } from "@/utils/logger";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
+import { formatPickupTimeTo12Hour } from "@/utils/pickupDateTime";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
 import { Picker } from "@react-native-picker/picker";
@@ -68,16 +69,6 @@ const formatPickupTime = (date: Date) => {
   const hour = `${date.getHours()}`.padStart(2, "0");
   const minute = `${date.getMinutes()}`.padStart(2, "0");
   return `${hour}:${minute}`;
-};
-
-const formatPickupTimeDisplay = (time24: string) => {
-  const match = time24.match(/^(\d{1,2}):(\d{2})$/);
-  if (!match) return time24;
-  const rawHour = Number(match[1]);
-  const minute = match[2];
-  const meridiem = rawHour >= 12 ? "PM" : "AM";
-  const hour12 = rawHour % 12 || 12;
-  return `${hour12}:${minute} ${meridiem}`;
 };
 
 const getRoundedPickupDateTime = (now: Date) => {
@@ -686,6 +677,7 @@ export default function MenuTab({
               delayIndex={itemIndex}
               style={[
                 styles.menuItem,
+                hasVariants && styles.menuItemWithVariants,
                 {
                   backgroundColor: showPickupActions ? kioskPalette.card : theme.colors.surface,
                   borderColor: showPickupActions ? kioskPalette.cardBorder : "rgba(0,0,0,0.03)",
@@ -782,6 +774,9 @@ export default function MenuTab({
                 <View style={styles.variantOptionsGrid}>
                   {variants.map((variant) => {
                     const isSelected = selectedVariants[item.id] === variant.id;
+                    const variantLabel = variant.size_value
+                      ? `${variant.name} (${variant.size_value})`
+                      : variant.name;
                     return (
                       <SimplePressable
                         key={variant.id}
@@ -814,10 +809,10 @@ export default function MenuTab({
                                 : theme.colors.text,
                             },
                           ]}
-                          numberOfLines={isCompactScreen ? 2 : 1}
+                          numberOfLines={1}
+                          ellipsizeMode="tail"
                         >
-                          {variant.name}
-                          {variant.size_value ? ` (${variant.size_value})` : ""}
+                          {variantLabel}
                         </Text>
                         <Text
                           style={[
@@ -1190,7 +1185,7 @@ export default function MenuTab({
                     {pickupTimeOptions.map((timeOption) => (
                       <Picker.Item
                         key={timeOption}
-                        label={formatPickupTimeDisplay(timeOption)}
+                        label={formatPickupTimeTo12Hour(timeOption)}
                         value={timeOption}
                       />
                     ))}
@@ -1219,7 +1214,8 @@ export default function MenuTab({
                   {cartItemsCount} items • ₱{cartTotal.toFixed(0)}
                 </Text>
                 <Text style={[styles.kioskConfirmMeta, { color: theme.colors.textSecondary }]}>
-                  {pickupDate || "--"} at {pickupTime ? formatPickupTimeDisplay(pickupTime) : "--"}
+                  {pickupDate || "--"} at{" "}
+                  {pickupTime ? formatPickupTimeTo12Hour(pickupTime) : "--"}
                 </Text>
                 {pickupNotes ? (
                   <Text style={[styles.kioskConfirmMeta, { color: theme.colors.textSecondary }]}>
@@ -1362,6 +1358,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(0,0,0,0.03)",
   },
+  menuItemWithVariants: {
+    paddingVertical: 13,
+  },
   itemHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -1457,7 +1456,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   viewDetailsLink: {
-    marginTop: 14,
+    marginTop: 10,
     flexDirection: "row",
     alignItems: "center",
     alignSelf: "flex-start",
@@ -1468,55 +1467,60 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   variantSelector: {
-    marginTop: 14,
-    paddingTop: 14,
+    marginTop: 10,
+    paddingTop: 10,
     borderTopWidth: 1,
     borderTopColor: "rgba(0,0,0,0.05)",
   },
   variantLabel: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "600",
-    marginBottom: 8,
+    marginBottom: 6,
     textTransform: "uppercase",
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
   },
   variantOptionsGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "stretch",
-    gap: 8,
+    gap: 6,
   },
   variantOption: {
-    flexBasis: "30%",
-    flexGrow: 1,
+    flexBasis: "48%",
+    flexGrow: 0,
     flexShrink: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
     borderWidth: 1,
-    minWidth: 96,
+    minWidth: 108,
+    minHeight: 44,
+    flexDirection: "row",
     alignItems: "center",
-    minHeight: 56,
+    justifyContent: "space-between",
+    gap: 8,
   },
   variantOptionCompact: {
-    flexBasis: "48%",
+    flexBasis: "100%",
     minWidth: 0,
     paddingHorizontal: 10,
   },
   variantOptionText: {
-    fontSize: 13,
-    fontWeight: "600",
-    marginBottom: 2,
-    textAlign: "center",
-    lineHeight: 16,
-  },
-  variantOptionTextCompact: {
+    flex: 1,
     fontSize: 12,
+    fontWeight: "600",
+    marginBottom: 0,
+    textAlign: "left",
     lineHeight: 15,
   },
+  variantOptionTextCompact: {
+    fontSize: 11.5,
+    lineHeight: 14,
+  },
   variantPrice: {
-    fontSize: 12,
-    fontWeight: "500",
+    fontSize: 12.5,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
   },
   cartRow: {
     marginTop: 10,

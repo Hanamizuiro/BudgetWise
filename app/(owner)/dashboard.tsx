@@ -8,6 +8,7 @@ import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useDomainRealtime } from "@/hooks/useDomainRealtime";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { deleteDiningSpot } from "@/services/adminService";
 import {
   Collaborator,
@@ -39,6 +40,7 @@ import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import BottomSheet, {
   BottomSheetBackdrop,
   type BottomSheetBackdropProps,
@@ -76,6 +78,8 @@ type RestaurantStats = {
 
 // Extended type for admin mode that can hold either SpotSubmission or DiningSpot
 type RestaurantData = SpotSubmission | DiningSpot;
+const getManagedRestaurantsCacheKey = (userId: string) =>
+  `owner_dashboard_manageable_restaurants_v1:${userId}`;
 
 export default function OwnerDashboardScreen() {
   const { user } = useAuth();
@@ -291,7 +295,9 @@ export default function OwnerDashboardScreen() {
     try {
       // Admin mode: load all restaurants
       if (isAdminMode) {
-        const allRestaurants = await getOwnedRestaurants(false); // false = admin sees all
+        const allRestaurants = await getOwnedRestaurants(false, false, {
+          forceRefresh: true,
+        }); // false = admin sees all
         setRestaurants(allRestaurants);
         // Don't auto-select in admin mode - let them choose
         setIsLoading(false);
@@ -301,8 +307,37 @@ export default function OwnerDashboardScreen() {
 
       if (!isOnline()) {
         const cachedSpots = await getCachedDiningSpotsOffline();
+        let manageableSpotIds = new Set<string>();
+        try {
+          const cachedManageableRaw = await AsyncStorage.getItem(
+            getManagedRestaurantsCacheKey(user.id),
+          );
+          if (cachedManageableRaw) {
+            const cachedManageable = JSON.parse(cachedManageableRaw) as {
+              id?: string;
+            }[];
+            manageableSpotIds = new Set(
+              cachedManageable
+                .map((spot) => spot.id)
+                .filter(
+                  (id): id is string =>
+                    typeof id === "string" && id.trim().length > 0,
+                ),
+            );
+          }
+        } catch (cacheError) {
+          logger.warn(
+            "[OwnerDashboard] Failed reading offline manageable-stalls cache:",
+            cacheError,
+          );
+        }
+
         const ownedFromCache =
-          cachedSpots?.filter((spot) => spot.owner_id === user.id) || [];
+          cachedSpots?.filter(
+            (spot) =>
+              spot.owner_id === user.id ||
+              manageableSpotIds.has(spot.id),
+          ) || [];
 
         setRestaurants(ownedFromCache);
         if (ownedFromCache.length > 0) {
@@ -323,7 +358,18 @@ export default function OwnerDashboardScreen() {
       }
 
       // Owner mode: include both owned and collaborator stores.
-      const ownedRestaurants = await getOwnedRestaurants(true, true);
+      const ownedRestaurants = await getOwnedRestaurants(true, true, {
+        forceRefresh: true,
+      });
+      void AsyncStorage.setItem(
+        getManagedRestaurantsCacheKey(user.id),
+        JSON.stringify(ownedRestaurants),
+      ).catch((cacheError) =>
+        logger.warn(
+          "[OwnerDashboard] Failed writing manageable-stalls cache:",
+          cacheError,
+        ),
+      );
 
       if (ownedRestaurants.length > 0) {
         const currentSelectedId = getRestaurantId(selectedRestaurant);
@@ -390,6 +436,25 @@ export default function OwnerDashboardScreen() {
   useEffect(() => {
     loadRestaurants();
   }, [loadRestaurants]);
+
+  const restaurantRealtimeSubscriptions = useMemo(() => {
+    if (!user?.id) return [];
+    if (isAdminMode) {
+      return [{ table: "dining_spots" }];
+    }
+    return [
+      { table: "dining_spots", filter: `owner_id=eq.${user.id}` },
+      { table: "restaurant_collaborators", filter: `user_id=eq.${user.id}` },
+    ];
+  }, [isAdminMode, user?.id]);
+
+  useRealtimeRefresh({
+    tables: [],
+    enabled: restaurantRealtimeSubscriptions.length > 0,
+    subscriptions: restaurantRealtimeSubscriptions,
+    debounceMs: 280,
+    onRefresh: () => loadRestaurants(),
+  });
 
   const handleToggleVisibility = async () => {
     if (!canManageStallOperations) {
@@ -647,7 +712,7 @@ export default function OwnerDashboardScreen() {
   };
 
   const generatePriceHistoryPdfHtml = (): string => {
-    const eateryName = selectedRestaurant?.name || "Eatery";
+    const eateryName = selectedRestaurant?.name || "Stall";
     const currentDate = new Date().toLocaleDateString("en-PH", {
       weekday: "long",
       year: "numeric",
@@ -1722,11 +1787,7 @@ export default function OwnerDashboardScreen() {
           <SimplePressable
             style={[
               styles.actionCard,
-              styles.actionCardPickup,
-              {
-                backgroundColor: theme.isDark ? "#132018" : "#F3FAF5",
-                borderColor: theme.isDark ? "#2E7D32" : "#B9E2C3",
-              },
+              { backgroundColor: colors.surface },
             ]}
             onPress={() => {
               const restaurantId = getRestaurantId(selectedRestaurant);
@@ -1743,8 +1804,7 @@ export default function OwnerDashboardScreen() {
             <View
               style={[
                 styles.actionIconContainer,
-                styles.actionIconContainerPickup,
-                { backgroundColor: theme.isDark ? "#1F3A26" : "#E7F6EC" },
+                { backgroundColor: "#E8F5E9" },
               ]}
             >
               <Ionicons name="bag-check-outline" size={28} color="#2E7D32" />
@@ -1764,24 +1824,17 @@ export default function OwnerDashboardScreen() {
             <ThemedText
               variant="body"
               weight="semiBold"
-              style={[styles.actionTitle, styles.actionTitlePickup]}
+              style={styles.actionTitle}
             >
               Pickup Queue
             </ThemedText>
             <ThemedText
               variant="small"
-              style={[styles.actionSubtitle, styles.actionSubtitlePickup]}
+              color="secondary"
+              style={styles.actionSubtitle}
             >
               Accept, deny, and complete quickly
             </ThemedText>
-            {pendingPickupCount > 0 ? (
-              <View style={styles.pickupInlineChip}>
-                <Ionicons name="notifications-outline" size={12} color="#2E7D32" />
-                <Text style={styles.pickupInlineChipText}>
-                  {pendingPickupCount} pending now
-                </Text>
-              </View>
-            ) : null}
           </SimplePressable>
 
           <SimplePressable
@@ -2373,14 +2426,6 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 2,
   },
-  actionCardPickup: {
-    borderWidth: 1,
-    shadowColor: "#2E7D32",
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.16,
-    shadowRadius: 12,
-    elevation: 3,
-  },
   actionIconContainer: {
     width: 60,
     height: 60,
@@ -2389,10 +2434,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginBottom: 14,
     position: "relative",
-  },
-  actionIconContainerPickup: {
-    borderWidth: 1,
-    borderColor: "rgba(46,125,50,0.25)",
   },
   actionBadge: {
     position: "absolute",
@@ -2414,31 +2455,6 @@ const styles = StyleSheet.create({
   },
   actionTitle: { textAlign: "center", marginBottom: 6 },
   actionSubtitle: { textAlign: "center", opacity: 0.7 },
-  actionTitlePickup: {
-    color: "#1D5F2F",
-    fontWeight: "800",
-  },
-  actionSubtitlePickup: {
-    color: "#2E7D32",
-    opacity: 0.85,
-  },
-  pickupInlineChip: {
-    marginTop: 8,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: "rgba(46,125,50,0.25)",
-    backgroundColor: "rgba(46,125,50,0.08)",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  pickupInlineChipText: {
-    fontSize: 11,
-    color: "#2E7D32",
-    fontWeight: "700",
-  },
   statsRow: {
     flexDirection: "row",
     alignItems: "center",

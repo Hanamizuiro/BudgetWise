@@ -18,61 +18,35 @@ export function EmptySubmissionsState({
   return (
     <>
       <SimplePressable
-        style={[
-          styles.newSpotButton,
-          { backgroundColor: colors.primary },
-        ]}
+        style={[styles.newSpotButton, { backgroundColor: colors.primary }]}
         onPress={onSubmitNew}
       >
         <View style={styles.newSpotButtonIcon}>
-          <Ionicons
-            name="add"
-            size={28}
-            color={colors.textInverse}
-          />
+          <Ionicons name="add" size={28} color={colors.textInverse} />
         </View>
         <View style={styles.newSpotButtonContent}>
           <Text
-            style={[
-              styles.newSpotButtonText,
-              { color: colors.textInverse },
-            ]}
+            style={[styles.newSpotButtonText, { color: colors.textInverse }]}
           >
-            Submit Your Eatery
+            Submit Your Stall
           </Text>
           <Text style={styles.newSpotButtonSubtext}>
             Add your store to the app
           </Text>
         </View>
-        <Ionicons
-          name="chevron-forward"
-          size={24}
-          color={colors.textInverse}
-        />
+        <Ionicons name="chevron-forward" size={24} color={colors.textInverse} />
       </SimplePressable>
 
-      <View
-        style={[styles.stepsCard, { backgroundColor: colors.surface }]}
-      >
-        <ThemedText
-          variant="body"
-          weight="bold"
-          style={styles.stepsTitle}
-        >
+      <View style={[styles.stepsCard, { backgroundColor: colors.surface }]}>
+        <ThemedText variant="body" weight="bold" style={styles.stepsTitle}>
           How it works
         </ThemedText>
         <View style={styles.stepItem}>
           <View
-            style={[
-              styles.stepNumber,
-              { backgroundColor: colors.primary },
-            ]}
+            style={[styles.stepNumber, { backgroundColor: colors.primary }]}
           >
             <Text
-              style={[
-                styles.stepNumberText,
-                { color: colors.textInverse },
-              ]}
+              style={[styles.stepNumberText, { color: colors.textInverse }]}
             >
               1
             </Text>
@@ -82,28 +56,19 @@ export function EmptySubmissionsState({
               Fill out the form
             </ThemedText>
             <ThemedText variant="small" color="secondary">
-              Provide your eatery details and location
+              Provide your stall details and location
             </ThemedText>
           </View>
         </View>
         <View
-          style={[
-            styles.stepDivider,
-            { backgroundColor: colors.border },
-          ]}
+          style={[styles.stepDivider, { backgroundColor: colors.border }]}
         />
         <View style={styles.stepItem}>
           <View
-            style={[
-              styles.stepNumber,
-              { backgroundColor: colors.primary },
-            ]}
+            style={[styles.stepNumber, { backgroundColor: colors.primary }]}
           >
             <Text
-              style={[
-                styles.stepNumberText,
-                { color: colors.textInverse },
-              ]}
+              style={[styles.stepNumberText, { color: colors.textInverse }]}
             >
               2
             </Text>
@@ -118,23 +83,14 @@ export function EmptySubmissionsState({
           </View>
         </View>
         <View
-          style={[
-            styles.stepDivider,
-            { backgroundColor: colors.border },
-          ]}
+          style={[styles.stepDivider, { backgroundColor: colors.border }]}
         />
         <View style={styles.stepItem}>
           <View
-            style={[
-              styles.stepNumber,
-              { backgroundColor: colors.primary },
-            ]}
+            style={[styles.stepNumber, { backgroundColor: colors.primary }]}
           >
             <Text
-              style={[
-                styles.stepNumberText,
-                { color: colors.textInverse },
-              ]}
+              style={[styles.stepNumberText, { color: colors.textInverse }]}
             >
               3
             </Text>
@@ -144,15 +100,13 @@ export function EmptySubmissionsState({
               Go live!
             </ThemedText>
             <ThemedText variant="small" color="secondary">
-              Your eatery appears on the map
+              Your stall appears on the map
             </ThemedText>
           </View>
         </View>
       </View>
 
-      <View
-        style={[styles.emptyCard, { backgroundColor: colors.surface }]}
-      >
+      <View style={[styles.emptyCard, { backgroundColor: colors.surface }]}>
         <View
           style={[
             styles.emptyIconCircle,
@@ -165,19 +119,11 @@ export function EmptySubmissionsState({
             color={colors.primary}
           />
         </View>
-        <ThemedText
-          variant="body"
-          weight="semiBold"
-          style={styles.emptyTitle}
-        >
+        <ThemedText variant="body" weight="semiBold" style={styles.emptyTitle}>
           No submission yet
         </ThemedText>
-        <ThemedText
-          variant="small"
-          color="secondary"
-          style={styles.emptyText}
-        >
-          Click the button above to submit your eatery and start reaching
+        <ThemedText variant="small" color="secondary" style={styles.emptyText}>
+          Click the button above to submit your stall and start reaching
           students!
         </ThemedText>
       </View>

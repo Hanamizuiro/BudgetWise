@@ -1,4 +1,5 @@
 import type { Session, User } from "@supabase/supabase-js";
+import Constants from "expo-constants";
 import * as WebBrowser from "expo-web-browser";
 import { Platform } from "react-native";
 import { TIMING } from "../constants/config";
@@ -6,7 +7,7 @@ import { isSessionValid, withTimeout } from "../utils/async";
 import { logger } from "../utils/logger";
 import { signInWithGoogleNative, signOutFromGoogle } from "./googleSignIn";
 import { clearAllCaches } from "./offlineCache";
-import { secureRemove, secureSet } from "./secureStorage";
+import { SecureStorageAdapter, secureRemove, secureSet } from "./secureStorage";
 import { supabase } from "./supabase";
 
 WebBrowser.maybeCompleteAuthSession();
@@ -430,17 +431,26 @@ export async function signOut(): Promise<{ error: Error | null }> {
  */
 export async function getCurrentSession(): Promise<Session | null> {
   try {
-    // Add timeout to prevent infinite hang on stale sessions
-    const { data, error } = await withTimeout(
-      supabase.auth.getSession(),
-      TIMING.API_TIMEOUT,
-      "Session fetch timed out",
-    );
+    let { data, error } = await safeGetSession();
+
+    if (error && isAuthJsonParseError(error)) {
+      logger.warn(
+        "[Auth] Corrupt persisted session detected, clearing auth storage and retrying...",
+        error,
+      );
+      await clearCorruptAuthStorage();
+      const retry = await safeGetSession();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       logger.error("[Auth] Error getting session:", error);
-      // Clear potentially corrupt session
-      await supabase.auth.signOut({ scope: "local" });
+      try {
+        await supabase.auth.signOut({ scope: "local" });
+      } catch (signOutErr) {
+        logger.warn("[Auth] Local signOut failed after session error:", signOutErr);
+      }
       return null;
     }
 
@@ -478,6 +488,15 @@ export async function getCurrentSession(): Promise<Session | null> {
     return data.session;
   } catch (err) {
     logger.error("[Auth] Error getting session:", err);
+
+    if (isAuthJsonParseError(err)) {
+      try {
+        await clearCorruptAuthStorage();
+      } catch (clearErr) {
+        logger.error("[Auth] Failed to clear corrupt auth storage:", clearErr);
+      }
+    }
+
     // Clear potentially corrupt session on timeout or error
     try {
       await supabase.auth.signOut({ scope: "local" });
@@ -536,6 +555,75 @@ async function refreshSessionWithRetry(
   }
 
   return null;
+}
+
+function getSupabaseProjectRef(): string | null {
+  try {
+    const rawUrl =
+      Constants.expoConfig?.extra?.EXPO_PUBLIC_SUPABASE_URL || "";
+    if (!rawUrl) return null;
+    const hostname = new URL(rawUrl).hostname;
+    const [projectRef] = hostname.split(".");
+    return projectRef || null;
+  } catch {
+    return null;
+  }
+}
+
+function getAuthStorageKeys(): string[] {
+  const keys = new Set<string>([
+    "supabase.auth.token",
+    "supabase-auth-token",
+  ]);
+
+  const projectRef = getSupabaseProjectRef();
+  if (projectRef) {
+    keys.add(`sb-${projectRef}-auth-token`);
+    keys.add(`sb-${projectRef}-auth-token-code-verifier`);
+  }
+
+  return Array.from(keys);
+}
+
+function isAuthJsonParseError(error: unknown): boolean {
+  const message =
+    error instanceof Error
+      ? `${error.name}: ${error.message}`
+      : typeof error === "string"
+        ? error
+        : JSON.stringify(error);
+
+  const normalized = message.toLowerCase();
+  return (
+    normalized.includes("json parse error") ||
+    normalized.includes("unexpected character") ||
+    normalized.includes("authunknownerror")
+  );
+}
+
+async function clearCorruptAuthStorage(): Promise<void> {
+  const keys = getAuthStorageKeys();
+  await Promise.all(keys.map((key) => SecureStorageAdapter.removeItem(key)));
+  logger.warn("[Auth] Cleared potentially corrupt auth storage keys:", keys);
+}
+
+async function safeGetSession(): Promise<{
+  data: { session: Session | null };
+  error: Error | null;
+}> {
+  try {
+    const { data, error } = await withTimeout(
+      supabase.auth.getSession(),
+      TIMING.API_TIMEOUT,
+      "Session fetch timed out",
+    );
+    return { data, error: error || null };
+  } catch (error) {
+    return {
+      data: { session: null },
+      error: error as Error,
+    };
+  }
 }
 
 /**

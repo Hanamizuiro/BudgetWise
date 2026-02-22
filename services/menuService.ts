@@ -13,6 +13,7 @@ import {
   getCachedMenuVariantsOffline,
 } from "./offlineCache";
 import { recordPriceChange } from "./priceHistoryService";
+import { invalidateDiningSpotCaches } from "./restaurantService";
 import { supabase } from "./supabase";
 
 // ============================================================================
@@ -34,12 +35,11 @@ export async function updateDiningSpotPriceRange(
       diningSpotId,
     );
 
-    // Get min and max prices from all menu items for this dining spot
-    const { data: priceData, error: priceError } = await supabase
+    // Get menu item IDs and base prices so we can combine item + variant prices.
+    const { data: menuItems, error: priceError } = await supabase
       .from("menu_items")
-      .select("price")
-      .eq("dining_spot_id", diningSpotId)
-      .gt("price", 0); // Only consider items with valid prices
+      .select("id, price")
+      .eq("dining_spot_id", diningSpotId);
 
     if (priceError) {
       logger.error("[Menu] Error fetching menu item prices:", priceError);
@@ -50,9 +50,39 @@ export async function updateDiningSpotPriceRange(
     let maxPrice: number | null = null;
     let priceRangeText: string | null = null;
 
-    if (priceData && priceData.length > 0) {
-      // Calculate min and max from menu items
-      const prices = priceData.map((item) => item.price);
+    const itemIds = (menuItems || [])
+      .map((item) => item.id)
+      .filter((id): id is string => typeof id === "string" && id.length > 0);
+    const basePrices = (menuItems || [])
+      .map((item) => item.price)
+      .filter(
+        (price): price is number =>
+          typeof price === "number" && Number.isFinite(price) && price > 0,
+      );
+
+    let variantPrices: number[] = [];
+    if (itemIds.length > 0) {
+      const { data: variants, error: variantsError } = await supabase
+        .from("menu_item_variants")
+        .select("price")
+        .in("menu_item_id", itemIds);
+
+      if (variantsError) {
+        logger.error("[Menu] Error fetching menu item variant prices:", variantsError);
+        throw variantsError;
+      }
+
+      variantPrices = (variants || [])
+        .map((variant) => variant.price)
+        .filter(
+          (price): price is number =>
+            typeof price === "number" && Number.isFinite(price) && price > 0,
+        );
+    }
+
+    const prices = [...basePrices, ...variantPrices];
+
+    if (prices.length > 0) {
       minPrice = Math.min(...prices);
       maxPrice = Math.max(...prices);
 
@@ -63,10 +93,12 @@ export async function updateDiningSpotPriceRange(
         priceRangeText = `₱${minPrice} - ₱${maxPrice}`;
       }
 
-      logger.log("[Menu] Calculated price range:", {
+      logger.log("[Menu] Calculated merged item/variant price range:", {
         minPrice,
         maxPrice,
         priceRangeText,
+        menuItemsCount: menuItems?.length || 0,
+        variantPricesCount: variantPrices.length,
       });
     } else {
       // No menu items with valid prices - reset to null
@@ -87,6 +119,8 @@ export async function updateDiningSpotPriceRange(
       logger.error("[Menu] Error updating dining spot prices:", updateError);
       throw updateError;
     }
+
+    invalidateDiningSpotCaches(diningSpotId, { clearPersistentCache: true });
 
     logger.log("[Menu] Dining spot price range updated successfully");
   } catch (error) {

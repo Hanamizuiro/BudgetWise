@@ -143,6 +143,7 @@ function NavigationPanel({
     return arrival.toLocaleTimeString([], {
       hour: "2-digit",
       minute: "2-digit",
+      hour12: true,
     });
   }, [estimatedTime]);
 

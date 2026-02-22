@@ -10,6 +10,7 @@ import {
   getTopSellers,
   TopSellerItem,
 } from "@/services/salesService";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
@@ -38,6 +39,10 @@ interface SalesAnalyticsProps {
   diningSpotId: string;
 }
 
+type LoadDataOptions = {
+  showLoader?: boolean;
+};
+
 export const SalesAnalytics: React.FC<SalesAnalyticsProps> = ({
   diningSpotId,
 }) => {
@@ -63,6 +68,20 @@ export const SalesAnalytics: React.FC<SalesAnalyticsProps> = ({
     [],
   );
 
+  const realtimeSubscriptions = useMemo(
+    () =>
+      diningSpotId
+        ? [
+            {
+              table: "sales_transactions",
+              channelName: "sales_transactions_changes",
+              filter: `dining_spot_id=eq.${diningSpotId}`,
+            },
+          ]
+        : [],
+    [diningSpotId],
+  );
+
   // Calculate previous period for comparison
   const previousPeriod = useMemo(() => {
     const daysDiff = Math.ceil(
@@ -77,39 +96,56 @@ export const SalesAnalytics: React.FC<SalesAnalyticsProps> = ({
   }, [dateRange]);
 
   // Load data
-  const loadData = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const [summaries, sellers] = await Promise.all([
-        getSalesByDateRange(
-          diningSpotId,
-          dateRange.start.toISOString().split("T")[0],
-          dateRange.end.toISOString().split("T")[0],
-        ),
-        getTopSellers(diningSpotId, 10),
-      ]);
-      setDailySummaries(summaries);
-      setTopSellers(sellers);
-
-      // Load comparison data if in comparison mode
-      if (comparisonMode) {
-        const prevData = await getSalesByDateRange(
-          diningSpotId,
-          previousPeriod.start.toISOString().split("T")[0],
-          previousPeriod.end.toISOString().split("T")[0],
-        );
-        setPreviousPeriodData(prevData);
+  const loadData = useCallback(
+    async ({ showLoader = true }: LoadDataOptions = {}) => {
+      if (showLoader) {
+        setIsLoading(true);
       }
-    } catch (error) {
-      logger.error("[SalesAnalytics] Error loading analytics:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [diningSpotId, dateRange, comparisonMode, previousPeriod]);
+      try {
+        const [summaries, sellers] = await Promise.all([
+          getSalesByDateRange(
+            diningSpotId,
+            dateRange.start.toISOString().split("T")[0],
+            dateRange.end.toISOString().split("T")[0],
+          ),
+          getTopSellers(diningSpotId, 10),
+        ]);
+        setDailySummaries(summaries);
+        setTopSellers(sellers);
+
+        // Load comparison data if in comparison mode
+        if (comparisonMode) {
+          const prevData = await getSalesByDateRange(
+            diningSpotId,
+            previousPeriod.start.toISOString().split("T")[0],
+            previousPeriod.end.toISOString().split("T")[0],
+          );
+          setPreviousPeriodData(prevData);
+        } else {
+          setPreviousPeriodData([]);
+        }
+      } catch (error) {
+        logger.error("[SalesAnalytics] Error loading analytics:", error);
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [diningSpotId, dateRange, comparisonMode, previousPeriod],
+  );
 
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useRealtimeRefresh({
+    tables: [],
+    subscriptions: realtimeSubscriptions,
+    onRefresh: async () => {
+      await loadData({ showLoader: false });
+    },
+    enabled: realtimeSubscriptions.length > 0,
+    debounceMs: 350,
+  });
 
   // Chart data
   const revenueChartData = useMemo(() => {

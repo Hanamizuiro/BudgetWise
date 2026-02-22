@@ -117,6 +117,23 @@ function getCategoryIcon(
   return "restaurant-outline";
 }
 
+function getCompactCategoryLabel(category?: string | null): string {
+  if (!category) return "";
+
+  let label = category.replace(/\s+/g, " ").trim();
+  if (!label) return "";
+
+  // Keep only the primary category segment to avoid long badge text.
+  label = label
+    .split(/,|\/|&|\|/)[0]
+    .split(/\s+and\s+/i)[0]
+    .trim();
+
+  if (!label) return "";
+  if (label.length <= 14) return label;
+  return `${label.slice(0, 14).trimEnd()}...`;
+}
+
 // ============================================================================
 // Spot Recommendation Card
 // ============================================================================
@@ -141,13 +158,29 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
     () => getCategoryIcon(spot?.food_category),
     [spot?.food_category],
   );
+  const categoryLabel = useMemo(
+    () => getCompactCategoryLabel(spot?.food_category),
+    [spot?.food_category],
+  );
 
   if (!spot || !spot.id) {
     return null;
   }
 
   const spotName = spot.name || "Unknown Spot";
-  const displayReason = reason || "Recommended for you";
+  const displayReason = useMemo(() => {
+    const rawReason = (reason || "").trim();
+    if (!rawReason) {
+      return "Recommended";
+    }
+
+    // Normalize legacy copy so "Matches your ..." never appears in the For You card.
+    return rawReason
+      .replace(/^matches your\s+/i, "")
+      .replace(/\s+interest in\s+/i, " • ")
+      .replace(/'/g, "")
+      .trim();
+  }, [reason]);
   const hasImage = isValidImageUrl(spot.image_url);
 
   return (
@@ -199,7 +232,7 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
             </LinearGradient>
           )}
 
-          {spot.food_category ? (
+          {categoryLabel ? (
             <Animated.View
               entering={FadeIn.delay(60).duration(220)}
               style={[
@@ -212,9 +245,9 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
                   styles.categoryText,
                   { color: theme.colors.textInverse },
                 ]}
-                numberOfLines={2}
+                numberOfLines={1}
               >
-                {spot.food_category}
+                {categoryLabel}
               </Text>
             </Animated.View>
           ) : null}
@@ -252,7 +285,7 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
               <Ionicons name="sparkles-outline" size={11} color={theme.colors.textSecondary} />
               <Text
                 style={[styles.metaChipText, { color: theme.colors.textSecondary }]}
-                numberOfLines={2}
+                numberOfLines={1}
               >
                 {displayReason}
               </Text>
@@ -499,7 +532,7 @@ const styles = StyleSheet.create({
   },
   loadingCard: {
     width: 160,
-    height: 190,
+    height: 224,
     marginRight: 12,
     borderRadius: 20,
     justifyContent: "center",
@@ -510,7 +543,7 @@ const styles = StyleSheet.create({
   },
   card: {
     width: 170,
-    height: 220,
+    height: 244,
     borderRadius: 20,
     overflow: "hidden",
     borderWidth: StyleSheet.hairlineWidth,
@@ -522,7 +555,7 @@ const styles = StyleSheet.create({
   },
   imageContainer: {
     width: "100%",
-    height: 110,
+    height: 104,
     position: "relative",
   },
   image: {
@@ -588,14 +621,13 @@ const styles = StyleSheet.create({
   },
   categoryBadge: {
     position: "absolute",
-    top: 8,
+    top: 7,
     left: 8,
-    right: 8,
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 4,
     borderRadius: 12,
     alignSelf: "flex-start",
-    maxWidth: "78%",
+    maxWidth: "70%",
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.15,
@@ -609,8 +641,11 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   cardContent: {
-    padding: 14,
-    gap: 8,
+    flex: 1,
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 12,
+    gap: 6,
   },
   name: {
     fontSize: 15,
@@ -621,8 +656,8 @@ const styles = StyleSheet.create({
   metaChipWrap: {
     flexDirection: "row",
     flexWrap: "wrap",
-    columnGap: 8,
-    rowGap: 8,
+    columnGap: 6,
+    rowGap: 6,
   },
   metaChip: {
     maxWidth: "100%",
@@ -630,7 +665,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     columnGap: 6,
     paddingHorizontal: 9,
-    paddingVertical: 6,
+    paddingVertical: 5,
     borderRadius: 100,
     borderWidth: StyleSheet.hairlineWidth,
   },
@@ -674,7 +709,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     padding: 16,
-    height: 220,
+    height: 236,
     marginRight: 16,
   },
   seeAllIconCircle: {

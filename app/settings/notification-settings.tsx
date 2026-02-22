@@ -3,11 +3,13 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNotifications } from "@/contexts/NotificationContext";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import {
   getNotificationPreferences,
   NotificationPreferences,
   updateNotificationPreferences,
 } from "@/services/notificationService";
+import { type RealtimePayload } from "@/services/realtimeSync";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import React, { useCallback, useEffect, useState } from "react";
@@ -40,26 +42,56 @@ export default function NotificationSettingsScreen() {
   });
   const [loadingPrefs, setLoadingPrefs] = useState(true);
 
-  useEffect(() => {
-    const loadPrefs = async () => {
-      if (!user) {
-        setLoadingPrefs(false);
-        return;
-      }
-      try {
-        const nextPrefs = await getNotificationPreferences(user.id);
-        setPreferences(nextPrefs);
-      } catch (error) {
-        logger.error(
-          "[NotificationSettings] Error loading notification prefs:",
-          error,
-        );
-      } finally {
-        setLoadingPrefs(false);
-      }
-    };
-    loadPrefs();
+  const loadPrefs = useCallback(async () => {
+    if (!user) {
+      setLoadingPrefs(false);
+      return;
+    }
+    try {
+      const nextPrefs = await getNotificationPreferences(user.id);
+      setPreferences(nextPrefs);
+    } catch (error) {
+      logger.error(
+        "[NotificationSettings] Error loading notification prefs:",
+        error,
+      );
+    } finally {
+      setLoadingPrefs(false);
+    }
   }, [user]);
+
+  useEffect(() => {
+    void loadPrefs();
+  }, [loadPrefs]);
+
+  const shouldRefreshFromRealtime = useCallback(
+    (payload: RealtimePayload) => {
+      if (!user?.id) return false;
+      const row = (payload.new || payload.old) as
+        | { user_id?: string | null }
+        | null;
+      return row?.user_id === user.id;
+    },
+    [user?.id],
+  );
+
+  useRealtimeRefresh({
+    tables: [],
+    enabled: !!user?.id,
+    debounceMs: 240,
+    subscriptions: user?.id
+      ? [
+          {
+            table: "user_notification_preferences",
+            filter: `user_id=eq.${user.id}`,
+          },
+        ]
+      : [],
+    shouldRefresh: shouldRefreshFromRealtime,
+    onRefresh: () => {
+      void loadPrefs();
+    },
+  });
 
   const handlePreferenceChange = useCallback(
     async (key: keyof NotificationPreferences, value: boolean) => {

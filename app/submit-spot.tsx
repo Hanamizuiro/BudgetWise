@@ -11,10 +11,12 @@ import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import {
   SpotSubmissionFormData,
   spotSubmissionSchema,
 } from "@/lib/validations";
+import { type RealtimePayload } from "@/services/realtimeSync";
 import {
   getOwnerStatus,
   getUserSubmissions,
@@ -29,7 +31,7 @@ import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Control, SubmitHandler, useForm } from "react-hook-form";
 import {
   ActivityIndicator,
@@ -58,6 +60,8 @@ export default function SubmitSpotScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [owner, setOwner] = useState<RestaurantOwner | null>(null);
   const [submissions, setSubmissions] = useState<SpotSubmission[]>([]);
+  const isRealtimeLoadInProgressRef = useRef(false);
+  const hasPendingRealtimeLoadRef = useRef(false);
 
   // Registration form - simplified for students
 
@@ -114,6 +118,75 @@ export default function SubmitSpotScreen() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  const refreshFromRealtime = useCallback(async () => {
+    if (isRealtimeLoadInProgressRef.current) {
+      hasPendingRealtimeLoadRef.current = true;
+      return;
+    }
+
+    do {
+      hasPendingRealtimeLoadRef.current = false;
+      isRealtimeLoadInProgressRef.current = true;
+      await loadData();
+      isRealtimeLoadInProgressRef.current = false;
+    } while (hasPendingRealtimeLoadRef.current);
+  }, [loadData]);
+
+  const realtimeSubscriptions = useMemo(() => {
+    if (!user?.id) {
+      return [];
+    }
+
+    const subscriptions: { table: string; filter: string }[] = [
+      { table: "restaurant_owners", filter: `user_id=eq.${user.id}` },
+    ];
+
+    if (owner?.id) {
+      subscriptions.push({
+        table: "restaurant_submissions",
+        filter: `owner_id=eq.${owner.id}`,
+      });
+    }
+
+    return subscriptions;
+  }, [owner?.id, user?.id]);
+
+  const shouldRefreshFromRealtime = useCallback(
+    (payload: RealtimePayload) => {
+      if (!user?.id) return false;
+
+      if (payload.table === "restaurant_owners") {
+        const row = (payload.new || payload.old) as
+          | { user_id?: string | null }
+          | null;
+        return row?.user_id === user.id;
+      }
+
+      if (payload.table === "restaurant_submissions") {
+        const row = (payload.new || payload.old) as
+          | { owner_id?: string | null }
+          | null;
+        if (!row?.owner_id) return false;
+        if (owner?.id) return row.owner_id === owner.id;
+        return true;
+      }
+
+      return true;
+    },
+    [owner?.id, user?.id],
+  );
+
+  useRealtimeRefresh({
+    tables: [],
+    enabled: realtimeSubscriptions.length > 0,
+    debounceMs: 280,
+    subscriptions: realtimeSubscriptions,
+    shouldRefresh: shouldRefreshFromRealtime,
+    onRefresh: () => {
+      void refreshFromRealtime();
+    },
+  });
 
   const handleRefresh = () => {
     setIsRefreshing(true);

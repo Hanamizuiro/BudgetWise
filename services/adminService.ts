@@ -7,10 +7,16 @@ import {
 } from "@/utils/validation";
 import { isOnline } from "./networkDetector";
 import {
+  clearCampusServicesCache,
   clearDiningSpotsCache,
   clearRecommendationsCache,
   syncQueue,
 } from "./offlineCache";
+import {
+  invalidateCampusServiceCaches,
+  invalidateDiningSpotCaches,
+  invalidateOwnedRestaurantsCache,
+} from "./restaurantService";
 import { supabase } from "./supabase";
 
 // ============================================================================
@@ -527,6 +533,8 @@ export const assignUserAsOwner = async (
     // Clear caches
     clearDiningSpotsCache();
     clearRecommendationsCache();
+    invalidateDiningSpotCaches(diningSpotId, { clearPersistentCache: false });
+    invalidateOwnedRestaurantsCache();
 
     return { success: true };
   } catch (error) {
@@ -801,6 +809,8 @@ export const createDiningSpot = async (spot: {
   // Clear caches to force fresh data on next load
   clearDiningSpotsCache();
   clearRecommendationsCache();
+  invalidateDiningSpotCaches(data?.id || null, { clearPersistentCache: false });
+  invalidateOwnedRestaurantsCache();
 
   return data?.id || null;
 };
@@ -857,6 +867,8 @@ export const updateDiningSpot = async (
   // Clear caches to force fresh data on next load
   clearDiningSpotsCache();
   clearRecommendationsCache();
+  invalidateDiningSpotCaches(spotId, { clearPersistentCache: false });
+  invalidateOwnedRestaurantsCache();
 
   return true;
 };
@@ -907,6 +919,8 @@ export const toggleDiningSpotVisibility = async (
   // Clear caches
   clearDiningSpotsCache();
   clearRecommendationsCache();
+  invalidateDiningSpotCaches(spotId, { clearPersistentCache: false });
+  invalidateOwnedRestaurantsCache();
 
   return true;
 };
@@ -978,6 +992,8 @@ export const deleteDiningSpot = async (spotId: string): Promise<boolean> => {
   // Clear caches to force fresh data on next load
   clearDiningSpotsCache();
   clearRecommendationsCache();
+  invalidateDiningSpotCaches(spotId, { clearPersistentCache: false });
+  invalidateOwnedRestaurantsCache();
 
   return true;
 };
@@ -1649,6 +1665,9 @@ export const createCampusService = async (
       category: service.service_category,
     });
 
+    clearCampusServicesCache();
+    invalidateCampusServiceCaches(data.id, { clearPersistentCache: false });
+
     return { success: true, id: data.id };
   } catch (error) {
     logger.error("[Admin] Error in createCampusService:", error);
@@ -1692,6 +1711,9 @@ export const updateCampusService = async (
 
     logger.info("[Admin] Campus service updated:", { id, updates });
 
+    clearCampusServicesCache();
+    invalidateCampusServiceCaches(id, { clearPersistentCache: false });
+
     return { success: true };
   } catch (error) {
     logger.error("[Admin] Error in updateCampusService:", error);
@@ -1732,6 +1754,9 @@ export const deleteCampusService = async (
       id,
       name: service?.name,
     });
+
+    clearCampusServicesCache();
+    invalidateCampusServiceCaches(id, { clearPersistentCache: false });
 
     return { success: true };
   } catch (error) {
@@ -1940,6 +1965,10 @@ export const createServiceItem = async (
       id: data.id,
       name: item.name,
     });
+    clearCampusServicesCache();
+    invalidateCampusServiceCaches(item.campus_service_id, {
+      clearPersistentCache: false,
+    });
     return { success: true, id: data.id };
   } catch (error) {
     logger.error("[Admin] Error in createServiceItem:", error);
@@ -2018,6 +2047,8 @@ export const updateServiceItem = async (
     }
 
     logger.info("[Admin] Service item updated:", { id });
+    clearCampusServicesCache();
+    invalidateCampusServiceCaches(undefined, { clearPersistentCache: false });
     return { success: true };
   } catch (error) {
     logger.error("[Admin] Error in updateServiceItem:", error);
@@ -2084,6 +2115,8 @@ export const deleteServiceItem = async (
     }
 
     logger.info("[Admin] Service item deleted:", { id });
+    clearCampusServicesCache();
+    invalidateCampusServiceCaches(undefined, { clearPersistentCache: false });
     return { success: true };
   } catch (error) {
     logger.error("[Admin] Error in deleteServiceItem:", error);

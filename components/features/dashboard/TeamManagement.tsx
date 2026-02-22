@@ -4,6 +4,7 @@
  */
 
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import {
   Collaborator,
   generateInviteCode,
@@ -12,7 +13,7 @@ import {
 } from "@/services/collaboratorService";
 import { haptics } from "@/utils/haptics";
 import { Ionicons } from "@expo/vector-icons";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -43,6 +44,20 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
   const [isCreatingInvite, setIsCreatingInvite] = useState(false);
   const [latestInviteCode, setLatestInviteCode] = useState<string | null>(null);
 
+  const realtimeSubscriptions = useMemo(
+    () =>
+      diningSpotId
+        ? [
+            {
+              table: "restaurant_collaborators",
+              channelName: "restaurant_collaborators_changes",
+              filter: `dining_spot_id=eq.${diningSpotId}`,
+            },
+          ]
+        : [],
+    [diningSpotId],
+  );
+
   const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -56,6 +71,14 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useRealtimeRefresh({
+    tables: [],
+    subscriptions: realtimeSubscriptions,
+    onRefresh: loadData,
+    enabled: realtimeSubscriptions.length > 0,
+    debounceMs: 300,
+  });
 
   const handleCreateInvite = async () => {
     setIsCreatingInvite(true);

@@ -16,6 +16,9 @@ import {
   cacheCampusServices,
   cacheDiningSpots,
   cacheRecommendations,
+  clearCampusServicesCache,
+  clearDiningSpotsCache,
+  clearRecommendationsCache,
   getCachedCampusServicesOffline,
   getCachedDiningSpotsOffline,
   getCachedRecommendationsOffline,
@@ -50,6 +53,78 @@ const campusServiceByIdInflight = new Map<
 >();
 const ownedRestaurantsCache = new Map<string, CachedValue<DiningSpot[]>>();
 const ownedRestaurantsInflight = new Map<string, Promise<DiningSpot[]>>();
+
+type CacheInvalidationOptions = {
+  clearPersistentCache?: boolean;
+};
+
+function clearDiningSpotMemoryCaches(spotId?: string | null): void {
+  diningSpotsListCache.clear();
+  diningSpotsListInflight.clear();
+  ownedRestaurantsCache.clear();
+  ownedRestaurantsInflight.clear();
+
+  if (spotId) {
+    diningSpotByIdCache.delete(spotId);
+    diningSpotByIdInflight.delete(spotId);
+    return;
+  }
+
+  diningSpotByIdCache.clear();
+  diningSpotByIdInflight.clear();
+}
+
+function clearCampusServiceMemoryCaches(serviceId?: string | null): void {
+  campusServicesCache.clear();
+  campusServicesInflight.clear();
+
+  if (serviceId) {
+    campusServiceByIdCache.delete(serviceId);
+    campusServiceByIdInflight.delete(serviceId);
+    return;
+  }
+
+  campusServiceByIdCache.clear();
+  campusServiceByIdInflight.clear();
+}
+
+export const invalidateOwnedRestaurantsCache = (): void => {
+  ownedRestaurantsCache.clear();
+  ownedRestaurantsInflight.clear();
+};
+
+export const invalidateDiningSpotCaches = (
+  spotId?: string | null,
+  options: CacheInvalidationOptions = {},
+): void => {
+  clearDiningSpotMemoryCaches(spotId);
+  if (options.clearPersistentCache) {
+    void clearDiningSpotsCache();
+    void clearRecommendationsCache();
+  }
+};
+
+export const invalidateCampusServiceCaches = (
+  serviceId?: string | null,
+  options: CacheInvalidationOptions = {},
+): void => {
+  clearCampusServiceMemoryCaches(serviceId);
+  if (options.clearPersistentCache) {
+    void clearCampusServicesCache();
+  }
+};
+
+export const invalidateAllRestaurantCaches = (
+  options: CacheInvalidationOptions = {},
+): void => {
+  clearDiningSpotMemoryCaches();
+  clearCampusServiceMemoryCaches();
+  if (options.clearPersistentCache) {
+    void clearDiningSpotsCache();
+    void clearCampusServicesCache();
+    void clearRecommendationsCache();
+  }
+};
 
 function isCacheFresh(timestamp: number, ttlMs: number): boolean {
   return Date.now() - timestamp < ttlMs;
@@ -1047,6 +1122,7 @@ export const getAvailableFoodCategories = async (): Promise<string[]> => {
 export const getOwnedRestaurants = async (
   ownerOnly: boolean = false,
   includeCollaborations: boolean = false,
+  options: { forceRefresh?: boolean } = {},
 ): Promise<DiningSpot[]> => {
   try {
     const {
@@ -1068,8 +1144,15 @@ export const getOwnedRestaurants = async (
     }
 
     const cacheKey = `${user.id}:${ownerOnly ? "owner" : "admin_or_owner"}:${includeCollaborations ? "with_collabs" : "no_collabs"}`;
+    if (options.forceRefresh) {
+      ownedRestaurantsCache.delete(cacheKey);
+    }
     const cached = ownedRestaurantsCache.get(cacheKey);
-    if (cached && isCacheFresh(cached.timestamp, MEMORY_CACHE_TTL_MS)) {
+    if (
+      !options.forceRefresh &&
+      cached &&
+      isCacheFresh(cached.timestamp, MEMORY_CACHE_TTL_MS)
+    ) {
       return cached.data;
     }
 
@@ -1364,6 +1447,9 @@ export const updateDiningSpot = async (
       logger.error("[RestaurantService] Error updating dining spot:", error);
       return { success: false, error: error.message };
     }
+
+    invalidateDiningSpotCaches(restaurantId, { clearPersistentCache: true });
+    invalidateOwnedRestaurantsCache();
 
     return { success: true };
   } catch (error) {

@@ -371,6 +371,19 @@ export async function clearDiningSpotsCache(): Promise<void> {
 }
 
 /**
+ * Clear campus services cache
+ * Used when campus services or their items are updated
+ */
+export async function clearCampusServicesCache(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(CACHE_KEYS.CAMPUS_SERVICES);
+    logger.log("[Cache] Campus services cache cleared");
+  } catch (error) {
+    logger.error("[Cache] Error clearing campus services cache:", error);
+  }
+}
+
+/**
  * Clear menu cache for a specific restaurant
  * Used when admin updates menu items
  */
@@ -547,6 +560,7 @@ export type SyncOperationType =
   | "UPDATE_SALE"
   | "DELETE_SALE"
   | "CREATE_PICKUP_ORDER"
+  | "CANCEL_PICKUP_ORDER"
   | "CREATE_REVIEW"
   | "UPDATE_REVIEW"
   | "DELETE_REVIEW"

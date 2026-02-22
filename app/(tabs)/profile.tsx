@@ -84,11 +84,13 @@ export default function ProfileScreen() {
     setIsAdmin(adminStatus);
   }, [user]);
 
-  const checkOwnerStatus = useCallback(async () => {
+  const checkOwnerStatus = useCallback(async (forceRefresh = false) => {
     if (!user) return;
     try {
       // Include both directly owned stores and accepted collaborator stores.
-      const ownedRestaurants = await getOwnedRestaurants(true, true);
+      const ownedRestaurants = await getOwnedRestaurants(true, true, {
+        forceRefresh,
+      });
       const hasSpot = ownedRestaurants && ownedRestaurants.length > 0;
       setHasApprovedSpot(hasSpot);
     } catch (error) {
@@ -116,7 +118,7 @@ export default function ProfileScreen() {
       hasPendingOwnerStatusRefreshRef.current = false;
       isOwnerStatusRefreshInProgressRef.current = true;
       try {
-        await checkOwnerStatus();
+        await checkOwnerStatus(true);
       } finally {
         isOwnerStatusRefreshInProgressRef.current = false;
       }

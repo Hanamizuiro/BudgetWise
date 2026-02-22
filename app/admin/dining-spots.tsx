@@ -1,13 +1,15 @@
 import OptimizedImage from "@/components/common/OptimizedImage";
-import EmptyState from "@/components/common/EmptyState";
+import EmptyStateView from "@/components/common/EmptyState";
 import { AdminListSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
 import { LocationPickerButton } from "@/components/features/submission/LocationPickerButton";
 import { AnimatedCard } from "@/components/ui/motion";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
 import { DesignTokens } from "@/constants/designTokens";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import {
   assignUserAsOwner,
   createDiningSpot,
@@ -19,7 +21,6 @@ import {
   updateDiningSpot,
 } from "@/services/adminService";
 import { supabase } from "@/services/supabase";
-import { useRealtimeTableVersion } from "@/stores/realtimeStore";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { compressImage } from "@/utils/imageCompression";
@@ -45,6 +46,17 @@ import {
   View
 } from "react-native";
 
+type DiningSpotRealtimeRow = Partial<DiningSpotWithOwner> & {
+  id?: string | null;
+  owner_id?: string | null;
+};
+
+function sortDiningSpotsByName(items: DiningSpotWithOwner[]): DiningSpotWithOwner[] {
+  return [...items].sort((a, b) =>
+    (a.name || "").localeCompare(b.name || "", undefined, { sensitivity: "base" }),
+  );
+}
+
 export default function DiningSpotsScreen() {
   const { theme } = useTheme();
   const router = useRouter();
@@ -65,8 +77,6 @@ export default function DiningSpotsScreen() {
   const [togglingVisibility, setTogglingVisibility] = useState<
     Record<string, boolean>
   >({});
-
-  const diningSpotsRealtimeVersion = useRealtimeTableVersion("dining_spots");
 
   // Owner assignment state
   type UserOption = {
@@ -101,7 +111,7 @@ export default function DiningSpotsScreen() {
 
   const loadSpots = useCallback(async () => {
     const allSpots = await getDiningSpotsWithOwners();
-    setSpots(allSpots);
+    setSpots(sortDiningSpotsByName(allSpots));
 
     // Initialize visibility states from loaded spots
     const initialVisibility: Record<string, boolean> = {};
@@ -112,6 +122,118 @@ export default function DiningSpotsScreen() {
 
     setIsLoading(false);
   }, []);
+
+  const getOwnerInfoByUserId = useCallback(async (userId: string) => {
+    const [{ data: owner }, { data: profile }] = await Promise.all([
+      supabase
+        .from("restaurant_owners")
+        .select("id, user_id, business_name, owner_name, email")
+        .eq("user_id", userId)
+        .maybeSingle(),
+      supabase
+        .from("users_profiles")
+        .select("id, email")
+        .eq("id", userId)
+        .maybeSingle(),
+    ]);
+
+    if (!owner) return null;
+    return {
+      id: owner.id,
+      business_name: owner.business_name || "No business",
+      owner_name: owner.owner_name || "No owner",
+      email: owner.email || profile?.email || "No email",
+    };
+  }, []);
+
+  const removeSpotByRealtime = useCallback((spotId: string) => {
+    setSpots((prev) => prev.filter((spot) => spot.id !== spotId));
+    setVisibilityStates((prev) => {
+      const next = { ...prev };
+      delete next[spotId];
+      return next;
+    });
+  }, []);
+
+  const upsertSpotByRealtime = useCallback(
+    async (row: DiningSpotRealtimeRow) => {
+      const spotId = row.id;
+      if (!spotId) return;
+
+      const ownerInfo =
+        typeof row.owner_id === "string" && row.owner_id
+          ? await getOwnerInfoByUserId(row.owner_id)
+          : row.owner_id === null
+            ? null
+            : undefined;
+
+      setSpots((prev) => {
+        const existingIndex = prev.findIndex((spot) => spot.id === spotId);
+        if (existingIndex === -1) {
+          if (!row.name) return prev;
+
+          const inserted: DiningSpotWithOwner = {
+            id: spotId,
+            name: row.name,
+            description: row.description ?? null,
+            address: row.address ?? null,
+            latitude: Number(row.latitude ?? 0),
+            longitude: Number(row.longitude ?? 0),
+            food_category: row.food_category ?? null,
+            image_url: row.image_url ?? null,
+            phone: row.phone ?? null,
+            website: row.website ?? null,
+            accepts_gcash: row.accepts_gcash ?? false,
+            owner_id: row.owner_id ?? null,
+            is_visible: row.is_visible ?? true,
+            created_at:
+              typeof row.created_at === "string"
+                ? row.created_at
+                : new Date().toISOString(),
+            owner_info: ownerInfo ?? null,
+          };
+          return sortDiningSpotsByName([...prev, inserted]);
+        }
+
+        const existing = prev[existingIndex];
+        const merged: DiningSpotWithOwner = {
+          ...existing,
+          ...(row as Partial<DiningSpotWithOwner>),
+          owner_info: ownerInfo ?? existing.owner_info ?? null,
+        };
+
+        const next = [...prev];
+        next[existingIndex] = merged;
+        return sortDiningSpotsByName(next);
+      });
+
+      setVisibilityStates((prev) => ({
+        ...prev,
+        [spotId]:
+          typeof row.is_visible === "boolean"
+            ? row.is_visible
+            : (prev[spotId] ?? true),
+      }));
+    },
+    [getOwnerInfoByUserId],
+  );
+
+  const refreshOwnerDisplayByUserId = useCallback(
+    async (userId: string) => {
+      const ownerInfo = await getOwnerInfoByUserId(userId);
+      setSpots((prev) =>
+        prev.map((spot) =>
+          spot.owner_id === userId
+            ? {
+                ...spot,
+                owner_info: ownerInfo,
+              }
+            : spot,
+        ),
+      );
+    },
+    [getOwnerInfoByUserId],
+  );
 
   const loadOwners = useCallback(async () => {
     setLoadingOwners(true);
@@ -126,17 +248,69 @@ export default function DiningSpotsScreen() {
     setIsRefreshing(false);
   }, [loadSpots]);
 
-  // Reload list when dining spots table changes.
-  useEffect(() => {
-    if (diningSpotsRealtimeVersion === 0) return;
-    logger.log("[DiningSpots] Real-time event detected, reloading list...");
-    void loadSpots();
-  }, [diningSpotsRealtimeVersion, loadSpots]);
-
   useEffect(() => {
     void loadSpots();
     void loadOwners();
   }, [loadOwners, loadSpots]);
+
+  const realtimeSubscriptions = useMemo(
+    () => [
+      { table: "dining_spots", channelName: "admin_dining_spots_changes" },
+      {
+        table: "restaurant_owners",
+        channelName: "admin_dining_spot_owner_changes",
+      },
+      {
+        table: "users_profiles",
+        channelName: "admin_dining_spot_profile_changes",
+      },
+    ],
+    [],
+  );
+
+  const handleRealtimeEvent = useCallback(
+    (payload: { table: string; eventType: string; new: unknown; old: unknown }) => {
+      if (payload.table === "dining_spots") {
+        const row = (payload.new ?? payload.old) as DiningSpotRealtimeRow | null;
+        const spotId = row?.id;
+        if (!spotId) return;
+
+        if (payload.eventType === "DELETE") {
+          removeSpotByRealtime(spotId);
+          return;
+        }
+
+        void upsertSpotByRealtime(row);
+        return;
+      }
+
+      if (payload.table === "restaurant_owners") {
+        const row = (payload.new ?? payload.old) as
+          | { user_id?: string | null }
+          | null;
+        if (!row?.user_id) return;
+        void refreshOwnerDisplayByUserId(row.user_id);
+        return;
+      }
+
+      if (payload.table === "users_profiles") {
+        const row = (payload.new ?? payload.old) as { id?: string | null } | null;
+        if (!row?.id) return;
+        void refreshOwnerDisplayByUserId(row.id);
+      }
+    },
+    [refreshOwnerDisplayByUserId, removeSpotByRealtime, upsertSpotByRealtime],
+  );
+
+  useRealtimeRefresh({
+    tables: [],
+    subscriptions: realtimeSubscriptions,
+    onEvent: handleRealtimeEvent,
+    shouldRefresh: () => false,
+    onRefresh: loadSpots,
+    enabled: true,
+    debounceMs: 250,
+  });
 
   useFocusEffect(
     useCallback(() => {
@@ -761,35 +935,27 @@ export default function DiningSpotsScreen() {
       style={[styles.container, { backgroundColor: theme.colors.background }]}
     >
       {AlertComponent}
-      {/* Header */}
-      <View
-        style={[
-          styles.header,
-          {
-            backgroundColor: theme.colors.surface,
-            borderBottomColor: theme.colors.border,
-          },
-        ]}
-      >
-        <SimplePressable
-          onPress={() => {
-            if (router.canGoBack()) {
-              router.back();
-            } else {
-              router.replace("/(tabs)/profile");
-            }
-          }}
-          style={styles.backButton}
-        >
-          <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-        </SimplePressable>
-        <ThemedText variant="h3" weight="bold" style={styles.headerTitle}>
-          Manage Eateries
-        </ThemedText>
-        <SimplePressable onPress={handleCreate} style={styles.createButton}>
-          <Ionicons name="add-circle" size={28} color={theme.colors.primary} />
-        </SimplePressable>
-      </View>
+      <PageHeader
+        title="Manage Eateries"
+        align="center"
+        onBackPress={() => {
+          if (router.canGoBack()) {
+            router.back();
+          } else {
+            router.replace("/(tabs)/profile");
+          }
+        }}
+        rightElement={
+          <SimplePressable onPress={handleCreate} style={styles.createButton}>
+            <Ionicons name="add-circle" size={28} color={theme.colors.primary} />
+          </SimplePressable>
+        }
+        containerStyle={{
+          borderBottomColor: theme.colors.border,
+          paddingHorizontal: 16,
+          paddingVertical: 14,
+        }}
+      />
 
       {/* Search Bar */}
       <View
@@ -823,20 +989,20 @@ export default function DiningSpotsScreen() {
           />
         }
         ListEmptyComponent={
-          <EmptyState
+          <EmptyStateView
             variant="empty"
             icon="storefront-outline"
             title={searchQuery.trim() ? "No matches found" : "No eateries yet"}
             description={
               searchQuery.trim()
                 ? "Try a different name or category."
-                : "Add your first eatery to get started."
+                : "Add your stall to get started."
             }
             action={
               searchQuery.trim()
                 ? undefined
                 : {
-                    label: "Add Eatery",
+                    label: "Add Stall",
                     onPress: handleCreate,
                     icon: "add",
                   }
@@ -1463,17 +1629,7 @@ export default function DiningSpotsScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingTop: 60,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-  },
-  backButton: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   createButton: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-  headerTitle: { flex: 1, textAlign: "center" },
   searchContainer: {
     flexDirection: "row",
     alignItems: "center",

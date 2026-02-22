@@ -123,7 +123,9 @@ export default function VisitFeedbackScreen() {
         setRestaurant(diningSpot);
         await loadFeedback(diningSpot.id);
       } else {
-        const ownedRestaurants = await getOwnedRestaurants(true, true);
+        const ownedRestaurants = await getOwnedRestaurants(true, true, {
+          forceRefresh: true,
+        });
         if (ownedRestaurants.length > 0) {
           const selectedRestaurant = ownedRestaurants[0];
           setRestaurant(selectedRestaurant);

@@ -11,6 +11,7 @@ interface PageHeaderProps {
   title: string;
   subtitle?: string;
   showBackButton?: boolean;
+  onBackPress?: () => void;
   rightElement?: React.ReactNode;
   containerStyle?: ViewStyle;
   align?: "left" | "center";
@@ -25,6 +26,7 @@ export function PageHeader({
   title,
   subtitle,
   showBackButton = true,
+  onBackPress,
   rightElement,
   containerStyle,
   align = "left",
@@ -50,7 +52,13 @@ export function PageHeader({
       <View style={styles.leftContainer}>
         {showBackButton ? (
           <SimplePressable
-            onPress={() => router.back()}
+            onPress={() => {
+              if (onBackPress) {
+                onBackPress();
+                return;
+              }
+              router.back();
+            }}
             style={styles.backButton}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             {...buttonA11yProps("Go back", "Navigates to the previous screen")}

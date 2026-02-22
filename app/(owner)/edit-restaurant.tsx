@@ -5,8 +5,10 @@ import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
 import { Theme } from "@/constants/theme.config";
 import { useAuth } from "@/contexts/AuthContext";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import {
   DiningSpot,
+  getDiningSpotById,
   getOwnedRestaurants,
   updateDiningSpot,
 } from "@/services/restaurantService";
@@ -66,27 +68,33 @@ export default function EditRestaurantScreen() {
     accepts_gcash: false,
   });
 
+  const applyRestaurantToForm = useCallback((resto: DiningSpot) => {
+    setRestaurant(resto);
+    setFormData({
+      name: resto.name || "",
+      description: resto.description || "",
+      address: resto.address || "",
+      food_category: resto.food_category || "",
+      phone: resto.phone || "",
+      website: resto.website || "",
+      hours: resto.hours || "",
+      image_url: getValidImageUrl(resto.image_url) || "",
+      latitude: resto.latitude?.toString() || "",
+      longitude: resto.longitude?.toString() || "",
+      accepts_gcash: resto.accepts_gcash ?? false,
+    });
+  }, []);
+
   const loadRestaurant = useCallback(async () => {
     if (!user) return;
 
     try {
-      const restaurants = await getOwnedRestaurants(true, true);
+      const restaurants = await getOwnedRestaurants(true, true, {
+        forceRefresh: true,
+      });
       if (restaurants.length > 0) {
         const resto = restaurants[0];
-        setRestaurant(resto);
-        setFormData({
-          name: resto.name || "",
-          description: resto.description || "",
-          address: resto.address || "",
-          food_category: resto.food_category || "",
-          phone: resto.phone || "",
-          website: resto.website || "",
-          hours: resto.hours || "",
-          image_url: getValidImageUrl(resto.image_url) || "",
-          latitude: resto.latitude?.toString() || "",
-          longitude: resto.longitude?.toString() || "",
-          accepts_gcash: resto.accepts_gcash ?? false,
-        });
+        applyRestaurantToForm(resto);
 
         if (
           resto.id &&
@@ -108,11 +116,41 @@ export default function EditRestaurantScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [user, router, showAlert]);
+  }, [applyRestaurantToForm, user, router, showAlert]);
+
+  const refreshRestaurantFromRealtime = useCallback(async () => {
+    if (!restaurant?.id) return;
+    try {
+      const latest = await getDiningSpotById(restaurant.id);
+      if (!latest) return;
+      applyRestaurantToForm(latest);
+    } catch (error) {
+      logger.error("[EditRestaurant] Realtime refresh failed:", error);
+    }
+  }, [applyRestaurantToForm, restaurant?.id]);
+
+  const restaurantRealtimeSubscriptions = useMemo(() => {
+    if (!restaurant?.id) return [];
+    return [
+      {
+        table: "dining_spots",
+        channelName: "owner_edit_dining_spot_changes",
+        filter: `id=eq.${restaurant.id}`,
+      },
+    ];
+  }, [restaurant?.id]);
 
   useEffect(() => {
     loadRestaurant();
   }, [loadRestaurant]);
+
+  useRealtimeRefresh({
+    tables: [],
+    subscriptions: restaurantRealtimeSubscriptions,
+    onRefresh: refreshRestaurantFromRealtime,
+    enabled: restaurantRealtimeSubscriptions.length > 0,
+    debounceMs: 250,
+  });
 
   const pickImage = async () => {
     try {

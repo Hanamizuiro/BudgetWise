@@ -10,6 +10,7 @@ import { DesignTokens } from "@/constants/designTokens";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { checkIsAdmin } from "@/services/adminService";
+import { type RealtimePayload } from "@/services/realtimeSync";
 import {
   adminDeleteReview,
   adminEditReview,
@@ -131,15 +132,64 @@ export default function ReviewModerationScreen() {
     }
   }, [filter, isAdmin, loadReviews]);
 
+  const applyRealtimeReviewPatch = useCallback(
+    (payload: RealtimePayload) => {
+      const nextRow = payload.new as Partial<ReviewWithProfile> | null;
+      const previousRow = payload.old as Partial<ReviewWithProfile> | null;
+      const reviewId = nextRow?.id ?? previousRow?.id;
+
+      if (!reviewId) {
+        if (page === 1) {
+          void loadReviews();
+        }
+        return;
+      }
+
+      if (payload.eventType === "INSERT") {
+        setTotalReviews((prev) => prev + 1);
+        if (page === 1) {
+          void loadReviews();
+        }
+        return;
+      }
+
+      if (payload.eventType === "DELETE") {
+        setReviews((prev) => prev.filter((review) => review.id !== reviewId));
+        setTotalReviews((prev) => Math.max(0, prev - 1));
+        return;
+      }
+
+      let didPatchVisibleRow = false;
+      setReviews((prev) => {
+        const next = prev
+          .map((review) => {
+            if (review.id !== reviewId) return review;
+            didPatchVisibleRow = true;
+            return { ...review, ...(nextRow || {}) };
+          })
+          .filter((review) => {
+            const isHidden = !!review.is_hidden;
+            if (filter === "visible") return !isHidden;
+            if (filter === "hidden") return isHidden;
+            return true;
+          });
+        return next;
+      });
+
+      if (!didPatchVisibleRow && page === 1) {
+        void loadReviews();
+      }
+    },
+    [filter, loadReviews, page],
+  );
+
   useRealtimeRefresh({
     tables: ["reviews"],
+    subscriptions: [{ table: "reviews" }],
     enabled: isAdmin,
-    onRefresh: () => {
-      logger.log(
-        "[ReviewModeration] Real-time review event detected, reloading list...",
-      );
-      loadReviews();
-    },
+    onRefresh: () => {},
+    onEvent: applyRealtimeReviewPatch,
+    shouldRefresh: () => false,
   });
 
   const handleRefresh = () => {

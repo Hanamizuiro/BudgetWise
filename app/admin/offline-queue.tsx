@@ -4,6 +4,7 @@ import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { DesignTokens } from "@/constants/designTokens";
 import { useAuth } from "@/contexts/AuthContext";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { queryClient } from "@/lib/queryClient";
 import {
   FEATURE_CONFLICT_RULES,
@@ -61,14 +62,32 @@ export default function OfflineQueueInspectorScreen() {
   >([]);
   const [entityStats, setEntityStats] = useState(() => getNormalizedEntityCacheStats());
 
+  const realtimeSubscriptions = useMemo(
+    () => [
+      { table: "pickup_orders", channelName: "pickup_orders_changes" },
+      { table: "sales_transactions", channelName: "sales_transactions_changes" },
+      { table: "user_notifications", channelName: "user_notifications_changes" },
+    ],
+    [],
+  );
+
+  const refreshQueueSnapshot = useCallback(async () => {
+    const [queue, ownerOutbox] = await Promise.all([
+      syncQueue.getQueue(),
+      getPendingOwnerPickupUpdates(),
+    ]);
+
+    setQueueItems(queue);
+    setOwnerOutboxItems(ownerOutbox);
+    setEntityStats(getNormalizedEntityCacheStats());
+  }, []);
+
   const loadSnapshot = useCallback(async () => {
     if (!user?.id) return;
 
     try {
-      const [adminStatus, queue, ownerOutbox] = await Promise.all([
+      const [adminStatus] = await Promise.all([
         checkIsAdmin(user.id),
-        syncQueue.getQueue(),
-        getPendingOwnerPickupUpdates(),
       ]);
 
       if (!adminStatus) {
@@ -82,28 +101,35 @@ export default function OfflineQueueInspectorScreen() {
       }
 
       setIsAdmin(true);
-      setQueueItems(queue);
-      setOwnerOutboxItems(ownerOutbox);
-      setEntityStats(getNormalizedEntityCacheStats());
+      await refreshQueueSnapshot();
     } catch (error) {
       logger.error("[OfflineQueueInspector] Failed loading snapshot:", error);
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [router, showAlert, user?.id]);
+  }, [refreshQueueSnapshot, router, showAlert, user?.id]);
 
   useFocusEffect(
     useCallback(() => {
       void loadSnapshot();
       const unsubscribe = subscribeSyncStatus((status) => {
         setSyncStatus(status);
+        void refreshQueueSnapshot();
       });
       return () => {
         unsubscribe();
       };
-    }, [loadSnapshot]),
+    }, [loadSnapshot, refreshQueueSnapshot]),
   );
+
+  useRealtimeRefresh({
+    tables: [],
+    subscriptions: realtimeSubscriptions,
+    onRefresh: refreshQueueSnapshot,
+    enabled: isAdmin,
+    debounceMs: 350,
+  });
 
   const refresh = useCallback(async () => {
     setIsRefreshing(true);
@@ -310,7 +336,12 @@ export default function OfflineQueueInspectorScreen() {
                   {item.orderId.slice(0, 8)} • {item.status ?? "note-only"}
                 </Text>
                 <Text style={[styles.itemMeta, { color: theme.colors.textSecondary }]}>
-                  attempts {item.attempts} • next {new Date(item.nextAttemptAt).toLocaleTimeString()}
+                  attempts {item.attempts} • next{" "}
+                  {new Date(item.nextAttemptAt).toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    hour12: true,
+                  })}
                 </Text>
                 {item.lastError ? (
                   <Text style={[styles.itemError, { color: theme.colors.error }]}>

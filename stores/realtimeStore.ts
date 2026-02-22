@@ -4,8 +4,12 @@ import {
   subscribeToCampusServicesChanges,
   subscribeToDiningSpotsChanges,
   subscribeToFavorites,
+  subscribeToMenuCategoriesChanges,
+  subscribeToMenuItemVariantsChanges,
+  subscribeToMenuItemsChanges,
   subscribeToOwnerRegistrationsChanges,
   subscribeToPriceReportsChanges,
+  subscribeToPickupOrdersChanges,
   subscribeToReportsChanges,
   subscribeToReviewsChanges,
   subscribeToSalesTransactionsChanges,
@@ -17,6 +21,12 @@ import {
   subscribeToUsersChanges,
   unsubscribeChannel
 } from "@/services/realtimeSync";
+import {
+  type DiningSpot,
+  invalidateCampusServiceCaches,
+  invalidateDiningSpotCaches,
+  invalidateOwnedRestaurantsCache,
+} from "@/services/restaurantService";
 import { logger } from "@/utils/logger";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import { create } from "zustand";
@@ -35,7 +45,7 @@ interface RealtimeState {
     table: string;
     type: string;
     timestamp: number;
-    payload?: any;
+    payload?: unknown;
   } | null;
   // Per-table version counters for fine-grained subscriptions
   tableEventVersions: Record<string, number>;
@@ -49,6 +59,19 @@ interface RealtimeState {
 type RealtimeEventPayload = {
   eventType: string;
   new?: unknown;
+  old?: unknown;
+};
+
+type RealtimeEntityIds = {
+  id?: string | null;
+  dining_spot_id?: string | null;
+  campus_service_id?: string | null;
+  menu_item_id?: string | null;
+};
+
+const getRealtimeEntityIds = (payload: RealtimeEventPayload): RealtimeEntityIds => {
+  const row = (payload.new ?? payload.old) as RealtimeEntityIds | null;
+  return row || {};
 };
 
 const publishRealtimeEvent = (
@@ -95,28 +118,52 @@ export const useRealtimeStore = create<RealtimeState>((set, get) => ({
       publishRealtimeEvent(set, "user_notifications", payload);
     });
 
+    // 1b. User Pickup Orders (status changes for badges/history refreshes)
+    const pickupOrdersChannel = subscribeToPickupOrdersChanges(
+      (payload) => {
+        logger.log("[RealtimeStore] Pickup order update:", payload.eventType);
+        publishRealtimeEvent(set, "pickup_orders", payload);
+      },
+      { userId },
+    );
+
     // 2. Global Dining Spots
     const diningSpotsChannel = subscribeToDiningSpotsChanges((payload) => {
       logger.log("[RealtimeStore] Dining spot update:", payload.eventType);
+      const { id } = getRealtimeEntityIds(payload);
+      invalidateDiningSpotCaches(id, { clearPersistentCache: true });
+      invalidateOwnedRestaurantsCache();
       
       // Update Favorites store if it cares about this spot
       if (payload.eventType === "UPDATE" || payload.eventType === "INSERT") {
-        const updatedSpot: any = payload.new;
+        const updatedSpot = payload.new as DiningSpot | null;
+        const updatedSpotId = updatedSpot?.id ?? null;
+        if (!updatedSpotId) {
+          publishRealtimeEvent(set, "dining_spots", payload);
+          return;
+        }
+        const safeUpdatedSpot = updatedSpot as DiningSpot;
         const favoritesStore = useFavoritesStore.getState();
         
         // Check if this spot is in favorites
-        if (favoritesStore.favoriteIds.has(updatedSpot.id)) {
+        if (favoritesStore.favoriteIds.has(updatedSpotId)) {
           // Trigger a partial update in favorites store
           useFavoritesStore.setState((s) => ({
             favorites: s.favorites.map((f) => 
-              f.dining_spot_id === updatedSpot.id 
-                ? {
-                    ...f,
-                    dining_spots: f.dining_spots
-                      ? { ...(f.dining_spots as Record<string, unknown>), ...(updatedSpot as Record<string, unknown>) }
-                      : updatedSpot,
-                  }
-                : f
+              f.dining_spot_id === updatedSpotId
+                ? (() => {
+                    const mergedSpot: DiningSpot = f.dining_spots
+                      ? ({
+                          ...(f.dining_spots as Record<string, unknown>),
+                          ...(safeUpdatedSpot as Record<string, unknown>),
+                        } as DiningSpot)
+                      : safeUpdatedSpot;
+                    return {
+                      ...f,
+                      dining_spots: mergedSpot,
+                    };
+                  })()
+                : f,
             )
           }));
         }
@@ -146,6 +193,16 @@ export const useRealtimeStore = create<RealtimeState>((set, get) => ({
         reviewsStore.loadReviews(restaurantId);
       }
 
+      const { dining_spot_id, campus_service_id } = getRealtimeEntityIds(payload);
+      if (dining_spot_id) {
+        invalidateDiningSpotCaches(dining_spot_id, { clearPersistentCache: true });
+      }
+      if (campus_service_id) {
+        invalidateCampusServiceCaches(campus_service_id, {
+          clearPersistentCache: true,
+        });
+      }
+
       publishRealtimeEvent(set, "reviews", payload);
     });
 
@@ -168,17 +225,75 @@ export const useRealtimeStore = create<RealtimeState>((set, get) => ({
           "[RealtimeStore] Collaborator membership update:",
           payload.eventType,
         );
+        invalidateOwnedRestaurantsCache();
         publishRealtimeEvent(set, "restaurant_collaborators", payload);
       },
     );
 
+    // 6. Global Campus Services
+    const campusServicesChannel = subscribeToCampusServicesChanges((payload) => {
+      logger.log("[RealtimeStore] Campus service update:", payload.eventType);
+      const { id } = getRealtimeEntityIds(payload);
+      invalidateCampusServiceCaches(id, { clearPersistentCache: true });
+      publishRealtimeEvent(set, "campus_services", payload);
+    });
+
+    // 7. Global Service Items
+    const serviceItemsChannel = subscribeToServiceItemsChanges((payload) => {
+      logger.log("[RealtimeStore] Service item update:", payload.eventType);
+      const { campus_service_id, dining_spot_id } = getRealtimeEntityIds(payload);
+      if (campus_service_id) {
+        invalidateCampusServiceCaches(campus_service_id, {
+          clearPersistentCache: true,
+        });
+      } else {
+        invalidateCampusServiceCaches(undefined, { clearPersistentCache: true });
+      }
+      if (dining_spot_id) {
+        invalidateDiningSpotCaches(dining_spot_id, {
+          clearPersistentCache: true,
+        });
+      }
+      publishRealtimeEvent(set, "service_items", payload);
+    });
+
+    // 8. Global Menu Items
+    const menuItemsChannel = subscribeToMenuItemsChanges((payload) => {
+      logger.log("[RealtimeStore] Menu item update:", payload.eventType);
+      const { dining_spot_id } = getRealtimeEntityIds(payload);
+      invalidateDiningSpotCaches(dining_spot_id, { clearPersistentCache: true });
+      publishRealtimeEvent(set, "menu_items", payload);
+    });
+
+    // 9. Global Menu Sections
+    const menuSectionsChannel = subscribeToMenuCategoriesChanges((payload) => {
+      logger.log("[RealtimeStore] Menu section update:", payload.eventType);
+      const { dining_spot_id } = getRealtimeEntityIds(payload);
+      invalidateDiningSpotCaches(dining_spot_id, { clearPersistentCache: true });
+      publishRealtimeEvent(set, "menu_sections", payload);
+    });
+
+    // 10. Global Menu Item Variants
+    const menuItemVariantsChannel = subscribeToMenuItemVariantsChanges((payload) => {
+      logger.log("[RealtimeStore] Menu item variant update:", payload.eventType);
+      // Variant events don't include dining_spot_id directly; clear dining spot caches broadly.
+      invalidateDiningSpotCaches(undefined, { clearPersistentCache: true });
+      publishRealtimeEvent(set, "menu_item_variants", payload);
+    });
+
     set((state) => {
       const newChannels = new Map(state.channels);
       newChannels.set("global_notifications", notificationChannel);
+      newChannels.set("global_pickup_orders", pickupOrdersChannel);
       newChannels.set("global_dining_spots", diningSpotsChannel);
       newChannels.set("global_reviews", reviewsChannel);
       newChannels.set("global_favorites", favoritesChannel);
       newChannels.set("global_user_collaborations", collaborationsChannel);
+      newChannels.set("global_campus_services", campusServicesChannel);
+      newChannels.set("global_service_items", serviceItemsChannel);
+      newChannels.set("global_menu_items", menuItemsChannel);
+      newChannels.set("global_menu_sections", menuSectionsChannel);
+      newChannels.set("global_menu_item_variants", menuItemVariantsChannel);
       return { channels: newChannels, isConnected: true };
     });
   },

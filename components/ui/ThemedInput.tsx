@@ -12,6 +12,7 @@ import {
     TextInput as RNTextInput,
     TextInputProps as RNTextInputProps,
     StyleProp,
+    StyleSheet,
     TextStyle,
     View,
 } from "react-native";
@@ -78,7 +79,14 @@ export function ThemedInput({
         }}
       >
         {(leftIcon || icon) && (
-          <View style={{ marginRight: theme.spacing.sm }}>
+          <View
+            style={[
+              styles.iconSlot,
+              {
+                marginRight: theme.spacing.sm,
+              },
+            ]}
+          >
             {leftIcon ||
               (icon && (
                 <Ionicons
@@ -115,7 +123,16 @@ export function ThemedInput({
           }}
         />
         {rightIcon && (
-          <View style={{ marginLeft: theme.spacing.sm }}>{rightIcon}</View>
+          <View
+            style={[
+              styles.iconSlot,
+              {
+                marginLeft: theme.spacing.sm,
+              },
+            ]}
+          >
+            {rightIcon}
+          </View>
         )}
       </View>
       {error && (
@@ -132,5 +149,14 @@ export function ThemedInput({
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  iconSlot: {
+    width: 24,
+    height: 24,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});
 
 export default ThemedInput;

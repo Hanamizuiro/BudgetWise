@@ -1,11 +1,13 @@
 import MenuTab from "@/components/features/restaurant/tabs/MenuTab";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { getDiningSpotById } from "@/services/restaurantService";
+import { type RealtimePayload } from "@/services/realtimeSync";
 import { supabase } from "@/services/supabase";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -19,6 +21,7 @@ export default function PickupKioskScreen() {
   const spotName =
     typeof params.spotName === "string" ? params.spotName : "Pickup Kiosk";
   const [isOwnerAssigned, setIsOwnerAssigned] = useState<boolean | null>(null);
+  const isMountedRef = useRef(true);
   const kioskPalette = {
     canvas: theme.isDark ? "#0F1115" : colors.background,
     card: theme.isDark ? "#171A20" : colors.surface,
@@ -29,40 +32,68 @@ export default function PickupKioskScreen() {
   };
 
   useEffect(() => {
-    let active = true;
-    const checkOwnerAssignment = async () => {
-      if (!spotId) {
-        if (active) setIsOwnerAssigned(false);
-        return;
-      }
-      const spot = await getDiningSpotById(spotId);
-      if (!active) return;
-      let ownerId =
-        typeof spot?.owner_id === "string" ? spot.owner_id.trim() : "";
-
-      // Some payloads are missing owner_id; verify from dining_spots before gating pickup.
-      if (!ownerId) {
-        const { data: ownerRow, error } = await supabase
-          .from("dining_spots")
-          .select("owner_id")
-          .eq("id", spotId)
-          .maybeSingle();
-        if (!error) {
-          ownerId =
-            ownerRow && typeof ownerRow.owner_id === "string"
-              ? ownerRow.owner_id.trim()
-              : "";
-        }
-      }
-
-      const hasOwner = ownerId.length > 0;
-      setIsOwnerAssigned(hasOwner);
-    };
-    void checkOwnerAssignment();
+    isMountedRef.current = true;
     return () => {
-      active = false;
+      isMountedRef.current = false;
     };
+  }, []);
+
+  const checkOwnerAssignment = useCallback(async () => {
+    if (!spotId) {
+      if (isMountedRef.current) setIsOwnerAssigned(false);
+      return;
+    }
+
+    const spot = await getDiningSpotById(spotId);
+    if (!isMountedRef.current) return;
+
+    let ownerId = typeof spot?.owner_id === "string" ? spot.owner_id.trim() : "";
+
+    // Some payloads are missing owner_id; verify from dining_spots before gating pickup.
+    if (!ownerId) {
+      const { data: ownerRow, error } = await supabase
+        .from("dining_spots")
+        .select("owner_id")
+        .eq("id", spotId)
+        .maybeSingle();
+      if (!error) {
+        ownerId =
+          ownerRow && typeof ownerRow.owner_id === "string"
+            ? ownerRow.owner_id.trim()
+            : "";
+      }
+    }
+
+    if (isMountedRef.current) {
+      setIsOwnerAssigned(ownerId.length > 0);
+    }
   }, [spotId]);
+
+  useEffect(() => {
+    void checkOwnerAssignment();
+  }, [checkOwnerAssignment]);
+
+  const shouldRefreshOwnerAssignment = useCallback(
+    (payload: RealtimePayload) => {
+      if (!spotId || payload.table !== "dining_spots") return false;
+      const row = (payload.new || payload.old) as { id?: string | null } | null;
+      return row?.id === spotId;
+    },
+    [spotId],
+  );
+
+  useRealtimeRefresh({
+    tables: [],
+    enabled: !!spotId,
+    debounceMs: 220,
+    subscriptions: spotId
+      ? [{ table: "dining_spots", filter: `id=eq.${spotId}` }]
+      : [],
+    shouldRefresh: shouldRefreshOwnerAssignment,
+    onRefresh: () => {
+      void checkOwnerAssignment();
+    },
+  });
 
   if (!spotId) {
     return (

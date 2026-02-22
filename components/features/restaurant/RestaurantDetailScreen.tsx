@@ -34,6 +34,7 @@ import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Animated,
   Linking,
   StyleSheet,
@@ -41,6 +42,9 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
+import { getSchoolEmailStatus } from "@/services/schoolEmailService";
+import { supabase } from "@/services/supabase";
 
 // Header animation constants
 const HEADER_MAX_HEIGHT = 220;
@@ -70,6 +74,7 @@ export default function RestaurantDetailScreen({
 }: RestaurantDetailScreenProps) {
   const { theme } = useTheme();
   const { user } = useAuth();
+  const router = useRouter();
   const { focusOnSpot } = useMapFocus();
   const insets = useSafeAreaInsets();
   const { isFavorite, toggleFavorite } = useFavorites();
@@ -83,6 +88,9 @@ export default function RestaurantDetailScreen({
   const [reportModalVisible, setReportModalVisible] = useState(false);
   const [visitedModalVisible, setVisitedModalVisible] = useState(false);
   const [hasVisitedFeedback, setHasVisitedFeedback] = useState(false);
+  const [canPlacePickupOrder, setCanPlacePickupOrder] = useState(false);
+  const [hasAssignedOwnerForPickup, setHasAssignedOwnerForPickup] =
+    useState(false);
   const lastTrackedSpotIdRef = useRef<string | null>(null);
   const visitedAccent = theme.colors.success || theme.colors.primary;
   const visitedSoftBackground =
@@ -358,6 +366,63 @@ export default function RestaurantDetailScreen({
   }, [refreshMyVisitedState]);
 
   useEffect(() => {
+    let active = true;
+
+    const loadPickupEligibility = async () => {
+      if (!user?.id) {
+        if (active) setCanPlacePickupOrder(false);
+        return;
+      }
+
+      const status = await getSchoolEmailStatus();
+      if (active) {
+        setCanPlacePickupOrder(status.canPlacePickupOrder);
+      }
+    };
+
+    void loadPickupEligibility();
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
+    let active = true;
+
+    const resolveOwnerAssignment = async () => {
+      if ("service_category" in spot) {
+        if (active) setHasAssignedOwnerForPickup(false);
+        return;
+      }
+
+      let ownerId =
+        "owner_id" in spot && typeof spot.owner_id === "string"
+          ? spot.owner_id.trim()
+          : "";
+
+      if (!ownerId) {
+        const { data: ownerRow } = await supabase
+          .from("dining_spots")
+          .select("owner_id")
+          .eq("id", spot.id)
+          .maybeSingle();
+        ownerId =
+          ownerRow && typeof ownerRow.owner_id === "string"
+            ? ownerRow.owner_id.trim()
+            : "";
+      }
+
+      if (active) setHasAssignedOwnerForPickup(ownerId.length > 0);
+    };
+
+    void resolveOwnerAssignment();
+
+    return () => {
+      active = false;
+    };
+  }, [spot]);
+
+  useEffect(() => {
     if (!spot?.id) return;
     if (lastTrackedSpotIdRef.current === spot.id) return;
     lastTrackedSpotIdRef.current = spot.id;
@@ -421,6 +486,56 @@ export default function RestaurantDetailScreen({
     } catch (error) {
       logger.error("Failed to open Foodpanda link:", error);
     }
+  };
+
+  const handlePickupPress = () => {
+    if ("service_category" in spot) return;
+    const currentSpot = spot;
+
+    const openPickupIfAllowed = async () => {
+      let ownerId =
+        "owner_id" in currentSpot && typeof currentSpot.owner_id === "string"
+          ? currentSpot.owner_id.trim()
+          : "";
+
+      if (!ownerId) {
+        const { data: ownerRow } = await supabase
+          .from("dining_spots")
+          .select("owner_id")
+          .eq("id", currentSpot.id)
+          .maybeSingle();
+        ownerId =
+          ownerRow && typeof ownerRow.owner_id === "string"
+            ? ownerRow.owner_id.trim()
+            : "";
+      }
+
+      if (!ownerId) {
+        Alert.alert(
+          "Pickup Unavailable",
+          "This stall has no assigned owner yet, so pickup ordering is disabled.",
+        );
+        return;
+      }
+
+      if (!canPlacePickupOrder) {
+        Alert.alert(
+          "Pickup Locked",
+          "Verify or link your @ms.bulsu.edu.ph school email in Settings to place pickup orders.",
+        );
+        return;
+      }
+
+      onClose();
+      setTimeout(() => {
+        router.push({
+          pathname: "/pickup-kiosk",
+          params: { spotId: currentSpot.id, spotName: currentSpot.name },
+        });
+      }, TIMING.ANIMATION_SHORT);
+    };
+
+    void openPickupIfAllowed();
   };
 
   const handleReviewSuccess = async () => {
@@ -703,6 +818,48 @@ export default function RestaurantDetailScreen({
                 Directions
               </Text>
             </SimplePressable>
+
+            {"service_category" in spot || !hasAssignedOwnerForPickup ? null : (
+              <SimplePressable
+                style={[
+                  styles.actionCard,
+                  {
+                    backgroundColor: canPlacePickupOrder
+                      ? theme.colors.primary
+                      : theme.colors.surface,
+                    borderColor: canPlacePickupOrder
+                      ? theme.colors.primary
+                      : theme.colors.border,
+                    borderWidth: 1.5,
+                  },
+                  !canPlacePickupOrder && elevatedCardStyle,
+                ]}
+                onPress={handlePickupPress}
+              >
+                <Ionicons
+                  name="bag-handle-outline"
+                  size={20}
+                  color={
+                    canPlacePickupOrder
+                      ? theme.colors.textInverse
+                      : theme.colors.textSecondary
+                  }
+                />
+                <Text
+                  style={[
+                    styles.actionLabel,
+                    {
+                      color: canPlacePickupOrder
+                        ? theme.colors.textInverse
+                        : theme.colors.textSecondary,
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  Pickup
+                </Text>
+              </SimplePressable>
+            )}
 
             <SimplePressable
               style={[

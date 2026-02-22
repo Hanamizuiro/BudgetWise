@@ -72,7 +72,8 @@ export default function RegisterScreen() {
       setShowEulaError(true);
       showAlert({
         title: "Agreement Required",
-        message: "Please read and agree to the Privacy Policy & Terms of Service to create an account.",
+        message:
+          "Please read and agree to the Privacy Policy & Terms of Service to create an account.",
         buttons: [{ text: "OK" }],
       });
       return;
@@ -95,7 +96,11 @@ export default function RegisterScreen() {
     await haptics.medium(); // Tactile feedback
     setIsLoading(true);
     try {
-      const { user, error } = await signUp(trimmedEmail, data.password, data.fullName.trim());
+      const { user, error } = await signUp(
+        trimmedEmail,
+        data.password,
+        data.fullName.trim(),
+      );
 
       if (error) {
         await haptics.error();
@@ -160,7 +165,7 @@ export default function RegisterScreen() {
       } else if (res.session || res.user) {
         await haptics.success();
         logger.log(
-          "[Register] Google Sign-In successful, navigating to app..."
+          "[Register] Google Sign-In successful, navigating to app...",
         );
         showAlert({
           title: "Welcome!",
@@ -176,7 +181,7 @@ export default function RegisterScreen() {
       } else {
         await haptics.warning();
         logger.warn(
-          "[Register] Google Sign-In incomplete - no session or user"
+          "[Register] Google Sign-In incomplete - no session or user",
         );
         showAlert({
           title: "Error",
@@ -309,7 +314,7 @@ export default function RegisterScreen() {
                 render={({ field: { onChange, onBlur, value } }) => (
                   <ThemedInput
                     label="Password"
-                    placeholder="Create a password"
+                    placeholder="Enter your password"
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
@@ -333,7 +338,9 @@ export default function RegisterScreen() {
                         disabled={isLoading}
                       >
                         <Ionicons
-                          name={showPassword ? "eye-outline" : "eye-off-outline"}
+                          name={
+                            showPassword ? "eye-outline" : "eye-off-outline"
+                          }
                           size={20}
                           color={colors.textSecondary}
                         />
@@ -343,7 +350,11 @@ export default function RegisterScreen() {
                 )}
               />
               {!errors.password && (
-                <ThemedText variant="small" color="secondary" style={styles.hint}>
+                <ThemedText
+                  variant="small"
+                  color="secondary"
+                  style={styles.hint}
+                >
                   Must be at least 8 characters with letters and numbers
                 </ThemedText>
               )}
@@ -381,7 +392,9 @@ export default function RegisterScreen() {
                     >
                       <Ionicons
                         name={
-                          showConfirmPassword ? "eye-outline" : "eye-off-outline"
+                          showConfirmPassword
+                            ? "eye-outline"
+                            : "eye-off-outline"
                         }
                         size={20}
                         color={colors.textSecondary}
@@ -407,12 +420,12 @@ export default function RegisterScreen() {
                   <View
                     style={[
                       styles.checkbox,
-                      { 
-                        borderColor: showEulaError 
-                          ? colors.error 
-                          : isEulaAgreed 
-                            ? colors.primary 
-                            : colors.border 
+                      {
+                        borderColor: showEulaError
+                          ? colors.error
+                          : isEulaAgreed
+                            ? colors.primary
+                            : colors.border,
                       },
                       isEulaAgreed && { backgroundColor: colors.primary },
                     ]}
@@ -425,25 +438,35 @@ export default function RegisterScreen() {
                       />
                     )}
                   </View>
-                  <ThemedText variant="small" color={showEulaError ? "error" : "secondary"} style={styles.eulaText}>
+                  <ThemedText
+                    variant="small"
+                    color={showEulaError ? "error" : "secondary"}
+                    style={styles.eulaText}
+                  >
                     I agree to the{" "}
                   </ThemedText>
                 </SimplePressable>
-                
+
                 <SimplePressable
-                  onPress={() => router.push("/privacy-terms?source=registration")}
+                  onPress={() =>
+                    router.push("/privacy-terms?source=registration")
+                  }
                 >
                   <ThemedText
-                     variant="small"
-                     color="primary"
-                     style={{ textDecorationLine: "underline" }}
+                    variant="small"
+                    color="primary"
+                    style={{ textDecorationLine: "underline" }}
                   >
                     Privacy Policy & Terms
                   </ThemedText>
                 </SimplePressable>
               </View>
               {showEulaError && (
-                <ThemedText variant="small" color="error" style={styles.errorText}>
+                <ThemedText
+                  variant="small"
+                  color="error"
+                  style={styles.errorText}
+                >
                   You must agree to continue
                 </ThemedText>
               )}
@@ -586,4 +609,3 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
 });
-

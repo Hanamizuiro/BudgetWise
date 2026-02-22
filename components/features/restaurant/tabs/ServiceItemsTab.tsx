@@ -158,8 +158,17 @@ export default function ServiceItemsTab({
     tables: [],
     enabled: !!diningSpotId,
     debounceMs: 240,
-    subscriptions: [{ table: "service_items", filter: `campus_service_id=eq.${diningSpotId}` }],
+    subscriptions: [{ table: "service_items" }],
     onEvent: onServiceItemsRealtimeEvent,
+    shouldRefresh: (payload) => {
+      const serviceItem = (payload.new || payload.old) as
+        | { dining_spot_id?: string | null; campus_service_id?: string | null }
+        | null;
+      return (
+        serviceItem?.campus_service_id === diningSpotId ||
+        serviceItem?.dining_spot_id === diningSpotId
+      );
+    },
     onRefresh: () => {
       void loadItems();
     },

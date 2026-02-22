@@ -1,8 +1,9 @@
-import EmptyState from "@/components/common/EmptyState";
+import EmptyStateView from "@/components/common/EmptyState";
 import { AdminListSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
 import { AnimatedCard } from "@/components/ui/motion";
 import { DesignTokens } from "@/constants/designTokens";
 import { ScreenLayout } from "@/components/ui/ScreenLayout";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import {
@@ -373,30 +374,11 @@ export default function ServiceItemsScreen() {
         }}
       />
 
-      {/* Header */}
-      <View
-        style={[
-          styles.header,
-          {
-            backgroundColor: theme.colors.surface,
-            borderBottomColor: theme.colors.border,
-            paddingTop: insets.top + 16,
-          },
-        ]}
-      >
-        <View style={styles.headerTop}>
-          <View style={{ flex: 1 }}>
-            <ThemedText variant="h3" numberOfLines={1}>
-              {spotName}
-            </ThemedText>
-            <ThemedText
-              variant="caption"
-              style={{ color: theme.colors.textSecondary }}
-            >
-              {sections.length} section{sections.length !== 1 ? "s" : ""} •{" "}
-              {items.length} item{items.length !== 1 ? "s" : ""}
-            </ThemedText>
-          </View>
+      <PageHeader
+        title={spotName}
+        subtitle={`${sections.length} section${sections.length !== 1 ? "s" : ""} • ${items.length} item${items.length !== 1 ? "s" : ""}`}
+        align="center"
+        rightElement={
           <SimplePressable
             style={[
               styles.addSectionButton,
@@ -414,8 +396,14 @@ export default function ServiceItemsScreen() {
               Section
             </Text>
           </SimplePressable>
-        </View>
-      </View>
+        }
+        containerStyle={{
+          borderBottomColor: theme.colors.border,
+          paddingHorizontal: 16,
+          paddingTop: insets.top + 14,
+          paddingBottom: 14,
+        }}
+      />
 
       {isLoading ? (
         <AdminListSkeleton />
@@ -425,7 +413,7 @@ export default function ServiceItemsScreen() {
           contentContainerStyle={styles.scrollContent}
         >
           {sections.length === 0 ? (
-            <EmptyState
+            <EmptyStateView
               variant="empty"
               icon="folder-open-outline"
               title="No sections yet"
@@ -538,7 +526,7 @@ export default function ServiceItemsScreen() {
                         <ThemedText variant="body" numberOfLines={1}>
                           {item.name}
                         </ThemedText>
-                        {item.description && (
+                        {item.description ? (
                           <ThemedText
                             variant="caption"
                             style={{ color: theme.colors.textSecondary }}
@@ -546,7 +534,7 @@ export default function ServiceItemsScreen() {
                           >
                             {item.description}
                           </ThemedText>
-                        )}
+                        ) : null}
                       </View>
                       <View style={styles.itemRight}>
                         {item.price != null && (
@@ -818,7 +806,7 @@ export default function ServiceItemsScreen() {
             </View>
 
             {/* Delete button for editing */}
-            {editingItem && (
+            {editingItem ? (
               <SimplePressable
                 style={styles.deleteItemButton}
                 onPress={() => {
@@ -837,7 +825,7 @@ export default function ServiceItemsScreen() {
                   Delete Item
                 </Text>
               </SimplePressable>
-            )}
+            ) : null}
 
             <View style={{ height: 50 }} />
           </ScrollView>
@@ -861,6 +849,13 @@ const createStyles = (isCompact: boolean) =>
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+  },
+  headerActionSpacer: {
+    width: 92,
+  },
+  headerTitleWrap: {
+    flex: 1,
+    alignItems: "center",
   },
   addSectionButton: {
     flexDirection: "row",

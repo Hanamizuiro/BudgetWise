@@ -3,12 +3,54 @@ import { logger } from "@/utils/logger";
 import { calculateDistance } from "./geoService";
 import { isOnline } from "./networkDetector";
 import { getCachedDiningSpotsOffline } from "./offlineCache";
+import { trackQualitySignal } from "./qualityTelemetryService";
 import { supabase } from "./supabase";
 
 type CursorState = { score: number; id: string };
 type CursorRpcResult = SearchResult & {
   cursorScore?: number;
   cursorId?: string;
+};
+type SearchVariantRow = {
+  menu_item_id: string;
+  name: string;
+  price: number | null;
+};
+type SearchMenuItemRow = {
+  id: string;
+  name: string;
+  description: string | null;
+  price: number | null;
+  base_price: number | null;
+  has_variants: boolean | null;
+  calories: number | null;
+  is_popular: boolean | null;
+  dining_spot_id: string;
+  dining_spots: unknown;
+};
+type SearchCampusServiceRow = Record<string, unknown> & {
+  id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  service_category?: string | null;
+};
+type SearchServiceItemRow = {
+  id: string;
+  name: string;
+  description: string | null;
+  price: number | null;
+  category: string | null;
+  campus_service_id: string;
+  campus_services: unknown;
+};
+
+const normalizeRelationRow = <T>(
+  value: T | T[] | null | undefined,
+): T | null => {
+  if (!value) return null;
+  if (Array.isArray(value)) return value[0] ?? null;
+  return value;
 };
 
 const budgetCursorState = new Map<string, CursorState>();
@@ -24,6 +66,32 @@ const makeSmartCursorKey = (
   maxBudget: number | undefined,
   activeLayerMode: "food" | "services" | "both",
 ) => `${query.trim().toLowerCase()}|${maxBudget ?? "none"}|${activeLayerMode}`;
+
+const normalizePositivePrice = (value: unknown): number | null => {
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+    return value;
+  }
+
+  if (typeof value === "string") {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      return parsed;
+    }
+  }
+
+  return null;
+};
+
+const getBudgetDiff = (
+  price: number | null | undefined,
+  budget: number,
+): number => {
+  if (typeof price !== "number" || !Number.isFinite(price) || price <= 0) {
+    return Number.POSITIVE_INFINITY;
+  }
+
+  return Math.abs(price - budget);
+};
 
 /**
  * Search dining spots by name, price range, and minimum rating
@@ -233,8 +301,8 @@ export const searchByBudget = async (
 
           results.sort((a, b) => {
             if (a.menuItem && b.menuItem) {
-              const diffA = Math.abs((a.menuItem.price || 0) - budget);
-              const diffB = Math.abs((b.menuItem.price || 0) - budget);
+              const diffA = getBudgetDiff(a.menuItem.price, budget);
+              const diffB = getBudgetDiff(b.menuItem.price, budget);
               if (Math.abs(diffA - diffB) > 1) {
                 return diffA - diffB;
               }
@@ -285,8 +353,8 @@ export const searchByBudget = async (
         // Priority 1: Price closeness to budget (for menu items)
         // We want exact matches (diff = 0) at the top
         if (a.menuItem && b.menuItem) {
-          const diffA = Math.abs((a.menuItem.price || 0) - budget);
-          const diffB = Math.abs((b.menuItem.price || 0) - budget);
+          const diffA = getBudgetDiff(a.menuItem.price, budget);
+          const diffB = getBudgetDiff(b.menuItem.price, budget);
 
           // If price difference is significant (> 1 peso), sort by price proximity
           if (Math.abs(diffA - diffB) > 1) {
@@ -550,7 +618,7 @@ export const searchWithMenuItems = async (
       }
 
       // Query menu items
-      let menuQuery = supabase
+      const menuQuery = supabase
         .from("menu_items")
         .select(
           "id, name, description, price, base_price, has_variants, calories, is_popular, dining_spot_id, dining_spots(id, name, latitude, longitude, average_rating, food_category, price_range_text, image_url, logo_image)",
@@ -563,12 +631,10 @@ export const searchWithMenuItems = async (
       if (menuError) {
         logger.error("[Search] Menu search error:", menuError);
       } else if (menuItems) {
+        const typedMenuItems = menuItems as unknown as SearchMenuItemRow[];
         const queryLower = query.toLowerCase().trim();
-        const menuItemIds = menuItems.map((item: any) => item.id);
-        const variantsByItemId = new Map<
-          string,
-          Array<{ name: string; price: number }>
-        >();
+        const menuItemIds = typedMenuItems.map((item) => item.id);
+        const variantsByItemId = new Map<string, { name: string; price: number | null }[]>();
 
         if (menuItemIds.length > 0) {
           const { data: variantsData, error: variantsError } = await supabase
@@ -579,7 +645,7 @@ export const searchWithMenuItems = async (
           if (variantsError) {
             logger.warn("[Search] Variant fetch error:", variantsError);
           } else if (variantsData) {
-            for (const variant of variantsData as any[]) {
+            for (const variant of variantsData as SearchVariantRow[]) {
               if (!variantsByItemId.has(variant.menu_item_id)) {
                 variantsByItemId.set(variant.menu_item_id, []);
               }
@@ -591,29 +657,49 @@ export const searchWithMenuItems = async (
           }
         }
 
-        for (const item of menuItems as any[]) {
-          const restaurant = item.dining_spots as any;
+        for (const item of typedMenuItems) {
+          const restaurant = normalizeRelationRow(
+            item.dining_spots as Partial<DiningSpot> | Partial<DiningSpot>[] | null,
+          );
           const itemName = item.name.toLowerCase().trim();
           const itemVariants = variantsByItemId.get(item.id) ?? [];
 
           const matchedVariant = itemVariants.find((variant) =>
             (variant.name || "").toLowerCase().includes(queryLower),
           );
+          const validVariantPrices = itemVariants
+            .map((variant) => normalizePositivePrice(variant.price))
+            .filter((price): price is number => price !== null);
           const minVariantPrice =
-            itemVariants.length > 0
-              ? Math.min(...itemVariants.map((variant) => variant.price))
+            validVariantPrices.length > 0
+              ? Math.min(...validVariantPrices)
               : null;
+          const normalizedBasePrice = normalizePositivePrice(item.base_price);
+          const normalizedItemPrice = normalizePositivePrice(item.price);
           const effectivePrice =
             item.has_variants && minVariantPrice !== null
               ? minVariantPrice
-              : (item.base_price ?? item.price);
-          const normalizedPrice =
-            typeof effectivePrice === "number" && Number.isFinite(effectivePrice)
-              ? effectivePrice
-              : 0;
+              : (normalizedBasePrice ?? normalizedItemPrice ?? minVariantPrice);
+          const normalizedPrice = effectivePrice ?? 0;
+
+          if (normalizedPrice <= 0) {
+            void trackQualitySignal({
+              type: "search_zero_price_render",
+              metricValue: normalizedPrice,
+              metadata: {
+                itemId: item.id,
+                itemName: item.name,
+                query: queryLower,
+                hasVariants: Boolean(item.has_variants),
+                variantCount: itemVariants.length,
+              },
+              dedupeKey: `${item.id}:${queryLower}`,
+            });
+          }
 
           if (
             maxBudget !== undefined &&
+            effectivePrice !== null &&
             normalizedPrice > maxBudget
           ) {
             continue;
@@ -642,13 +728,16 @@ export const searchWithMenuItems = async (
               description: item.description,
               price: normalizedPrice,
               calories: item.calories,
-              is_popular: item.is_popular,
+              is_popular: Boolean(item.is_popular),
               restaurantName: restaurant?.name || "",
               restaurantId: item.dining_spot_id,
               matchReason,
             },
             restaurant: restaurant
-              ? { ...restaurant, matchReason: "Has matching menu item" }
+              ? {
+                  ...(restaurant as DiningSpot),
+                  matchReason: "Has matching menu item",
+                } as DiningSpot & { matchReason: string }
               : undefined,
           });
         }
@@ -683,22 +772,23 @@ export const searchWithMenuItems = async (
       if (servicesError) {
         logger.error("[Search] Campus services search error:", servicesError);
       } else if (services) {
+        const typedServices = services as SearchCampusServiceRow[];
         const lowerQuery = query.toLowerCase().trim();
-        for (const service of services) {
+        for (const service of typedServices) {
           const isNameMatch = service.name.toLowerCase().includes(lowerQuery);
-          // Adapt CampusService to DiningSpot structure for display
-          // We use 'spot_type' in UnifiedSpot but SearchResult uses 'restaurant' field usually
-          // We'll cast it to any to fit the type definition for now or rely on the UI handling it
+          const serviceAsRestaurant = {
+            ...(service as unknown as DiningSpot),
+            food_category: service.service_category, // Map category
+          } as DiningSpot;
           results.push({
             type: "restaurant",
             relevanceScore: isNameMatch ? 1.5 : 0.5,
             restaurant: {
-              ...service,
-              food_category: service.service_category, // Map category
+              ...serviceAsRestaurant,
               matchReason: isNameMatch
                 ? "Name match"
                 : "Description/Category match",
-            } as any,
+            },
           });
         }
       }
@@ -723,8 +813,10 @@ export const searchWithMenuItems = async (
       if (itemsError) {
         logger.error("[Search] Service items search error:", itemsError);
       } else if (serviceItems) {
-        for (const item of serviceItems as any[]) {
-          const service = item.campus_services;
+        for (const item of serviceItems as unknown as SearchServiceItemRow[]) {
+          const service = normalizeRelationRow(
+            item.campus_services as SearchCampusServiceRow | SearchCampusServiceRow[] | null,
+          );
           const itemName = item.name.toLowerCase().trim();
           const queryLower = query.toLowerCase().trim();
 
@@ -754,10 +846,10 @@ export const searchWithMenuItems = async (
             },
             restaurant: service
               ? ({
-                  ...service,
+                  ...(service as unknown as DiningSpot),
                   food_category: service.service_category,
                   matchReason: "Has matching service item",
-                } as any)
+                } as DiningSpot & { matchReason: string })
               : undefined,
           });
         }

@@ -1,12 +1,12 @@
-import EmptyState from "@/components/common/EmptyState";
+import EmptyStateView from "@/components/common/EmptyState";
 import { AdminListSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
 import { AnimatedCard } from "@/components/ui/motion";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
-import { ThemedText } from "@/components/ui/ThemedComponents";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { DesignTokens } from "@/constants/designTokens";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { getAuditLogs } from "@/services/adminService";
+import { type RealtimePayload } from "@/services/realtimeSync";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { FLATLIST_CONFIG } from "@/utils/performance";
@@ -28,8 +28,8 @@ type AuditLogEntry = {
   action_type: string;
   target_type: string;
   target_id: string;
-  old_values: any;
-  new_values: any;
+  old_values: unknown;
+  new_values: unknown;
   notes: string | null;
   created_at: string;
 };
@@ -48,43 +48,7 @@ export default function AuditLogsScreen() {
   const [logs, setLogs] = useState<AuditLogEntry[]>([]);
   const [groupedLogs, setGroupedLogs] = useState<GroupedLogs[]>([]);
 
-  const loadLogs = useCallback(async () => {
-    try {
-      const data = await getAuditLogs(100);
-      setLogs(data);
-      groupLogsByDate(data);
-    } catch (error) {
-      logger.error("[AuditLogs] Error loading logs:", error);
-      showAlert({
-        title: "Error",
-        message: "Failed to load audit logs",
-        buttons: [{ text: "OK" }],
-      });
-    } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
-    }
-  }, [showAlert]);
-
-  useEffect(() => {
-    loadLogs();
-  }, [loadLogs]);
-
-  useFocusEffect(
-    useCallback(() => {
-      loadLogs();
-    }, [loadLogs]),
-  );
-
-  useRealtimeRefresh({
-    tables: ["admin_audit_logs"],
-    onRefresh: () => {
-      logger.log("[AuditLogs] Real-time event detected, reloading logs...");
-      loadLogs();
-    },
-  });
-
-  const groupLogsByDate = (data: AuditLogEntry[]) => {
+  const groupLogsByDate = useCallback((data: AuditLogEntry[]) => {
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const yesterday = new Date(today);
@@ -119,11 +83,69 @@ export default function AuditLogsScreen() {
     });
 
     const grouped: GroupedLogs[] = Object.entries(groups)
-      .filter(([_, data]) => data.length > 0)
-      .map(([title, data]) => ({ title, data }));
+      .filter(([_, entries]) => entries.length > 0)
+      .map(([title, entries]) => ({ title, data: entries }));
 
     setGroupedLogs(grouped);
-  };
+  }, []);
+
+  const loadLogs = useCallback(async () => {
+    try {
+      const data = await getAuditLogs(100);
+      setLogs(data);
+    } catch (error) {
+      logger.error("[AuditLogs] Error loading logs:", error);
+      showAlert({
+        title: "Error",
+        message: "Failed to load audit logs",
+        buttons: [{ text: "OK" }],
+      });
+    } finally {
+      setIsLoading(false);
+      setIsRefreshing(false);
+    }
+  }, [showAlert]);
+
+  useEffect(() => {
+    groupLogsByDate(logs);
+  }, [groupLogsByDate, logs]);
+
+  useEffect(() => {
+    loadLogs();
+  }, [loadLogs]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadLogs();
+    }, [loadLogs]),
+  );
+
+  const handleRealtimeLogEvent = useCallback((payload: RealtimePayload) => {
+    const row = (payload.new ?? payload.old) as AuditLogEntry | null;
+    if (!row?.id) return;
+
+    setLogs((previous) => {
+      if (payload.eventType === "DELETE") {
+        return previous.filter((entry) => entry.id !== row.id);
+      }
+
+      if (payload.eventType === "UPDATE") {
+        return previous.map((entry) => (entry.id === row.id ? { ...entry, ...row } : entry));
+      }
+
+      const withoutExisting = previous.filter((entry) => entry.id !== row.id);
+      const next = [row, ...withoutExisting];
+      return next.slice(0, 100);
+    });
+  }, []);
+
+  useRealtimeRefresh({
+    tables: ["admin_audit_logs"],
+    subscriptions: [{ table: "admin_audit_logs" }],
+    onRefresh: () => {},
+    onEvent: handleRealtimeLogEvent,
+    shouldRefresh: () => false,
+  });
 
   const handleRefresh = () => {
     setIsRefreshing(true);
@@ -169,6 +191,10 @@ export default function AuditLogsScreen() {
   const renderLogItem = ({ item }: { item: AuditLogEntry }) => {
     const actionColor = getActionColor(item.action_type);
     const actionIcon = getActionIcon(item.action_type);
+    const hasNotes = typeof item.notes === "string" && item.notes.trim().length > 0;
+    const hasOldValues = item.old_values !== null && item.old_values !== undefined;
+    const hasNewValues = item.new_values !== null && item.new_values !== undefined;
+    const hasChangeValues = hasOldValues || hasNewValues;
 
     return (
       <View
@@ -184,7 +210,11 @@ export default function AuditLogsScreen() {
               { backgroundColor: actionColor + "20" },
             ]}
           >
-            <Ionicons name={actionIcon as any} size={20} color={actionColor} />
+            <Ionicons
+              name={actionIcon as keyof typeof Ionicons.glyphMap}
+              size={20}
+              color={actionColor}
+            />
           </View>
           <View style={styles.logHeaderText}>
             <Text style={[styles.actionText, { color: theme.colors.text }]}>
@@ -196,6 +226,7 @@ export default function AuditLogsScreen() {
               {new Date(item.created_at).toLocaleTimeString([], {
                 hour: "2-digit",
                 minute: "2-digit",
+                hour12: true,
               })}
             </Text>
           </View>
@@ -215,7 +246,7 @@ export default function AuditLogsScreen() {
             </Text>
           </View>
 
-          {item.notes && (
+          {hasNotes ? (
             <View style={styles.detailRow}>
               <Ionicons
                 name="information-circle-outline"
@@ -227,20 +258,20 @@ export default function AuditLogsScreen() {
                   styles.detailText,
                   { color: theme.colors.textSecondary },
                 ]}
-              >
-                {item.notes}
-              </Text>
-            </View>
-          )}
+                >
+                  {item.notes}
+                </Text>
+              </View>
+          ) : null}
 
-          {(item.old_values || item.new_values) && (
+          {hasChangeValues ? (
             <View
               style={[
                 styles.changesBox,
                 { backgroundColor: theme.colors.background },
               ]}
             >
-              {item.old_values && (
+              {hasOldValues ? (
                 <Text
                   style={[
                     styles.changeText,
@@ -254,8 +285,8 @@ export default function AuditLogsScreen() {
                   )}
                   ...
                 </Text>
-              )}
-              {item.new_values && (
+              ) : null}
+              {hasNewValues ? (
                 <Text
                   style={[
                     styles.changeText,
@@ -269,9 +300,9 @@ export default function AuditLogsScreen() {
                   )}
                   ...
                 </Text>
-              )}
+              ) : null}
             </View>
-          )}
+          ) : null}
         </View>
       </View>
     );
@@ -296,23 +327,17 @@ export default function AuditLogsScreen() {
         style={[styles.container, { backgroundColor: theme.colors.background }]}
         edges={["top"]}
       >
-        <View
-          style={[
-            styles.header,
-            { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
-          ]}
-        >
-          <SimplePressable
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
-            <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-          </SimplePressable>
-          <ThemedText variant="title" weight="bold">
-            Audit Logs
-          </ThemedText>
-          <View style={styles.backButton} />
-        </View>
+        <PageHeader
+          title="Audit Logs"
+          subtitle="Admin Activity Timeline"
+          align="center"
+          onBackPress={() => router.back()}
+          containerStyle={{
+            ...theme.shadows.sm,
+            paddingHorizontal: DesignTokens.spacing.base,
+            paddingVertical: DesignTokens.spacing.md,
+          }}
+        />
         <AdminListSkeleton />
         {AlertComponent}
       </SafeAreaView>
@@ -324,23 +349,17 @@ export default function AuditLogsScreen() {
       style={[styles.container, { backgroundColor: theme.colors.background }]}
       edges={["top"]}
     >
-      <View
-        style={[
-          styles.header,
-          { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
-        ]}
-      >
-        <SimplePressable
-          onPress={() => router.back()}
-          style={styles.backButton}
-        >
-          <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-        </SimplePressable>
-        <ThemedText variant="title" weight="bold">
-          Audit Logs
-        </ThemedText>
-        <View style={styles.backButton} />
-      </View>
+      <PageHeader
+        title="Audit Logs"
+        subtitle="Admin Activity Timeline"
+        align="center"
+        onBackPress={() => router.back()}
+        containerStyle={{
+          ...theme.shadows.sm,
+          paddingHorizontal: DesignTokens.spacing.base,
+          paddingVertical: DesignTokens.spacing.md,
+        }}
+      />
 
       <View style={styles.statsBar}>
         <View style={styles.statItem}>
@@ -356,7 +375,7 @@ export default function AuditLogsScreen() {
       </View>
 
       {logs.length === 0 ? (
-        <EmptyState
+        <EmptyStateView
           variant="empty"
           icon="document-text-outline"
           title="No audit logs"

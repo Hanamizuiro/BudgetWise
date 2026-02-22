@@ -28,6 +28,7 @@ export type OwnerPickupOrderItem = {
 
 export type OwnerPickupOrder = {
   id: string;
+  customer_name: string | null;
   dining_spot_id: string;
   pickup_date: string;
   pickup_time: string;
@@ -92,6 +93,92 @@ function isRetryableOwnerPickupError(message: string): boolean {
     normalized.includes("failed to insert sales transaction") ||
     normalized.includes("failed to insert transaction items")
   );
+}
+
+function isMissingOwnerPickupRpcMessage(message: string): boolean {
+  const normalized = message.toLowerCase();
+  return (
+    normalized.includes(
+      "could not find the function public.update_pickup_order_owner_action",
+    ) ||
+    normalized.includes("function public.update_pickup_order_owner_action") ||
+    normalized.includes("update_pickup_order_owner_action(") ||
+    normalized.includes("schema cache")
+  );
+}
+
+function isMissingPickupCustomerNameColumnMessage(message: string): boolean {
+  const normalized = message.toLowerCase();
+  return (
+    normalized.includes("customer_name") &&
+    normalized.includes("pickup_orders") &&
+    normalized.includes("does not exist")
+  );
+}
+
+function isRecoverableOwnerPickupSchemaDriftMessage(message: string): boolean {
+  const normalized = message.toLowerCase();
+  return (
+    normalized.includes(
+      'column "updated_at" of relation "sales_transactions" does not exist',
+    ) ||
+    normalized.includes(
+      "there is no unique or exclusion constraint matching the on conflict specification",
+    ) ||
+    (normalized.includes("on conflict") &&
+      normalized.includes("sales_transactions") &&
+      normalized.includes("no unique")) ||
+    (normalized.includes("sales_transactions") &&
+      normalized.includes("updated_at") &&
+      normalized.includes("does not exist"))
+  );
+}
+
+function shouldFallbackOwnerPickupRpc(message: string): boolean {
+  return (
+    isMissingOwnerPickupRpcMessage(message) ||
+    isRecoverableOwnerPickupSchemaDriftMessage(message)
+  );
+}
+
+async function performOwnerPickupOrderFallbackUpdate(params: {
+  orderId: string;
+  status?: PickupOrderStatus;
+  ownerNotes?: string;
+}): Promise<{ success: boolean; message?: string }> {
+  const nextValues: {
+    status?: PickupOrderStatus;
+    owner_notes?: string | null;
+  } = {};
+
+  if (params.status) {
+    nextValues.status = params.status;
+  }
+  if (typeof params.ownerNotes === "string") {
+    nextValues.owner_notes = params.ownerNotes.trim() || null;
+  }
+
+  const { error: fallbackError } = await supabase
+    .from("pickup_orders")
+    .update(nextValues)
+    .eq("id", params.orderId);
+
+  if (fallbackError) {
+    logger.error("[OwnerPickup] Fallback update failed:", fallbackError);
+    return { success: false, message: fallbackError.message || "Update failed" };
+  }
+
+  if (params.status === "completed") {
+    const salesLogged = await logCompletedPickupOrderSale(params.orderId);
+    if (!salesLogged) {
+      return {
+        success: false,
+        message: "Order completed but sales log write failed",
+      };
+    }
+  }
+
+  return { success: true };
 }
 
 async function readOwnerPickupCache(
@@ -296,64 +383,20 @@ async function performOwnerPickupOrderUpdateRemote(params: {
 
     if (error) {
       const message = error.message || "";
-      const isMissingRpc =
-        message.includes("Could not find the function public.update_pickup_order_owner_action") ||
-        message.includes("function public.update_pickup_order_owner_action") ||
-        message.includes("update_pickup_order_owner_action(") ||
-        message.includes("schema cache");
-      const isRecoverableSchemaDrift =
-        message.includes(
-          'column "updated_at" of relation "sales_transactions" does not exist',
-        ) ||
-        (message.includes("sales_transactions") &&
-          message.includes("updated_at") &&
-          message.includes("does not exist"));
-      const shouldUseFallback = isMissingRpc || isRecoverableSchemaDrift;
-
-      if (!shouldUseFallback) {
+      if (!shouldFallbackOwnerPickupRpc(message)) {
         logger.error("[OwnerPickup] Failed to update pickup order:", error);
         return { success: false, message: message || "Update failed" };
       }
-
-      // Fallback for environments where RPC is not yet migrated: direct row update.
-      const nextValues: {
-        status?: PickupOrderStatus;
-        owner_notes?: string | null;
-      } = {};
-
-      if (params.status) {
-        nextValues.status = params.status;
-      }
-      if (typeof params.ownerNotes === "string") {
-        nextValues.owner_notes = params.ownerNotes.trim() || null;
-      }
-
-      const { error: fallbackError } = await supabase
-        .from("pickup_orders")
-        .update(nextValues)
-        .eq("id", params.orderId);
-
-      if (fallbackError) {
-        logger.error("[OwnerPickup] Fallback update failed:", fallbackError);
-        return { success: false, message: fallbackError.message || "Update failed" };
-      }
-
-      if (params.status === "completed") {
-        const salesLogged = await logCompletedPickupOrderSale(params.orderId);
-        if (!salesLogged) {
-          return {
-            success: false,
-            message: "Order completed but sales log write failed",
-          };
-        }
-      }
-
-      return { success: true };
+      return performOwnerPickupOrderFallbackUpdate(params);
     }
 
-    const row = data?.[0];
+    const row = Array.isArray(data) ? data[0] : data;
     if (!row?.success) {
-      return { success: false, message: row?.message || "Update failed" };
+      const message = row?.message || "Update failed";
+      if (shouldFallbackOwnerPickupRpc(message)) {
+        return performOwnerPickupOrderFallbackUpdate(params);
+      }
+      return { success: false, message };
     }
 
     if (params.status === "completed") {
@@ -386,7 +429,7 @@ export async function getOwnerPickupOrders(params: {
     let query = supabase
       .from("pickup_orders")
       .select(
-        "id,dining_spot_id,pickup_date,pickup_time,notes,owner_notes,status,total_amount,items_count,created_at,pickup_order_items(id,menu_item_id,item_name,variant_name,quantity,unit_price,subtotal)",
+        "id,customer_name,dining_spot_id,pickup_date,pickup_time,notes,owner_notes,status,total_amount,items_count,created_at,pickup_order_items(id,menu_item_id,item_name,variant_name,quantity,unit_price,subtotal)",
       )
       .eq("dining_spot_id", params.diningSpotId)
       .order("created_at", { ascending: false })
@@ -396,7 +439,28 @@ export async function getOwnerPickupOrders(params: {
       query = query.eq("status", params.status);
     }
 
-    const { data, error } = await query;
+    const initialResult = await query;
+    let data = initialResult.data as unknown[] | null;
+    let error = initialResult.error;
+    if (error && isMissingPickupCustomerNameColumnMessage(error.message || "")) {
+      let fallbackQuery = supabase
+        .from("pickup_orders")
+        .select(
+          "id,dining_spot_id,pickup_date,pickup_time,notes,owner_notes,status,total_amount,items_count,created_at,pickup_order_items(id,menu_item_id,item_name,variant_name,quantity,unit_price,subtotal)",
+        )
+        .eq("dining_spot_id", params.diningSpotId)
+        .order("created_at", { ascending: false })
+        .limit(limit);
+
+      if (params.status && params.status !== "all") {
+        fallbackQuery = fallbackQuery.eq("status", params.status);
+      }
+
+      const fallbackResult = await fallbackQuery;
+      data = fallbackResult.data as unknown[] | null;
+      error = fallbackResult.error;
+    }
+
     if (error) {
       logger.error("[OwnerPickup] Failed to load pickup orders:", error);
       const cached = await readOwnerPickupCache(params.diningSpotId, statusFilter);
@@ -412,7 +476,11 @@ export async function getOwnerPickupOrders(params: {
       return normalized.filter((order) => order.status === statusFilter);
     }
 
-    const orders = (data as OwnerPickupOrder[]) ?? [];
+    const orders = ((data as Partial<OwnerPickupOrder>[]) ?? []).map((order) => ({
+      ...order,
+      customer_name: order.customer_name ?? null,
+      pickup_order_items: order.pickup_order_items ?? [],
+    })) as OwnerPickupOrder[];
     await writeOwnerPickupCache(params.diningSpotId, statusFilter, orders);
     upsertNormalizedOwnerOrders(params.diningSpotId, orders);
     return orders;
