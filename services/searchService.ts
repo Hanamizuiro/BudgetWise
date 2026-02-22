@@ -329,12 +329,16 @@ export const searchWithMenuItems = async (
       const queryLower = query.toLowerCase().trim();
       const searchFood =
         activeLayerMode === "food" || activeLayerMode === "both";
-
-      if (!searchFood) {
-        return [];
-      }
+      const searchServices =
+        activeLayerMode === "services" || activeLayerMode === "both";
 
       const filtered = cached.filter((spot) => {
+        const isServiceSpot =
+          typeof spot.service_category === "string" &&
+          spot.service_category.trim().length > 0;
+
+        if (isServiceSpot && !searchServices) return false;
+        if (!isServiceSpot && !searchFood) return false;
         if (spot.is_visible === false) return false;
         if (
           maxBudget &&
@@ -343,15 +347,35 @@ export const searchWithMenuItems = async (
         ) {
           return false;
         }
+
+        const categoryText =
+          (spot.food_category || spot.service_category || "").toLowerCase();
+        const descriptionText = (spot.description || "").toLowerCase();
+        const isQueryMatch =
+          spot.name.toLowerCase().includes(queryLower) ||
+          descriptionText.includes(queryLower) ||
+          categoryText.includes(queryLower);
+
+        if (!isQueryMatch) {
+          return false;
+        }
+
+        if (isServiceSpot && !searchFood) {
+          return true;
+        }
+
         return (
           spot.name.toLowerCase().includes(queryLower) ||
-          (spot.description || "").toLowerCase().includes(queryLower) ||
+          descriptionText.includes(queryLower) ||
           (spot.food_category || "").toLowerCase().includes(queryLower)
         );
       });
 
       let results: SearchResult[] = filtered.map((spot) => {
         const isNameMatch = spot.name.toLowerCase().includes(queryLower);
+        const isServiceSpot =
+          typeof spot.service_category === "string" &&
+          spot.service_category.trim().length > 0;
         return {
           type: "restaurant",
           relevanceScore: isNameMatch ? 1.5 : 0.75,
@@ -359,7 +383,9 @@ export const searchWithMenuItems = async (
             ...spot,
             matchReason: isNameMatch
               ? "Offline name match"
-              : "Offline description/category match",
+              : isServiceSpot
+                ? "Offline service match"
+                : "Offline description/category match",
           },
         };
       });

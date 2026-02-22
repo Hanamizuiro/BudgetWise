@@ -29,6 +29,12 @@ export default function SuggestionItem({
     : isMenuItem
       ? result.menuItem
       : result.serviceItem;
+  const menuPriceLabel =
+    isMenuItem && result.menuItem
+      ? result.menuItem.price > 0
+        ? `₱${result.menuItem.price}`
+        : "See variants"
+      : null;
 
   if (!item) return null;
 
@@ -112,7 +118,7 @@ export default function SuggestionItem({
         <View style={[styles.meta, isCompactScreen && styles.metaCompact]}>
           {isMenuItem && result.menuItem ? (
             <Text style={[styles.price, { color: theme.colors.primary }]}>
-              ₱{result.menuItem.price}
+              {menuPriceLabel}
             </Text>
           ) : null}
           {isServiceItem &&

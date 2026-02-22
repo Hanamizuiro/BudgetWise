@@ -9,6 +9,7 @@
  */
 
 import { logger } from "@/utils/logger";
+import { LOCATION } from "@/constants/config";
 import { getDistance } from "geolib";
 
 // ============================================================================
@@ -47,6 +48,8 @@ interface AStarNode {
   /** Parent node for path reconstruction */
   parent: AStarNode | null;
 }
+
+const MAX_GRAPH_SNAP_DISTANCE_METERS = 1200;
 
 // ============================================================================
 // Graph Builder
@@ -558,6 +561,22 @@ export function findPathBetweenCoordinates(
     };
   }
 
+  const startSnapDistance = heuristic(start, startNode.coordinate);
+  const goalSnapDistance = heuristic(goal, goalNode.coordinate);
+  if (
+    startSnapDistance > MAX_GRAPH_SNAP_DISTANCE_METERS ||
+    goalSnapDistance > MAX_GRAPH_SNAP_DISTANCE_METERS
+  ) {
+    return {
+      success: false,
+      path: [],
+      totalDistance: 0,
+      nodeIds: [],
+      error:
+        "Offline route graph does not cover this location yet. Please use live directions.",
+    };
+  }
+
   // Find path using A*
   const result = findPath(graph, startNode.id, goalNode.id);
 
@@ -592,6 +611,16 @@ export function findPathBetweenCoordinates(
  */
 export function buildCampusGraph(): PathfindingGraph {
   const graph = new PathfindingGraph();
+
+  const legacyCenter = { lat: 16.4028, lng: 120.5965 };
+  const targetCenter = {
+    lat: LOCATION.BSU_COORDINATES.latitude,
+    lng: LOCATION.BSU_COORDINATES.longitude,
+  };
+  const translateToTargetCampus = (lat: number, lng: number) => ({
+    lat: targetCenter.lat + (lat - legacyCenter.lat),
+    lng: targetCenter.lng + (lng - legacyCenter.lng),
+  });
 
   // BSU Campus key locations (these would be expanded with real data)
   // Main areas and intersections
@@ -630,7 +659,11 @@ export function buildCampusGraph(): PathfindingGraph {
 
   // Add all nodes
   for (const node of campusNodes) {
-    graph.addNode(node.id, { latitude: node.lat, longitude: node.lng });
+    const translatedNode = translateToTargetCampus(node.lat, node.lng);
+    graph.addNode(node.id, {
+      latitude: translatedNode.lat,
+      longitude: translatedNode.lng,
+    });
   }
 
   // Define walkway connections (edges)

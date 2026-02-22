@@ -783,7 +783,7 @@ export default function DiningSpotsScreen() {
         >
           <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
         </SimplePressable>
-        <ThemedText variant="h3" weight="bold">
+        <ThemedText variant="h3" weight="bold" style={styles.headerTitle}>
           Manage Eateries
         </ThemedText>
         <SimplePressable onPress={handleCreate} style={styles.createButton}>
@@ -1129,6 +1129,8 @@ export default function DiningSpotsScreen() {
                 <SimplePressable
                   style={styles.removeImageButton}
                   onPress={removeImage}
+                  minTouchTarget={false}
+                  hitSlop={10}
                 >
                   <Ionicons
                     name="close-circle"
@@ -1464,14 +1466,14 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
     paddingHorizontal: 20,
     paddingTop: 60,
     paddingBottom: 16,
     borderBottomWidth: 1,
   },
-  backButton: { padding: 8 },
-  createButton: { padding: 8 },
+  backButton: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  createButton: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  headerTitle: { flex: 1, textAlign: "center" },
   searchContainer: {
     flexDirection: "row",
     alignItems: "center",
@@ -1738,10 +1740,16 @@ const styles = StyleSheet.create({
   },
   removeImageButton: {
     position: "absolute",
-    top: 8,
-    right: 8,
-    backgroundColor: "rgba(255,255,255,0.9)",
-    borderRadius: 14,
+    top: 10,
+    right: 10,
+    width: 32,
+    height: 32,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.95)",
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "rgba(0,0,0,0.08)",
   },
   uploadButton: {
     flexDirection: "row",

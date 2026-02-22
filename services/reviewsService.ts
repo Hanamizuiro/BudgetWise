@@ -10,7 +10,7 @@ import { logger } from "@/utils/logger";
 import { validateNoProfanity } from "@/utils/profanityFilter";
 import { sanitizeInput } from "@/utils/security";
 import { isOnline } from "./networkDetector";
-import { cacheReviews, getCachedReviewsOffline } from "./offlineCache";
+import { cacheReviews, getCachedReviewsOffline, syncQueue } from "./offlineCache";
 import { supabase } from "./supabase";
 
 // Re-export types for backward compatibility
@@ -33,6 +33,32 @@ const checkOnline = (
   }
   return null;
 };
+
+function isLikelyNetworkErrorMessage(message: string): boolean {
+  const normalized = message.toLowerCase();
+  return (
+    normalized.includes("network request failed") ||
+    normalized.includes("failed to fetch") ||
+    normalized.includes("networkerror") ||
+    normalized.includes("timeout") ||
+    normalized.includes("timed out") ||
+    normalized.includes("connection") ||
+    normalized.includes("offline")
+  );
+}
+
+async function enqueueReviewMutation(
+  operation: "CREATE_REVIEW" | "UPDATE_REVIEW" | "DELETE_REVIEW",
+  data: Record<string, unknown>,
+  dedupeKey: string,
+): Promise<void> {
+  await syncQueue.enqueue(operation, data, {
+    priority: 2,
+    maxRetries: 5,
+    dedupeKey,
+    conflictPolicy: "latest-wins",
+  });
+}
 
 /**
  * Helper to ensure cached reviews have profile fields
@@ -160,10 +186,8 @@ export const createReview = async (
   comment?: string,
   _visitDate?: string,
   spotType: "dining" | "campus_service" = "dining",
+  options: { fromSync?: boolean } = {},
 ): Promise<{ success: boolean; error?: string; reviewId?: string }> => {
-  const offlineError = checkOnline("submit review");
-  if (offlineError) return offlineError;
-
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -208,6 +232,22 @@ export const createReview = async (
       })
     : null;
 
+  if (!options.fromSync && !isOnline()) {
+    await enqueueReviewMutation(
+      "CREATE_REVIEW",
+      {
+        restaurantId,
+        rating,
+        title: _sanitizedTitle || undefined,
+        comment: sanitizedComment || undefined,
+        visitDate: _visitDate,
+        spotType,
+      },
+      `review:create:${user.id}:${restaurantId}`,
+    );
+    return { success: true };
+  }
+
   // Use the correct foreign key column based on spot type
   const insertData: {
     user_id: string;
@@ -240,6 +280,21 @@ export const createReview = async (
         success: false,
         error: "You have already reviewed this restaurant",
       };
+    }
+    if (!options.fromSync && isLikelyNetworkErrorMessage(error.message || "")) {
+      await enqueueReviewMutation(
+        "CREATE_REVIEW",
+        {
+          restaurantId,
+          rating,
+          title: _sanitizedTitle || undefined,
+          comment: sanitizedComment || undefined,
+          visitDate: _visitDate,
+          spotType,
+        },
+        `review:create:${user.id}:${restaurantId}`,
+      );
+      return { success: true };
     }
     logger.error("[Reviews] Error creating review:", error);
     return { success: false, error: error.message };
@@ -295,12 +350,9 @@ export const updateReview = async (
     comment?: string;
     visit_date?: string;
   },
+  options: { fromSync?: boolean } = {},
 ): Promise<{ success: boolean; error?: string }> => {
   logger.log("[Reviews] updateReview called with:", { reviewId, updates });
-
-  // Check network connectivity first
-  const offlineError = checkOnline("update review");
-  if (offlineError) return offlineError;
 
   const {
     data: { user },
@@ -335,6 +387,21 @@ export const updateReview = async (
     }
   }
 
+  if (!options.fromSync && !isOnline()) {
+    await enqueueReviewMutation(
+      "UPDATE_REVIEW",
+      {
+        reviewId,
+        rating: updates.rating,
+        title: updates.title,
+        comment: updates.comment,
+        visitDate: updates.visit_date,
+      },
+      `review:update:${reviewId}`,
+    );
+    return { success: true };
+  }
+
   logger.log("[Reviews] Executing update query...");
   const { data, error } = await supabase
     .from("reviews")
@@ -344,6 +411,20 @@ export const updateReview = async (
     .select();
 
   if (error) {
+    if (!options.fromSync && isLikelyNetworkErrorMessage(error.message || "")) {
+      await enqueueReviewMutation(
+        "UPDATE_REVIEW",
+        {
+          reviewId,
+          rating: updates.rating,
+          title: updates.title,
+          comment: updates.comment,
+          visitDate: updates.visit_date,
+        },
+        `review:update:${reviewId}`,
+      );
+      return { success: true };
+    }
     logger.error("[Reviews] Error updating review:", error);
     return { success: false, error: error.message };
   }
@@ -358,16 +439,23 @@ export const updateReview = async (
  */
 export const deleteReview = async (
   reviewId: string,
+  options: { fromSync?: boolean } = {},
 ): Promise<{ success: boolean; error?: string }> => {
-  const offlineError = checkOnline("delete review");
-  if (offlineError) return offlineError;
-
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
   if (!user) {
     return { success: false, error: "User not authenticated" };
+  }
+
+  if (!options.fromSync && !isOnline()) {
+    await enqueueReviewMutation(
+      "DELETE_REVIEW",
+      { reviewId },
+      `review:delete:${reviewId}`,
+    );
+    return { success: true };
   }
 
   const { error } = await supabase
@@ -377,6 +465,14 @@ export const deleteReview = async (
     .eq("user_id", user.id);
 
   if (error) {
+    if (!options.fromSync && isLikelyNetworkErrorMessage(error.message || "")) {
+      await enqueueReviewMutation(
+        "DELETE_REVIEW",
+        { reviewId },
+        `review:delete:${reviewId}`,
+      );
+      return { success: true };
+    }
     logger.error("[Reviews] Error deleting review:", error);
     return { success: false, error: error.message };
   }

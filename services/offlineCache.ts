@@ -10,7 +10,7 @@ import {
   upsertNormalizedMenu,
   upsertNormalizedStores,
 } from "./entityCache";
-import { MenuCategory, MenuItem } from "./menuService";
+import { MenuCategory, MenuItem, MenuItemVariant } from "./menuService";
 import { DiningSpot } from "./restaurantService";
 
 // Cache keys
@@ -18,6 +18,7 @@ const CACHE_KEYS = {
   DINING_SPOTS: "@budgetwise_cache_dining_spots",
   FAVORITES: "@budgetwise_cache_favorites",
   MENU: "@budgetwise_cache_menu_",
+  MENU_VARIANTS: "@budgetwise_cache_menu_variants_",
   REVIEWS: "@budgetwise_cache_reviews_",
   RECOMMENDATIONS: "@budgetwise_cache_recommendations",
   CAMPUS_SERVICES: "@budgetwise_cache_campus_services",
@@ -213,6 +214,13 @@ export async function cacheMenu(
   upsertNormalizedMenu(restaurantId, menu.categories, menu.items);
 }
 
+export async function cacheMenuVariants(
+  restaurantId: string,
+  variantsByItemId: Record<string, MenuItemVariant[]>,
+): Promise<void> {
+  await saveToCache(CACHE_KEYS.MENU_VARIANTS + restaurantId, variantsByItemId);
+}
+
 export async function getCachedMenu(
   restaurantId: string,
 ): Promise<{ categories: MenuCategory[]; items: MenuItem[] } | null> {
@@ -246,6 +254,24 @@ export async function getCachedMenuOffline(
     return null;
   }
   return normalized;
+}
+
+export async function getCachedMenuVariants(
+  restaurantId: string,
+): Promise<Record<string, MenuItemVariant[]> | null> {
+  return getFromCache<Record<string, MenuItemVariant[]>>(
+    CACHE_KEYS.MENU_VARIANTS + restaurantId,
+    CACHE_EXPIRATION.MENU,
+  );
+}
+
+export async function getCachedMenuVariantsOffline(
+  restaurantId: string,
+): Promise<Record<string, MenuItemVariant[]> | null> {
+  return getFromCache<Record<string, MenuItemVariant[]>>(
+    CACHE_KEYS.MENU_VARIANTS + restaurantId,
+    Infinity,
+  );
 }
 
 // ============================================================================
@@ -350,7 +376,10 @@ export async function clearDiningSpotsCache(): Promise<void> {
  */
 export async function clearMenuCache(restaurantId: string): Promise<void> {
   try {
-    await AsyncStorage.removeItem(CACHE_KEYS.MENU + restaurantId);
+    await AsyncStorage.multiRemove([
+      CACHE_KEYS.MENU + restaurantId,
+      CACHE_KEYS.MENU_VARIANTS + restaurantId,
+    ]);
     logger.log(`[Cache] Menu cache cleared for restaurant ${restaurantId}`);
   } catch (error) {
     logger.error(
@@ -517,14 +546,21 @@ export type SyncOperationType =
   | "CREATE_SALE"
   | "UPDATE_SALE"
   | "DELETE_SALE"
+  | "CREATE_PICKUP_ORDER"
   | "CREATE_REVIEW"
   | "UPDATE_REVIEW"
   | "DELETE_REVIEW"
   | "ADD_FAVORITE"
   | "REMOVE_FAVORITE"
+  | "CREATE_SERVICE_ITEM"
+  | "UPDATE_SERVICE_ITEM"
+  | "DELETE_SERVICE_ITEM"
   | "UPDATE_MENU_ITEM"
   | "UPDATE_RESTAURANT"
-  | "UPLOAD_IMAGE";
+  | "UPLOAD_IMAGE"
+  | "MARK_NOTIFICATION_READ"
+  | "MARK_ALL_NOTIFICATIONS_READ"
+  | "LOG_NOTIFICATION_INTERACTION";
 
 /**
  * Sync operation status
@@ -538,10 +574,13 @@ export interface SyncQueueItem {
   id: string;
   operation: SyncOperationType;
   data: unknown;
+  dedupeKey?: string;
+  conflictPolicy?: string;
   status: SyncStatus;
   retryCount: number;
   maxRetries: number;
   createdAt: string;
+  updatedAt: string;
   lastAttemptAt?: string;
   error?: string;
   priority: number; // Higher = more urgent
@@ -580,7 +619,14 @@ export class SyncQueue {
   async getQueue(): Promise<SyncQueueItem[]> {
     try {
       const data = await AsyncStorage.getItem(SYNC_QUEUE_KEY);
-      return data ? JSON.parse(data) : [];
+      const parsed = data ? (JSON.parse(data) as SyncQueueItem[]) : [];
+      if (!Array.isArray(parsed)) {
+        return [];
+      }
+      return parsed.map((item) => ({
+        ...item,
+        updatedAt: item.updatedAt || item.createdAt || new Date(0).toISOString(),
+      }));
     } catch (error) {
       logger.error("[SyncQueue] Error reading queue:", error);
       return [];
@@ -605,23 +651,61 @@ export class SyncQueue {
   async enqueue(
     operation: SyncOperationType,
     data: unknown,
-    options: { priority?: number; maxRetries?: number } = {},
+    options: {
+      priority?: number;
+      maxRetries?: number;
+      dedupeKey?: string;
+      conflictPolicy?: string;
+    } = {},
   ): Promise<string> {
-    const { priority = 1, maxRetries = 3 } = options;
-
-    const item: SyncQueueItem = {
-      id: this.generateId(),
-      operation,
-      data,
-      status: "pending",
-      retryCount: 0,
-      maxRetries,
-      createdAt: new Date().toISOString(),
-      priority,
-    };
+    const { priority = 1, maxRetries = 3, dedupeKey, conflictPolicy } = options;
+    const nowIso = new Date().toISOString();
 
     const queue = await this.getQueue();
-    queue.push(item);
+    let itemId: string;
+    const existingIndex =
+      dedupeKey &&
+      queue.findIndex(
+        (item) =>
+          item.dedupeKey === dedupeKey &&
+          (item.status === "pending" ||
+            item.status === "failed" ||
+            item.status === "processing"),
+      );
+
+    if (typeof existingIndex === "number" && existingIndex >= 0) {
+      const existing = queue[existingIndex];
+      queue[existingIndex] = {
+        ...existing,
+        operation,
+        data,
+        dedupeKey,
+        conflictPolicy: conflictPolicy ?? existing.conflictPolicy,
+        status: "pending",
+        retryCount: 0,
+        maxRetries,
+        updatedAt: nowIso,
+        error: undefined,
+        priority,
+      };
+      itemId = existing.id;
+    } else {
+      const item: SyncQueueItem = {
+        id: this.generateId(),
+        operation,
+        data,
+        dedupeKey,
+        conflictPolicy,
+        status: "pending",
+        retryCount: 0,
+        maxRetries,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        priority,
+      };
+      queue.push(item);
+      itemId = item.id;
+    }
 
     // Sort by priority (higher first) and then by creation time
     queue.sort((a, b) => {
@@ -630,9 +714,9 @@ export class SyncQueue {
     });
 
     await this.saveQueue(queue);
-    logger.info(`[SyncQueue] Enqueued ${operation}: ${item.id}`);
+    logger.info(`[SyncQueue] Enqueued ${operation}: ${itemId}`);
 
-    return item.id;
+    return itemId;
   }
 
   /**
@@ -658,6 +742,7 @@ export class SyncQueue {
 
     if (itemIndex >= 0) {
       queue[itemIndex].status = status;
+      queue[itemIndex].updatedAt = new Date().toISOString();
       queue[itemIndex].lastAttemptAt = new Date().toISOString();
       if (error) {
         queue[itemIndex].error = error;
@@ -1077,14 +1162,13 @@ export class ConflictResolver {
   async resolveManually<T>(
     conflictId: string,
     resolution: "use-local" | "use-server" | "custom",
-    customData?: T,
+    _customData?: T,
   ): Promise<boolean> {
     const index = this.pendingConflicts.findIndex((c) => c.id === conflictId);
     if (index === -1) {
       return false;
     }
 
-    const conflict = this.pendingConflicts[index];
     this.pendingConflicts.splice(index, 1);
     this.notifyListeners();
 

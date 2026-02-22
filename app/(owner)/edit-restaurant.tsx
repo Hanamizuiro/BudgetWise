@@ -70,7 +70,7 @@ export default function EditRestaurantScreen() {
     if (!user) return;
 
     try {
-      const restaurants = await getOwnedRestaurants(true);
+      const restaurants = await getOwnedRestaurants(true, true);
       if (restaurants.length > 0) {
         const resto = restaurants[0];
         setRestaurant(resto);
@@ -717,6 +717,7 @@ export default function EditRestaurantScreen() {
               <SimplePressable
                 style={styles.removeImageButton}
                 onPress={removeImage}
+                minTouchTarget={false}
                 hitSlop={10}
               >
                 <Ionicons

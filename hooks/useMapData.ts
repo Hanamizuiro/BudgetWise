@@ -304,8 +304,12 @@ export function useMapData(options: UseMapDataOptions): UseMapDataReturn {
         return;
       }
 
-      if (payload.table === "menu_items") {
-        logger.log("[MapData] Menu item changed, refreshing:", payload.eventType);
+      if (
+        payload.table === "menu_items" ||
+        payload.table === "menu_sections" ||
+        payload.table === "menu_item_variants"
+      ) {
+        logger.log("[MapData] Menu changed, refreshing:", payload.eventType);
       }
     },
     [applyCampusServiceRealtimeChange],
@@ -330,7 +334,11 @@ export function useMapData(options: UseMapDataOptions): UseMapDataReturn {
     domain: "menu",
     enabled: true,
     bufferMs: 300,
-    subscriptions: [{ table: "menu_items" }],
+    subscriptions: [
+      { table: "menu_items" },
+      { table: "menu_sections" },
+      { table: "menu_item_variants" },
+    ],
     onEvent: handleRealtimeEvent,
     onRefresh: () => {
       void fetchSpotsRef.current();

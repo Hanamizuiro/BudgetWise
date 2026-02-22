@@ -66,6 +66,7 @@ export default function PlatformAnalyticsScreen() {
       <PageHeader
         title="Platform Analytics"
         subtitle="All Stores Sales Overview"
+        align="center"
         containerStyle={{
           backgroundColor: theme.colors.background,
           paddingTop: insets.top + 8,

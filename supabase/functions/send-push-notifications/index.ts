@@ -34,6 +34,10 @@ interface PendingNotification {
   title: string;
   body: string;
   data: Record<string, unknown>;
+  created_at: string;
+  notification_priority: "critical" | "high" | "normal" | "low";
+  collapse_key: string | null;
+  event_key: string | null;
 }
 
 interface ExpoPushResponse {
@@ -43,6 +47,134 @@ interface ExpoPushResponse {
     message?: string;
     details?: { error?: string };
   }[];
+}
+
+type GroupedPushMessage = {
+  message: ExpoPushMessage;
+  sourceNotificationIds: string[];
+  pushToken: string;
+  userId: string;
+};
+
+const COALESCE_WINDOW_MS = 45_000;
+
+function toEpochMs(value: string | null | undefined): number {
+  if (!value) return Date.now();
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? Date.now() : parsed;
+}
+
+function resolvePriorityWeight(priority: string | null | undefined): number {
+  switch ((priority || "normal").toLowerCase()) {
+    case "critical":
+      return 4;
+    case "high":
+      return 3;
+    case "normal":
+      return 2;
+    case "low":
+      return 1;
+    default:
+      return 2;
+  }
+}
+
+function resolveChannelId(priority: string | null | undefined, type: string): string {
+  if (type === "order_status") return "order-updates";
+  if ((priority || "").toLowerCase() === "low") return "low-priority";
+  if (type === "price_change") return "price-alerts";
+  return "general";
+}
+
+function resolveExpoPriority(priority: string | null | undefined): ExpoPushMessage["priority"] {
+  const normalized = (priority || "normal").toLowerCase();
+  if (normalized === "critical" || normalized === "high") return "high";
+  return "normal";
+}
+
+function buildGroupedMessages(pending: PendingNotification[]): GroupedPushMessage[] {
+  const grouped = new Map<string, PendingNotification[]>();
+
+  const sorted = [...pending].sort(
+    (a, b) => toEpochMs(a.created_at) - toEpochMs(b.created_at),
+  );
+
+  for (const notification of sorted) {
+    const type =
+      typeof notification.data?.type === "string"
+        ? String(notification.data.type)
+        : "update";
+    const collapseKey =
+      notification.collapse_key ||
+      `${type}:${String(notification.data?.restaurantId || "global")}`;
+    const bucket = Math.floor(toEpochMs(notification.created_at) / COALESCE_WINDOW_MS);
+    const groupKey = `${notification.user_id}:${notification.push_token}:${collapseKey}:${bucket}`;
+
+    const existing = grouped.get(groupKey);
+    if (existing) {
+      existing.push(notification);
+    } else {
+      grouped.set(groupKey, [notification]);
+    }
+  }
+
+  const output: GroupedPushMessage[] = [];
+
+  for (const notifications of grouped.values()) {
+    const sourceNotificationIds = notifications.map((item) => item.notification_id);
+    const latest = notifications[notifications.length - 1];
+    const latestType =
+      typeof latest.data?.type === "string" ? String(latest.data.type) : "update";
+    const highestPriority = notifications.reduce((current, item) => {
+      return resolvePriorityWeight(item.notification_priority) >
+        resolvePriorityWeight(current.notification_priority)
+        ? item
+        : current;
+    }, latest);
+
+    let title = latest.title;
+    let body = latest.body;
+    let data: Record<string, unknown> = {
+      ...(latest.data || {}),
+      grouped: notifications.length > 1,
+      groupedCount: notifications.length,
+      notificationIds: sourceNotificationIds,
+    };
+
+    if (notifications.length > 1) {
+      const restaurantName =
+        typeof latest.data?.restaurantName === "string"
+          ? latest.data.restaurantName
+          : null;
+      title = restaurantName
+        ? `${notifications.length} updates from ${restaurantName}`
+        : `${notifications.length} new updates`;
+      body = "Open BudgetWise to view the latest changes.";
+      data = {
+        ...data,
+        type: "digest",
+        sourceType: latestType,
+      };
+    }
+
+    output.push({
+      message: {
+        to: latest.push_token,
+        title,
+        body,
+        data,
+        sound: "default",
+        priority: resolveExpoPriority(highestPriority.notification_priority),
+        channelId: resolveChannelId(highestPriority.notification_priority, latestType),
+        ttl: 86400, // 24 hours
+      },
+      sourceNotificationIds,
+      pushToken: latest.push_token,
+      userId: latest.user_id,
+    });
+  }
+
+  return output;
 }
 
 // CORS headers for browser requests
@@ -95,36 +227,22 @@ serve(async (req: Request) => {
 
     console.log(`Processing ${pendingNotifications.length} notifications`);
 
-    // Prepare Expo push messages
-    const messages: ExpoPushMessage[] = pendingNotifications.map(
-      (n: PendingNotification) => {
-        const type =
-          typeof n.data?.type === "string" ? String(n.data.type) : "";
-        return {
-          to: n.push_token,
-          title: n.title,
-          body: n.body,
-          data: n.data,
-          sound: "default",
-          priority: "high",
-          channelId: type === "price_change" ? "price-alerts" : "general",
-          ttl: 86400, // 24 hours
-        };
-      },
+    const groupedMessages = buildGroupedMessages(
+      pendingNotifications as PendingNotification[],
     );
 
     // Send to Expo Push API in chunks of 100 (Expo's limit)
-    const chunks: ExpoPushMessage[][] = [];
-    for (let i = 0; i < messages.length; i += 100) {
-      chunks.push(messages.slice(i, i + 100));
+    const chunks: GroupedPushMessage[][] = [];
+    for (let i = 0; i < groupedMessages.length; i += 100) {
+      chunks.push(groupedMessages.slice(i, i + 100));
     }
 
-    const sentNotificationIds: string[] = [];
-    const failedNotificationIds: string[] = [];
+    const sentNotificationIds = new Set<string>();
+    const failedNotificationIds = new Set<string>();
 
     for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex++) {
       const chunk = chunks[chunkIndex];
-      const chunkStart = chunkIndex * 100;
+      const chunkPayload = chunk.map((item) => item.message);
       try {
         const response = await fetch(EXPO_PUSH_URL, {
           method: "POST",
@@ -133,34 +251,36 @@ serve(async (req: Request) => {
             "Accept-Encoding": "gzip, deflate",
             "Content-Type": "application/json",
           },
-          body: JSON.stringify(chunk),
+          body: JSON.stringify(chunkPayload),
         });
 
         const result: ExpoPushResponse = await response.json();
 
         // Process results
         result.data.forEach((ticket, index) => {
-          const notification = pendingNotifications[
-            chunkStart + index
-          ] as PendingNotification;
+          const groupedMessage = chunk[index];
           if (ticket.status === "ok") {
-            sentNotificationIds.push(notification.notification_id);
+            groupedMessage.sourceNotificationIds.forEach((id) =>
+              sentNotificationIds.add(id),
+            );
           } else {
+            groupedMessage.sourceNotificationIds.forEach((id) =>
+              failedNotificationIds.add(id),
+            );
             console.warn(
-              `Push failed for ${notification.notification_id}:`,
+              `Push failed for ${groupedMessage.sourceNotificationIds.join(",")}:`,
               ticket.message,
             );
-            failedNotificationIds.push(notification.notification_id);
 
             // If token is invalid, deactivate it
             if (ticket.details?.error === "DeviceNotRegistered") {
               supabase
                 .from("user_push_tokens")
                 .update({ is_active: false })
-                .eq("push_token", notification.push_token)
+                .eq("push_token", groupedMessage.pushToken)
                 .then(() =>
                   console.log(
-                    `Deactivated invalid token for user ${notification.user_id}`,
+                    `Deactivated invalid token for user ${groupedMessage.userId}`,
                   ),
                 );
             }
@@ -168,21 +288,25 @@ serve(async (req: Request) => {
         });
       } catch (pushError) {
         console.error("Error sending push chunk:", pushError);
-        // Mark all in this chunk as failed
-        chunk.forEach((_, index) => {
-          const notification = pendingNotifications[
-            chunkStart + index
-          ] as PendingNotification;
-          failedNotificationIds.push(notification.notification_id);
+        // Mark all in this chunk as failed so backoff/retry kicks in.
+        chunk.forEach((groupedMessage) => {
+          groupedMessage.sourceNotificationIds.forEach((id) =>
+            failedNotificationIds.add(id),
+          );
         });
       }
     }
 
+    // If any token succeeded for a notification, treat as sent.
+    sentNotificationIds.forEach((id) => failedNotificationIds.delete(id));
+    const sentIds = Array.from(sentNotificationIds);
+    const failedIds = Array.from(failedNotificationIds);
+
     // Mark successful notifications as sent
-    if (sentNotificationIds.length > 0) {
+    if (sentIds.length > 0) {
       const { data: markedCount, error: markError } = await supabase.rpc(
         "mark_push_notifications_sent",
-        { notification_ids: sentNotificationIds },
+        { notification_ids: sentIds },
       );
 
       if (markError) {
@@ -192,12 +316,27 @@ serve(async (req: Request) => {
       }
     }
 
+    if (failedIds.length > 0) {
+      const { error: failMarkError } = await supabase.rpc(
+        "mark_push_notifications_failed",
+        {
+          notification_ids: failedIds,
+          failure_reason: "Expo push delivery failed",
+        },
+      );
+
+      if (failMarkError) {
+        console.error("Error marking notifications as failed:", failMarkError);
+      }
+    }
+
     return new Response(
       JSON.stringify({
         message: "Push notifications processed",
         total: pendingNotifications.length,
-        sent: sentNotificationIds.length,
-        failed: failedNotificationIds.length,
+        grouped: groupedMessages.length,
+        sent: sentIds.length,
+        failed: failedIds.length,
       }),
       {
         status: 200,

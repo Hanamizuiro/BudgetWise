@@ -24,6 +24,7 @@ interface NavigationPanelProps {
   followMode?: "follow" | "free";
   snapConfidenceLabel?: string;
   rerouteThresholdMeters?: number;
+  routeModeLabel?: string;
 }
 
 const stripHtml = (text?: string) => {
@@ -99,6 +100,7 @@ function NavigationPanel({
   followMode = "follow",
   snapConfidenceLabel,
   rerouteThresholdMeters,
+  routeModeLabel,
 }: NavigationPanelProps) {
   const { theme } = useTheme();
   const bannerColor =
@@ -117,7 +119,7 @@ function NavigationPanel({
   };
 
   const formatDistance = (meters: number) => {
-    if (meters < 1000) return `${(meters / 1000).toFixed(2)} km`;
+    if (meters < 1000) return `${Math.round(meters)} m`;
     return `${(meters / 1000).toFixed(1)} km`;
   };
 
@@ -333,6 +335,21 @@ function NavigationPanel({
                 {followMode === "follow" ? "Following" : "Free browse"}
               </Text>
             </View>
+            {routeModeLabel ? (
+              <View
+                style={[styles.routeModeBadge, { backgroundColor: palette.subtle }]}
+              >
+                <Text
+                  style={[
+                    styles.routeModeBadgeText,
+                    { color: palette.textSecondary },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {routeModeLabel}
+                </Text>
+              </View>
+            ) : null}
             {snapConfidenceLabel ? (
               <Text
                 style={[styles.snapConfidenceText, { color: palette.textSecondary }]}
@@ -524,6 +541,16 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "700",
     color: "#202124",
+  },
+  routeModeBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+    maxWidth: 172,
+  },
+  routeModeBadgeText: {
+    fontSize: 11,
+    fontWeight: "600",
   },
   snapConfidenceText: {
     fontSize: 11,

@@ -4,13 +4,14 @@ import { useDomainRealtime } from "@/hooks/useDomainRealtime";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import {
   DiningSpot,
+  getCampusServiceById,
   getDiningSpotById,
   getDiningSpotLivePriceRange,
+  getDiningSpotMenuItemIds,
 } from "@/services/restaurantService";
 import {
   type RealtimePayload,
 } from "@/services/realtimeSync";
-import { supabase } from "@/services/supabase";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { CampusService } from "@/types";
 import { getVersionedImageUrl } from "@/utils/image";
@@ -66,6 +67,7 @@ export default function OverviewTab({
   const spot = liveSpot;
   const refreshWithLivePriceRef = useRef(false);
   const isMountedRef = useRef(true);
+  const menuItemIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -78,13 +80,37 @@ export default function OverviewTab({
     setLiveSpot(initialSpot);
   }, [initialSpot]);
 
+  useEffect(() => {
+    if (isCampusService(initialSpot)) {
+      menuItemIdsRef.current = new Set();
+      return;
+    }
+
+    let active = true;
+    const loadMenuItemIds = async () => {
+      const itemIds = await getDiningSpotMenuItemIds(initialSpot.id);
+      if (!active) return;
+      menuItemIdsRef.current = new Set(itemIds);
+    };
+
+    void loadMenuItemIds();
+
+    return () => {
+      active = false;
+    };
+  }, [initialSpot]);
+
   const refreshDiningSpot = useCallback(
     async (includeLivePrice = false) => {
       const freshSpot = await getDiningSpotById(initialSpot.id);
       if (!freshSpot || !isMountedRef.current) return;
 
       if (includeLivePrice) {
-        const livePrice = await getDiningSpotLivePriceRange(initialSpot.id);
+        const [livePrice, menuItemIds] = await Promise.all([
+          getDiningSpotLivePriceRange(initialSpot.id),
+          getDiningSpotMenuItemIds(initialSpot.id),
+        ]);
+        menuItemIdsRef.current = new Set(menuItemIds);
         if (livePrice && isMountedRef.current) {
           setLiveSpot((prev) => ({
             ...(prev as DiningSpot),
@@ -99,20 +125,16 @@ export default function OverviewTab({
 
       setLiveSpot((prev) => ({ ...(prev as DiningSpot), ...freshSpot }));
     },
-    [initialSpot.id],
+    [initialSpot],
   );
 
   const refreshCampusService = useCallback(async () => {
-    const { data } = await supabase
-      .from("campus_services")
-      .select(
-        "id, name, description, latitude, longitude, address, service_category, image_url, logo_image, average_rating, total_reviews, phone, website, hours, has_items, is_visible, created_at, updated_at",
-      )
-      .eq("id", initialSpot.id)
-      .maybeSingle();
-
-    if (!data || !isMountedRef.current) return;
-    setLiveSpot((prev) => ({ ...(prev as CampusService), ...(data as CampusService) }));
+    const freshService = await getCampusServiceById(initialSpot.id);
+    if (!freshService || !isMountedRef.current) return;
+    setLiveSpot((prev) => ({
+      ...(prev as CampusService),
+      ...freshService,
+    }));
   }, [initialSpot.id]);
 
   const handleRealtimeEvent = useCallback(
@@ -158,6 +180,16 @@ export default function OverviewTab({
           serviceItem?.dining_spot_id === initialSpot.id ||
           serviceItem?.campus_service_id === initialSpot.id
         );
+      }
+      if (payload.table === "menu_item_variants") {
+        if (isCampusService(initialSpot)) return false;
+        const variant = (payload.new || payload.old) as
+          | { menu_item_id?: string | null }
+          | null;
+        if (!variant?.menu_item_id) return false;
+        const menuItemIds = menuItemIdsRef.current;
+        if (menuItemIds.size === 0) return true;
+        return menuItemIds.has(variant.menu_item_id);
       }
       return true;
     },

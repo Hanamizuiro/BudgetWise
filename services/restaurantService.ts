@@ -40,6 +40,14 @@ const campusServicesCache = new Map<string, CachedValue<CampusService[]>>();
 const campusServicesInflight = new Map<string, Promise<CampusService[]>>();
 const diningSpotByIdCache = new Map<string, CachedValue<DiningSpot | null>>();
 const diningSpotByIdInflight = new Map<string, Promise<DiningSpot | null>>();
+const campusServiceByIdCache = new Map<
+  string,
+  CachedValue<CampusService | null>
+>();
+const campusServiceByIdInflight = new Map<
+  string,
+  Promise<CampusService | null>
+>();
 const ownedRestaurantsCache = new Map<string, CachedValue<DiningSpot[]>>();
 const ownedRestaurantsInflight = new Map<string, Promise<DiningSpot[]>>();
 
@@ -375,7 +383,28 @@ export const getDiningSpotById = async (
 };
 
 /**
- * Get live price range computed directly from menu_items.
+ * Get menu item IDs for a dining spot.
+ */
+export const getDiningSpotMenuItemIds = async (
+  diningSpotId: string,
+): Promise<string[]> => {
+  const { data, error } = await supabase
+    .from("menu_items")
+    .select("id")
+    .eq("dining_spot_id", diningSpotId);
+
+  if (error) {
+    logger.error("Error fetching dining spot menu item ids:", error);
+    return [];
+  }
+
+  return (data || [])
+    .map((item) => item.id)
+    .filter((value): value is string => typeof value === "string" && value.length > 0);
+};
+
+/**
+ * Get live price range computed directly from menu items + variants.
  * This avoids waiting for asynchronous dining_spots aggregate updates.
  */
 export const getDiningSpotLivePriceRange = async (
@@ -385,22 +414,48 @@ export const getDiningSpotLivePriceRange = async (
   max_price: number | null;
   price_range_text: string | null;
 } | null> => {
-  const { data, error } = await supabase
+  const { data: menuItems, error: menuItemsError } = await supabase
     .from("menu_items")
-    .select("price")
-    .eq("dining_spot_id", diningSpotId)
-    .gt("price", 0);
+    .select("id, price")
+    .eq("dining_spot_id", diningSpotId);
 
-  if (error) {
-    logger.error("Error fetching live dining spot price range:", error);
+  if (menuItemsError) {
+    logger.error("Error fetching live dining spot price range:", menuItemsError);
     return null;
   }
 
-  const prices = (data || [])
+  const itemIds = (menuItems || [])
+    .map((item) => item.id)
+    .filter((value): value is string => typeof value === "string" && value.length > 0);
+
+  const basePrices = (menuItems || [])
     .map((item) => item.price)
     .filter((value): value is number => typeof value === "number" && value > 0);
 
-  if (prices.length === 0) {
+  let variantPrices: number[] = [];
+  if (itemIds.length > 0) {
+    const { data: variants, error: variantsError } = await supabase
+      .from("menu_item_variants")
+      .select("price")
+      .in("menu_item_id", itemIds);
+
+    if (variantsError) {
+      logger.error("Error fetching dining spot variant prices:", variantsError);
+      return null;
+    }
+
+    variantPrices = (variants || [])
+      .map((variant) => variant.price)
+      .filter(
+        (value): value is number => typeof value === "number" && value > 0,
+      );
+  }
+
+  const uniquePrices = Array.from(new Set([...basePrices, ...variantPrices])).filter(
+    (value): value is number => typeof value === "number" && value > 0,
+  );
+
+  if (uniquePrices.length === 0) {
     return {
       min_price: null,
       max_price: null,
@@ -408,8 +463,8 @@ export const getDiningSpotLivePriceRange = async (
     };
   }
 
-  const min = Math.min(...prices);
-  const max = Math.max(...prices);
+  const min = Math.min(...uniquePrices);
+  const max = Math.max(...uniquePrices);
   const text = min === max ? formatPeso(min) : `${formatPeso(min)} - ${formatPeso(max)}`;
 
   return {
@@ -417,6 +472,70 @@ export const getDiningSpotLivePriceRange = async (
     max_price: max,
     price_range_text: text,
   };
+};
+
+/**
+ * Get a single campus service by ID with offline cache fallback.
+ */
+export const getCampusServiceById = async (
+  id: string,
+): Promise<CampusService | null> => {
+  const cached = campusServiceByIdCache.get(id);
+  if (cached && isCacheFresh(cached.timestamp, SPOT_BY_ID_CACHE_TTL_MS)) {
+    return cached.data;
+  }
+
+  const inflight = campusServiceByIdInflight.get(id);
+  if (inflight) {
+    return inflight;
+  }
+
+  const request = (async (): Promise<CampusService | null> => {
+    if (!isOnline()) {
+      const cachedServices = await getCachedCampusServicesOffline();
+      const cachedService =
+        cachedServices?.find((service) => service.id === id) ?? null;
+      campusServiceByIdCache.set(id, {
+        data: cachedService,
+        timestamp: Date.now(),
+      });
+      return cachedService;
+    }
+
+    const { data, error } = await supabase
+      .from("campus_services")
+      .select(
+        "id, name, description, latitude, longitude, address, service_category, image_url, logo_image, average_rating, total_reviews, phone, website, hours, has_items, is_visible, created_at, updated_at",
+      )
+      .eq("id", id)
+      .maybeSingle();
+
+    if (error) {
+      logger.error("[CampusServices] Error fetching campus service by id:", error);
+      const cachedServices = await getCachedCampusServicesOffline();
+      const fallback =
+        cachedServices?.find((service) => service.id === id) ?? null;
+      campusServiceByIdCache.set(id, {
+        data: fallback,
+        timestamp: Date.now(),
+      });
+      return fallback;
+    }
+
+    const service = (data as CampusService | null) ?? null;
+    campusServiceByIdCache.set(id, {
+      data: service,
+      timestamp: Date.now(),
+    });
+    return service;
+  })();
+
+  campusServiceByIdInflight.set(id, request);
+  try {
+    return await request;
+  } finally {
+    campusServiceByIdInflight.delete(id);
+  }
 };
 
 // ============================================================================
@@ -1108,7 +1227,8 @@ export const getOwnedRestaurants = async (
 
 /**
  * Update a dining spot's information
- * Only the owner can update their restaurant
+ * Owners and accepted collaborators can update their restaurant.
+ * Deletion remains owner/admin controlled in dedicated flows.
  */
 export const updateDiningSpot = async (
   restaurantId: string,
@@ -1140,14 +1260,40 @@ export const updateDiningSpot = async (
       return { success: false, error: "Not authenticated" };
     }
 
-    // Verify ownership
+    // Verify access (owner, accepted collaborator, or admin)
     const { data: restaurant } = await supabase
       .from("dining_spots")
       .select("owner_id")
       .eq("id", restaurantId)
       .maybeSingle();
 
-    if (!restaurant || restaurant.owner_id !== user.id) {
+    const isOwner = !!restaurant && restaurant.owner_id === user.id;
+
+    let isAcceptedCollaborator = false;
+    if (!isOwner) {
+      const { data: collaborator } = await supabase
+        .from("restaurant_collaborators")
+        .select("id")
+        .eq("dining_spot_id", restaurantId)
+        .eq("user_id", user.id)
+        .eq("status", "accepted")
+        .maybeSingle();
+
+      isAcceptedCollaborator = !!collaborator;
+    }
+
+    let isAdmin = false;
+    if (!isOwner && !isAcceptedCollaborator) {
+      const { data: adminUser } = await supabase
+        .from("admin_users")
+        .select("user_id")
+        .eq("user_id", user.id)
+        .maybeSingle();
+
+      isAdmin = !!adminUser;
+    }
+
+    if (!restaurant || (!isOwner && !isAcceptedCollaborator && !isAdmin)) {
       return {
         success: false,
         error: "You do not have permission to edit this restaurant",

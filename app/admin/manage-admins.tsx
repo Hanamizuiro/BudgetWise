@@ -389,6 +389,7 @@ export default function ManageAdminsScreen() {
       <PageHeader
         title="Manage Admins"
         subtitle={`${users.filter((u) => u.is_admin).length} admins • ${users.length} total users`}
+        align="center"
         containerStyle={{
           backgroundColor: theme.colors.surface,
           borderBottomColor: theme.colors.border,

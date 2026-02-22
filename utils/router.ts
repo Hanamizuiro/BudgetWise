@@ -54,6 +54,7 @@ export type AppRoute =
 
   // Settings & User Actions
   | "/settings"
+  | "/settings/notification-settings"
   | "/change-password"
   | "/submit-spot"
 

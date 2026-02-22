@@ -14,6 +14,7 @@ const mockOrder = jest.fn();
 const mockSingle = jest.fn();
 const mockIn = jest.fn();
 const mockGetUser = jest.fn();
+const mockSyncQueueEnqueue = jest.fn();
 
 jest.mock("@/services/supabase", () => ({
   supabase: {
@@ -31,6 +32,9 @@ jest.mock("@/services/networkDetector", () => ({
 jest.mock("@/services/offlineCache", () => ({
   cacheReviews: jest.fn(),
   getCachedReviewsOffline: jest.fn(),
+  syncQueue: {
+    enqueue: (...args: unknown[]) => mockSyncQueueEnqueue(...args),
+  },
 }));
 
 jest.mock("@/utils/profanityFilter", () => ({
@@ -146,6 +150,7 @@ describe("Reviews Service", () => {
     jest.clearAllMocks();
     (isOnline as jest.Mock).mockReturnValue(true);
     mockGetUser.mockResolvedValue({ data: { user: mockUser } });
+    mockSyncQueueEnqueue.mockResolvedValue("sync_1");
   });
 
   describe("getRestaurantReviews", () => {
@@ -158,7 +163,7 @@ describe("Reviews Service", () => {
 
       const result = await getRestaurantReviews(mockRestaurantId);
 
-      expect(mockFrom).toHaveBeenCalledWith("reviews");
+      expect(mockFrom).toHaveBeenCalledWith("reviews_with_profiles");
       expect(result.data).toHaveLength(1);
       expect(result.data[0].rating).toBe(4);
     });
@@ -176,7 +181,6 @@ describe("Reviews Service", () => {
         mockRestaurantId,
         expect.arrayContaining([
           expect.objectContaining({
-            user_name: "Test User",
             rating: 4,
           }),
         ]),
@@ -261,13 +265,19 @@ describe("Reviews Service", () => {
       expect(result.reviewId).toBeDefined();
     });
 
-    it("should fail when offline", async () => {
+    it("should queue when offline", async () => {
       (isOnline as jest.Mock).mockReturnValue(false);
 
       const result = await createReview(mockRestaurantId, 4);
 
-      expect(result.success).toBe(false);
-      expect(result.error).toContain("offline");
+      expect(result.success).toBe(true);
+      expect(mockSyncQueueEnqueue).toHaveBeenCalledWith(
+        "CREATE_REVIEW",
+        expect.any(Object),
+        expect.objectContaining({
+          dedupeKey: `review:create:${mockUserId}:${mockRestaurantId}`,
+        }),
+      );
     });
 
     it("should fail when user not authenticated", async () => {
@@ -340,13 +350,19 @@ describe("Reviews Service", () => {
       expect(result.success).toBe(true);
     });
 
-    it("should fail when offline", async () => {
+    it("should queue when offline", async () => {
       (isOnline as jest.Mock).mockReturnValue(false);
 
       const result = await updateReview("review-789", { rating: 5 });
 
-      expect(result.success).toBe(false);
-      expect(result.error).toContain("offline");
+      expect(result.success).toBe(true);
+      expect(mockSyncQueueEnqueue).toHaveBeenCalledWith(
+        "UPDATE_REVIEW",
+        expect.any(Object),
+        expect.objectContaining({
+          dedupeKey: "review:update:review-789",
+        }),
+      );
     });
 
     it("should validate updated rating", async () => {
@@ -374,12 +390,19 @@ describe("Reviews Service", () => {
       expect(result.success).toBe(true);
     });
 
-    it("should fail when offline", async () => {
+    it("should queue when offline", async () => {
       (isOnline as jest.Mock).mockReturnValue(false);
 
       const result = await deleteReview("review-789");
 
-      expect(result.success).toBe(false);
+      expect(result.success).toBe(true);
+      expect(mockSyncQueueEnqueue).toHaveBeenCalledWith(
+        "DELETE_REVIEW",
+        expect.any(Object),
+        expect.objectContaining({
+          dedupeKey: "review:delete:review-789",
+        }),
+      );
     });
 
     it("should fail when user not authenticated", async () => {

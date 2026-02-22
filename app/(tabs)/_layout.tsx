@@ -83,7 +83,12 @@ export default function TabLayout() {
   );
 
   useRealtimeRefresh({
-    tables: ["dining_spots", "restaurant_collaborators", "pickup_orders"],
+    tables: [],
+    subscriptions: [
+      { table: "dining_spots" },
+      { table: "restaurant_collaborators" },
+      { table: "pickup_orders" },
+    ],
     enabled: !!user,
     onRefresh: () => {
       void checkOwnership(true);

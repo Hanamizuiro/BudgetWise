@@ -263,11 +263,10 @@ export default function ReviewForm({
       return;
     }
 
-    // Check network connectivity before submitting
-    if (!isOnline()) {
+    if (!isOnline() && photos.length > 0) {
       showToast({
-        message: "You're offline. Connect to internet to submit.",
-        type: "error",
+        message: "Photo uploads require internet. Submit text-only or reconnect.",
+        type: "warning",
       });
       return;
     }
@@ -291,15 +290,21 @@ export default function ReviewForm({
     try {
       if (existingReview) {
         // Update existing review
-        await updateReview(existingReview.id, {
+        const result = await updateReview(existingReview.id, {
           rating,
           title: title.trim() || undefined,
           comment: comment.trim() || undefined,
           visit_date: visitDate || undefined,
         });
+        if (!result.success) {
+          throw new Error(result.error || "Failed to update review");
+        }
+        const wasQueuedOffline = !isOnline();
 
         showToast({
-          message: "Your review has been updated! 🎉",
+          message: wasQueuedOffline
+            ? "Saved offline. Your review update will sync automatically."
+            : "Your review has been updated! 🎉",
           type: "success",
         });
       } else {
@@ -316,6 +321,7 @@ export default function ReviewForm({
         if (!result.success) {
           throw new Error(result.error || "Failed to create review");
         }
+        const wasQueuedOffline = !isOnline() && !result.reviewId;
 
         // Upload photos if any
         if (photos.length > 0 && result.reviewId) {
@@ -335,8 +341,9 @@ export default function ReviewForm({
         }
 
         showToast({
-          message:
-            "Thanks for your review! It helps others discover great food.",
+          message: wasQueuedOffline
+            ? "Saved offline. Your review will sync automatically."
+            : "Thanks for your review! It helps others discover great food.",
           type: "success",
         });
       }

@@ -36,36 +36,55 @@ export const useRealtimeRefresh = ({
   const refreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isRefreshInProgressRef = useRef(false);
   const hasPendingRefreshRef = useRef(false);
+  const onRefreshRef = useRef(onRefresh);
+  const onEventRef = useRef(onEvent);
+  const shouldRefreshRef = useRef(shouldRefresh);
+
+  useEffect(() => {
+    onRefreshRef.current = onRefresh;
+  }, [onRefresh]);
+
+  useEffect(() => {
+    onEventRef.current = onEvent;
+  }, [onEvent]);
+
+  useEffect(() => {
+    shouldRefreshRef.current = shouldRefresh;
+  }, [shouldRefresh]);
 
   const normalizedTables = useMemo(
     () => Array.from(new Set(tables)).sort(),
     [tables],
   );
   const tablesKey = useMemo(() => normalizedTables.join("|"), [normalizedTables]);
-  const normalizedSubscriptions = useMemo(
-    () =>
-      subscriptions
-        .filter((item) => !!item.table)
-        .map((item) => ({
-          table: item.table,
-          channelName: item.channelName || `${item.table}_changes`,
-          filter: item.filter || "",
-        }))
-        .sort((a, b) => {
-          const left = `${a.table}|${a.channelName}|${a.filter}`;
-          const right = `${b.table}|${b.channelName}|${b.filter}`;
-          return left.localeCompare(right);
-        }),
-    [subscriptions],
-  );
-  const subscriptionsKey = useMemo(
-    () =>
-      normalizedSubscriptions
-        .map((item) => `${item.table}|${item.channelName}|${item.filter}`)
-        .join("||"),
-    [normalizedSubscriptions],
-  );
-  const hasScopedSubscriptions = normalizedSubscriptions.length > 0;
+  const normalizedSubscriptionsState = useMemo(() => {
+    const specs = subscriptions
+      .filter((item) => !!item.table)
+      .map((item) => ({
+        table: item.table,
+        channelName: item.channelName || `${item.table}_changes`,
+        filter: item.filter || "",
+      }))
+      .sort((a, b) => {
+        const left = `${a.table}|${a.channelName}|${a.filter}`;
+        const right = `${b.table}|${b.channelName}|${b.filter}`;
+        return left.localeCompare(right);
+      });
+
+    const key = specs
+      .map((item) => `${item.table}|${item.channelName}|${item.filter}`)
+      .join("||");
+
+    return { specs, key };
+  }, [subscriptions]);
+
+  const subscriptionsKey = normalizedSubscriptionsState.key;
+  const hasScopedSubscriptions = normalizedSubscriptionsState.specs.length > 0;
+  const normalizedSubscriptionsRef = useRef(normalizedSubscriptionsState.specs);
+
+  useEffect(() => {
+    normalizedSubscriptionsRef.current = normalizedSubscriptionsState.specs;
+  }, [subscriptionsKey]);
 
   const eventVersion = useRealtimeStore((state) => {
     if (!tablesKey || hasScopedSubscriptions) return 0;
@@ -92,7 +111,7 @@ export const useRealtimeRefresh = ({
             hasPendingRefreshRef.current = false;
             isRefreshInProgressRef.current = true;
             try {
-              await Promise.resolve(onRefresh());
+              await Promise.resolve(onRefreshRef.current());
             } finally {
               isRefreshInProgressRef.current = false;
             }
@@ -102,15 +121,15 @@ export const useRealtimeRefresh = ({
         void runRefresh();
       }, debounceMs);
     },
-    [debounceMs, onRefresh],
+    [debounceMs],
   );
 
   useEffect(() => {
     if (!enabled || !hasScopedSubscriptions || !subscriptionsKey) return;
 
-    const channels = subscribeToTableSet(normalizedSubscriptions, (payload) => {
-      onEvent?.(payload);
-      if (shouldRefresh && !shouldRefresh(payload)) {
+    const channels = subscribeToTableSet(normalizedSubscriptionsRef.current, (payload) => {
+      onEventRef.current?.(payload);
+      if (shouldRefreshRef.current && !shouldRefreshRef.current(payload)) {
         return;
       }
       scheduleRefresh();
@@ -128,10 +147,7 @@ export const useRealtimeRefresh = ({
   }, [
     enabled,
     hasScopedSubscriptions,
-    normalizedSubscriptions,
-    onEvent,
     scheduleRefresh,
-    shouldRefresh,
     subscriptionsKey,
   ]);
 
@@ -160,7 +176,6 @@ export const useRealtimeRefresh = ({
     enabled,
     eventVersion,
     hasScopedSubscriptions,
-    onRefresh,
     scheduleRefresh,
     skipInitial,
     tablesKey,

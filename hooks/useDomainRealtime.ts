@@ -43,11 +43,26 @@ export function useDomainRealtime({
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isRefreshInProgressRef = useRef(false);
   const hasPendingRefreshRef = useRef(false);
+  const onRefreshRef = useRef(onRefresh);
+  const onEventRef = useRef(onEvent);
+  const shouldRefreshRef = useRef(shouldRefresh);
   const publishEvent = useRealtimeDomainStore((state) => state.publishEvent);
   const setHealth = useRealtimeDomainStore((state) => state.setHealth);
   const resetDomain = useRealtimeDomainStore((state) => state.resetDomain);
 
-  const normalizedSubscriptions = useMemo(() => {
+  useEffect(() => {
+    onRefreshRef.current = onRefresh;
+  }, [onRefresh]);
+
+  useEffect(() => {
+    onEventRef.current = onEvent;
+  }, [onEvent]);
+
+  useEffect(() => {
+    shouldRefreshRef.current = shouldRefresh;
+  }, [shouldRefresh]);
+
+  const normalizedSubscriptionsState = useMemo(() => {
     const ownedTables = DOMAIN_OWNERSHIP[domain];
     const byKey = new Map<string, RealtimeTableSubscriptionSpec>();
 
@@ -69,11 +84,25 @@ export function useDomainRealtime({
       });
     });
 
-    return Array.from(byKey.values());
+    const specs = Array.from(byKey.values());
+    const specsKey = specs
+      .map((spec) => `${spec.table}|${spec.channelName}|${spec.filter || ""}`)
+      .sort()
+      .join("||");
+
+    return { specs, specsKey };
   }, [domain, subscriptions]);
 
+  const normalizedSubscriptionsRef = useRef<RealtimeTableSubscriptionSpec[]>(
+    normalizedSubscriptionsState.specs,
+  );
+
   useEffect(() => {
-    if (!enabled || normalizedSubscriptions.length === 0) {
+    normalizedSubscriptionsRef.current = normalizedSubscriptionsState.specs;
+  }, [normalizedSubscriptionsState.specsKey]);
+
+  useEffect(() => {
+    if (!enabled || normalizedSubscriptionsRef.current.length === 0) {
       setHealth(domain, "idle");
       return;
     }
@@ -94,7 +123,7 @@ export function useDomainRealtime({
             hasPendingRefreshRef.current = false;
             isRefreshInProgressRef.current = true;
             try {
-              await Promise.resolve(onRefresh());
+              await Promise.resolve(onRefreshRef.current());
             } finally {
               isRefreshInProgressRef.current = false;
             }
@@ -107,15 +136,15 @@ export function useDomainRealtime({
 
     const managed = subscribeToManagedTableSet({
       id: `${domain}_domain_realtime`,
-      specs: normalizedSubscriptions,
+      specs: normalizedSubscriptionsRef.current,
       callback: (payload) => {
         const isNewEvent = publishEvent(domain, payload);
         if (!isNewEvent) {
           return;
         }
 
-        onEvent?.(payload);
-        if (shouldRefresh && !shouldRefresh(payload)) {
+        onEventRef.current?.(payload);
+        if (shouldRefreshRef.current && !shouldRefreshRef.current(payload)) {
           return;
         }
         scheduleRefresh();
@@ -143,13 +172,9 @@ export function useDomainRealtime({
     boundedBufferMs,
     domain,
     enabled,
-    normalizedSubscriptions,
-    onEvent,
-    onRefresh,
     publishEvent,
     resetDomain,
     setHealth,
-    shouldRefresh,
+    normalizedSubscriptionsState.specsKey,
   ]);
 }
-

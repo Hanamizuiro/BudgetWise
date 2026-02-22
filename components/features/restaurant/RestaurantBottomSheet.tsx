@@ -22,6 +22,7 @@ import {
   DiningSpot,
   getDiningSpotById,
   getDiningSpotLivePriceRange,
+  getDiningSpotMenuItemIds,
 } from "@/services/restaurantService";
 import { getSchoolEmailStatus } from "@/services/schoolEmailService";
 import { getMyLatestVisitFeedback } from "@/services/visitFeedbackService";
@@ -180,6 +181,7 @@ function RestaurantBottomSheet({
   const isSpotRefreshInProgressRef = useRef(false);
   const hasPendingSpotRefreshRef = useRef(false);
   const pendingPreferLivePriceRef = useRef(false);
+  const menuItemIdsRef = useRef<Set<string>>(new Set());
   const bottomSheetRef = useRef<any>(null); // Ref for scrolling
   const [tabContentY, setTabContentY] = useState(0);
 
@@ -194,7 +196,11 @@ function RestaurantBottomSheet({
     let nextSpot: DiningSpot = freshSpot;
 
     if (preferLivePrice) {
-      const livePriceRange = await getDiningSpotLivePriceRange(spotId);
+      const [livePriceRange, menuItemIds] = await Promise.all([
+        getDiningSpotLivePriceRange(spotId),
+        getDiningSpotMenuItemIds(spotId),
+      ]);
+      menuItemIdsRef.current = new Set(menuItemIds);
       if (livePriceRange && isMountedRef.current) {
         nextSpot = {
           ...freshSpot,
@@ -210,6 +216,25 @@ function RestaurantBottomSheet({
       onSpotUpdate({ ...nextSpot, spot_type: "dining" });
     }
   }, [spotId, onSpotUpdate, safeSetSpot]);
+
+  useEffect(() => {
+    if (!spotId || !spot || "service_category" in spot) {
+      menuItemIdsRef.current = new Set();
+      return;
+    }
+
+    let active = true;
+    const loadMenuItemIds = async () => {
+      const ids = await getDiningSpotMenuItemIds(spotId);
+      if (!active) return;
+      menuItemIdsRef.current = new Set(ids);
+    };
+
+    void loadMenuItemIds();
+    return () => {
+      active = false;
+    };
+  }, [spotId, spot]);
 
   const refreshMyVisitedState = useCallback(async () => {
     if (!user || !spotId) return;
@@ -307,9 +332,13 @@ function RestaurantBottomSheet({
         return;
       }
 
-      if (payload.table === "menu_items") {
+      if (
+        payload.table === "menu_items" ||
+        payload.table === "menu_sections" ||
+        payload.table === "menu_item_variants"
+      ) {
         logger.log(
-          "[RestaurantBottomSheet] Menu item changed, refreshing spot data:",
+          "[RestaurantBottomSheet] Menu changed, refreshing spot data:",
           payload.eventType,
         );
         pendingPreferLivePriceRef.current = true;
@@ -339,9 +368,19 @@ function RestaurantBottomSheet({
       if (payload.table === "campus_services" || payload.table === "visit_feedback") {
         return false;
       }
+      if (payload.table === "menu_item_variants") {
+        if (spot && "service_category" in spot) return false;
+        const variant = (payload.new || payload.old) as
+          | { menu_item_id?: string | null }
+          | null;
+        if (!variant?.menu_item_id) return false;
+        const menuItemIds = menuItemIdsRef.current;
+        if (menuItemIds.size === 0) return true;
+        return menuItemIds.has(variant.menu_item_id);
+      }
       return true;
     },
-    [spotId],
+    [spot, spotId],
   );
 
   useRealtimeRefresh({
@@ -371,7 +410,11 @@ function RestaurantBottomSheet({
     enabled: !!spotId,
     bufferMs: 260,
     subscriptions: spotId
-      ? [{ table: "menu_items", filter: `dining_spot_id=eq.${spotId}` }]
+      ? [
+          { table: "menu_items", filter: `dining_spot_id=eq.${spotId}` },
+          { table: "menu_sections", filter: `dining_spot_id=eq.${spotId}` },
+          { table: "menu_item_variants" },
+        ]
       : [],
     onEvent: handleRealtimeEvent,
     shouldRefresh: shouldRefreshFromRealtime,

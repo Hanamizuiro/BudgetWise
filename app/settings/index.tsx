@@ -7,7 +7,6 @@ import HelpSupportModal from "@/components/features/settings/HelpSupportModal";
 import JoinStoreModal from "@/components/features/settings/JoinStoreModal";
 import LegalSection from "@/components/features/settings/LegalSection";
 import MapSettingsSection from "@/components/features/settings/MapSettingsSection";
-import NotificationsSection from "@/components/features/settings/NotificationsSection";
 import SchoolEmailVerificationModal from "@/components/features/settings/SchoolEmailVerificationModal";
 import SecuritySection from "@/components/features/settings/SecuritySection";
 import SupportSection from "@/components/features/settings/SupportSection";
@@ -19,7 +18,6 @@ import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
 import { APP_INFO } from "@/constants/config";
 import { useAuth } from "@/contexts/AuthContext";
-import { useNotifications } from "@/contexts/NotificationContext";
 import {
   DeleteAccountFormData,
   InviteCodeFormData,
@@ -35,11 +33,6 @@ import {
   getMyCollaborations,
   leaveCollaboration,
 } from "@/services/collaboratorService";
-import {
-  getNotificationPreferences,
-  NotificationPreferences,
-  updateNotificationPreferences,
-} from "@/services/notificationService";
 import {
   confirmSchoolEmailVerification,
   getSchoolEmailStatus,
@@ -61,7 +54,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 export default function SettingsScreen() {
   const { theme } = useTheme();
   const { user } = useAuth();
-  const { pushSupported } = useNotifications();
   const router = useRouter();
   const colors = theme.colors;
   const { showAlert, AlertComponent } = useCustomAlert();
@@ -83,21 +75,6 @@ export default function SettingsScreen() {
   const [showVerificationCodeStep, setShowVerificationCodeStep] =
     useState(false);
   const { mapStyle: currentMapStyle, setMapStyle } = useAppSettingsStore();
-  const [notifPrefs, setNotifPrefs] = useState<NotificationPreferences>({
-    priceChangeAlerts: true,
-    priceDropAlerts: true,
-    priceDropOnly: false,
-    minPriceChangePercent: 5.0,
-    favoriteSpotAlerts: true,
-    newMenuAlerts: true,
-    newRestaurantAlerts: true,
-    promotionAlerts: true,
-    reviewReplies: true,
-    digestMode: "instant",
-    quietHoursStart: null,
-    quietHoursEnd: null,
-  });
-  const [loadingPrefs, setLoadingPrefs] = useState(true);
   const [schoolEmailStatus, setSchoolEmailStatus] = useState<SchoolEmailStatus>(
     {
       authEmail: null,
@@ -109,22 +86,6 @@ export default function SettingsScreen() {
       canPlacePickupOrder: false,
     },
   );
-
-  // Load notification preferences
-  useEffect(() => {
-    const loadPrefs = async () => {
-      if (!user) return;
-      try {
-        const prefs = await getNotificationPreferences(user.id);
-        setNotifPrefs(prefs);
-      } catch (error) {
-        logger.error("[Settings] Error loading notification prefs:", error);
-      } finally {
-        setLoadingPrefs(false);
-      }
-    };
-    loadPrefs();
-  }, [user]);
 
   const refreshSchoolStatus = useCallback(async () => {
     if (!user) return;
@@ -175,48 +136,6 @@ export default function SettingsScreen() {
   }, [checkOwnerStatus]);
 
   // Handlers
-  const handleNotifPrefChange = useCallback(
-    async (key: keyof NotificationPreferences, value: boolean) => {
-      if (!user) return;
-      const prevValue = notifPrefs[key];
-      setNotifPrefs((prev) => ({ ...prev, [key]: value }));
-      try {
-        const success = await updateNotificationPreferences(user.id, {
-          [key]: value,
-        });
-        if (!success) {
-          setNotifPrefs((prev) => ({ ...prev, [key]: prevValue }));
-          showToast({ message: "Failed to update preference", type: "error" });
-        }
-      } catch (_error) {
-        setNotifPrefs((prev) => ({ ...prev, [key]: prevValue }));
-        showToast({ message: "Failed to update preference", type: "error" });
-      }
-    },
-    [notifPrefs, user, showToast],
-  );
-
-  const handleDigestModeChange = useCallback(
-    async (mode: NotificationPreferences["digestMode"]) => {
-      if (!user) return;
-      const prevMode = notifPrefs.digestMode;
-      setNotifPrefs((prev) => ({ ...prev, digestMode: mode }));
-      try {
-        const success = await updateNotificationPreferences(user.id, {
-          digestMode: mode,
-        });
-        if (!success) {
-          setNotifPrefs((prev) => ({ ...prev, digestMode: prevMode }));
-          showToast({ message: "Failed to update digest mode", type: "error" });
-        }
-      } catch (_error) {
-        setNotifPrefs((prev) => ({ ...prev, digestMode: prevMode }));
-        showToast({ message: "Failed to update digest mode", type: "error" });
-      }
-    },
-    [notifPrefs.digestMode, user, showToast],
-  );
-
   const handleMapStyleChange = useCallback(
     async (
       style: "streets" | "satellite" | "satellite-streets" | "light" | "dark",
@@ -234,6 +153,10 @@ export default function SettingsScreen() {
 
   const handleChangePassword = () => {
     safePush("/change-password");
+  };
+
+  const handleOpenNotificationSettings = () => {
+    safePush("/settings/notification-settings");
   };
 
   const handleHelpSupport = () => {
@@ -529,13 +452,58 @@ export default function SettingsScreen() {
           onOpenOfflineMaps={() => setShowOfflineMapsModal(true)}
         />
 
-        <NotificationsSection
-          preferences={notifPrefs}
-          onPreferenceChange={handleNotifPrefChange}
-          onDigestModeChange={handleDigestModeChange}
-          pushSupported={pushSupported}
-          loading={loadingPrefs}
-        />
+        <View style={styles.notificationSection}>
+          <ThemedText
+            variant="small"
+            weight="semiBold"
+            color="secondary"
+            style={styles.notificationSectionTitle}
+          >
+            NOTIFICATIONS
+          </ThemedText>
+          <View
+            style={[
+              styles.notificationCard,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <SimplePressable
+              style={styles.notificationRow}
+              onPress={handleOpenNotificationSettings}
+            >
+              <View style={styles.notificationRowLeft}>
+                <View
+                  style={[
+                    styles.notificationIconCircle,
+                    { backgroundColor: colors.primary + "1A" },
+                  ]}
+                >
+                  <Ionicons
+                    name="notifications-outline"
+                    size={20}
+                    color={colors.primary}
+                  />
+                </View>
+                <View style={styles.notificationTextWrap}>
+                  <ThemedText variant="body" weight="medium">
+                    Notification Settings
+                  </ThemedText>
+                  <ThemedText variant="small" color="secondary">
+                    Manage all alerts, priority tiers, digest, and quiet hours
+                  </ThemedText>
+                </View>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={20}
+                color={colors.textSecondary}
+              />
+            </SimplePressable>
+          </View>
+        </View>
 
         <SecuritySection
           onChangePassword={handleChangePassword}
@@ -664,6 +632,40 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 20,
+  },
+  notificationSection: {
+    marginBottom: 24,
+  },
+  notificationSectionTitle: {
+    marginBottom: 8,
+    marginLeft: 4,
+  },
+  notificationCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  notificationRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: 16,
+  },
+  notificationRowLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    flex: 1,
+  },
+  notificationIconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  notificationTextWrap: {
+    marginLeft: 12,
+    flex: 1,
   },
   footer: {
     alignItems: "center",

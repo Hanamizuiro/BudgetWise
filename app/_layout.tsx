@@ -377,7 +377,8 @@ function RootLayoutNav() {
 
     // Route 3: User logged in, onboarding complete -> go to tabs
     // Preferences are handled by modal in for-you tab, not routing
-    // Exclude settings, admin, owner, change-password, submit-spot, notifications, and privacy-terms screens
+    // Exclude settings, admin, owner, change-password, submit-spot,
+    // notifications, and privacy-terms screens
     if (
       session &&
       onboardingComplete &&
@@ -457,6 +458,13 @@ function RootLayoutNav() {
         />
         <Stack.Screen
           name="change-password"
+          options={{
+            presentation: "card",
+            animation: "slide_from_right",
+          }}
+        />
+        <Stack.Screen
+          name="settings/notification-settings"
           options={{
             presentation: "card",
             animation: "slide_from_right",

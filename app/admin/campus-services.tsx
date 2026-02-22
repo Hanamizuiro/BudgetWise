@@ -574,6 +574,7 @@ export default function CampusServicesScreen() {
       <PageHeader
         title="Campus Services"
         subtitle="Manage Non-Food Spots"
+        align="center"
         rightElement={
           <SimplePressable onPress={openAddModal} style={styles.addButton}>
             <Ionicons name="add" size={24} color={theme.colors.primary} />
@@ -976,7 +977,7 @@ export default function CampusServicesScreen() {
                       { color: theme.colors.textSecondary, fontSize: 12 },
                     ]}
                   >
-                    Specify "Other" category:
+                    Specify &quot;Other&quot; category:
                   </Text>
                   <TextInput
                     style={[
@@ -1167,6 +1168,8 @@ export default function CampusServicesScreen() {
                   <SimplePressable
                     style={styles.removeImageButton}
                     onPress={removeImage}
+                    minTouchTarget={false}
+                    hitSlop={10}
                   >
                     <Ionicons
                       name="close-circle"
@@ -1859,10 +1862,16 @@ const styles = StyleSheet.create({
   },
   removeImageButton: {
     position: "absolute",
-    top: 8,
-    right: 8,
-    backgroundColor: "rgba(255, 255, 255, 0.9)",
-    borderRadius: 14,
+    top: 10,
+    right: 10,
+    width: 32,
+    height: 32,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255, 255, 255, 0.95)",
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "rgba(0,0,0,0.08)",
   },
   imageOptionsRow: {
     marginBottom: 12,

@@ -6,6 +6,7 @@
 
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import {
+  getEffectiveMenuItemPrice,
   MenuRecommendation,
   MenuRecommendationSection,
 } from "@/services/menuRecommendationsService";
@@ -13,6 +14,7 @@ import { MenuItem } from "@/services/menuService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
+import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import React, { memo, useCallback } from "react";
 import {
   ActivityIndicator,
@@ -37,6 +39,7 @@ interface MenuRecommendationProps {
 interface MenuRecommendationCardProps {
   recommendation: MenuRecommendation;
   onPress: (item: MenuItem, spotId: string, spotName: string) => void;
+  cardIndex: number;
 }
 
 // ============================================================================
@@ -61,6 +64,7 @@ const ICON_MAP: Record<string, keyof typeof Ionicons.glyphMap> = {
 const MenuRecommendationCard = memo(function MenuRecommendationCard({
   recommendation,
   onPress,
+  cardIndex,
 }: MenuRecommendationCardProps) {
   const { theme } = useTheme();
   const { item, spotName, spotId, reason } = recommendation;
@@ -76,79 +80,90 @@ const MenuRecommendationCard = memo(function MenuRecommendationCard({
 
   const itemName = item.name || "Unknown Item";
   const displayReason = reason || "Recommended for you";
+  const effectivePrice = getEffectiveMenuItemPrice(item);
+  const priceLabel = effectivePrice > 0 ? `₱${effectivePrice}` : "See variants";
 
   return (
-    <SimplePressable
-      style={[
-        styles.card, 
-        { backgroundColor: theme.colors.surface }
-      ]}
-      onPress={handlePress}
-      accessibilityRole="button"
-      accessibilityLabel={`${itemName} from ${spotName}. ${displayReason}. Price: ${item.price} pesos`}
+    <Animated.View
+      entering={FadeInDown.delay(cardIndex * 35).duration(280)}
+      style={styles.cardWrapper}
     >
-      {/* Popular badge - top right corner */}
-      {item.is_popular && (
-        <View style={styles.popularBadge}>
-          <Ionicons
-            name="flame"
-            size={10}
-            color={theme.colors.textInverse}
-          />
+      <SimplePressable
+        style={[
+          styles.card,
+          {
+            backgroundColor: theme.colors.surface,
+            borderColor: theme.colors.border,
+          },
+        ]}
+        onPress={handlePress}
+        accessibilityRole="button"
+        accessibilityLabel={`${itemName} from ${spotName}. ${displayReason}. Price: ${priceLabel}`}
+      >
+        <View style={styles.cardTopRow}>
           <Text
+            style={[styles.itemName, { color: theme.colors.text }]}
+            numberOfLines={2}
+          >
+            {itemName}
+          </Text>
+          {item.is_popular && (
+            <Animated.View entering={FadeIn.delay(80).duration(220)} style={styles.popularBadge}>
+              <Ionicons name="flame" size={10} color={theme.colors.textInverse} />
+              <Text
+                style={[
+                  styles.popularText,
+                  { color: theme.colors.textInverse },
+                ]}
+              >
+                Hot
+              </Text>
+            </Animated.View>
+          )}
+        </View>
+
+        <View style={styles.metaChipWrap}>
+          <View
             style={[
-              styles.popularText,
-              { color: theme.colors.textInverse },
+              styles.metaChip,
+              { backgroundColor: theme.colors.surfaceVariant, borderColor: theme.colors.border },
             ]}
           >
-            Hot
-          </Text>
+            <Ionicons name="storefront-outline" size={11} color={theme.colors.primary} />
+            <Text
+              style={[styles.metaChipText, { color: theme.colors.primary }]}
+              numberOfLines={2}
+            >
+              {spotName}
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.metaChip,
+              { backgroundColor: theme.colors.surfaceVariant, borderColor: theme.colors.border },
+            ]}
+          >
+            <Ionicons name="sparkles-outline" size={11} color={theme.colors.textSecondary} />
+            <Text
+              style={[styles.metaChipTextSecondary, { color: theme.colors.textSecondary }]}
+              numberOfLines={2}
+            >
+              {displayReason}
+            </Text>
+          </View>
         </View>
-      )}
 
-      {/* Menu Item Name */}
-      <Text
-        style={[styles.itemName, { color: theme.colors.text }]}
-        numberOfLines={2}
-      >
-        {itemName}
-      </Text>
-
-      {/* Store Name with icon */}
-      <View style={styles.storeRow}>
-        <Ionicons
-          name="storefront-outline"
-          size={12}
-          color={theme.colors.primary}
-        />
-        <Text
-          style={[styles.storeName, { color: theme.colors.primary }]}
-          numberOfLines={1}
-        >
-          {spotName}
-        </Text>
-      </View>
-
-      {/* Reason/Match text */}
-      <Text
-        style={[styles.reason, { color: theme.colors.textSecondary }]}
-        numberOfLines={1}
-      >
-        {displayReason}
-      </Text>
-
-      {/* Price - prominent at bottom */}
-      <View style={styles.priceContainer}>
-        <Ionicons
-          name="pricetag-outline"
-          size={14}
-          color={theme.colors.primary}
-        />
-        <Text style={[styles.price, { color: theme.colors.primary }]}>
-          ₱{item.price}
-        </Text>
-      </View>
-    </SimplePressable>
+        <View style={[styles.priceContainer, { borderTopColor: theme.colors.border }]}>
+          <View style={styles.priceLabelRow}>
+            <Ionicons name="pricetag-outline" size={14} color={theme.colors.primary} />
+            <Text style={[styles.priceLabel, { color: theme.colors.textSecondary }]}>
+              Price
+            </Text>
+          </View>
+          <Text style={[styles.price, { color: theme.colors.primary }]}>{priceLabel}</Text>
+        </View>
+      </SimplePressable>
+    </Animated.View>
   );
 });
 
@@ -217,8 +232,8 @@ function MenuRecommendationComponent({
   }, [isExpanded]);
 
   const renderItem = useCallback(
-    ({ item }: { item: MenuRecommendation }) => (
-      <MenuRecommendationCard recommendation={item} onPress={onItemPress} />
+    ({ item, index }: { item: MenuRecommendation; index: number }) => (
+      <MenuRecommendationCard recommendation={item} onPress={onItemPress} cardIndex={index} />
     ),
     [onItemPress],
   );
@@ -243,7 +258,7 @@ function MenuRecommendationComponent({
     : section.recommendations.slice(0, INITIAL_LIMIT);
 
   return (
-    <View style={styles.section}>
+    <Animated.View entering={FadeInDown.duration(300)} style={styles.section}>
       {/* Section Header */}
       <View style={styles.sectionHeader}>
         <View style={styles.titleRow}>
@@ -312,7 +327,7 @@ function MenuRecommendationComponent({
           </>
         }
       />
-    </View>
+    </Animated.View>
   );
 }
 
@@ -365,24 +380,30 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingVertical: 4,
   },
+  cardWrapper: {
+    marginRight: 16,
+  },
   card: {
     width: 170,
     height: 200,
     borderRadius: 20,
     overflow: "hidden",
-    borderWidth: 0,
+    borderWidth: StyleSheet.hairlineWidth,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,
     shadowRadius: 10,
     elevation: 4,
-    marginRight: 16,
     padding: 14,
   },
+  cardTopRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 8,
+    marginBottom: 10,
+  },
   popularBadge: {
-    position: "absolute",
-    top: 12,
-    right: 12,
     backgroundColor: "#FF4500",
     paddingHorizontal: 8,
     paddingVertical: 4,
@@ -396,6 +417,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.15,
     shadowRadius: 3,
     elevation: 3,
+    flexShrink: 0,
   },
   popularText: {
     color: "transparent",
@@ -415,36 +437,50 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "800",
     lineHeight: 22,
-    marginBottom: 8,
-    marginRight: 20,
+    flex: 1,
   },
-  storeRow: {
+  metaChipWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: 8,
+    rowGap: 8,
+    alignItems: "flex-start",
+    marginBottom: 12,
+  },
+  metaChip: {
+    maxWidth: "100%",
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    marginBottom: 8,
+    columnGap: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 100,
+    borderWidth: StyleSheet.hairlineWidth,
   },
-  storeName: {
-    fontSize: 12,
-    fontWeight: "600",
-    flex: 1,
-    opacity: 0.9,
-  },
-  reason: {
+  metaChipText: {
     fontSize: 11,
-    lineHeight: 15,
-    marginBottom: 12,
-    fontStyle: "italic",
-    opacity: 0.8,
+    fontWeight: "600",
+    flexShrink: 1,
+  },
+  metaChipTextSecondary: {
+    fontSize: 11,
+    fontWeight: "500",
+    flexShrink: 1,
   },
   priceContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
+    gap: 4,
     marginTop: "auto",
     paddingTop: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "rgba(0,0,0,0.06)",
+  },
+  priceLabelRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  priceLabel: {
+    fontSize: 11,
+    fontWeight: "600",
   },
   price: {
     fontSize: 17,

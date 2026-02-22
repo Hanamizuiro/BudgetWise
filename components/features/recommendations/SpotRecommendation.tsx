@@ -17,6 +17,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { memo, useCallback, useMemo } from "react";
+import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import {
   ActivityIndicator,
   StyleSheet,
@@ -40,6 +41,7 @@ interface SpotRecommendationProps {
 interface SpotRecommendationCardProps {
   recommendation: SpotRecommendation;
   onPress: (spot: DiningSpot) => void;
+  cardIndex: number;
 }
 
 // ============================================================================
@@ -122,6 +124,7 @@ function getCategoryIcon(
 const SpotRecommendationCard = memo(function SpotRecommendationCard({
   recommendation,
   onPress,
+  cardIndex,
 }: SpotRecommendationCardProps) {
   const { theme } = useTheme();
   const { spot, reason } = recommendation;
@@ -148,111 +151,132 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
   const hasImage = isValidImageUrl(spot.image_url);
 
   return (
-    <SimplePressable
-      style={[
-          styles.card,
-          { backgroundColor: theme.colors.surface }
-      ]}
-      onPress={handlePress}
-      accessibilityRole="button"
-      accessibilityLabel={`${spotName}. ${displayReason}. ${spot.average_rating ? `Rating ${spot.average_rating.toFixed(1)} stars` : ""}`}
+    <Animated.View
+      entering={FadeInDown.delay(cardIndex * 35).duration(280)}
+      style={styles.cardWrapper}
     >
-      <View style={styles.imageContainer}>
-        {hasImage ? (
-          <OptimizedImage
-            source={spot.image_url!}
-            style={[
-              styles.image,
-              { backgroundColor: theme.colors.surfaceVariant },
-            ]}
-            usage="thumbnail"
-            contentFit="cover"
-            fallbackIcon="restaurant-outline"
-            recyclingKey={spot.id}
-            priority="normal"
-          />
-        ) : (
-          <LinearGradient
-            colors={gradientColors}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={[styles.image, styles.noImageGradient]}
-          >
-            <View style={styles.iconCircle}>
-              <Ionicons
-                name={categoryIcon}
-                size={28}
-                color={theme.colors.textInverse}
-              />
-            </View>
-            <View style={styles.decorativePattern}>
-              <View style={[styles.patternDot, styles.dotTopLeft]} />
-              <View style={[styles.patternDot, styles.dotBottomRight]} />
-            </View>
-          </LinearGradient>
-        )}
-
-        {spot.average_rating && spot.average_rating > 0 ? (
-          <View style={styles.ratingBadge}>
-            <Ionicons name="star" size={10} color="#FFD700" />
-            <Text
+      <SimplePressable
+        style={[
+          styles.card,
+          { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
+        ]}
+        onPress={handlePress}
+        accessibilityRole="button"
+        accessibilityLabel={`${spotName}. ${displayReason}. ${spot.average_rating ? `Rating ${spot.average_rating.toFixed(1)} stars` : ""}`}
+      >
+        <View style={styles.imageContainer}>
+          {hasImage ? (
+            <OptimizedImage
+              source={spot.image_url!}
               style={[
-                styles.ratingText,
-                { color: theme.colors.textInverse },
+                styles.image,
+                { backgroundColor: theme.colors.surfaceVariant },
+              ]}
+              usage="thumbnail"
+              contentFit="cover"
+              fallbackIcon="restaurant-outline"
+              recyclingKey={spot.id}
+              priority="normal"
+            />
+          ) : (
+            <LinearGradient
+              colors={gradientColors}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={[styles.image, styles.noImageGradient]}
+            >
+              <View style={styles.iconCircle}>
+                <Ionicons
+                  name={categoryIcon}
+                  size={28}
+                  color={theme.colors.textInverse}
+                />
+              </View>
+              <View style={styles.decorativePattern}>
+                <View style={[styles.patternDot, styles.dotTopLeft]} />
+                <View style={[styles.patternDot, styles.dotBottomRight]} />
+              </View>
+            </LinearGradient>
+          )}
+
+          {spot.food_category ? (
+            <Animated.View
+              entering={FadeIn.delay(60).duration(220)}
+              style={[
+                styles.categoryBadge,
+                { backgroundColor: theme.colors.primary },
               ]}
             >
-              {spot.average_rating.toFixed(1)}
-            </Text>
-          </View>
-        ) : null}
+              <Text
+                style={[
+                  styles.categoryText,
+                  { color: theme.colors.textInverse },
+                ]}
+                numberOfLines={2}
+              >
+                {spot.food_category}
+              </Text>
+            </Animated.View>
+          ) : null}
 
-        {spot.food_category ? (
-          <View
-            style={[
-              styles.categoryBadge,
-              { backgroundColor: theme.colors.primary },
-            ]}
-          >
-            <Text
-              style={[
-                styles.categoryText,
-                { color: theme.colors.textInverse },
-              ]}
-              numberOfLines={1}
-            >
-              {spot.food_category}
-            </Text>
-          </View>
-        ) : null}
-      </View>
-
-      <View style={styles.cardContent}>
-        <Text
-          style={[styles.name, { color: theme.colors.text }]}
-          numberOfLines={2}
-        >
-          {spotName}
-        </Text>
-
-        <Text
-          style={[styles.reason, { color: theme.colors.textSecondary }]}
-          numberOfLines={1}
-        >
-          {displayReason}
-        </Text>
-
-        <View style={styles.priceRow}>
-          <Ionicons
-            name="wallet-outline"
-            size={12}
-            color={theme.colors.primary}
-          />
-          <Text style={[styles.price, { color: theme.colors.primary }]}>
-            {formatPriceRange(spot) || "Price N/A"}
-          </Text>
+          {spot.average_rating && spot.average_rating > 0 ? (
+            <Animated.View entering={FadeIn.delay(100).duration(220)} style={styles.ratingBadge}>
+              <Ionicons name="star" size={10} color="#FFD700" />
+              <Text
+                style={[
+                  styles.ratingText,
+                  { color: theme.colors.textInverse },
+                ]}
+              >
+                {spot.average_rating.toFixed(1)}
+              </Text>
+            </Animated.View>
+          ) : null}
         </View>
-      </View>
-    </SimplePressable>
+
+        <View style={styles.cardContent}>
+          <Text
+            style={[styles.name, { color: theme.colors.text }]}
+            numberOfLines={2}
+          >
+            {spotName}
+          </Text>
+
+          <View style={styles.metaChipWrap}>
+            <View
+              style={[
+                styles.metaChip,
+                { backgroundColor: theme.colors.surfaceVariant, borderColor: theme.colors.border },
+              ]}
+            >
+              <Ionicons name="sparkles-outline" size={11} color={theme.colors.textSecondary} />
+              <Text
+                style={[styles.metaChipText, { color: theme.colors.textSecondary }]}
+                numberOfLines={2}
+              >
+                {displayReason}
+              </Text>
+            </View>
+          </View>
+
+          <View style={[styles.priceRow, { borderTopColor: theme.colors.border }]}>
+            <View style={styles.priceMeta}>
+              <Ionicons
+                name="wallet-outline"
+                size={12}
+                color={theme.colors.primary}
+              />
+              <Text style={[styles.priceLabel, { color: theme.colors.textSecondary }]}>
+                Price range
+              </Text>
+            </View>
+            <Text style={[styles.price, { color: theme.colors.primary }]}>
+              {formatPriceRange(spot) || "Price N/A"}
+            </Text>
+          </View>
+        </View>
+      </SimplePressable>
+    </Animated.View>
   );
 });
 
@@ -321,8 +345,8 @@ function SpotRecommendationComponent({
   }, [isExpanded]);
 
   const renderItem = useCallback(
-    ({ item }: { item: SpotRecommendation }) => (
-      <SpotRecommendationCard recommendation={item} onPress={onSpotPress} />
+    ({ item, index }: { item: SpotRecommendation; index: number }) => (
+      <SpotRecommendationCard recommendation={item} onPress={onSpotPress} cardIndex={index} />
     ),
     [onSpotPress],
   );
@@ -349,7 +373,7 @@ function SpotRecommendationComponent({
   // Only show "See All" if NOT expanded AND we actually have more items than the limit
   // const showSeeAllCard = !isExpanded && hasMore; // This line is removed
   return (
-    <View style={styles.section}>
+    <Animated.View entering={FadeInDown.duration(300)} style={styles.section}>
       {/* Section Header */}
       <View style={styles.sectionHeader}>
         <View style={styles.titleRow}>
@@ -420,7 +444,7 @@ function SpotRecommendationComponent({
           </>
         }
       />
-    </View>
+    </Animated.View>
   );
 }
 
@@ -481,18 +505,20 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
+  cardWrapper: {
+    marginRight: 16,
+  },
   card: {
     width: 170,
     height: 220,
     borderRadius: 20,
     overflow: "hidden",
-    borderWidth: 0,
+    borderWidth: StyleSheet.hairlineWidth,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,
     shadowRadius: 10,
     elevation: 4,
-    marginRight: 16,
   },
   imageContainer: {
     width: "100%",
@@ -564,10 +590,12 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 8,
     left: 8,
+    right: 8,
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 100,
-    maxWidth: 110,
+    borderRadius: 12,
+    alignSelf: "flex-start",
+    maxWidth: "78%",
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.15,
@@ -578,30 +606,59 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "700",
     letterSpacing: 0.3,
+    flexShrink: 1,
   },
   cardContent: {
     padding: 14,
+    gap: 8,
   },
   name: {
     fontSize: 15,
     fontWeight: "700",
     lineHeight: 20,
-    marginBottom: 4,
+    marginBottom: 0,
   },
-  reason: {
+  metaChipWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: 8,
+    rowGap: 8,
+  },
+  metaChip: {
+    maxWidth: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    columnGap: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 100,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  metaChipText: {
     fontSize: 11,
-    lineHeight: 15,
-    marginBottom: 8,
-    opacity: 0.8,
+    fontWeight: "500",
+    flexShrink: 1,
   },
   priceRow: {
+    marginTop: "auto",
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    flexDirection: "column",
+    alignItems: "flex-start",
+    gap: 4,
+  },
+  priceMeta: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
   },
-  price: {
-    fontSize: 12,
+  priceLabel: {
+    fontSize: 11,
     fontWeight: "600",
+  },
+  price: {
+    fontSize: 13,
+    fontWeight: "700",
   },
   // See All Card styles
   seeAllCard: {

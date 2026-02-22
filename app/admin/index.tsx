@@ -182,6 +182,7 @@ export default function AdminDashboardScreen() {
       <PageHeader
         title="Admin Dashboard"
         subtitle="Operations, Moderation & Analytics"
+        align="center"
       />
 
       <ScrollView

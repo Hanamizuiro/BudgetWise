@@ -1,4 +1,5 @@
 import { logger } from "@/utils/logger";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   normalizePhilippinePhone,
   sanitizeInput,
@@ -8,6 +9,7 @@ import { isOnline } from "./networkDetector";
 import {
   clearDiningSpotsCache,
   clearRecommendationsCache,
+  syncQueue,
 } from "./offlineCache";
 import { supabase } from "./supabase";
 
@@ -24,6 +26,24 @@ const requireOnline = (operation: string) => {
       `Cannot ${operation} while offline. Please check your connection.`,
     );
   }
+};
+
+const SERVICE_ITEMS_CACHE_PREFIX = "@budgetwise_cache_service_items_";
+
+const buildServiceItemsCacheKey = (campusServiceId: string) =>
+  `${SERVICE_ITEMS_CACHE_PREFIX}${campusServiceId}`;
+
+const isLikelyNetworkErrorMessage = (message: string): boolean => {
+  const normalized = message.toLowerCase();
+  return (
+    normalized.includes("network request failed") ||
+    normalized.includes("failed to fetch") ||
+    normalized.includes("networkerror") ||
+    normalized.includes("timeout") ||
+    normalized.includes("timed out") ||
+    normalized.includes("connection") ||
+    normalized.includes("offline")
+  );
 };
 
 // ============================================================================
@@ -1740,12 +1760,93 @@ export type ServiceItem = {
   updated_at: string;
 };
 
+async function readServiceItemsCache(
+  campusServiceId: string,
+): Promise<ServiceItem[]> {
+  try {
+    const raw = await AsyncStorage.getItem(buildServiceItemsCacheKey(campusServiceId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as ServiceItem[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (error) {
+    logger.error("[Admin] Failed reading service items cache:", error);
+    return [];
+  }
+}
+
+async function writeServiceItemsCache(
+  campusServiceId: string,
+  items: ServiceItem[],
+): Promise<void> {
+  try {
+    await AsyncStorage.setItem(
+      buildServiceItemsCacheKey(campusServiceId),
+      JSON.stringify(items),
+    );
+  } catch (error) {
+    logger.error("[Admin] Failed writing service items cache:", error);
+  }
+}
+
+async function patchServiceItemAcrossCaches(
+  itemId: string,
+  patcher: (item: ServiceItem) => ServiceItem | null,
+): Promise<void> {
+  try {
+    const keys = await AsyncStorage.getAllKeys();
+    const cacheKeys = keys.filter((key) => key.startsWith(SERVICE_ITEMS_CACHE_PREFIX));
+    if (cacheKeys.length === 0) return;
+
+    const entries = await AsyncStorage.multiGet(cacheKeys);
+    const writes: [string, string][] = [];
+
+    for (const [key, raw] of entries) {
+      if (!raw) continue;
+      let parsed: ServiceItem[];
+      try {
+        parsed = JSON.parse(raw) as ServiceItem[];
+      } catch {
+        continue;
+      }
+      if (!Array.isArray(parsed)) continue;
+
+      let changed = false;
+      const nextItems: ServiceItem[] = [];
+      for (const item of parsed) {
+        if (item.id !== itemId) {
+          nextItems.push(item);
+          continue;
+        }
+        const next = patcher(item);
+        changed = true;
+        if (next) {
+          nextItems.push(next);
+        }
+      }
+
+      if (changed) {
+        writes.push([key, JSON.stringify(nextItems)]);
+      }
+    }
+
+    if (writes.length > 0) {
+      await AsyncStorage.multiSet(writes);
+    }
+  } catch (error) {
+    logger.error("[Admin] Failed patching cached service items:", error);
+  }
+}
+
 /**
  * Get all service items for a campus service spot
  */
 export const getServiceItems = async (
   campusServiceId: string,
 ): Promise<ServiceItem[]> => {
+  if (!isOnline()) {
+    return readServiceItemsCache(campusServiceId);
+  }
+
   try {
     const { data, error } = await supabase
       .from("service_items")
@@ -1757,13 +1858,15 @@ export const getServiceItems = async (
 
     if (error) {
       logger.error("[Admin] Error fetching service items:", error);
-      return [];
+      return readServiceItemsCache(campusServiceId);
     }
 
-    return (data || []) as ServiceItem[];
+    const items = (data || []) as ServiceItem[];
+    await writeServiceItemsCache(campusServiceId, items);
+    return items;
   } catch (error) {
     logger.error("[Admin] Error in getServiceItems:", error);
-    return [];
+    return readServiceItemsCache(campusServiceId);
   }
 };
 
@@ -1772,10 +1875,39 @@ export const getServiceItems = async (
  */
 export const createServiceItem = async (
   item: Omit<ServiceItem, "id" | "created_at" | "updated_at">,
-): Promise<{ success: boolean; id?: string; error?: string }> => {
-  try {
-    requireOnline("create service item");
+  options: { fromSync?: boolean } = {},
+): Promise<{ success: boolean; id?: string; queued?: boolean; message?: string; error?: string }> => {
+  if (!options.fromSync && !isOnline()) {
+    const tempId = `temp_service_item_${Date.now().toString(36)}`;
+    const nowIso = new Date().toISOString();
+    const optimisticItem: ServiceItem = {
+      id: tempId,
+      ...item,
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+    const cached = await readServiceItemsCache(item.campus_service_id);
+    await writeServiceItemsCache(item.campus_service_id, [...cached, optimisticItem]);
 
+    await syncQueue.enqueue(
+      "CREATE_SERVICE_ITEM",
+      item,
+      {
+        priority: 2,
+        maxRetries: 6,
+        dedupeKey: `service-item:create:${item.campus_service_id}:${item.name.trim().toLowerCase()}`,
+        conflictPolicy: "client-wins",
+      },
+    );
+    return {
+      success: true,
+      id: tempId,
+      queued: true,
+      message: "Saved offline. Syncing when connection is restored.",
+    };
+  }
+
+  try {
     const { data, error } = await supabase
       .from("service_items")
       .insert(item)
@@ -1783,6 +1915,23 @@ export const createServiceItem = async (
       .single();
 
     if (error) {
+      if (!options.fromSync && isLikelyNetworkErrorMessage(error.message || "")) {
+        await syncQueue.enqueue(
+          "CREATE_SERVICE_ITEM",
+          item,
+          {
+            priority: 2,
+            maxRetries: 6,
+            dedupeKey: `service-item:create:${item.campus_service_id}:${item.name.trim().toLowerCase()}`,
+            conflictPolicy: "client-wins",
+          },
+        );
+        return {
+          success: true,
+          queued: true,
+          message: "Saved offline. Syncing when connection is restored.",
+        };
+      }
       logger.error("[Admin] Error creating service item:", error);
       return { success: false, error: error.message };
     }
@@ -1809,16 +1958,61 @@ export const updateServiceItem = async (
   updates: Partial<
     Omit<ServiceItem, "id" | "campus_service_id" | "created_at" | "updated_at">
   >,
-): Promise<{ success: boolean; error?: string }> => {
-  try {
-    requireOnline("update service item");
+  options: { fromSync?: boolean } = {},
+): Promise<{ success: boolean; queued?: boolean; message?: string; error?: string }> => {
+  if (!options.fromSync && !isOnline()) {
+    await patchServiceItemAcrossCaches(id, (item) => ({
+      ...item,
+      ...updates,
+      updated_at: new Date().toISOString(),
+    }));
 
+    await syncQueue.enqueue(
+      "UPDATE_SERVICE_ITEM",
+      { id, updates },
+      {
+        priority: 2,
+        maxRetries: 6,
+        dedupeKey: `service-item:update:${id}`,
+        conflictPolicy: "latest-wins",
+      },
+    );
+    return {
+      success: true,
+      queued: true,
+      message: "Saved offline. Syncing when connection is restored.",
+    };
+  }
+
+  try {
     const { error } = await supabase
       .from("service_items")
       .update(updates)
       .eq("id", id);
 
     if (error) {
+      if (!options.fromSync && isLikelyNetworkErrorMessage(error.message || "")) {
+        await patchServiceItemAcrossCaches(id, (item) => ({
+          ...item,
+          ...updates,
+          updated_at: new Date().toISOString(),
+        }));
+        await syncQueue.enqueue(
+          "UPDATE_SERVICE_ITEM",
+          { id, updates },
+          {
+            priority: 2,
+            maxRetries: 6,
+            dedupeKey: `service-item:update:${id}`,
+            conflictPolicy: "latest-wins",
+          },
+        );
+        return {
+          success: true,
+          queued: true,
+          message: "Saved offline. Syncing when connection is restored.",
+        };
+      }
       logger.error("[Admin] Error updating service item:", error);
       return { success: false, error: error.message };
     }
@@ -1839,16 +2033,52 @@ export const updateServiceItem = async (
  */
 export const deleteServiceItem = async (
   id: string,
-): Promise<{ success: boolean; error?: string }> => {
-  try {
-    requireOnline("delete service item");
+  options: { fromSync?: boolean } = {},
+): Promise<{ success: boolean; queued?: boolean; message?: string; error?: string }> => {
+  if (!options.fromSync && !isOnline()) {
+    await patchServiceItemAcrossCaches(id, () => null);
+    await syncQueue.enqueue(
+      "DELETE_SERVICE_ITEM",
+      { id },
+      {
+        priority: 2,
+        maxRetries: 6,
+        dedupeKey: `service-item:delete:${id}`,
+        conflictPolicy: "client-wins",
+      },
+    );
+    return {
+      success: true,
+      queued: true,
+      message: "Saved offline. Syncing when connection is restored.",
+    };
+  }
 
+  try {
     const { error } = await supabase
       .from("service_items")
       .delete()
       .eq("id", id);
 
     if (error) {
+      if (!options.fromSync && isLikelyNetworkErrorMessage(error.message || "")) {
+        await patchServiceItemAcrossCaches(id, () => null);
+        await syncQueue.enqueue(
+          "DELETE_SERVICE_ITEM",
+          { id },
+          {
+            priority: 2,
+            maxRetries: 6,
+            dedupeKey: `service-item:delete:${id}`,
+            conflictPolicy: "client-wins",
+          },
+        );
+        return {
+          success: true,
+          queued: true,
+          message: "Saved offline. Syncing when connection is restored.",
+        };
+      }
       logger.error("[Admin] Error deleting service item:", error);
       return { success: false, error: error.message };
     }

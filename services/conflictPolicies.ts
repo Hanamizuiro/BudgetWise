@@ -18,11 +18,15 @@ export type FeatureConflictRule =
 export const OWNER_PICKUP_CONFLICT_POLICY = "server_wins_terminal" as const;
 
 export const SYNC_OPERATION_CONFLICT_STRATEGIES = {
+  CREATE_PICKUP_ORDER: "client-wins",
   CREATE_REVIEW: "client-wins",
   UPDATE_REVIEW: "latest-wins",
   DELETE_REVIEW: "client-wins",
   ADD_FAVORITE: "latest-wins",
   REMOVE_FAVORITE: "latest-wins",
+  CREATE_SERVICE_ITEM: "client-wins",
+  UPDATE_SERVICE_ITEM: "latest-wins",
+  DELETE_SERVICE_ITEM: "client-wins",
   CREATE_SALE: "latest-wins",
   UPDATE_SALE: "server-wins",
   DELETE_SALE: "server-wins",

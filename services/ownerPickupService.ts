@@ -84,6 +84,16 @@ function isLikelyNetworkErrorMessage(message: string): boolean {
   );
 }
 
+function isRetryableOwnerPickupError(message: string): boolean {
+  const normalized = message.toLowerCase();
+  return (
+    isLikelyNetworkErrorMessage(message) ||
+    normalized.includes("sales log write failed") ||
+    normalized.includes("failed to insert sales transaction") ||
+    normalized.includes("failed to insert transaction items")
+  );
+}
+
 async function readOwnerPickupCache(
   diningSpotId: string,
   status: PickupOrderStatus | "all",
@@ -291,8 +301,16 @@ async function performOwnerPickupOrderUpdateRemote(params: {
         message.includes("function public.update_pickup_order_owner_action") ||
         message.includes("update_pickup_order_owner_action(") ||
         message.includes("schema cache");
+      const isRecoverableSchemaDrift =
+        message.includes(
+          'column "updated_at" of relation "sales_transactions" does not exist',
+        ) ||
+        (message.includes("sales_transactions") &&
+          message.includes("updated_at") &&
+          message.includes("does not exist"));
+      const shouldUseFallback = isMissingRpc || isRecoverableSchemaDrift;
 
-      if (!isMissingRpc) {
+      if (!shouldUseFallback) {
         logger.error("[OwnerPickup] Failed to update pickup order:", error);
         return { success: false, message: message || "Update failed" };
       }
@@ -691,7 +709,7 @@ export async function syncPendingOwnerPickupUpdates(): Promise<{
 
     const attempts = item.attempts + 1;
     const message = result.message || "Sync failed";
-    const retryable = isLikelyNetworkErrorMessage(message);
+    const retryable = isRetryableOwnerPickupError(message);
 
     if (!retryable || attempts >= OWNER_PICKUP_OUTBOX_MAX_ATTEMPTS) {
       failed += 1;

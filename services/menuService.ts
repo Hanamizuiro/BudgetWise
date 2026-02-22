@@ -5,10 +5,12 @@ import {
     parseServingSizeToGrams,
 } from "./nutritionService";
 import {
+  cacheMenuVariants,
   cacheMenu,
   clearMenuCache,
   getCachedMenu,
   getCachedMenuOffline,
+  getCachedMenuVariantsOffline,
 } from "./offlineCache";
 import { recordPriceChange } from "./priceHistoryService";
 import { supabase } from "./supabase";
@@ -1003,6 +1005,64 @@ async function refreshMenuInBackground(restaurantId: string): Promise<void> {
   }
 }
 
+export async function getMenuVariantsForItems(
+  restaurantId: string,
+  itemIds: string[],
+): Promise<Record<string, MenuItemVariant[]>> {
+  if (!restaurantId || itemIds.length === 0) {
+    return {};
+  }
+
+  if (!isOnline()) {
+    const cached = await getCachedMenuVariantsOffline(restaurantId);
+    if (!cached) {
+      return {};
+    }
+
+    const filtered: Record<string, MenuItemVariant[]> = {};
+    itemIds.forEach((itemId) => {
+      if (cached[itemId]) {
+        filtered[itemId] = cached[itemId];
+      }
+    });
+    return filtered;
+  }
+
+  try {
+    const { data: variants, error } = await supabase
+      .from("menu_item_variants")
+      .select("*")
+      .in("menu_item_id", itemIds)
+      .order("sort_order", { ascending: true });
+
+    if (error) throw error;
+
+    const variantsByItemId: Record<string, MenuItemVariant[]> = {};
+    (variants || []).forEach((variant) => {
+      if (!variantsByItemId[variant.menu_item_id]) {
+        variantsByItemId[variant.menu_item_id] = [];
+      }
+      variantsByItemId[variant.menu_item_id].push(variant);
+    });
+
+    await cacheMenuVariants(restaurantId, variantsByItemId);
+    return variantsByItemId;
+  } catch (error) {
+    logger.error("[MenuService] Error fetching menu variants by item IDs:", error);
+    const cached = await getCachedMenuVariantsOffline(restaurantId);
+    if (!cached) {
+      return {};
+    }
+    const filtered: Record<string, MenuItemVariant[]> = {};
+    itemIds.forEach((itemId) => {
+      if (cached[itemId]) {
+        filtered[itemId] = cached[itemId];
+      }
+    });
+    return filtered;
+  }
+}
+
 // ============================================================================
 // MENU ITEM VARIANTS FUNCTIONS
 // ============================================================================
@@ -1016,6 +1076,24 @@ export async function getMenuItemsWithVariants(
   restaurantId: string,
 ): Promise<MenuItem[]> {
   try {
+    if (!isOnline()) {
+      const cachedMenu = await getCachedMenuOffline(restaurantId);
+      if (!cachedMenu?.items || cachedMenu.items.length === 0) {
+        return [];
+      }
+
+      const availableItems = cachedMenu.items.filter((item) => item.is_available);
+      const variantsByItemId = await getMenuVariantsForItems(
+        restaurantId,
+        availableItems.map((item) => item.id),
+      );
+
+      return availableItems.map((item) => ({
+        ...item,
+        variants: variantsByItemId[item.id] || [],
+      }));
+    }
+
     // Fetch all menu items for the restaurant
     const { data: items, error: itemsError } = await supabase
       .from("menu_items")
@@ -1032,30 +1110,11 @@ export async function getMenuItemsWithVariants(
 
     // Get all item IDs
     const itemIds = items.map((item) => item.id);
-
-    // Fetch all variants for these items
-    const { data: variants, error: variantsError } = await supabase
-      .from("menu_item_variants")
-      .select("*")
-      .in("menu_item_id", itemIds)
-      .order("sort_order", { ascending: true });
-
-    if (variantsError) throw variantsError;
-
-    // Attach variants to their respective items in O(n + m) time.
-    const variantsByItemId = new Map<string, MenuItemVariant[]>();
-    (variants || []).forEach((variant) => {
-      const existing = variantsByItemId.get(variant.menu_item_id);
-      if (existing) {
-        existing.push(variant);
-      } else {
-        variantsByItemId.set(variant.menu_item_id, [variant]);
-      }
-    });
+    const variantsByItemId = await getMenuVariantsForItems(restaurantId, itemIds);
 
     const itemsWithVariants: MenuItem[] = items.map((item) => ({
       ...item,
-      variants: variantsByItemId.get(item.id) || [],
+      variants: variantsByItemId[item.id] || [],
     }));
 
     return itemsWithVariants;

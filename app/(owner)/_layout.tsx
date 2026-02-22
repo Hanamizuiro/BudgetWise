@@ -1,6 +1,6 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { useAuth } from "@/contexts/AuthContext";
-import { cleanupAllSubscriptions, subscribeToTableSet } from "@/services/realtimeSync";
+import { subscribeToManagedTableSet } from "@/services/realtimeSync";
 import { getOwnedRestaurants } from "@/services/restaurantService";
 import { logger } from "@/utils/logger";
 import { Stack, useRouter } from "expo-router";
@@ -55,53 +55,58 @@ export default function OwnerLayout() {
   useEffect(() => {
     if (!user?.id || pickupSubscriptionSpecs.length === 0) return;
 
-    const channels = subscribeToTableSet(pickupSubscriptionSpecs, (payload) => {
-      if (payload.eventType !== "INSERT") return;
-      const nextOrder = payload.new as
-        | {
-            id?: string;
-            status?: string;
-            items_count?: number;
-            total_amount?: number;
-          }
-        | null;
+    const managed = subscribeToManagedTableSet({
+      id: `owner_pickup_alerts_${user.id}`,
+      specs: pickupSubscriptionSpecs,
+      callback: (payload) => {
+        if (payload.eventType !== "INSERT") return;
+        const nextOrder = payload.new as
+          | {
+              id?: string;
+              status?: string;
+              items_count?: number;
+              total_amount?: number;
+            }
+          | null;
 
-      if (!nextOrder?.id || nextOrder.status !== "pending") return;
-      if (alertedPickupOrderIdsRef.current.has(nextOrder.id)) return;
-      const now = Date.now();
-      if (now - lastPickupAlertAtRef.current < 6000) return;
+        if (!nextOrder?.id || nextOrder.status !== "pending") return;
+        if (alertedPickupOrderIdsRef.current.has(nextOrder.id)) return;
+        const now = Date.now();
+        if (now - lastPickupAlertAtRef.current < 6000) return;
 
-      alertedPickupOrderIdsRef.current.add(nextOrder.id);
-      lastPickupAlertAtRef.current = now;
+        alertedPickupOrderIdsRef.current.add(nextOrder.id);
+        lastPickupAlertAtRef.current = now;
 
-      const totalAmount =
-        typeof nextOrder.total_amount === "number"
-          ? `₱${nextOrder.total_amount.toFixed(2)}`
-          : "new";
-      const itemsCount =
-        typeof nextOrder.items_count === "number"
-          ? `${nextOrder.items_count} item${nextOrder.items_count === 1 ? "" : "s"}`
-          : "new order";
+        const totalAmount =
+          typeof nextOrder.total_amount === "number"
+            ? `₱${nextOrder.total_amount.toFixed(2)}`
+            : "new";
+        const itemsCount =
+          typeof nextOrder.items_count === "number"
+            ? `${nextOrder.items_count} item${nextOrder.items_count === 1 ? "" : "s"}`
+            : "new order";
 
-      showAlert({
-        title: "New Pickup Order",
-        message: `Incoming ${itemsCount} totaling ${totalAmount}.`,
-        buttons: [
-          { text: "Later", style: "cancel" },
-          {
-            text: "View Orders",
-            onPress: () =>
-              router.push({
-                pathname: "/(owner)/pickup-orders",
-                params: { focusOrderId: nextOrder.id },
-              }),
-          },
-        ],
-      });
+        showAlert({
+          title: "New Pickup Order",
+          message: `Incoming ${itemsCount} totaling ${totalAmount}.`,
+          buttons: [
+            { text: "Later", style: "cancel" },
+            {
+              text: "View Orders",
+              onPress: () =>
+                router.push({
+                  pathname: "/(owner)/pickup-orders",
+                  params: { focusOrderId: nextOrder.id },
+                }),
+            },
+          ],
+        });
+      },
+      bufferMs: 300,
     });
 
     return () => {
-      void cleanupAllSubscriptions(channels);
+      void managed.cleanup();
     };
   }, [pickupSubscriptionSpecs, router, showAlert, user?.id]);
 

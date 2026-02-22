@@ -16,22 +16,16 @@ import {
   addFavorite as addFavoriteService,
   getFavorites as getFavoritesService,
   removeFavorite as removeFavoriteService,
-  subscribeFavorites,
-  unsubscribeFavorites,
 } from "@/services/favoritesService";
 import { trackFirstValueEvent } from "@/services/activationService";
 import { isOnline } from "@/services/networkDetector";
 import { cacheFavorites, getCachedFavorites } from "@/services/offlineCache";
 import {
-  subscribeToCampusServicesChanges,
-  subscribeToDiningSpotsChanges,
-  subscribeToMenuItemsChanges,
-  subscribeToReviewsChanges,
-  unsubscribeChannel,
+  type ManagedRealtimeSubscription,
+  subscribeToManagedTableSet,
 } from "@/services/realtimeSync";
 import { CampusService, DiningSpot } from "@/services/restaurantService";
 import { UnifiedSpot } from "@/types";
-import { RealtimeChannel } from "@supabase/supabase-js";
 import { create } from "zustand";
 
 // ============================================================================
@@ -60,11 +54,7 @@ interface FavoritesState {
   userId: string | null;
 
   // Realtime channels (internal)
-  _favoritesChannel: RealtimeChannel | null;
-  _diningSpotsChannel: RealtimeChannel | null;
-  _campusServicesChannel: RealtimeChannel | null;
-  _menuItemsChannel: RealtimeChannel | null;
-  _reviewsChannel: RealtimeChannel | null;
+  _managedRealtimeSubscription: ManagedRealtimeSubscription | null;
   _realtimeRefreshTimeout: ReturnType<typeof setTimeout> | null;
 
   // Actions
@@ -117,11 +107,7 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
   currentPage: 1,
   error: null,
   userId: null,
-  _favoritesChannel: null,
-  _diningSpotsChannel: null,
-  _campusServicesChannel: null,
-  _menuItemsChannel: null,
-  _reviewsChannel: null,
+  _managedRealtimeSubscription: null,
   _realtimeRefreshTimeout: null,
 
   // Initialize the store for a user
@@ -133,7 +119,19 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
       return;
     }
 
-    set({ userId, error: null });
+    if (state._managedRealtimeSubscription) {
+      await state._managedRealtimeSubscription.cleanup();
+    }
+    if (state._realtimeRefreshTimeout) {
+      clearTimeout(state._realtimeRefreshTimeout);
+    }
+
+    set({
+      userId,
+      error: null,
+      _managedRealtimeSubscription: null,
+      _realtimeRefreshTimeout: null,
+    });
 
     // Load favorites
     await get().loadFavorites();
@@ -152,141 +150,167 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
       set({ _realtimeRefreshTimeout: timeout });
     };
 
-    // Setup realtime subscriptions
-    const favoritesChannel = subscribeFavorites(userId, (payload) => {
-      if (payload.eventType === "INSERT") {
-        const newFavorite = payload.new as Favorite;
-        set((s) => ({
-          favorites: [newFavorite, ...s.favorites],
-          favoriteIds: addToSet(
-            s.favoriteIds,
-            newFavorite.dining_spot_id || "",
-          ),
-        }));
-      } else if (payload.eventType === "DELETE") {
-        const deletedFavorite = payload.old as Favorite;
-        set((s) => ({
-          favorites: s.favorites.filter((f) => f.id !== deletedFavorite.id),
-          favoriteIds: deleteFromSet(
-            s.favoriteIds,
-            deletedFavorite.dining_spot_id || "",
-          ),
-        }));
-      } else if (payload.eventType === "UPDATE") {
-        const updatedFavorite = payload.new as Favorite;
-        set((s) => ({
-          favorites: s.favorites.map((f) =>
-            f.id === updatedFavorite.id ? updatedFavorite : f,
-          ),
-        }));
-      }
-    });
+    const managedSubscription = subscribeToManagedTableSet({
+      id: `favorites_store_${userId}`,
+      specs: [
+        { table: "favorites", filter: `user_id=eq.${userId}` },
+        { table: "dining_spots" },
+        { table: "menu_items" },
+        { table: "reviews" },
+        { table: "campus_services" },
+      ],
+      callback: (payload) => {
+        if (payload.table === "favorites") {
+          if (payload.eventType === "INSERT") {
+            const newFavorite = payload.new as Favorite;
+            set((s) => ({
+              favorites: [newFavorite, ...s.favorites],
+              favoriteIds: addToSet(
+                s.favoriteIds,
+                newFavorite.dining_spot_id ||
+                  newFavorite.campus_service_id ||
+                  "",
+              ),
+            }));
+            return;
+          }
 
-    const diningSpotsChannel = subscribeToDiningSpotsChanges((payload) => {
-      if (payload.eventType === "UPDATE" || payload.eventType === "INSERT") {
-        const updatedSpot = payload.new as DiningSpot;
-        if (!updatedSpot?.id) return;
+          if (payload.eventType === "DELETE") {
+            const deletedFavorite = payload.old as Favorite;
+            set((s) => ({
+              favorites: s.favorites.filter((f) => f.id !== deletedFavorite.id),
+              favoriteIds: deleteFromSet(
+                s.favoriteIds,
+                deletedFavorite.dining_spot_id ||
+                  deletedFavorite.campus_service_id ||
+                  "",
+              ),
+            }));
+            return;
+          }
 
-        set((s) => ({
-          favorites: s.favorites.map((favorite) => {
-            if (favorite.dining_spot_id === updatedSpot.id) {
-              const existingSpot = favorite.dining_spots as DiningSpot | undefined;
-              return {
-                ...favorite,
-                // Merge with existing object to avoid dropping fields if realtime payload is partial.
-                dining_spots: existingSpot
-                  ? { ...existingSpot, ...updatedSpot }
-                  : updatedSpot,
-              };
-            }
-            return favorite;
-          }),
-        }));
-
-        if (get().favoriteIds.has(updatedSpot.id)) {
-          scheduleRealtimeRefresh();
+          if (payload.eventType === "UPDATE") {
+            const updatedFavorite = payload.new as Favorite;
+            set((s) => ({
+              favorites: s.favorites.map((f) =>
+                f.id === updatedFavorite.id ? updatedFavorite : f,
+              ),
+            }));
+            return;
+          }
         }
-      } else if (payload.eventType === "DELETE") {
-        const deletedSpot = payload.old as DiningSpot;
-        set((s) => ({
-          favorites: s.favorites.filter(
-            (f) => f.dining_spot_id !== deletedSpot.id,
-          ),
-          favoriteIds: deleteFromSet(s.favoriteIds, deletedSpot.id),
-        }));
-      }
-    });
 
-    const menuItemsChannel = subscribeToMenuItemsChanges((payload) => {
-      const menuItem = (payload.new || payload.old) as
-        | { dining_spot_id?: string }
-        | null;
-      const diningSpotId = menuItem?.dining_spot_id;
-      if (!diningSpotId) return;
+        if (payload.table === "dining_spots") {
+          if (payload.eventType === "UPDATE" || payload.eventType === "INSERT") {
+            const updatedSpot = payload.new as DiningSpot;
+            if (!updatedSpot?.id) return;
 
-      if (get().favoriteIds.has(diningSpotId)) {
-        scheduleRealtimeRefresh();
-      }
-    });
+            set((s) => ({
+              favorites: s.favorites.map((favorite) => {
+                if (favorite.dining_spot_id === updatedSpot.id) {
+                  const existingSpot = favorite.dining_spots as DiningSpot | undefined;
+                  return {
+                    ...favorite,
+                    dining_spots: existingSpot
+                      ? { ...existingSpot, ...updatedSpot }
+                      : updatedSpot,
+                  };
+                }
+                return favorite;
+              }),
+            }));
 
-    const reviewsChannel = subscribeToReviewsChanges((payload) => {
-      const review = (payload.new || payload.old) as
-        | { dining_spot_id?: string }
-        | null;
-      const diningSpotId = review?.dining_spot_id;
-      if (!diningSpotId) return;
+            if (get().favoriteIds.has(updatedSpot.id)) {
+              scheduleRealtimeRefresh();
+            }
+            return;
+          }
 
-      if (get().favoriteIds.has(diningSpotId)) {
-        scheduleRealtimeRefresh();
-      }
-    });
+          if (payload.eventType === "DELETE") {
+            const deletedSpot = payload.old as DiningSpot;
+            if (!deletedSpot?.id) return;
+            set((s) => ({
+              favorites: s.favorites.filter(
+                (f) => f.dining_spot_id !== deletedSpot.id,
+              ),
+              favoriteIds: deleteFromSet(s.favoriteIds, deletedSpot.id),
+            }));
+            return;
+          }
+        }
 
-    const campusServicesChannel = subscribeToCampusServicesChanges(
-      (payload) => {
-        if (payload.eventType === "UPDATE" || payload.eventType === "INSERT") {
-          const updatedService = payload.new as CampusService;
-          if (!updatedService?.id) return;
+        if (payload.table === "menu_items") {
+          const menuItem = (payload.new || payload.old) as
+            | { dining_spot_id?: string | null }
+            | null;
+          const diningSpotId = menuItem?.dining_spot_id;
+          if (!diningSpotId) return;
 
-          set((s) => ({
-            favorites: s.favorites.map((favorite) => {
-              if (favorite.campus_service_id === updatedService.id) {
-                const existingService = favorite.campus_services as
-                  | CampusService
-                  | undefined;
-                return {
-                  ...favorite,
-                  campus_services: existingService
-                    ? { ...existingService, ...updatedService }
-                    : updatedService,
-                };
-              }
-              return favorite;
-            }),
-          }));
-
-          if (get().favoriteIds.has(updatedService.id)) {
+          if (get().favoriteIds.has(diningSpotId)) {
             scheduleRealtimeRefresh();
           }
-        } else if (payload.eventType === "DELETE") {
-          const deletedService = payload.old as CampusService;
-          if (!deletedService?.id) return;
+          return;
+        }
 
-          set((s) => ({
-            favorites: s.favorites.filter(
-              (f) => f.campus_service_id !== deletedService.id,
-            ),
-            favoriteIds: deleteFromSet(s.favoriteIds, deletedService.id),
-          }));
+        if (payload.table === "reviews") {
+          const review = (payload.new || payload.old) as
+            | { dining_spot_id?: string | null }
+            | null;
+          const diningSpotId = review?.dining_spot_id;
+          if (!diningSpotId) return;
+
+          if (get().favoriteIds.has(diningSpotId)) {
+            scheduleRealtimeRefresh();
+          }
+          return;
+        }
+
+        if (payload.table === "campus_services") {
+          if (payload.eventType === "UPDATE" || payload.eventType === "INSERT") {
+            const updatedService = payload.new as CampusService;
+            if (!updatedService?.id) return;
+
+            set((s) => ({
+              favorites: s.favorites.map((favorite) => {
+                if (favorite.campus_service_id === updatedService.id) {
+                  const existingService = favorite.campus_services as
+                    | CampusService
+                    | undefined;
+                  return {
+                    ...favorite,
+                    campus_services: existingService
+                      ? { ...existingService, ...updatedService }
+                      : updatedService,
+                  };
+                }
+                return favorite;
+              }),
+            }));
+
+            if (get().favoriteIds.has(updatedService.id)) {
+              scheduleRealtimeRefresh();
+            }
+            return;
+          }
+
+          if (payload.eventType === "DELETE") {
+            const deletedService = payload.old as CampusService;
+            if (!deletedService?.id) return;
+
+            set((s) => ({
+              favorites: s.favorites.filter(
+                (f) => f.campus_service_id !== deletedService.id,
+              ),
+              favoriteIds: deleteFromSet(s.favoriteIds, deletedService.id),
+            }));
+          }
         }
       },
-    );
+      bufferMs: 300,
+    });
 
     set({
-      _favoritesChannel: favoritesChannel,
-      _diningSpotsChannel: diningSpotsChannel,
-      _campusServicesChannel: campusServicesChannel,
-      _menuItemsChannel: menuItemsChannel,
-      _reviewsChannel: reviewsChannel,
+      _managedRealtimeSubscription: managedSubscription,
     });
   },
 
@@ -294,20 +318,8 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
   cleanup: async () => {
     const state = get();
 
-    if (state._favoritesChannel) {
-      await unsubscribeFavorites(state._favoritesChannel);
-    }
-    if (state._diningSpotsChannel) {
-      await unsubscribeChannel(state._diningSpotsChannel);
-    }
-    if (state._menuItemsChannel) {
-      await unsubscribeChannel(state._menuItemsChannel);
-    }
-    if (state._campusServicesChannel) {
-      await unsubscribeChannel(state._campusServicesChannel);
-    }
-    if (state._reviewsChannel) {
-      await unsubscribeChannel(state._reviewsChannel);
+    if (state._managedRealtimeSubscription) {
+      await state._managedRealtimeSubscription.cleanup();
     }
     if (state._realtimeRefreshTimeout) {
       clearTimeout(state._realtimeRefreshTimeout);
@@ -318,11 +330,7 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => ({
       favoriteIds: new Set(),
       isLoading: false,
       userId: null,
-      _favoritesChannel: null,
-      _diningSpotsChannel: null,
-      _campusServicesChannel: null,
-      _menuItemsChannel: null,
-      _reviewsChannel: null,
+      _managedRealtimeSubscription: null,
       _realtimeRefreshTimeout: null,
       error: null,
     });

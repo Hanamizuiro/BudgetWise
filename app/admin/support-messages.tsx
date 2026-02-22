@@ -229,6 +229,7 @@ export default function SupportMessagesScreen() {
       <PageHeader
         title="Support Messages"
         subtitle={`${totalMessages} total messages`}
+        align="center"
         containerStyle={{
           borderBottomColor: theme.colors.border,
           paddingHorizontal: 16,

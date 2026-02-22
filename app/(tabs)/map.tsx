@@ -24,6 +24,7 @@ import { useRenderProfiler } from "@/hooks/useRenderProfiler";
 import { trackFirstValueEvent } from "@/services/activationService";
 import { pathToGeoJSON } from "@/services/astarPathfinding";
 import { getDirections as getMapboxDirections } from "@/services/mapboxDirections";
+import { getItem, removeItem, setItem } from "@/services/mmkvStorage";
 import { isOnline } from "@/services/networkDetector";
 import {
   type RealtimePayload,
@@ -65,6 +66,7 @@ import React, {
   useState,
 } from "react";
 import {
+  AppState,
   Keyboard,
   Modal,
   Animated as RNAnimated,
@@ -174,6 +176,34 @@ const BSU_COORDINATES = [
   LOCATION.BSU_COORDINATES.latitude,
 ];
 
+const NAVIGATION_SESSION_STORAGE_KEY = "map_active_navigation_session_v1";
+const NAVIGATION_SESSION_MAX_AGE_MS = 1000 * 60 * 60 * 6; // 6 hours
+const REROUTE_MAX_GPS_ACCURACY_METERS = 35;
+const REROUTE_REQUIRED_DEVIATION_HITS = 2;
+const NAVIGATION_OVERVIEW_PREVIEW_MS = 520;
+const MAX_REASONABLE_ROUTE_DISTANCE_METERS = 5000; // 5km max for campus navigation
+const MAX_ASTAR_DETOUR_RATIO = 4.5; // Reject fallback if excessively longer than straight-line
+const DIRECT_ESTIMATE_MIN_DISTANCE_METERS = 8;
+
+type DirectionsRequestOptions = {
+  isReroute?: boolean;
+  previewOverview?: boolean;
+};
+
+type PersistedNavigationSession = {
+  version: 1;
+  savedAt: number;
+  destination: UnifiedSpot;
+  fullRouteGeometry: LineStringGeometry;
+  routeSteps: RouteStep[];
+  currentStepIndex: number;
+  totalRouteDistance: number;
+  totalRouteDuration: number;
+  estimatedTimeRemaining: number;
+  distanceToDestination: number;
+  routeModeLabel: string;
+};
+
 const MapScreen: React.FC = () => {
   initializeMapboxModule();
   const { theme } = useTheme();
@@ -249,6 +279,9 @@ const MapScreen: React.FC = () => {
   const [rerouteThresholdMeters, setRerouteThresholdMeters] =
     useState<number>(30);
   const [snapConfidenceLabel, setSnapConfidenceLabel] = useState<string>("");
+  const [routeModeLabel, setRouteModeLabel] = useState<string>("");
+  const [gpsQualityLabel, setGpsQualityLabel] = useState<string>("");
+  const [isGpsWeak, setIsGpsWeak] = useState(false);
   const [navigationDestination, setNavigationDestination] =
     useState<UnifiedSpot | null>(null); // Current navigation target
   const [distanceFromRoute, setDistanceFromRoute] = useState<number>(0); // Distance from closest point on route
@@ -298,6 +331,12 @@ const MapScreen: React.FC = () => {
   const isReroutingRef = useRef(isRerouting);
   const totalRouteDurationRef = useRef(totalRouteDuration);
   const totalRouteDistanceRef = useRef(totalRouteDistance);
+  const estimatedTimeRemainingRef = useRef(estimatedTimeRemaining);
+  const distanceToDestinationRef = useRef(distanceToDestination);
+  const routeModeLabelRef = useRef(routeModeLabel);
+  const navigationTransitionTimeoutRef = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
 
   // GPS smoothing refs - prevents jittery location updates like Google Maps does
   const smoothedLocationRef = useRef<{
@@ -327,6 +366,8 @@ const MapScreen: React.FC = () => {
   const ARRIVAL_REQUIRED_HITS = 2; // Consecutive GPS updates inside strict threshold before showing alert
   const HEADING_SMOOTHING_ALPHA = 0.3; // Heading smoothing factor (lower = smoother)
   const headingReliableStreakRef = useRef(0);
+  const rerouteDeviationHitCountRef = useRef(0);
+  const hasAttemptedNavigationRestoreRef = useRef(false);
 
   const sheetRef = useRef<BottomSheet>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -360,6 +401,9 @@ const MapScreen: React.FC = () => {
     isReroutingRef.current = isRerouting;
     totalRouteDurationRef.current = totalRouteDuration;
     totalRouteDistanceRef.current = totalRouteDistance;
+    estimatedTimeRemainingRef.current = estimatedTimeRemaining;
+    distanceToDestinationRef.current = distanceToDestination;
+    routeModeLabelRef.current = routeModeLabel;
   }, [
     isNavigating,
     routeSteps,
@@ -369,6 +413,9 @@ const MapScreen: React.FC = () => {
     isRerouting,
     totalRouteDuration,
     totalRouteDistance,
+    estimatedTimeRemaining,
+    distanceToDestination,
+    routeModeLabel,
   ]);
 
   // Combine dining spots and campus services into unified spots with spot_type
@@ -611,6 +658,265 @@ const MapScreen: React.FC = () => {
     },
     [isMapReady],
   );
+
+  const clearPendingNavigationTransition = useCallback(() => {
+    if (navigationTransitionTimeoutRef.current) {
+      clearTimeout(navigationTransitionTimeoutRef.current);
+      navigationTransitionTimeoutRef.current = null;
+    }
+  }, []);
+
+  const focusCameraOnRouteOverview = useCallback(
+    (geometry: LineStringGeometry) => {
+      if (!isMapReady || geometry.coordinates.length < 2) return;
+
+      const longitudes = geometry.coordinates.map((coord) => coord[0]);
+      const latitudes = geometry.coordinates.map((coord) => coord[1]);
+      const minLng = Math.min(...longitudes);
+      const maxLng = Math.max(...longitudes);
+      const minLat = Math.min(...latitudes);
+      const maxLat = Math.max(...latitudes);
+      const isDegenerateBounds =
+        Math.abs(maxLng - minLng) < 0.00005 || Math.abs(maxLat - minLat) < 0.00005;
+
+      if (isDegenerateBounds) {
+        const midpointIndex = Math.floor(geometry.coordinates.length / 2);
+        const midpoint = geometry.coordinates[midpointIndex];
+        safeSetCamera({
+          centerCoordinate: midpoint,
+          zoomLevel: 17,
+          pitch: 0,
+          heading: 0,
+          animationDuration: 420,
+        });
+        return;
+      }
+
+      safeSetCamera({
+        bounds: {
+          ne: [maxLng, maxLat],
+          sw: [minLng, minLat],
+          paddingTop: 180,
+          paddingBottom: 260,
+          paddingLeft: 44,
+          paddingRight: 44,
+        },
+        pitch: 0,
+        heading: 0,
+        animationDuration: 520,
+      });
+    },
+    [isMapReady, safeSetCamera],
+  );
+
+  const focusCameraOnNavigation = useCallback(
+    (
+      currentLocation: { latitude: number; longitude: number },
+      animationDuration: number,
+    ) => {
+      safeSetCamera({
+        centerCoordinate: [currentLocation.longitude, currentLocation.latitude],
+        zoomLevel: 18.5,
+        pitch: 60,
+        heading: 0,
+        padding: navCameraPadding,
+        animationDuration,
+      });
+    },
+    [navCameraPadding, safeSetCamera],
+  );
+
+  const transitionToNavigationCamera = useCallback(
+    (
+      currentLocation: { latitude: number; longitude: number },
+      routeGeometry: LineStringGeometry,
+      options: { previewOverview: boolean; fast: boolean },
+    ) => {
+      if (!isMapReady) return;
+      clearPendingNavigationTransition();
+
+      if (options.previewOverview) {
+        focusCameraOnRouteOverview(routeGeometry);
+        navigationTransitionTimeoutRef.current = setTimeout(() => {
+          focusCameraOnNavigation(currentLocation, options.fast ? 450 : 900);
+        }, NAVIGATION_OVERVIEW_PREVIEW_MS);
+        return;
+      }
+
+      focusCameraOnNavigation(currentLocation, options.fast ? 420 : 760);
+    },
+    [
+      clearPendingNavigationTransition,
+      focusCameraOnNavigation,
+      focusCameraOnRouteOverview,
+      isMapReady,
+    ],
+  );
+
+  const clearPersistedNavigationSession = useCallback(() => {
+    removeItem(NAVIGATION_SESSION_STORAGE_KEY);
+  }, []);
+
+  const buildNavigationSessionSnapshot = useCallback(
+    (): Omit<PersistedNavigationSession, "version" | "savedAt"> | null => {
+      if (!isNavigatingRef.current) return null;
+      const destination = navigationDestinationRef.current;
+      const geometry = fullRouteGeometryRef.current;
+      const steps = routeStepsRef.current;
+      if (!destination || !geometry || geometry.coordinates.length < 2) return null;
+      if (!steps || steps.length === 0) return null;
+
+      const safeStepIndex = Math.max(
+        0,
+        Math.min(currentStepIndexRef.current, steps.length - 1),
+      );
+
+      return {
+        destination,
+        fullRouteGeometry: geometry,
+        routeSteps: steps,
+        currentStepIndex: safeStepIndex,
+        totalRouteDistance: totalRouteDistanceRef.current,
+        totalRouteDuration: totalRouteDurationRef.current,
+        estimatedTimeRemaining:
+          estimatedTimeRemainingRef.current ?? totalRouteDurationRef.current,
+        distanceToDestination:
+          distanceToDestinationRef.current ?? totalRouteDistanceRef.current,
+        routeModeLabel: routeModeLabelRef.current,
+      };
+    },
+    [],
+  );
+
+  const persistNavigationSession = useCallback(() => {
+    const snapshot = buildNavigationSessionSnapshot();
+    if (!snapshot) return;
+    const payload: PersistedNavigationSession = {
+      version: 1,
+      savedAt: Date.now(),
+      ...snapshot,
+    };
+    setItem<PersistedNavigationSession>(NAVIGATION_SESSION_STORAGE_KEY, payload);
+  }, [buildNavigationSessionSnapshot]);
+
+  useEffect(() => {
+    if (!isNavigating) {
+      clearPersistedNavigationSession();
+      return;
+    }
+    persistNavigationSession();
+  }, [
+    isNavigating,
+    navigationDestination,
+    fullRouteGeometry,
+    routeSteps,
+    currentStepIndex,
+    totalRouteDistance,
+    totalRouteDuration,
+    routeModeLabel,
+    persistNavigationSession,
+    clearPersistedNavigationSession,
+  ]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState !== "active") {
+        persistNavigationSession();
+      }
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, [persistNavigationSession]);
+
+  useEffect(() => {
+    return () => {
+      clearPendingNavigationTransition();
+    };
+  }, [clearPendingNavigationTransition]);
+
+  useEffect(() => {
+    if (hasAttemptedNavigationRestoreRef.current) return;
+    hasAttemptedNavigationRestoreRef.current = true;
+
+    const persisted = getItem<PersistedNavigationSession>(
+      NAVIGATION_SESSION_STORAGE_KEY,
+    );
+    if (!persisted) return;
+
+    const isStale = Date.now() - persisted.savedAt > NAVIGATION_SESSION_MAX_AGE_MS;
+    const hasRoute =
+      persisted.fullRouteGeometry?.type === "LineString" &&
+      Array.isArray(persisted.fullRouteGeometry.coordinates) &&
+      persisted.fullRouteGeometry.coordinates.length >= 2;
+    const hasSteps =
+      Array.isArray(persisted.routeSteps) && persisted.routeSteps.length > 0;
+    const hasDestination = Boolean(persisted.destination?.id);
+    const hasReasonableDistance =
+      typeof persisted.totalRouteDistance === "number" &&
+      persisted.totalRouteDistance > 0 &&
+      persisted.totalRouteDistance <= MAX_REASONABLE_ROUTE_DISTANCE_METERS;
+
+    if (
+      persisted.version !== 1 ||
+      isStale ||
+      !hasRoute ||
+      !hasSteps ||
+      !hasDestination ||
+      !hasReasonableDistance
+    ) {
+      clearPersistedNavigationSession();
+      return;
+    }
+
+    const latestDestination =
+      allSpots.find(
+        (spot) =>
+          spot.id === persisted.destination.id &&
+          spot.spot_type === persisted.destination.spot_type,
+      ) ?? persisted.destination;
+    const safeStepIndex = Math.max(
+      0,
+      Math.min(persisted.currentStepIndex, persisted.routeSteps.length - 1),
+    );
+
+    setFullRouteGeometry(persisted.fullRouteGeometry);
+    setRouteGeoJSON({
+      type: "Feature",
+      properties: {},
+      geometry: persisted.fullRouteGeometry,
+    });
+    setRouteSteps(persisted.routeSteps);
+    setCurrentStepIndex(safeStepIndex);
+    setDistanceToNextTurn(
+      persisted.routeSteps[safeStepIndex]?.distance ??
+        persisted.distanceToDestination,
+    );
+    setTotalRouteDistance(persisted.totalRouteDistance);
+    setTotalRouteDuration(persisted.totalRouteDuration);
+    setDistanceToDestination(persisted.distanceToDestination);
+    setEstimatedTimeRemaining(
+      persisted.estimatedTimeRemaining || persisted.totalRouteDuration,
+    );
+    etaSmoothingRef.current =
+      persisted.estimatedTimeRemaining || persisted.totalRouteDuration;
+    setNavigationDestination(latestDestination);
+    navigationDestinationRef.current = latestDestination;
+    setDistanceFromRoute(0);
+    setRerouteThresholdMeters(REROUTE_THRESHOLD);
+    rerouteDeviationHitCountRef.current = 0;
+    setIsRerouting(false);
+    setIsNavigationCameraFollowEnabled(true);
+    setRouteModeLabel(persisted.routeModeLabel || "");
+    setIsNavigating(true);
+    isNavigatingRef.current = true;
+
+    logger.log("[Map] Restored active navigation session", {
+      destination: latestDestination.name,
+      savedAt: persisted.savedAt,
+    });
+  }, [allSpots, clearPersistedNavigationSession]);
 
   // Ref for Mapbox cluster expansion helpers
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1127,6 +1433,21 @@ const MapScreen: React.FC = () => {
                     Math.min((loc.coords.accuracy ?? 20) * 1.8, 80),
                   );
                   setRerouteThresholdMeters(dynamicRerouteThreshold);
+                  const gpsAccuracyMeters =
+                    loc.coords.accuracy ?? Number.POSITIVE_INFINITY;
+                  const gpsWeak = gpsAccuracyMeters > REROUTE_MAX_GPS_ACCURACY_METERS;
+                  setIsGpsWeak(gpsWeak);
+                  if (Number.isFinite(gpsAccuracyMeters)) {
+                    setGpsQualityLabel(
+                      gpsWeak
+                        ? `GPS weak (±${Math.round(gpsAccuracyMeters)}m)`
+                        : gpsAccuracyMeters <= 15
+                          ? `GPS strong (±${Math.round(gpsAccuracyMeters)}m)`
+                          : `GPS fair (±${Math.round(gpsAccuracyMeters)}m)`,
+                    );
+                  } else {
+                    setGpsQualityLabel("GPS acquiring...");
+                  }
                   if (routeDeviation <= 6 && (loc.coords.accuracy ?? 99) <= 10) {
                     setSnapConfidenceLabel("Snap: High confidence");
                   } else if (
@@ -1149,7 +1470,6 @@ const MapScreen: React.FC = () => {
                         currentDestination.longitude,
                       )
                     : null;
-                  const gpsAccuracyMeters = loc.coords.accuracy ?? Number.POSITIVE_INFINITY;
                   const isWithinStrictArrivalZone = Boolean(
                     currentDestination &&
                       straightLineToDestination !== null &&
@@ -1203,9 +1523,11 @@ const MapScreen: React.FC = () => {
                           onPress: () => {
                             isNavigatingRef.current = false;
                             navigationDestinationRef.current = null;
+                            rerouteDeviationHitCountRef.current = 0;
                             arrivalAlertSuppressedRef.current = false;
                             lastArrivalDestinationIdRef.current = null;
                             arrivalHitCountRef.current = 0;
+                            clearPersistedNavigationSession();
                             setIsNavigating(false);
                             setRouteGeoJSON(null);
                             setFullRouteGeometry(null);
@@ -1213,6 +1535,13 @@ const MapScreen: React.FC = () => {
                             setRouteSteps([]);
                             setCurrentStepIndex(0);
                             setDistanceToNextTurn(null);
+                            setDistanceToDestination(null);
+                            setEstimatedTimeRemaining(0);
+                            setSnapConfidenceLabel("");
+                            setRouteModeLabel("");
+                            setGpsQualityLabel("");
+                            setIsGpsWeak(false);
+                            clearPendingNavigationTransition();
                             etaSmoothingRef.current = null;
                             // Reset camera to normal view
                             safeSetCamera({
@@ -1240,8 +1569,21 @@ const MapScreen: React.FC = () => {
 
                   // Check if user has deviated too far from route - set flag for reroute
                   const now = Date.now();
+                  const hasExceededRerouteThreshold =
+                    routeDeviation > dynamicRerouteThreshold;
+                  if (hasExceededRerouteThreshold && !gpsWeak) {
+                    rerouteDeviationHitCountRef.current += 1;
+                  } else if (!hasExceededRerouteThreshold) {
+                    rerouteDeviationHitCountRef.current = 0;
+                  } else {
+                    // Poor GPS accuracy can cause false deviations; wait for cleaner signal.
+                    rerouteDeviationHitCountRef.current = 0;
+                  }
                   if (
-                    routeDeviation > dynamicRerouteThreshold &&
+                    hasExceededRerouteThreshold &&
+                    !gpsWeak &&
+                    rerouteDeviationHitCountRef.current >=
+                      REROUTE_REQUIRED_DEVIATION_HITS &&
                     now - lastRerouteTimeRef.current > REROUTE_COOLDOWN &&
                     navigationDestinationRef.current &&
                     !isReroutingRef.current
@@ -1250,6 +1592,7 @@ const MapScreen: React.FC = () => {
                       `[Map] User deviated ${routeDeviation.toFixed(0)}m from route (threshold ${dynamicRerouteThreshold.toFixed(0)}m), triggering reroute`,
                     );
                     lastRerouteTimeRef.current = now;
+                    rerouteDeviationHitCountRef.current = 0;
                     setIsRerouting(true);
                     haptics.light(); // Subtle feedback for reroute
                     // Reroute will be handled by a separate useEffect
@@ -1304,6 +1647,9 @@ const MapScreen: React.FC = () => {
               } else {
                 setDistanceToNextTurn(null);
                 setSnapConfidenceLabel("");
+                setGpsQualityLabel("");
+                setIsGpsWeak(false);
+                rerouteDeviationHitCountRef.current = 0;
                 etaSmoothingRef.current = null;
               }
             }
@@ -1329,6 +1675,8 @@ const MapScreen: React.FC = () => {
     };
   }, [
     calculateDistance,
+    clearPendingNavigationTransition,
+    clearPersistedNavigationSession,
     getTrimmedRoute,
     smoothLocation,
     safeSetCamera,
@@ -1699,8 +2047,12 @@ const MapScreen: React.FC = () => {
         return;
       }
 
-      if (payload.table === "menu_items") {
-        logger.log("[Map] Menu item changed, refreshing data:", payload.eventType);
+      if (
+        payload.table === "menu_items" ||
+        payload.table === "menu_sections" ||
+        payload.table === "menu_item_variants"
+      ) {
+        logger.log("[Map] Menu changed, refreshing data:", payload.eventType);
         const maybePayload = payload as {
           new?: { dining_spot_id?: string | null };
           old?: { dining_spot_id?: string | null };
@@ -1759,7 +2111,11 @@ const MapScreen: React.FC = () => {
     domain: "menu",
     enabled: true,
     bufferMs: 300,
-    subscriptions: [{ table: "menu_items" }],
+    subscriptions: [
+      { table: "menu_items" },
+      { table: "menu_sections" },
+      { table: "menu_item_variants" },
+    ],
     onEvent: handleMapRealtimeEvent,
     shouldRefresh: shouldRefreshMapFromRealtime,
     onRefresh: () => {
@@ -2027,8 +2383,14 @@ const MapScreen: React.FC = () => {
   }, [selectedSpot, allSpots, budget]);
   // Fetch directions using Mapbox SDK
   const handleGetDirections = useCallback(
-    async (targetSpot: UnifiedSpot) => {
+    async (
+      targetSpot: UnifiedSpot,
+      requestOptions: DirectionsRequestOptions = {},
+    ) => {
       const destinationSpot = targetSpot;
+      const isRerouteRequest = requestOptions.isReroute === true;
+      const shouldPreviewOverview =
+        requestOptions.previewOverview ?? !isRerouteRequest;
 
       if (!destinationSpot) {
         logger.log("[Directions] No destination spot provided");
@@ -2110,7 +2472,9 @@ const MapScreen: React.FC = () => {
       }
 
       setIsLoadingRoute(true);
-      setRouteGeoJSON(null);
+      if (!isRerouteRequest) {
+        setRouteGeoJSON(null);
+      }
 
       // Check if online - use Mapbox API, otherwise fall back to A* pathfinding
       const online = isOnline();
@@ -2119,6 +2483,113 @@ const MapScreen: React.FC = () => {
       let totalDistance = 0;
       let totalDuration = 0;
       let routeGeometry: LineStringGeometry | null = null;
+      let nextRouteModeLabel = "Live route";
+      const straightLineDistance = getDistance(currentLocation, {
+        latitude: destinationSpot.latitude,
+        longitude: destinationSpot.longitude,
+      });
+      const minimumDirectDistance = Math.max(
+        straightLineDistance,
+        DIRECT_ESTIMATE_MIN_DISTANCE_METERS,
+      );
+
+      const applyDirectEstimate = (modeLabel: string) => {
+        nextRouteModeLabel = modeLabel;
+        totalDistance = minimumDirectDistance;
+        totalDuration = totalDistance / 1.4; // ~1.4 m/s walking pace
+        routeGeometry = {
+          type: "LineString",
+          coordinates: [
+            [currentLocation.longitude, currentLocation.latitude],
+            [destinationSpot.longitude, destinationSpot.latitude],
+          ],
+        };
+        routeFeature = {
+          type: "Feature",
+          properties: {},
+          geometry: routeGeometry,
+        };
+        steps = [
+          {
+            distance: totalDistance,
+            duration: totalDuration,
+            maneuver: {
+              type: "arrive",
+              instruction: `Walk to ${destinationSpot.name}`,
+              location: [destinationSpot.longitude, destinationSpot.latitude] as [
+                number,
+                number,
+              ],
+            },
+          },
+        ];
+      };
+
+      const tryApplyAStarFallback = (modeLabel: string): boolean => {
+        const astarResult = calculateAStarPath(currentLocation, {
+          latitude: destinationSpot.latitude,
+          longitude: destinationSpot.longitude,
+        });
+
+        if (!astarResult.success || astarResult.path.length === 0) {
+          logger.warn("[Map] A* fallback unavailable", {
+            error: astarResult.error,
+            pathLength: astarResult.path.length,
+          });
+          return false;
+        }
+
+        const maxAllowedDetourDistance = Math.max(
+          minimumDirectDistance * MAX_ASTAR_DETOUR_RATIO,
+          minimumDirectDistance + 250,
+        );
+        const isReasonableFallback =
+          astarResult.totalDistance > 0 &&
+          astarResult.totalDistance <= MAX_REASONABLE_ROUTE_DISTANCE_METERS &&
+          astarResult.totalDistance <= maxAllowedDetourDistance;
+
+        if (!isReasonableFallback) {
+          logger.warn("[Map] Rejecting unrealistic A* fallback route", {
+            astarDistance: astarResult.totalDistance,
+            straightLineDistance: minimumDirectDistance,
+            maxAllowedDetourDistance,
+            destination: destinationSpot.name,
+          });
+          return false;
+        }
+
+        const astarGeoJSON = pathToGeoJSON(astarResult.path);
+        routeFeature = {
+          type: "Feature" as const,
+          properties: {},
+          geometry: {
+            type: "LineString" as const,
+            coordinates: astarGeoJSON.geometry.coordinates as [number, number][],
+          },
+        };
+        totalDistance = astarResult.totalDistance;
+        totalDuration = astarResult.totalDistance / 1.4;
+        routeGeometry = {
+          type: "LineString" as const,
+          coordinates: astarGeoJSON.geometry.coordinates as [number, number][],
+        };
+        steps = [
+          {
+            distance: astarResult.totalDistance,
+            duration: totalDuration,
+            maneuver: {
+              type: "arrive",
+              instruction: `Walk to ${destinationSpot.name}`,
+              location: [
+                destinationSpot.longitude,
+                destinationSpot.latitude,
+              ] as [number, number],
+            },
+          },
+        ];
+        nextRouteModeLabel = modeLabel;
+        return true;
+      };
 
       if (online) {
         // Use the Mapbox SDK service when online
@@ -2130,62 +2601,16 @@ const MapScreen: React.FC = () => {
         if (!result.success || !result.route) {
           // Try A* fallback if Mapbox fails
           logger.log("[Map] Mapbox failed, trying A* fallback");
-          const astarResult = calculateAStarPath(currentLocation, {
-            latitude: destinationSpot.latitude,
-            longitude: destinationSpot.longitude,
-          });
-
-          if (!astarResult.success || astarResult.path.length === 0) {
-            showAlert({
-              title: "No Route Found",
-              message:
-                result.error || "Could not find a route to this location.",
-              buttons: [{ text: "OK" }],
+          if (!tryApplyAStarFallback("Fallback route estimate")) {
+            logger.warn("[Map] Falling back to direct estimate route", {
+              mapboxError: result.error,
+              destination: destinationSpot.name,
             });
-            setIsLoadingRoute(false);
-            return;
+            applyDirectEstimate("Direct route estimate");
           }
-
-          // Use A* result
-          const astarGeoJSON = pathToGeoJSON(astarResult.path);
-          routeFeature = {
-            type: "Feature" as const,
-            properties: {},
-            geometry: {
-              type: "LineString" as const,
-              coordinates: astarGeoJSON.geometry.coordinates as [
-                number,
-                number,
-              ][],
-            },
-          };
-          totalDistance = astarResult.totalDistance;
-          // Estimate walking time: ~1.4 m/s average walking speed
-          totalDuration = astarResult.totalDistance / 1.4;
-          routeGeometry = {
-            type: "LineString" as const,
-            coordinates: astarGeoJSON.geometry.coordinates as [
-              number,
-              number,
-            ][],
-          };
-          // Create simplified steps for A* route
-          steps = [
-            {
-              distance: astarResult.totalDistance,
-              duration: totalDuration,
-              maneuver: {
-                type: "arrive",
-                instruction: `Walk to ${destinationSpot.name}`,
-                location: [
-                  destinationSpot.longitude,
-                  destinationSpot.latitude,
-                ] as [number, number],
-              },
-            },
-          ];
         } else {
           // Use Mapbox result
+          nextRouteModeLabel = "Live route";
           routeFeature = {
             type: "Feature" as const,
             properties: {},
@@ -2213,73 +2638,23 @@ const MapScreen: React.FC = () => {
         logger.log("[Map] Offline mode - using A* pathfinding");
 
         if (!isAStarReady) {
-          showAlert({
-            title: "Offline Navigation Unavailable",
-            message: "Please wait for the navigation graph to load.",
-            buttons: [{ text: "OK" }],
-          });
-          setIsLoadingRoute(false);
-          return;
+          logger.warn("[Map] A* graph not ready, using direct offline estimate");
+          applyDirectEstimate("Offline direct estimate");
+        } else if (!tryApplyAStarFallback("Offline route estimate")) {
+          logger.warn("[Map] Offline A* failed, using direct estimate");
+          applyDirectEstimate("Offline direct estimate");
         }
-
-        const astarResult = calculateAStarPath(currentLocation, {
-          latitude: destinationSpot.latitude,
-          longitude: destinationSpot.longitude,
-        });
-
-        if (!astarResult.success || astarResult.path.length === 0) {
-          showAlert({
-            title: "No Route Found",
-            message:
-              astarResult.error ||
-              "Could not find a walking path. You may be too far from known walkways.",
-            buttons: [{ text: "OK" }],
-          });
-          setIsLoadingRoute(false);
-          return;
-        }
-
-        const astarGeoJSON = pathToGeoJSON(astarResult.path);
-        routeFeature = {
-          type: "Feature" as const,
-          properties: {},
-          geometry: {
-            type: "LineString" as const,
-            coordinates: astarGeoJSON.geometry.coordinates as [
-              number,
-              number,
-            ][],
-          },
-        };
-        totalDistance = astarResult.totalDistance;
-        // Estimate walking time: ~1.4 m/s average walking speed
-        totalDuration = astarResult.totalDistance / 1.4;
-        routeGeometry = {
-          type: "LineString" as const,
-          coordinates: astarGeoJSON.geometry.coordinates as [number, number][],
-        };
-        // Create simplified steps for A* route
-        steps = [
-          {
-            distance: astarResult.totalDistance,
-            duration: totalDuration,
-            maneuver: {
-              type: "arrive",
-              instruction: `Walk to ${destinationSpot.name}`,
-              location: [
-                destinationSpot.longitude,
-                destinationSpot.latitude,
-              ] as [number, number],
-            },
-          },
-        ];
       }
 
       // Validate route is reasonable (campus app - routes over 5km are suspicious)
-      const MAX_REASONABLE_DISTANCE = 5000; // 5km max for campus navigation
-
       // Apply the route - defined before use in alert callback
       const applyRoute = () => {
+        if (!routeGeometry) {
+          logger.error("[Directions] Missing route geometry; cannot start navigation");
+          setIsLoadingRoute(false);
+          return;
+        }
+
         arrivalAlertSuppressedRef.current = false;
         lastArrivalDestinationIdRef.current = null;
         arrivalHitCountRef.current = 0;
@@ -2293,49 +2668,47 @@ const MapScreen: React.FC = () => {
         etaSmoothingRef.current = totalDuration;
         setFullRouteGeometry(routeGeometry);
         setRouteGeoJSON(routeFeature);
+        setRouteModeLabel(nextRouteModeLabel);
         setNavigationDestination(destinationSpot);
         setIsNavigating(true);
-        void trackFirstValueEvent(user?.id, "first_route", {
-          destinationId: destinationSpot.id,
-          destinationType: destinationSpot.spot_type,
-        });
+        if (!isRerouteRequest) {
+          void trackFirstValueEvent(user?.id, "first_route", {
+            destinationId: destinationSpot.id,
+            destinationType: destinationSpot.spot_type,
+          });
+        }
         setIsNavigationCameraFollowEnabled(true);
         setDistanceFromRoute(0);
+        rerouteDeviationHitCountRef.current = 0;
+        setSnapConfidenceLabel("");
+        setGpsQualityLabel("");
+        setIsGpsWeak(false);
+        setItem<PersistedNavigationSession>(NAVIGATION_SESSION_STORAGE_KEY, {
+          version: 1,
+          savedAt: Date.now(),
+          destination: destinationSpot,
+          fullRouteGeometry: routeGeometry,
+          routeSteps: steps,
+          currentStepIndex: 0,
+          totalRouteDistance: totalDistance,
+          totalRouteDuration: totalDuration,
+          estimatedTimeRemaining: totalDuration,
+          distanceToDestination: totalDistance,
+          routeModeLabel: nextRouteModeLabel,
+        });
 
-        sheetRef.current?.close();
-
-        // Animate camera to navigation view
-        if (isMapReady) {
-          safeSetCamera({
-            centerCoordinate: [
-              currentLocation.longitude,
-              currentLocation.latitude,
-            ],
-            zoomLevel: 14,
-            pitch: 0,
-            heading: 0,
-            animationDuration: 300,
-          });
-
-          setTimeout(() => {
-            safeSetCamera({
-              centerCoordinate: [
-                currentLocation.longitude,
-                currentLocation.latitude,
-              ],
-              zoomLevel: 18.5,
-              pitch: 60,
-              heading: 0,
-              padding: navCameraPadding,
-              animationDuration: 1200,
-            });
-          }, 350);
+        if (!isRerouteRequest) {
+          sheetRef.current?.close();
         }
+        transitionToNavigationCamera(currentLocation, routeGeometry, {
+          previewOverview: shouldPreviewOverview && !isRerouteRequest,
+          fast: isRerouteRequest,
+        });
 
         setIsLoadingRoute(false);
       };
 
-      if (totalDistance > MAX_REASONABLE_DISTANCE) {
+      if (totalDistance > MAX_REASONABLE_ROUTE_DISTANCE_METERS) {
         logger.warn("[Directions] Long route detected:", {
           distance: totalDistance,
           duration: totalDuration,
@@ -2346,6 +2719,14 @@ const MapScreen: React.FC = () => {
           },
           origin: currentLocation,
         });
+
+        if (isRerouteRequest) {
+          logger.warn(
+            "[Directions] Rejecting reroute with unrealistic distance; keeping current route",
+          );
+          setIsLoadingRoute(false);
+          return;
+        }
 
         showAlert({
           title: "Long Route",
@@ -2373,13 +2754,11 @@ const MapScreen: React.FC = () => {
       applyRoute();
     },
     [
-      safeSetCamera,
-      isMapReady,
       showAlert,
       userLocation,
       isAStarReady,
       calculateAStarPath,
-      navCameraPadding,
+      transitionToNavigationCamera,
       user?.id,
     ],
   );
@@ -2388,7 +2767,10 @@ const MapScreen: React.FC = () => {
   useEffect(() => {
     if (isRerouting && navigationDestination) {
       logger.log("[Map] Rerouting to:", navigationDestination.name);
-      handleGetDirections(navigationDestination).finally(() => {
+      handleGetDirections(navigationDestination, {
+        isReroute: true,
+        previewOverview: false,
+      }).finally(() => {
         setIsRerouting(false);
       });
     }
@@ -2452,7 +2834,7 @@ const MapScreen: React.FC = () => {
 
     if (focusRequest.autoNavigate) {
       setTimeout(() => {
-        handleGetDirections(spot);
+        handleGetDirections(spot, { previewOverview: true });
       }, 700);
     }
 
@@ -2473,8 +2855,10 @@ const MapScreen: React.FC = () => {
     arrivalAlertSuppressedRef.current = false;
     lastArrivalDestinationIdRef.current = null;
     arrivalHitCountRef.current = 0;
+    rerouteDeviationHitCountRef.current = 0;
     isNavigatingRef.current = false;
     navigationDestinationRef.current = null;
+    clearPersistedNavigationSession();
     setRouteGeoJSON(null);
     setFullRouteGeometry(null);
     setRouteSteps([]);
@@ -2483,6 +2867,10 @@ const MapScreen: React.FC = () => {
     setDistanceToNextTurn(null);
     setEstimatedTimeRemaining(0);
     setSnapConfidenceLabel("");
+    setRouteModeLabel("");
+    setGpsQualityLabel("");
+    setIsGpsWeak(false);
+    clearPendingNavigationTransition();
     etaSmoothingRef.current = null;
     setTotalRouteDistance(0);
     setTotalRouteDuration(0);
@@ -2503,7 +2891,11 @@ const MapScreen: React.FC = () => {
     setTimeout(() => {
       setIsNavigating(false);
     }, 100);
-  }, [safeSetCamera]);
+  }, [
+    clearPendingNavigationTransition,
+    clearPersistedNavigationSession,
+    safeSetCamera,
+  ]);
 
   // Recenter map on user location during navigation
   const handleRecenter = useCallback(() => {
@@ -2538,6 +2930,19 @@ const MapScreen: React.FC = () => {
 
     safeSetCamera(cameraConfig);
   }, [safeSetCamera, isNavigating, userHeading, userLocation, navCameraPadding]);
+
+  const navigationSignalLabel = useMemo(() => {
+    if (isGpsWeak && gpsQualityLabel) return gpsQualityLabel;
+    if (snapConfidenceLabel && gpsQualityLabel) {
+      return `${snapConfidenceLabel} • ${gpsQualityLabel}`;
+    }
+    if (snapConfidenceLabel) return snapConfidenceLabel;
+    if (gpsQualityLabel) return gpsQualityLabel;
+    if (distanceFromRoute > 0) {
+      return `Snap: ${Math.round(distanceFromRoute)}m from route`;
+    }
+    return undefined;
+  }, [distanceFromRoute, gpsQualityLabel, isGpsWeak, snapConfidenceLabel]);
 
   // Check if all required Mapbox components are available
   const isMapboxReady =
@@ -2989,12 +3394,8 @@ const MapScreen: React.FC = () => {
           isRerouting={isRerouting}
           rerouteThresholdMeters={rerouteThresholdMeters}
           followMode={isNavigationCameraFollowEnabled ? "follow" : "free"}
-          snapConfidenceLabel={
-            snapConfidenceLabel ||
-            (distanceFromRoute > 0
-              ? `Snap: ${Math.round(distanceFromRoute)}m from route`
-              : undefined)
-          }
+          snapConfidenceLabel={navigationSignalLabel}
+          routeModeLabel={routeModeLabel}
           destinationName={navigationDestination?.name}
         />
       ) : null}

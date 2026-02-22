@@ -18,9 +18,10 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
+  Platform,
   StyleSheet,
   Text,
-    View,
+  View,
 } from "react-native";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 
@@ -92,23 +93,27 @@ export default function OfflineIndicator({
   // Determine content based on state
   const getContent = () => {
     if (!isOnline) {
+      const warningColor = theme.colors.warning || "#F59E0B";
       return {
         icon: "cloud-offline" as const,
-        text: count > 0 ? `Offline • ${count} pending` : "You're offline",
+        text: count > 0 ? `Offline · ${count} pending` : "You're offline",
         subtext: count > 0 ? "Will sync when online" : "Check your connection",
-        color: theme.colors.error,
-        bgColor: `${theme.colors.error}15`,
+        color: warningColor,
+        bgColor: theme.colors.surface,
+        borderColor: `${warningColor}50`,
         canRetry: false,
       };
     }
 
     if (hasPending) {
+      const primaryColor = theme.colors.primary || "#16A34A";
       return {
         icon: "sync" as const,
         text: `Syncing ${count} item${count !== 1 ? "s" : ""}...`,
         subtext: "Uploading your changes",
-        color: theme.colors.primary,
-        bgColor: `${theme.colors.primary}15`,
+        color: primaryColor,
+        bgColor: theme.colors.surface,
+        borderColor: `${primaryColor}50`,
         canRetry: true,
       };
     }
@@ -146,6 +151,7 @@ export default function OfflineIndicator({
   if (!content) {
     return null;
   }
+  const isCompactOffline = !isOnline && count === 0;
 
   const positionStyle =
     position === "top" ? { top: edgeOffset } : { bottom: edgeOffset };
@@ -161,9 +167,10 @@ export default function OfflineIndicator({
       <SimplePressable
         style={[
           styles.banner,
+          isCompactOffline ? styles.bannerCompact : styles.bannerExpanded,
           {
             backgroundColor: content.bgColor,
-            borderColor: content.color,
+            borderColor: content.borderColor,
           },
         ]}
         onPress={handleBannerTap}
@@ -180,11 +187,22 @@ export default function OfflineIndicator({
           <Ionicons name={content.icon} size={18} color={content.color} />
         </Animated.View>
 
-        <View style={styles.textContainer}>
-          <Text style={[styles.text, { color: content.color }]}>
+        <View
+          style={[
+            styles.textContainer,
+            isCompactOffline ? styles.textContainerCompact : null,
+          ]}
+        >
+          <Text
+            style={[
+              styles.text,
+              isCompactOffline ? styles.textCompact : null,
+              { color: content.color },
+            ]}
+          >
             {content.text}
           </Text>
-          {showExpanded && content.subtext && (
+          {showExpanded && content.subtext && !isCompactOffline && (
             <Text style={[styles.subtext, { color: content.color }]}>
               {content.subtext}
             </Text>
@@ -214,7 +232,7 @@ export default function OfflineIndicator({
         )}
 
         {/* Expand indicator when details enabled */}
-        {showDetails && count > 0 && (
+        {showDetails && count > 0 && !isCompactOffline && (
           <Ionicons
             name={showExpanded ? "chevron-up" : "chevron-down"}
             size={16}
@@ -327,24 +345,51 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: 16,
     right: 16,
+    alignItems: "center",
     zIndex: 1000,
   },
   banner: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 12,
+    justifyContent: "flex-start",
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    borderRadius: 18,
     borderWidth: 1,
     gap: 8,
+    maxWidth: "94%",
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: 0.12,
+        shadowRadius: 12,
+      },
+      android: {
+        elevation: 6,
+      },
+    }),
+  },
+  bannerCompact: {
+    alignSelf: "center",
+  },
+  bannerExpanded: {
+    width: "100%",
+    borderRadius: 14,
   },
   textContainer: {
     flex: 1,
   },
+  textContainerCompact: {
+    flex: 0,
+  },
   text: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "500",
+  },
+  textCompact: {
+    fontSize: 14,
+    fontWeight: "700",
   },
   subtext: {
     fontSize: 12,

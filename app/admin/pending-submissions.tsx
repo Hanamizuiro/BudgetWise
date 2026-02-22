@@ -371,6 +371,7 @@ export default function PendingSubmissionsScreen() {
         >
           <PageHeader
             title="Pending Submissions"
+            align="center"
             containerStyle={{
               backgroundColor: theme.colors.surface,
               paddingHorizontal: 16,
@@ -392,6 +393,7 @@ export default function PendingSubmissionsScreen() {
       <View style={styles.headerShadowWrap}>
         <PageHeader
           title="Pending Submissions"
+          align="center"
           containerStyle={{
             backgroundColor: theme.colors.surface,
             paddingHorizontal: 16,

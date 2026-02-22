@@ -5,7 +5,6 @@
  */
 
 import { NotificationItemSkeleton } from "@/components/common/SkeletonLoader";
-import FeatureSyncBadge from "@/components/features/offline/FeatureSyncBadge";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { useRenderProfiler } from "@/hooks/useRenderProfiler";
@@ -13,6 +12,7 @@ import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
   getUserNotifications,
+  logNotificationInteraction,
   markAllNotificationsAsRead,
   markNotificationAsRead,
   UserNotification,
@@ -25,7 +25,7 @@ import { logger } from "@/utils/logger";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
-import { useRouter } from "expo-router";
+import { Href, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -61,11 +61,26 @@ export default function NotificationsScreen() {
       normalized === "new_restaurant" ||
       normalized === "favorite_spot_update" ||
       normalized === "promotion" ||
-      normalized === "review_reply"
+      normalized === "review_reply" ||
+      normalized === "order_status"
     ) {
       return normalized;
     }
     return "new_restaurant";
+  };
+
+  const mapRealtimePriority = (
+    value: unknown,
+  ): UserNotification["priority"] => {
+    if (
+      value === "critical" ||
+      value === "high" ||
+      value === "normal" ||
+      value === "low"
+    ) {
+      return value;
+    }
+    return "normal";
   };
 
   const mapRealtimeNotification = useCallback(
@@ -105,6 +120,25 @@ export default function NotificationsScreen() {
         pushSent: Boolean(row.push_sent),
         pushSentAt:
           typeof row.push_sent_at === "string" ? row.push_sent_at : null,
+        eventKey:
+          typeof row.event_key === "string" ? row.event_key : undefined,
+        collapseKey:
+          typeof row.collapse_key === "string" ? row.collapse_key : undefined,
+        deepLink:
+          typeof row.deep_link === "string" ? row.deep_link : undefined,
+        imageUrl:
+          typeof row.image_url === "string" ? row.image_url : undefined,
+        templateKey:
+          typeof row.template_key === "string" ? row.template_key : undefined,
+        templateParams:
+          row.template_params && typeof row.template_params === "object"
+            ? (row.template_params as Record<string, unknown>)
+            : undefined,
+        experimentVariant:
+          typeof row.experiment_variant === "string"
+            ? row.experiment_variant
+            : undefined,
+        priority: mapRealtimePriority(row.priority),
         createdAt:
           typeof row.created_at === "string"
             ? row.created_at
@@ -198,6 +232,7 @@ export default function NotificationsScreen() {
   });
 
   const handleNotificationPress = useCallback(async (notification: UserNotification) => {
+    if (!user?.id) return;
     haptics.light();
 
     // Mark as read optimistically for snappy UX.
@@ -208,7 +243,7 @@ export default function NotificationsScreen() {
         ),
       );
       try {
-        await markNotificationAsRead(notification.id);
+        await markNotificationAsRead(user.id, notification.id);
       } catch (error) {
         setNotifications((prev) =>
           prev.map((n) =>
@@ -219,7 +254,22 @@ export default function NotificationsScreen() {
       }
     }
 
+    void logNotificationInteraction({
+      userId: user.id,
+      notificationId: notification.id,
+      interactionType: "open",
+      metadata: {
+        type: notification.notificationType,
+        restaurantId: notification.restaurantId || null,
+      },
+    });
+
     // Navigate to restaurant or specific item
+    if (notification.deepLink) {
+      router.push(notification.deepLink as Href);
+      return;
+    }
+
     if (
       notification.notificationType === "price_change" ||
       notification.notificationType === "new_menu_item" ||
@@ -239,8 +289,10 @@ export default function NotificationsScreen() {
           params: { spotId: notification.restaurantId, tab: "reviews" },
         });
       }
+    } else if (notification.notificationType === "order_status") {
+      router.push("/pickup-orders");
     }
-  }, [router]);
+  }, [router, user?.id]);
 
   const handleMarkAllRead = async () => {
     if (!user?.id || isMarkAllReadInProgress) return;
@@ -251,6 +303,13 @@ export default function NotificationsScreen() {
       setIsMarkAllReadInProgress(true);
       setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
       await markAllNotificationsAsRead(user.id);
+      void logNotificationInteraction({
+        userId: user.id,
+        interactionType: "mark_all_read",
+        metadata: {
+          count: previousNotifications.filter((item) => !item.isRead).length,
+        },
+      });
     } catch (error) {
       setNotifications(previousNotifications);
       logger.error("[Notifications] Error marking all as read:", error);
@@ -420,7 +479,7 @@ export default function NotificationsScreen() {
               {description}
             </Text>
 
-            {canRenderPriceRow && (
+            {canRenderPriceRow ? (
               <View style={styles.priceRow}>
                 <Text
                   style={[styles.oldPrice, { color: theme.colors.textSecondary }]}
@@ -471,7 +530,7 @@ export default function NotificationsScreen() {
                     </Text>
                 </View>
               </View>
-            )}
+            ) : null}
 
             <Text
               style={[styles.timestamp, { color: theme.colors.textSecondary }]}
@@ -567,10 +626,6 @@ export default function NotificationsScreen() {
         ) : (
           <View style={styles.markAllButton} />
         )}
-      </View>
-
-      <View style={styles.featureStatusWrap}>
-        <FeatureSyncBadge label="Notifications" />
       </View>
 
       {/* Unread count badge */}
@@ -671,11 +726,11 @@ export default function NotificationsScreen() {
           {...FLASHLIST_CONFIG}
         />
       )}
-      {isMarkAllReadInProgress && (
+      {isMarkAllReadInProgress ? (
         <View style={styles.markAllLoadingOverlay} pointerEvents="none">
           <ActivityIndicator size="small" color={theme.colors.primary} />
         </View>
-      )}
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -708,10 +763,6 @@ const styles = StyleSheet.create({
   markAllText: {
     fontSize: 14,
     fontWeight: "600",
-  },
-  featureStatusWrap: {
-    marginHorizontal: 16,
-    marginTop: 8,
   },
   unreadBanner: {
     flexDirection: "row",

@@ -6,6 +6,7 @@ import {
 import { trackFavoriteAdded, trackFavoriteRemoved } from "./analyticsService";
 import { isOnline } from "./networkDetector";
 import { cacheFavorites, getCachedFavorites, syncQueue } from "./offlineCache";
+import { trackPersonalizationEvent } from "./personalizationEventsService";
 import { CampusService, DiningSpot } from "./restaurantService";
 import { supabase } from "./supabase";
 
@@ -46,7 +47,11 @@ export const addFavorite = async (
       await syncQueue.enqueue(
         "ADD_FAVORITE",
         { userId, spotId, spotType },
-        { priority: 2 },
+        {
+          priority: 2,
+          dedupeKey: `favorite:add:${userId}:${spotType}:${spotId}`,
+          conflictPolicy: "latest-wins",
+        },
       );
 
       // Optimistically update cache
@@ -61,6 +66,19 @@ export const addFavorite = async (
       };
       cached.unshift(optimisticFavorite);
       await cacheFavorites(userId, cached);
+      if (spotType === "dining") {
+        void trackPersonalizationEvent({
+          userId,
+          eventType: "save",
+          entityType: "dining_spot",
+          entityId: spotId,
+          eventKey: `favorite-save-offline:${userId}:${spotId}:${optimisticFavorite.id}`,
+          metadata: {
+            source: "favorites",
+            queuedOffline: true,
+          },
+        });
+      }
 
       return { data: optimisticFavorite, error: null };
     } catch (error) {
@@ -144,6 +162,17 @@ export const addFavorite = async (
     await cacheFavorites(userId, cached);
     if (spotType === "dining") {
       void trackFavoriteAdded(spotId);
+      void trackPersonalizationEvent({
+        userId,
+        eventType: "save",
+        entityType: "dining_spot",
+        entityId: spotId,
+        category: favoriteWithDetails.dining_spots?.food_category || undefined,
+        eventKey: `favorite-save:${userId}:${spotId}:${favoriteWithDetails.id}`,
+        metadata: {
+          source: "favorites",
+        },
+      });
     }
 
     return { data: favoriteWithDetails, error: null };
@@ -174,7 +203,11 @@ export const removeFavorite = async (
       await syncQueue.enqueue(
         "REMOVE_FAVORITE",
         { userId, spotId, spotType },
-        { priority: 2 },
+        {
+          priority: 2,
+          dedupeKey: `favorite:remove:${userId}:${spotType}:${spotId}`,
+          conflictPolicy: "latest-wins",
+        },
       );
 
       // Optimistically update cache

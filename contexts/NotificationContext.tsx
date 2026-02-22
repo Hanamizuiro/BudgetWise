@@ -114,7 +114,15 @@ export function NotificationProvider({
           }
           break;
 
+        case "order_status":
+          router.push("/pickup-orders");
+          break;
+
         default:
+          if (typeof data.deepLink === "string" && data.deepLink.length > 0) {
+            router.push(data.deepLink as any);
+            break;
+          }
           logger.log(
             "[NotificationContext] Unknown notification type:",
             data.type,
@@ -150,7 +158,10 @@ export function NotificationProvider({
   }, [user]);
 
   useRealtimeRefresh({
-    tables: ["user_notifications"],
+    tables: [],
+    subscriptions: user?.id
+      ? [{ table: "user_notifications", filter: `user_id=eq.${user.id}` }]
+      : [],
     enabled: !!user,
     onRefresh: () => {
       logger.log("[NotificationContext] Real-time notification event detected, refreshing...");

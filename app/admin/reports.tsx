@@ -335,6 +335,7 @@ export default function ReportsScreen() {
       <PageHeader
         title="Reports"
         subtitle="Content Moderation"
+        align="center"
         containerStyle={{
           borderBottomColor: theme.colors.border,
           paddingHorizontal: 16,

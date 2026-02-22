@@ -22,6 +22,7 @@ import {
   DiningSpot,
   getDiningSpotById,
   getDiningSpotLivePriceRange,
+  getDiningSpotMenuItemIds,
 } from "@/services/restaurantService";
 import { getMyLatestVisitFeedback } from "@/services/visitFeedbackService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
@@ -98,6 +99,7 @@ export default function RestaurantDetailScreen({
   const scrollViewRef = useRef<any>(null);
   const tabContentYRef = useRef(0);
   const refreshWithLivePriceRef = useRef(false);
+  const menuItemIdsRef = useRef<Set<string>>(new Set());
 
   // Scroll animation
   const scrollY = useRef(new Animated.Value(0)).current;
@@ -165,6 +167,21 @@ export default function RestaurantDetailScreen({
     fetchFreshData();
   }, [initialSpot]);
 
+  useEffect(() => {
+    let active = true;
+    const loadMenuItemIds = async () => {
+      const itemIds = await getDiningSpotMenuItemIds(initialSpot.id);
+      if (!active) return;
+      menuItemIdsRef.current = new Set(itemIds);
+    };
+
+    void loadMenuItemIds();
+
+    return () => {
+      active = false;
+    };
+  }, [initialSpot.id]);
+
   const refreshMyVisitedState = useCallback(async () => {
     if (!user?.id || !spot?.id) return;
     const existing = await getMyLatestVisitFeedback(user.id, spot.id);
@@ -180,7 +197,11 @@ export default function RestaurantDetailScreen({
         let nextSpot: DiningSpot = freshSpot;
 
         if (includeLivePrice) {
-          const livePriceRange = await getDiningSpotLivePriceRange(spot.id);
+          const [livePriceRange, menuItemIds] = await Promise.all([
+            getDiningSpotLivePriceRange(spot.id),
+            getDiningSpotMenuItemIds(spot.id),
+          ]);
+          menuItemIdsRef.current = new Set(menuItemIds);
           if (livePriceRange && isMountedRef.current) {
             nextSpot = {
               ...freshSpot,
@@ -254,8 +275,26 @@ export default function RestaurantDetailScreen({
     if (payload.table === "campus_services" || payload.table === "visit_feedback") {
       return false;
     }
+    if (payload.table === "service_items") {
+      const serviceItem = (payload.new || payload.old) as
+        | { dining_spot_id?: string | null; campus_service_id?: string | null }
+        | null;
+      return (
+        serviceItem?.dining_spot_id === spot.id ||
+        serviceItem?.campus_service_id === spot.id
+      );
+    }
+    if (payload.table === "menu_item_variants") {
+      const variant = (payload.new || payload.old) as
+        | { menu_item_id?: string | null }
+        | null;
+      if (!variant?.menu_item_id) return false;
+      const menuItemIds = menuItemIdsRef.current;
+      if (menuItemIds.size === 0) return true;
+      return menuItemIds.has(variant.menu_item_id);
+    }
     return true;
-  }, []);
+  }, [spot.id]);
 
   useRealtimeRefresh({
     tables: [],

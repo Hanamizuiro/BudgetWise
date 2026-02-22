@@ -23,13 +23,18 @@ jest.mock("@/services/offlineCache", () => ({
 }));
 
 jest.mock("@/services/realtimeSync", () => ({
-  subscribeToDiningSpotsChanges: jest.fn(() => ({ unsubscribe: jest.fn() })),
-  unsubscribeChannel: jest.fn(),
+  subscribeToManagedTableSet: jest.fn(() => ({
+    id: "mock-favorites-subscription",
+    getHealth: jest.fn(() => "live"),
+    subscribeHealth: jest.fn(() => jest.fn()),
+    cleanup: jest.fn(async () => {}),
+  })),
 }));
 
 jest.mock("@/utils/logger", () => ({
   logger: {
     log: jest.fn(),
+    info: jest.fn(),
     error: jest.fn(),
     warn: jest.fn(),
     debug: jest.fn(),
@@ -82,8 +87,8 @@ describe("favoritesStore", () => {
       currentPage: 0,
       error: null,
       userId: null,
-      _favoritesChannel: null,
-      _diningSpotsChannel: null,
+      _managedRealtimeSubscription: null,
+      _realtimeRefreshTimeout: null,
     });
     jest.clearAllMocks();
   });

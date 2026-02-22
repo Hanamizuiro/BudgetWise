@@ -24,6 +24,7 @@ import {
     getRandomSpots,
 } from "@/services/menuRecommendationsService";
 import { MenuItem } from "@/services/menuService";
+import { trackPersonalizationEvent } from "@/services/personalizationEventsService";
 import {
     hasCompletedPreferences,
     hasSelectedPreferences,
@@ -56,6 +57,7 @@ import {
 } from "react-native";
 
 const { width } = Dimensions.get('window');
+const FEED_DELTA_WINDOW_MS = 300;
 
 /**
  * For You Screen - Personalized Recommendations
@@ -75,7 +77,12 @@ const RecommendedScreen: React.FC = () => {
   const isMountedRef = useRef(true);
   const hasCheckedPreferences = useRef(false);
   const refreshDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bufferedRealtimeTablesRef = useRef<Set<string>>(new Set());
   const lastFocusRefreshRef = useRef(0);
+  const impressionSessionRef = useRef(
+    `foryou-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+  );
+  const trackedImpressionKeysRef = useRef<Set<string>>(new Set());
 
   // Expanded Sections State - kept for compatibility but redesigned
   const [expandedSections, setExpandedSections] = useState<Set<string>>(
@@ -220,22 +227,24 @@ const RecommendedScreen: React.FC = () => {
           
           // ... (Fetch logic same as before)
            if (sectionType === "menu") {
-            if (sectionTitle === "Recommended Menu" && user?.id) {
+            if (sectionTitle === "Best Match" && user?.id) {
               items = await getPreferenceBasedMenuItems(user.id, limit);
+            } else if (sectionTitle === "Budget Picks") {
+              items = await getBudgetFriendlyMenuItems(limit);
             } else if (sectionTitle === "Popular Picks") {
               items = await getPopularMenuItems(limit);
-            } else if (sectionTitle === "Budget-Friendly") {
-              items = await getBudgetFriendlyMenuItems(limit);
             } else {
               items = await getRandomMenuItems(limit);
             }
           } else {
-            if (sectionTitle === "Recommended Spots" && user?.id) {
+            if (sectionTitle === "Quick Pickup" && user?.id) {
               items = await getPreferenceBasedSpots(user.id, limit);
               if (!items || items.length === 0) {
                  // Fallback if preferences yield no results
                  items = await getRandomSpots(limit);
               }
+            } else if (sectionTitle === "New Near You") {
+              items = await getRandomSpots(limit);
             } else {
               items = await getRandomSpots(limit);
             }
@@ -280,8 +289,22 @@ const RecommendedScreen: React.FC = () => {
       if (refreshDebounceRef.current) {
         clearTimeout(refreshDebounceRef.current);
       }
+      bufferedRealtimeTablesRef.current.clear();
     };
   }, []);
+
+  useEffect(() => {
+    hasCheckedPreferences.current = false;
+    setHasPreferences(false);
+    setExpandedSections(new Set());
+    setSectionFullData({});
+    setLoadingSections(new Set());
+    setSelectedRestaurant(null);
+    setDetailModalVisible(false);
+    bufferedRealtimeTablesRef.current.clear();
+    trackedImpressionKeysRef.current.clear();
+    impressionSessionRef.current = `foryou-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  }, [user?.id]);
 
   useEffect(() => {
     if (!user?.id || hasCheckedPreferences.current) {
@@ -326,7 +349,7 @@ const RecommendedScreen: React.FC = () => {
   }, [refreshSections, isRefreshing]);
 
   const scheduleRefresh = useCallback(
-    (delayMs = 350) => {
+    (delayMs = FEED_DELTA_WINDOW_MS) => {
       if (refreshDebounceRef.current) {
         clearTimeout(refreshDebounceRef.current);
       }
@@ -336,6 +359,17 @@ const RecommendedScreen: React.FC = () => {
     },
     [refreshSections],
   );
+
+  const flushBufferedRealtimeUpdates = useCallback(() => {
+    const bufferedTables = Array.from(bufferedRealtimeTablesRef.current);
+    bufferedRealtimeTablesRef.current.clear();
+    if (bufferedTables.length > 0) {
+      bufferedTables.forEach((tableName) =>
+        invalidateExpandedCacheForTable(tableName),
+      );
+    }
+    scheduleRefresh(0);
+  }, [invalidateExpandedCacheForTable, scheduleRefresh]);
 
   const { isRefreshing: isHapticRefreshing, handleRefresh: onRefresh } =
     usePullToRefresh(handleRefresh);
@@ -363,11 +397,13 @@ const RecommendedScreen: React.FC = () => {
         ]
       : [],
     enabled: !!user,
-    debounceMs: 250,
+    debounceMs: FEED_DELTA_WINDOW_MS,
     onEvent: (payload) => {
-      invalidateExpandedCacheForTable(payload.table);
+      if (payload.table) {
+        bufferedRealtimeTablesRef.current.add(payload.table);
+      }
     },
-    onRefresh: scheduleRefresh,
+    onRefresh: flushBufferedRealtimeUpdates,
   });
 
   useDomainRealtime({
@@ -383,16 +419,37 @@ const RecommendedScreen: React.FC = () => {
         ]
       : [],
     enabled: !!user,
-    bufferMs: 250,
+    bufferMs: FEED_DELTA_WINDOW_MS,
     onEvent: (payload) => {
-      invalidateExpandedCacheForTable(payload.table);
+      if (payload.table) {
+        bufferedRealtimeTablesRef.current.add(payload.table);
+      }
     },
-    onRefresh: scheduleRefresh,
+    onRefresh: flushBufferedRealtimeUpdates,
   });
 
   const handleMenuItemPress = useCallback(
     async (item: MenuItem, spotId: string, _spotName: string) => {
       haptics.light();
+      if (user?.id) {
+        const clickedAt = new Date().toISOString();
+        void trackPersonalizationEvent({
+          userId: user.id,
+          eventType: "click",
+          entityType: "menu_item",
+          entityId: item.id,
+          spotId,
+          category:
+            (item as Partial<{ category: string; section_name: string }>).category ||
+            (item as Partial<{ section_name: string }>).section_name ||
+            undefined,
+          eventKey: `foryou-click:menu:${user.id}:${item.id}:${clickedAt}`,
+          metadata: {
+            source: "for_you",
+            clickedAt,
+          },
+        });
+      }
       try {
         const restaurant = await getDiningSpotById(spotId);
         if (restaurant) {
@@ -403,14 +460,29 @@ const RecommendedScreen: React.FC = () => {
         logger.error("[ForYou] Error loading restaurant:", error);
       }
     },
-    [],
+    [user?.id],
   );
 
   const handleSpotPress = useCallback((spot: DiningSpot) => {
     haptics.light();
+    if (user?.id) {
+      const clickedAt = new Date().toISOString();
+      void trackPersonalizationEvent({
+        userId: user.id,
+        eventType: "click",
+        entityType: "dining_spot",
+        entityId: spot.id,
+        category: spot.food_category || undefined,
+        eventKey: `foryou-click:spot:${user.id}:${spot.id}:${clickedAt}`,
+        metadata: {
+          source: "for_you",
+          clickedAt,
+        },
+      });
+    }
     setSelectedRestaurant(spot);
     setDetailModalVisible(true);
-  }, []);
+  }, [user?.id]);
 
   const handleStoreUpdatePress = useCallback(
     async (update: { diningSpotId: string }) => {
@@ -514,6 +586,66 @@ const RecommendedScreen: React.FC = () => {
       ),
     [deferredForYouSections],
   );
+
+  useEffect(() => {
+    if (!user?.id || visibleSections.length === 0) {
+      return;
+    }
+
+    for (const section of visibleSections) {
+      if (section.type === "menu") {
+        section.data.recommendations
+          .slice(0, 8)
+          .forEach((recommendation, index) => {
+            const itemId = recommendation.item?.id;
+            if (!itemId) return;
+            const eventKey = `foryou-impression:menu:${user.id}:${impressionSessionRef.current}:${section.data.title}:${itemId}`;
+            if (trackedImpressionKeysRef.current.has(eventKey)) return;
+            trackedImpressionKeysRef.current.add(eventKey);
+            void trackPersonalizationEvent({
+              userId: user.id,
+              eventType: "impression",
+              entityType: "menu_item",
+              entityId: itemId,
+              spotId: recommendation.spotId,
+              category:
+                (recommendation.item as Partial<{ category: string; section_name: string }>).category ||
+                (recommendation.item as Partial<{ section_name: string }>).section_name ||
+                undefined,
+              eventKey,
+              metadata: {
+                source: "for_you",
+                section: section.data.title,
+                position: index,
+              },
+            });
+          });
+      } else {
+        section.data.recommendations
+          .slice(0, 6)
+          .forEach((recommendation, index) => {
+            const spotId = recommendation.spot?.id;
+            if (!spotId) return;
+            const eventKey = `foryou-impression:spot:${user.id}:${impressionSessionRef.current}:${section.data.title}:${spotId}`;
+            if (trackedImpressionKeysRef.current.has(eventKey)) return;
+            trackedImpressionKeysRef.current.add(eventKey);
+            void trackPersonalizationEvent({
+              userId: user.id,
+              eventType: "impression",
+              entityType: "dining_spot",
+              entityId: spotId,
+              category: recommendation.spot.food_category || undefined,
+              eventKey,
+              metadata: {
+                source: "for_you",
+                section: section.data.title,
+                position: index,
+              },
+            });
+          });
+      }
+    }
+  }, [user?.id, visibleSections]);
 
   const sectionKeyExtractor = useCallback(
     (item: ForYouSection) => `${item.type}-${item.data.title}`,

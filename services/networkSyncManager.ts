@@ -12,6 +12,11 @@
  */
 
 import { logger } from "@/utils/logger";
+import {
+  createServiceItem,
+  deleteServiceItem,
+  updateServiceItem,
+} from "./adminService";
 import { addFavorite, removeFavorite } from "./favoritesService";
 import { isOnline, subscribeToNetworkChanges } from "./networkDetector";
 import { conflictResolver, SyncQueueItem, syncQueue } from "./offlineCache";
@@ -19,7 +24,37 @@ import {
   getPendingOwnerPickupUpdatesCount,
   syncPendingOwnerPickupUpdates,
 } from "./ownerPickupService";
+import { createPickupOrder } from "./pickupOrderService";
+import {
+  logNotificationInteraction,
+  markAllNotificationsAsRead,
+  markNotificationAsRead,
+} from "./notificationService";
 import { createReview, deleteReview, updateReview } from "./reviewsService";
+
+type SyncDomain = "orders" | "sales" | "menu" | "notifications";
+
+const SALES_OPERATIONS = new Set([
+  "CREATE_SALE",
+  "UPDATE_SALE",
+  "DELETE_SALE",
+]);
+
+const MENU_OPERATIONS = new Set([
+  "CREATE_SERVICE_ITEM",
+  "UPDATE_SERVICE_ITEM",
+  "DELETE_SERVICE_ITEM",
+  "UPDATE_MENU_ITEM",
+  "UPDATE_RESTAURANT",
+  "UPLOAD_IMAGE",
+]);
+
+const ORDER_OPERATIONS = new Set(["CREATE_PICKUP_ORDER"]);
+const NOTIFICATION_OPERATIONS = new Set([
+  "MARK_NOTIFICATION_READ",
+  "MARK_ALL_NOTIFICATIONS_READ",
+  "LOG_NOTIFICATION_INTERACTION",
+]);
 
 /**
  * Sync result type
@@ -277,6 +312,7 @@ class NetworkSyncManager {
             title?: string;
             comment?: string;
             visitDate?: string;
+            spotType?: "dining" | "campus_service";
           };
           const result = await createReview(
             data.restaurantId,
@@ -284,6 +320,8 @@ class NetworkSyncManager {
             data.title,
             data.comment,
             data.visitDate,
+            data.spotType ?? "dining",
+            { fromSync: true },
           );
           return result.success;
         }
@@ -301,30 +339,132 @@ class NetworkSyncManager {
             title: data.title,
             comment: data.comment,
             visit_date: data.visitDate,
-          });
+          }, { fromSync: true });
           return result.success;
         }
 
         case "DELETE_REVIEW": {
           const data = item.data as { reviewId: string };
-          const result = await deleteReview(data.reviewId);
+          const result = await deleteReview(data.reviewId, { fromSync: true });
+          return result.success;
+        }
+
+        case "CREATE_PICKUP_ORDER": {
+          const data = item.data as {
+            diningSpotId: string;
+            pickupDate: string;
+            pickupTime: string;
+            notes?: string;
+            items: {
+              itemId: string;
+              variantId?: string;
+              itemName: string;
+              variantName?: string;
+              quantity: number;
+              unitPrice: number;
+            }[];
+          };
+          const result = await createPickupOrder(data, { fromSync: true });
           return result.success;
         }
 
         case "ADD_FAVORITE": {
-          const data = item.data as { userId: string; restaurantId: string };
+          const data = item.data as {
+            userId: string;
+            spotId: string;
+            spotType?: "dining" | "campus_service";
+          };
           // Call addFavorite but skip offline check since we're now online
-          const { error } = await addFavorite(data.userId, data.restaurantId);
+          const { error } = await addFavorite(
+            data.userId,
+            data.spotId,
+            data.spotType ?? "dining",
+          );
           return error === null;
         }
 
         case "REMOVE_FAVORITE": {
-          const data = item.data as { userId: string; restaurantId: string };
+          const data = item.data as {
+            userId: string;
+            spotId: string;
+            spotType?: "dining" | "campus_service";
+          };
           const { error } = await removeFavorite(
             data.userId,
-            data.restaurantId,
+            data.spotId,
+            data.spotType ?? "dining",
           );
           return error === null;
+        }
+
+        case "CREATE_SERVICE_ITEM": {
+          const data = item.data as {
+            campus_service_id: string;
+            name: string;
+            description: string | null;
+            price: number | null;
+            category: string | null;
+            is_available: boolean;
+            sort_order: number;
+          };
+          const result = await createServiceItem(data, { fromSync: true });
+          return result.success;
+        }
+
+        case "UPDATE_SERVICE_ITEM": {
+          const data = item.data as {
+            id: string;
+            updates: Record<string, unknown>;
+          };
+          const result = await updateServiceItem(
+            data.id,
+            data.updates,
+            { fromSync: true },
+          );
+          return result.success;
+        }
+
+        case "DELETE_SERVICE_ITEM": {
+          const data = item.data as { id: string };
+          const result = await deleteServiceItem(data.id, { fromSync: true });
+          return result.success;
+        }
+
+        case "MARK_NOTIFICATION_READ": {
+          const data = item.data as { userId: string; notificationId: string };
+          return markNotificationAsRead(
+            data.userId,
+            data.notificationId,
+            { fromSync: true },
+          );
+        }
+
+        case "MARK_ALL_NOTIFICATIONS_READ": {
+          const data = item.data as { userId: string };
+          return markAllNotificationsAsRead(data.userId, { fromSync: true });
+        }
+
+        case "LOG_NOTIFICATION_INTERACTION": {
+          const data = item.data as {
+            userId: string;
+            notificationId?: string;
+            interactionType:
+              | "open"
+              | "dismiss"
+              | "mark_read"
+              | "mark_all_read"
+              | "action_click";
+            metadata?: Record<string, unknown>;
+          };
+          return logNotificationInteraction(
+            {
+              userId: data.userId,
+              notificationId: data.notificationId,
+              interactionType: data.interactionType,
+              metadata: data.metadata,
+            },
+            { fromSync: true },
+          );
         }
 
         default:
@@ -482,6 +622,33 @@ export async function getPendingOperationsCount(): Promise<number> {
     getPendingOwnerPickupUpdatesCount(),
   ]);
   return queuePending + ownerOutboxPending;
+}
+
+export async function getPendingOperationsCountByDomain(
+  domain: SyncDomain,
+): Promise<number> {
+  const queue = await syncQueue.getQueue();
+  const pendingQueueItems = queue.filter(
+    (item) => item.status === "pending" || item.status === "failed",
+  );
+
+  const domainQueueCount = pendingQueueItems.filter((item) => {
+    if (domain === "orders") {
+      return ORDER_OPERATIONS.has(item.operation);
+    }
+    if (domain === "sales") {
+      return SALES_OPERATIONS.has(item.operation);
+    }
+    if (domain === "notifications") {
+      return NOTIFICATION_OPERATIONS.has(item.operation);
+    }
+    return MENU_OPERATIONS.has(item.operation);
+  }).length;
+
+  const ownerOutboxPending =
+    domain === "orders" ? await getPendingOwnerPickupUpdatesCount() : 0;
+
+  return domainQueueCount + ownerOutboxPending;
 }
 
 export function getPendingConflictCount(): number {

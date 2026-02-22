@@ -102,6 +102,7 @@ export function ImageUploadSection({
           <SimplePressable
             style={styles.removeImageButton}
             onPress={removeImage}
+            minTouchTarget={false}
             hitSlop={10}
           >
             <Ionicons name="close" size={16} color={colors.textInverse} />

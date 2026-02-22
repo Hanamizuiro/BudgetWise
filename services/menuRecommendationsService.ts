@@ -8,14 +8,23 @@
 
 import { logger } from "@/utils/logger";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { calculateDistance } from "./geoService";
+import { locationStorage } from "./mmkvStorage";
 import { MenuItem } from "./menuService";
 import { isOnline } from "./networkDetector";
+import {
+  getPersonalizationSnapshot,
+  PersonalizationSnapshot,
+} from "./personalizationEventsService";
 import { loadPreferences } from "./preferencesService";
 import { DiningSpot } from "./restaurantService";
 import { supabase } from "./supabase";
 
 const RECOMMENDATION_QUERY_CACHE_TTL_MS = 45 * 1000;
 const FOR_YOU_CACHE_KEY_PREFIX = "@budgetwise_cache_for_you_sections_";
+const FOR_YOU_CACHE_VERSION = "1.2.0";
+const FOR_YOU_CACHE_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
+const BASE_SECTION_RECOMMENDATION_LIMIT = 12;
 const recommendationQueryCache = new Map<
   string,
   { timestamp: number; data: unknown }
@@ -25,20 +34,45 @@ type CachedForYouSections = {
   sections: ForYouSection[];
   timestamp: number;
   version: string;
+  userScope: string;
 };
 
 function getForYouCacheKey(userId?: string): string {
   return `${FOR_YOU_CACHE_KEY_PREFIX}${userId ?? "anonymous"}`;
 }
 
-async function readForYouSectionsCache(userId?: string): Promise<ForYouSection[]> {
+function getUserScope(userId?: string): string {
+  return userId ?? "anonymous";
+}
+
+async function readForYouSectionsCache(
+  userId?: string,
+  options?: { allowStale?: boolean },
+): Promise<ForYouSection[]> {
   try {
     const raw = await AsyncStorage.getItem(getForYouCacheKey(userId));
     if (!raw) return [];
     const parsed = JSON.parse(raw) as CachedForYouSections;
-    if (!parsed || parsed.version !== "1.0.0" || !Array.isArray(parsed.sections)) {
+    if (!parsed || !Array.isArray(parsed.sections)) {
       return [];
     }
+
+    // Keep backward compatibility with older payloads while enforcing user scope.
+    if (parsed.version !== "1.0.0" && parsed.version !== FOR_YOU_CACHE_VERSION) {
+      return [];
+    }
+
+    const expectedScope = getUserScope(userId);
+    const parsedScope = parsed.userScope ?? "anonymous";
+    if (parsedScope !== expectedScope) {
+      return [];
+    }
+
+    const isStale = Date.now() - (parsed.timestamp || 0) > FOR_YOU_CACHE_MAX_AGE_MS;
+    if (isStale && options?.allowStale !== true) {
+      return [];
+    }
+
     return parsed.sections;
   } catch (error) {
     logger.error("[MenuRecommendations] Failed to read For You cache:", error);
@@ -49,7 +83,7 @@ async function readForYouSectionsCache(userId?: string): Promise<ForYouSection[]
 export async function getCachedForYouSections(
   userId?: string,
 ): Promise<ForYouSection[]> {
-  return readForYouSectionsCache(userId);
+  return readForYouSectionsCache(userId, { allowStale: true });
 }
 
 async function writeForYouSectionsCache(
@@ -61,7 +95,8 @@ async function writeForYouSectionsCache(
     const payload: CachedForYouSections = {
       sections,
       timestamp: Date.now(),
-      version: "1.0.0",
+      version: FOR_YOU_CACHE_VERSION,
+      userScope: getUserScope(userId),
     };
     await AsyncStorage.setItem(getForYouCacheKey(userId), JSON.stringify(payload));
   } catch (error) {
@@ -129,6 +164,23 @@ export type ForYouSection =
   | { type: "menu"; data: MenuRecommendationSection }
   | { type: "spot"; data: SpotRecommendationSection };
 
+type MenuItemWithPricing = MenuItem &
+  Partial<{
+    has_variants: boolean;
+    base_price: number | null;
+  }>;
+
+export function getEffectiveMenuItemPrice(item: MenuItemWithPricing): number {
+  const rawPrice = Number(item?.price ?? 0);
+  const basePrice = Number(item?.base_price ?? 0);
+  const hasVariants = Boolean(item?.has_variants);
+
+  if (hasVariants && basePrice > 0) return basePrice;
+  if (rawPrice > 0) return rawPrice;
+  if (basePrice > 0) return basePrice;
+  return 0;
+}
+
 // ============================================================================
 // Helper Functions
 // ============================================================================
@@ -166,6 +218,295 @@ function calculateMenuScore(
   if (item.is_available) score += 10;
 
   return score;
+}
+
+function sanitizeMenuRecommendations(
+  recommendations: MenuRecommendation[],
+): MenuRecommendation[] {
+  const byId = new Map<string, MenuRecommendation>();
+  recommendations.forEach((recommendation) => {
+    const itemId = recommendation.item?.id;
+    if (!itemId || !recommendation.spotId) return;
+    if (recommendation.item?.is_available === false) return;
+    byId.set(itemId, recommendation);
+  });
+  return Array.from(byId.values());
+}
+
+function sanitizeSpotRecommendations(
+  recommendations: SpotRecommendation[],
+): SpotRecommendation[] {
+  const byId = new Map<string, SpotRecommendation>();
+  recommendations.forEach((recommendation) => {
+    const spotId = recommendation.spot?.id;
+    if (!spotId) return;
+    if (recommendation.spot?.is_visible === false) return;
+    byId.set(spotId, recommendation);
+  });
+  return Array.from(byId.values());
+}
+
+function normalizeForYouSections(sections: ForYouSection[]): ForYouSection[] {
+  const seenMenuItemIds = new Set<string>();
+  const seenSpotIds = new Set<string>();
+  const normalized: ForYouSection[] = [];
+
+  for (const section of sections) {
+    if (section.type === "menu") {
+      const sanitized = sanitizeMenuRecommendations(section.data.recommendations);
+      const dedupedAcrossSections = sanitized.filter((recommendation) => {
+        const itemId = recommendation.item.id;
+        if (seenMenuItemIds.has(itemId)) return false;
+        seenMenuItemIds.add(itemId);
+        return true;
+      });
+      if (dedupedAcrossSections.length === 0) continue;
+
+      normalized.push({
+        ...section,
+        data: {
+          ...section.data,
+          recommendations: dedupedAcrossSections.slice(
+            0,
+            BASE_SECTION_RECOMMENDATION_LIMIT,
+          ),
+        },
+      });
+      continue;
+    }
+
+    const sanitized = sanitizeSpotRecommendations(section.data.recommendations);
+    const dedupedAcrossSections = sanitized.filter((recommendation) => {
+      const spotId = recommendation.spot.id;
+      if (seenSpotIds.has(spotId)) return false;
+      seenSpotIds.add(spotId);
+      return true;
+    });
+    if (dedupedAcrossSections.length === 0) continue;
+
+    normalized.push({
+      ...section,
+      data: {
+        ...section.data,
+        recommendations: dedupedAcrossSections.slice(
+          0,
+          BASE_SECTION_RECOMMENDATION_LIMIT,
+        ),
+      },
+    });
+  }
+
+  return normalized;
+}
+
+type UserLocation = { latitude: number; longitude: number };
+
+function getLastKnownUserLocation(): UserLocation | undefined {
+  try {
+    const lastLocation = locationStorage.getLastLocation();
+    if (!lastLocation) return undefined;
+    const { latitude, longitude } = lastLocation;
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return undefined;
+    return { latitude, longitude };
+  } catch {
+    return undefined;
+  }
+}
+
+function extractMenuCategory(recommendation: MenuRecommendation): string | undefined {
+  const category =
+    (recommendation.item as Partial<{ category: string | null }>)?.category ||
+    (recommendation.item as Partial<{ section_name: string | null }>)?.section_name ||
+    undefined;
+  return category ? category.toLowerCase() : undefined;
+}
+
+function extractSpotCategory(recommendation: SpotRecommendation): string | undefined {
+  return recommendation.spot.food_category?.toLowerCase() || undefined;
+}
+
+function getMenuPersonalizationBoost(
+  recommendation: MenuRecommendation,
+  snapshot: PersonalizationSnapshot | null,
+): number {
+  if (!snapshot) return 0;
+  const menuScore = snapshot.menuItemScores[recommendation.item.id] || 0;
+  const spotScore = snapshot.spotScores[recommendation.spotId] || 0;
+  const categoryScore = extractMenuCategory(recommendation)
+    ? snapshot.categoryScores[extractMenuCategory(recommendation) as string] || 0
+    : 0;
+  return menuScore * 3 + spotScore * 1.2 + categoryScore;
+}
+
+function getSpotPersonalizationBoost(
+  recommendation: SpotRecommendation,
+  snapshot: PersonalizationSnapshot | null,
+): number {
+  if (!snapshot) return 0;
+  const spotScore = snapshot.spotScores[recommendation.spot.id] || 0;
+  const categoryScore = extractSpotCategory(recommendation)
+    ? snapshot.categoryScores[extractSpotCategory(recommendation) as string] || 0
+    : 0;
+  return spotScore * 2.5 + categoryScore;
+}
+
+function mergeMenuCandidates(
+  candidates: MenuRecommendation[],
+  snapshot: PersonalizationSnapshot | null,
+): MenuRecommendation[] {
+  const byItemId = new Map<string, MenuRecommendation>();
+  for (const candidate of candidates) {
+    if (!candidate?.item?.id) continue;
+    const boostedScore = (candidate.score || 0) + getMenuPersonalizationBoost(candidate, snapshot);
+    const next: MenuRecommendation = {
+      ...candidate,
+      score: boostedScore,
+    };
+    const existing = byItemId.get(candidate.item.id);
+    if (!existing || next.score > existing.score) {
+      byItemId.set(candidate.item.id, next);
+    }
+  }
+  return Array.from(byItemId.values()).sort((a, b) => b.score - a.score);
+}
+
+function mergeSpotCandidates(
+  candidates: SpotRecommendation[],
+  snapshot: PersonalizationSnapshot | null,
+): SpotRecommendation[] {
+  const bySpotId = new Map<string, SpotRecommendation>();
+  for (const candidate of candidates) {
+    if (!candidate?.spot?.id) continue;
+    const boostedScore = (candidate.score || 0) + getSpotPersonalizationBoost(candidate, snapshot);
+    const next: SpotRecommendation = {
+      ...candidate,
+      score: boostedScore,
+    };
+    const existing = bySpotId.get(candidate.spot.id);
+    if (!existing || next.score > existing.score) {
+      bySpotId.set(candidate.spot.id, next);
+    }
+  }
+  return Array.from(bySpotId.values()).sort((a, b) => b.score - a.score);
+}
+
+function applyMenuDiversity(
+  candidates: MenuRecommendation[],
+  limit: number,
+): MenuRecommendation[] {
+  const selected: MenuRecommendation[] = [];
+  const deferred: MenuRecommendation[] = [];
+  let lastSpotId: string | null = null;
+  let spotStreak = 0;
+  let lastCategory: string | null = null;
+  let categoryStreak = 0;
+
+  for (const recommendation of candidates) {
+    const spotId = recommendation.spotId || "";
+    const category = extractMenuCategory(recommendation) || "uncategorized";
+    const nextSpotStreak = spotId === lastSpotId ? spotStreak + 1 : 1;
+    const nextCategoryStreak = category === lastCategory ? categoryStreak + 1 : 1;
+    const exceedsStreakLimit = nextSpotStreak > 2 || nextCategoryStreak > 3;
+
+    if (exceedsStreakLimit) {
+      deferred.push(recommendation);
+      continue;
+    }
+
+    selected.push(recommendation);
+    lastSpotId = spotId;
+    spotStreak = nextSpotStreak;
+    lastCategory = category;
+    categoryStreak = nextCategoryStreak;
+    if (selected.length >= limit) break;
+  }
+
+  for (const recommendation of deferred) {
+    if (selected.length >= limit) break;
+    if (selected.some((entry) => entry.item.id === recommendation.item.id)) continue;
+    selected.push(recommendation);
+  }
+
+  return selected.slice(0, limit);
+}
+
+function applySpotDiversity(
+  candidates: SpotRecommendation[],
+  limit: number,
+): SpotRecommendation[] {
+  const selected: SpotRecommendation[] = [];
+  const deferred: SpotRecommendation[] = [];
+  let lastCategory: string | null = null;
+  let categoryStreak = 0;
+
+  for (const recommendation of candidates) {
+    const category = extractSpotCategory(recommendation) || "uncategorized";
+    const nextCategoryStreak = category === lastCategory ? categoryStreak + 1 : 1;
+    if (nextCategoryStreak > 2) {
+      deferred.push(recommendation);
+      continue;
+    }
+
+    selected.push(recommendation);
+    lastCategory = category;
+    categoryStreak = nextCategoryStreak;
+    if (selected.length >= limit) break;
+  }
+
+  for (const recommendation of deferred) {
+    if (selected.length >= limit) break;
+    if (selected.some((entry) => entry.spot.id === recommendation.spot.id)) continue;
+    selected.push(recommendation);
+  }
+
+  return selected.slice(0, limit);
+}
+
+function addMenuExplorationSlots(
+  base: MenuRecommendation[],
+  explorationPool: MenuRecommendation[],
+  slots: number,
+): MenuRecommendation[] {
+  if (slots <= 0 || explorationPool.length === 0) return base;
+  const selected = [...base];
+  const usedIds = new Set(selected.map((item) => item.item.id));
+  for (const candidate of shuffleArray(explorationPool)) {
+    if (selected.length >= base.length + slots) break;
+    if (usedIds.has(candidate.item.id)) continue;
+    selected.push({
+      ...candidate,
+      reason: candidate.reason || "Exploration pick",
+    });
+    usedIds.add(candidate.item.id);
+  }
+  return selected;
+}
+
+function addSpotExplorationSlots(
+  base: SpotRecommendation[],
+  explorationPool: SpotRecommendation[],
+  slots: number,
+): SpotRecommendation[] {
+  if (slots <= 0 || explorationPool.length === 0) return base;
+  const selected = [...base];
+  const usedIds = new Set(selected.map((item) => item.spot.id));
+  for (const candidate of shuffleArray(explorationPool)) {
+    if (selected.length >= base.length + slots) break;
+    if (usedIds.has(candidate.spot.id)) continue;
+    selected.push({
+      ...candidate,
+      reason: candidate.reason || "Exploration pick",
+    });
+    usedIds.add(candidate.spot.id);
+  }
+  return selected;
+}
+
+function formatDistanceReason(distanceKm: number): string {
+  if (distanceKm < 1) {
+    return `${Math.max(1, Math.round(distanceKm * 1000))}m away`;
+  }
+  return `${distanceKm.toFixed(1)}km away`;
 }
 
 // ============================================================================
@@ -211,6 +552,7 @@ async function fetchAllMenuItems(): Promise<
       `,
       )
       .eq("is_available", true)
+      .eq("dining_spots.is_visible", true)
       .limit(1000);
 
     if (error) {
@@ -338,24 +680,41 @@ export async function getBudgetFriendlyMenuItems(
       `,
       )
       .eq("is_available", true)
-      .lte("price", 50)
-      .order("price", { ascending: true })
-      .limit(limit);
+      .eq("dining_spots.is_visible", true)
+      .limit(Math.max(limit * 5, 100));
 
     if (error) {
       logger.error("[MenuRecommendations] Error fetching budget items:", error);
       return [];
     }
 
-    const recommendations: MenuRecommendation[] = (data || []).map((item) => ({
-      item,
-      spotName: (item.dining_spots as { name: string })?.name || "Unknown",
-      spotId: (item.dining_spots as { id: string })?.id || item.dining_spot_id,
-      spotImage:
-        (item.dining_spots as { image_url: string | null })?.image_url || null,
-      reason: `₱${item.price} • Great value`,
-      score: calculateMenuScore(item, { priceMatch: true }),
-    }));
+    const recommendations: MenuRecommendation[] = (data || [])
+      .map((item) => {
+        const effectivePrice = getEffectiveMenuItemPrice(item as MenuItemWithPricing);
+        return {
+          item,
+          spotName: (item.dining_spots as { name: string })?.name || "Unknown",
+          spotId: (item.dining_spots as { id: string })?.id || item.dining_spot_id,
+          spotImage:
+            (item.dining_spots as { image_url: string | null })?.image_url || null,
+          reason: effectivePrice > 0 ? `₱${effectivePrice} • Great value` : "Great value",
+          score:
+            calculateMenuScore(item, { priceMatch: true }) +
+            (effectivePrice > 0 ? Math.max(0, 50 - effectivePrice) : 0),
+        } satisfies MenuRecommendation;
+      })
+      .filter((recommendation) => {
+        const effectivePrice = getEffectiveMenuItemPrice(
+          recommendation.item as MenuItemWithPricing,
+        );
+        return effectivePrice > 0 && effectivePrice <= 50;
+      })
+      .sort(
+        (a, b) =>
+          getEffectiveMenuItemPrice(a.item as MenuItemWithPricing) -
+          getEffectiveMenuItemPrice(b.item as MenuItemWithPricing),
+      )
+      .slice(0, limit);
 
     // Deduplicate by item ID
     const uniqueMap = new Map<string, MenuRecommendation>();
@@ -397,6 +756,7 @@ export async function getPopularMenuItems(
       `,
       )
       .eq("is_available", true)
+      .eq("dining_spots.is_visible", true)
       .eq("is_popular", true)
       .limit(limit);
 
@@ -459,6 +819,7 @@ export async function getRandomMenuItems(
       `,
       )
       .eq("is_available", true)
+      .eq("dining_spots.is_visible", true)
       .limit(100); // Fetch more to get variety
 
     if (error) {
@@ -665,11 +1026,19 @@ export async function getPreferenceBasedSpots(
     const filteredSpots = matchedSpots.filter(m => m.matched);
 
     // Score and sort - include matched preference in reason
-    const recommendations = filteredSpots.map(({ spot, matchedPreference, matchedField }) => ({
-      spot,
-      reason: matchedPreference ? `Matches your '${matchedPreference}' interest in ${matchedField}` : "",
-      score: 70 + (spot.average_rating || 0) * 5,
-    }));
+    const recommendations = filteredSpots.map(
+      ({ spot, matchedPreference, matchedField }) => {
+        const rating = spot.average_rating || 0;
+        const reviewBoost = Math.min(18, (spot.total_reviews || 0) * 0.35);
+        return {
+          spot,
+          reason: matchedPreference
+            ? `Matches your '${matchedPreference}' interest in ${matchedField}`
+            : "",
+          score: 70 + rating * 8 + reviewBoost,
+        };
+      },
+    );
 
     // Deduplicate by spot ID
     const uniqueRecommendations = Array.from(
@@ -799,7 +1168,9 @@ export async function getAllForYouSections(
   userId?: string,
 ): Promise<ForYouSection[]> {
   if (!isOnline()) {
-    const cachedSections = await readForYouSectionsCache(userId);
+    const cachedSections = await readForYouSectionsCache(userId, {
+      allowStale: true,
+    });
     if (cachedSections.length > 0) {
       logger.log("[MenuRecommendations] Offline - using cached For You sections");
       return cachedSections;
@@ -809,6 +1180,11 @@ export async function getAllForYouSections(
   const sections: ForYouSection[] = [];
 
   try {
+    const userLocation = getLastKnownUserLocation();
+    const personalizationSnapshot = userId
+      ? await getPersonalizationSnapshot(userId)
+      : null;
+
     // Run independent queries in parallel to reduce first-load latency.
     const [
       preferenceItems,
@@ -817,6 +1193,7 @@ export async function getAllForYouSections(
       budgetItems,
       randomItemsPool,
       randomSpotsPool,
+      visibleSpots,
     ] = await Promise.all([
       userId
         ? getPreferenceBasedMenuItems(userId, 50)
@@ -824,118 +1201,253 @@ export async function getAllForYouSections(
       userId
         ? getPreferenceBasedSpots(userId, 50)
         : Promise.resolve([] as SpotRecommendation[]),
-      getPopularMenuItems(8),
-      getBudgetFriendlyMenuItems(8),
-      getRandomMenuItems(16),
-      getRandomSpots(14),
+      getPopularMenuItems(20),
+      getBudgetFriendlyMenuItems(20),
+      getRandomMenuItems(30),
+      getRandomSpots(30),
+      fetchVisibleSpots(180),
     ]);
 
-    const recommendedMenuFallback = randomItemsPool.slice(0, 9);
-    const discoverMenuPool = randomItemsPool.slice(8, 16);
-    const recommendedSpotsFallback = randomSpotsPool.slice(0, 7);
-    const discoverSpotsPool = randomSpotsPool.slice(7, 14);
+    const mergedBestMatchPool = mergeMenuCandidates(
+      [...preferenceItems, ...popularItems, ...randomItemsPool.slice(0, 18)],
+      personalizationSnapshot,
+    );
+    const bestMatchBase = applyMenuDiversity(mergedBestMatchPool, 10);
+    const bestMatchRecommendations = applyMenuDiversity(
+      addMenuExplorationSlots(bestMatchBase, randomItemsPool, 2),
+      12,
+    );
 
-    // 1. "For You" menu items based on preferences
-    if (userId) {
-      const recommendations =
-        preferenceItems.length > 0 ? preferenceItems : recommendedMenuFallback;
-      if (recommendations.length > 0) {
-        sections.push({
-          type: "menu",
-          data: {
-            title: "Recommended Menu",
-            subtitle: "Menu items you'll love",
-            icon: "sparkles",
-            recommendations,
-          },
-        });
-      }
-    }
+    const budgetCandidates = mergeMenuCandidates(
+      [
+        ...budgetItems,
+        ...preferenceItems.filter(
+          (entry) =>
+            getEffectiveMenuItemPrice(entry.item as MenuItemWithPricing) > 0 &&
+            getEffectiveMenuItemPrice(entry.item as MenuItemWithPricing) <= 80,
+        ),
+        ...randomItemsPool.filter(
+          (entry) =>
+            getEffectiveMenuItemPrice(entry.item as MenuItemWithPricing) > 0 &&
+            getEffectiveMenuItemPrice(entry.item as MenuItemWithPricing) <= 80,
+        ),
+      ],
+      personalizationSnapshot,
+    );
+    const budgetRecommendations = applyMenuDiversity(
+      addMenuExplorationSlots(
+        applyMenuDiversity(budgetCandidates, 11),
+        budgetItems,
+        1,
+      ),
+      12,
+    );
 
-    // 2. Stores matching preferences
-    if (userId) {
-      const recommendations =
-        preferenceSpots.length > 0 ? preferenceSpots : recommendedSpotsFallback;
-      if (recommendations.length > 0) {
-        sections.push({
-          type: "spot",
-          data: {
-            title: "Recommended Spots",
-            subtitle: "Stores matching your taste",
-            icon: "restaurant",
-            recommendations,
-          },
-        });
-      }
-    }
+    const quickPickupFromDistance = userLocation
+      ? visibleSpots
+          .map((spot) => {
+            const hasCoords =
+              Number.isFinite(spot.latitude) && Number.isFinite(spot.longitude);
+            if (!hasCoords) return null;
+            const distanceKm = calculateDistance(
+              userLocation.latitude,
+              userLocation.longitude,
+              Number(spot.latitude),
+              Number(spot.longitude),
+            );
+            if (!Number.isFinite(distanceKm) || distanceKm > 3.5) return null;
 
-    // 3. Popular menu items
-    if (popularItems.length > 0) {
+            const rating = spot.average_rating || 0;
+            const score =
+              Math.max(0, 140 - distanceKm * 22) +
+              rating * 8 +
+              Math.min(15, (spot.total_reviews || 0) * 0.3);
+
+            return {
+              spot,
+              reason: `Quick pickup • ${formatDistanceReason(distanceKm)}`,
+              score,
+            } satisfies SpotRecommendation;
+          })
+          .filter(Boolean) as SpotRecommendation[]
+      : [];
+
+    const quickPickupCandidates = mergeSpotCandidates(
+      quickPickupFromDistance.length > 0
+        ? [...quickPickupFromDistance, ...preferenceSpots.slice(0, 18)]
+        : [...preferenceSpots, ...randomSpotsPool],
+      personalizationSnapshot,
+    );
+    const quickPickupRecommendations = applySpotDiversity(
+      addSpotExplorationSlots(
+        applySpotDiversity(quickPickupCandidates, 9),
+        randomSpotsPool,
+        1,
+      ),
+      10,
+    );
+
+    const nowMs = Date.now();
+    const newNearCandidates = visibleSpots
+      .map((spot) => {
+        const createdAtMs = Date.parse(spot.created_at || "");
+        if (!Number.isFinite(createdAtMs)) return null;
+
+        const ageDays = Math.max(0, (nowMs - createdAtMs) / (24 * 60 * 60 * 1000));
+        if (ageDays > 45) return null;
+
+        const hasCoords =
+          userLocation &&
+          Number.isFinite(spot.latitude) &&
+          Number.isFinite(spot.longitude);
+        const distanceKm = hasCoords
+          ? calculateDistance(
+              userLocation.latitude,
+              userLocation.longitude,
+              Number(spot.latitude),
+              Number(spot.longitude),
+            )
+          : null;
+
+        if (distanceKm !== null && distanceKm > 4.5) {
+          return null;
+        }
+
+        const freshnessScore = Math.max(0, 120 - ageDays * 2.2);
+        const distanceScore = distanceKm === null ? 0 : Math.max(0, 35 - distanceKm * 9);
+        const ratingScore = (spot.average_rating || 0) * 6;
+        const score =
+          freshnessScore +
+          distanceScore +
+          ratingScore +
+          Math.min(10, (spot.total_reviews || 0) * 0.25);
+
+        const reason =
+          distanceKm === null
+            ? ageDays <= 7
+              ? "New this week"
+              : "Recently added"
+            : `New nearby • ${formatDistanceReason(distanceKm)}`;
+
+        return {
+          spot,
+          reason,
+          score,
+        } satisfies SpotRecommendation;
+      })
+      .filter(Boolean)
+      .map((entry) => entry as SpotRecommendation)
+      .sort((a, b) => b.score - a.score);
+
+    const newNearPool =
+      newNearCandidates.length > 0 ? newNearCandidates : randomSpotsPool.slice(0, 20);
+    const newNearRecommendations = applySpotDiversity(
+      addSpotExplorationSlots(
+        applySpotDiversity(
+          mergeSpotCandidates(newNearPool, personalizationSnapshot),
+          9,
+        ),
+        randomSpotsPool,
+        1,
+      ),
+      10,
+    );
+
+    if (bestMatchRecommendations.length > 0) {
       sections.push({
         type: "menu",
         data: {
-          title: "Popular Picks",
-          subtitle: "Crowd favorites",
-          icon: "flame",
-          recommendations: popularItems,
+          title: "Best Match",
+          subtitle: "Personalized from views, saves, and orders",
+          icon: "sparkles",
+          recommendations: bestMatchRecommendations,
         },
       });
     }
 
-    // 4. Budget-Friendly menus
-    if (budgetItems.length > 0) {
-      sections.push({
-        type: "menu",
-        data: {
-          title: "Budget-Friendly",
-          subtitle: "Under ₱50",
-          icon: "wallet",
-          recommendations: budgetItems,
-        },
-      });
-    }
-
-    // 5. Discover random stores
-    const randomSpots = discoverSpotsPool.length
-      ? discoverSpotsPool
-      : randomSpotsPool.slice(0, 7);
-    if (randomSpots.length > 0) {
+    if (quickPickupRecommendations.length > 0) {
       sections.push({
         type: "spot",
         data: {
-          title: "Discover Stores",
-          subtitle: "Explore new places",
-          icon: "compass",
-          recommendations: randomSpots,
+          title: "Quick Pickup",
+          subtitle: "Closest high-signal pickup options",
+          icon: "location",
+          recommendations: quickPickupRecommendations,
         },
       });
     }
 
-    // 6. Discover random menu items
-    const randomItems = discoverMenuPool.length
-      ? discoverMenuPool
-      : randomItemsPool.slice(0, 8);
-    if (randomItems.length > 0) {
+    if (budgetRecommendations.length > 0) {
       sections.push({
         type: "menu",
         data: {
-          title: "Try Something New",
-          subtitle: "Random picks for you",
-          icon: "shuffle",
-          recommendations: randomItems,
+          title: "Budget Picks",
+          subtitle: "Value-first choices tuned to your taste",
+          icon: "wallet",
+          recommendations: budgetRecommendations,
         },
       });
     }
 
-    await writeForYouSectionsCache(userId, sections);
-    return sections;
+    if (newNearRecommendations.length > 0) {
+      sections.push({
+        type: "spot",
+        data: {
+          title: "New Near You",
+          subtitle: "Fresh spots with controlled exploration",
+          icon: "compass",
+          recommendations: newNearRecommendations,
+        },
+      });
+    }
+
+    const normalizedSections = normalizeForYouSections(sections);
+    if (normalizedSections.length > 0) {
+      await writeForYouSectionsCache(userId, normalizedSections);
+      return normalizedSections;
+    }
+
+    // Fall back to previously persisted sections if this run produced nothing usable.
+    const cachedSections = await readForYouSectionsCache(userId, {
+      allowStale: true,
+    });
+    return cachedSections.length > 0 ? cachedSections : [];
   } catch (error) {
     logger.error(
       "[MenuRecommendations] Error getting all for you sections:",
       error instanceof Error ? error.message : JSON.stringify(error) || error,
       { stack: error instanceof Error ? error.stack : undefined },
     );
-    const cachedSections = await readForYouSectionsCache(userId);
+    const cachedSections = await readForYouSectionsCache(userId, {
+      allowStale: true,
+    });
     return cachedSections.length > 0 ? cachedSections : [];
+  }
+}
+
+async function fetchVisibleSpots(limit: number = 150): Promise<DiningSpot[]> {
+  const cacheKey = `visible_spots_${limit}`;
+  const cached = getCachedQueryResult<DiningSpot[]>(cacheKey);
+  if (cached) return cached;
+
+  try {
+    const { data, error } = await supabase
+      .from("dining_spots")
+      .select("*")
+      .eq("is_visible", true)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+
+    if (error) {
+      logger.error("[MenuRecommendations] Error fetching visible spots:", error);
+      return [];
+    }
+
+    const spots = (data || []) as DiningSpot[];
+    setCachedQueryResult(cacheKey, spots);
+    return spots;
+  } catch (error) {
+    logger.error("[MenuRecommendations] Exception fetching visible spots:", error);
+    return [];
   }
 }

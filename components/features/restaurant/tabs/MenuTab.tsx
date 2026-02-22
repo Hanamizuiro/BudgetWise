@@ -9,13 +9,13 @@ import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { AnimatedCard } from "@/components/ui/motion";
 import { useDomainRealtime } from "@/hooks/useDomainRealtime";
 import {
+  getMenuVariantsForItems,
   getRestaurantMenuOffline,
   MenuCategoryWithItems,
   MenuItem,
   MenuItemVariant,
 } from "@/services/menuService";
 import { createPickupOrder } from "@/services/pickupOrderService";
-import { supabase } from "@/services/supabase";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { menuItemLabel } from "@/utils/accessibility";
 import { logger } from "@/utils/logger";
@@ -218,40 +218,23 @@ export default function MenuTab({
           if (itemsWithVariants.length > 0) {
             try {
               const itemIds = itemsWithVariants.map((item) => item.id);
-              const { data: allVariants, error } = await supabase
-                .from("menu_item_variants")
-                .select("*")
-                .in("menu_item_id", itemIds)
-                .order("sort_order", { ascending: true });
-
-              if (error) throw error;
+              const variantsByItemId = await getMenuVariantsForItems(
+                restaurantId,
+                itemIds,
+              );
 
               if (!isMountedRef.current) {
                 return;
               }
 
               // Group variants by menu_item_id
-              if (allVariants) {
-                for (const variant of allVariants) {
-                  if (!variantsMap[variant.menu_item_id]) {
-                    variantsMap[variant.menu_item_id] = [];
-                  }
-                  variantsMap[variant.menu_item_id].push(variant);
-
-                  // Set default selections
-                  if (variant.is_default) {
-                    defaultSelectionsMap[variant.menu_item_id] = variant.id;
-                  }
-                }
-
-                // If no default was set, use first variant
-                for (const itemId in variantsMap) {
-                  if (
-                    !defaultSelectionsMap[itemId] &&
-                    variantsMap[itemId].length > 0
-                  ) {
-                    defaultSelectionsMap[itemId] = variantsMap[itemId][0].id;
-                  }
+              for (const [itemId, variants] of Object.entries(variantsByItemId)) {
+                variantsMap[itemId] = variants;
+                const defaultVariant = variants.find((variant) => variant.is_default);
+                if (defaultVariant) {
+                  defaultSelectionsMap[itemId] = defaultVariant.id;
+                } else if (variants.length > 0) {
+                  defaultSelectionsMap[itemId] = variants[0].id;
                 }
               }
             } catch (error) {
@@ -567,8 +550,8 @@ export default function MenuTab({
       }
 
       showPickupAlert(
-        "Pickup Submitted",
-        "Your pickup order was sent to the store.",
+        result.orderId ? "Pickup Submitted" : "Pickup Saved Offline",
+        result.message || "Your pickup order was sent to the store.",
       );
       setPickupModalVisible(false);
       setKioskStep(1);

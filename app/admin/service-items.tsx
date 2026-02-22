@@ -177,9 +177,16 @@ export default function ServiceItemsScreen() {
           (i) => i.category === editingSection,
         );
         for (const item of itemsInSection) {
-          await updateServiceItem(item.id, {
+          const result = await updateServiceItem(item.id, {
             category: sectionForm.name.trim(),
           });
+          if (result.queued) {
+            Alert.alert(
+              "Saved Offline",
+              result.message || "Changes will sync once online.",
+            );
+            break;
+          }
         }
         closeSectionModal();
         fetchItems();
@@ -213,7 +220,14 @@ export default function ServiceItemsScreen() {
           onPress: async () => {
             try {
               for (const item of itemsInSection) {
-                await deleteServiceItem(item.id);
+                const result = await deleteServiceItem(item.id);
+                if (result.queued) {
+                  Alert.alert(
+                    "Saved Offline",
+                    result.message || "Changes will sync once online.",
+                  );
+                  break;
+                }
               }
               fetchItems();
             } catch (error) {
@@ -272,9 +286,21 @@ export default function ServiceItemsScreen() {
       };
 
       if (editingItem) {
-        await updateServiceItem(editingItem.id, itemData);
+        const result = await updateServiceItem(editingItem.id, itemData);
+        if (result.queued) {
+          Alert.alert(
+            "Saved Offline",
+            result.message || "Changes will sync once online.",
+          );
+        }
       } else {
-        await createServiceItem(itemData);
+        const result = await createServiceItem(itemData);
+        if (result.queued) {
+          Alert.alert(
+            "Saved Offline",
+            result.message || "Changes will sync once online.",
+          );
+        }
       }
 
       closeItemModal();
@@ -298,7 +324,13 @@ export default function ServiceItemsScreen() {
           style: "destructive",
           onPress: async () => {
             try {
-              await deleteServiceItem(item.id);
+              const result = await deleteServiceItem(item.id);
+              if (result.queued) {
+                Alert.alert(
+                  "Saved Offline",
+                  result.message || "Changes will sync once online.",
+                );
+              }
               fetchItems();
             } catch (error) {
               logger.error("[ServiceItems] Error deleting item:", error);
@@ -312,7 +344,15 @@ export default function ServiceItemsScreen() {
 
   const toggleAvailability = async (item: ServiceItem) => {
     try {
-      await updateServiceItem(item.id, { is_available: !item.is_available });
+      const result = await updateServiceItem(item.id, {
+        is_available: !item.is_available,
+      });
+      if (result.queued) {
+        Alert.alert(
+          "Saved Offline",
+          result.message || "Changes will sync once online.",
+        );
+      }
       setItems((prev) =>
         prev.map((i) =>
           i.id === item.id ? { ...i, is_available: !i.is_available } : i,

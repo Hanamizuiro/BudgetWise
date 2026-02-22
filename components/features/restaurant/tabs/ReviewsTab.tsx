@@ -1,5 +1,4 @@
 import EmptyState from "@/components/common/EmptyState";
-import FeatureSyncBadge from "@/components/features/offline/FeatureSyncBadge";
 import { ReviewsTabSkeleton } from "@/components/features/restaurant/tabs/TabSkeletons";
 import OptimizedImage from "@/components/common/OptimizedImage";
 import ReportModal from "@/components/common/ReportModal";
@@ -64,13 +63,17 @@ export default function ReviewsTab({
 
   const palette = useMemo(
     () => ({
-      canvas: theme.isDark ? "#0E1116" : "#FAFAFA",
-      cardSurface: theme.isDark ? "#171B22" : theme.colors.surface,
-      cardBorder: theme.isDark ? "#2A313C" : theme.colors.border,
-      subtleSurface: theme.isDark ? "#1E242D" : "#F3F4F6",
-      photoPlaceholder: theme.isDark ? "#222833" : "#F0F0F0",
+      canvas: theme.colors.surface,
+      cardSurface: theme.colors.surfaceVariant,
+      cardBorder: theme.colors.border,
+      subtleSurface: theme.colors.surfaceVariant,
+      photoPlaceholder: theme.colors.surfaceVariant,
     }),
-    [theme.isDark, theme.colors.surface, theme.colors.border],
+    [
+      theme.colors.surface,
+      theme.colors.surfaceVariant,
+      theme.colors.border,
+    ],
   );
 
   const fetchReviews = useCallback(async () => {
@@ -159,7 +162,10 @@ export default function ReviewsTab({
           style: "destructive",
           onPress: async () => {
             try {
-              await deleteReview(reviewId);
+              const result = await deleteReview(reviewId);
+              if (!result.success) {
+                throw new Error(result.error || "Delete failed");
+              }
               haptics.success();
               showAlert({
                 title: "Review Deleted",
@@ -419,13 +425,6 @@ export default function ReviewsTab({
 
   const renderHeader = () => (
     <>
-      <View style={styles.statusBadgeWrap}>
-        <FeatureSyncBadge
-          label="Reviews"
-          trackedOperations={["CREATE_REVIEW", "UPDATE_REVIEW", "DELETE_REVIEW"]}
-        />
-      </View>
-
       {user && !userReview && reviews.length > 0 && (
         <SimplePressable
           style={[
@@ -570,9 +569,6 @@ const styles = StyleSheet.create({
   container: {
     padding: 16,
     paddingBottom: 120,
-  },
-  statusBadgeWrap: {
-    marginBottom: 12,
   },
   loadingContainer: {
     paddingVertical: 8,

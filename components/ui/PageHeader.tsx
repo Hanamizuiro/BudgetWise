@@ -13,6 +13,7 @@ interface PageHeaderProps {
   showBackButton?: boolean;
   rightElement?: React.ReactNode;
   containerStyle?: ViewStyle;
+  align?: "left" | "center";
 }
 
 /**
@@ -26,10 +27,12 @@ export function PageHeader({
   showBackButton = true,
   rightElement,
   containerStyle,
+  align = "left",
 }: PageHeaderProps) {
   const { theme } = useTheme();
   const router = useRouter();
   const colors = theme.colors;
+  const isCentered = align === "center";
 
   return (
     <View
@@ -57,11 +60,16 @@ export function PageHeader({
         ) : null}
       </View>
 
-      <View style={styles.headerContent}>
+      <View
+        style={[
+          styles.headerContent,
+          isCentered ? styles.headerContentCentered : null,
+        ]}
+      >
         <ThemedText
           variant="h3"
           weight="bold"
-          style={styles.headerTitle}
+          style={[styles.headerTitle, isCentered ? styles.headerTitleCentered : null]}
           numberOfLines={1}
         >
           {title}
@@ -69,7 +77,10 @@ export function PageHeader({
         {subtitle ? (
           <ThemedText
             variant="caption"
-            style={styles.headerSubtitle}
+            style={[
+              styles.headerSubtitle,
+              isCentered ? styles.headerSubtitleCentered : null,
+            ]}
             color="secondary"
             numberOfLines={1}
           >
@@ -108,12 +119,21 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 2,
   },
+  headerContentCentered: {
+    alignItems: "center",
+  },
   headerTitle: {
     width: "100%",
     textAlign: "left",
   },
+  headerTitleCentered: {
+    textAlign: "center",
+  },
   headerSubtitle: {
     width: "100%",
+  },
+  headerSubtitleCentered: {
+    textAlign: "center",
   },
   rightContainer: {
     width: 40,

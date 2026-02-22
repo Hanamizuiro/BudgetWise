@@ -139,6 +139,8 @@ export default function OwnerDashboardScreen() {
 
   const canManageOwnerSettings =
     !isAdminMode && isRestaurantOwnedByCurrentUser(selectedRestaurant);
+  const canManageStallOperations =
+    !isAdminMode && !!getRestaurantId(selectedRestaurant);
 
   const loadRestaurantDetails = useCallback(
     async (restaurant: RestaurantData) => {
@@ -390,10 +392,10 @@ export default function OwnerDashboardScreen() {
   }, [loadRestaurants]);
 
   const handleToggleVisibility = async () => {
-    if (!canManageOwnerSettings) {
+    if (!canManageStallOperations) {
       haptics.warning();
       showToast({
-        message: "Only the store owner can change visibility settings",
+        message: "Only owners or collaborators can change visibility settings",
         type: "warning",
       });
       return;
@@ -1563,7 +1565,7 @@ export default function OwnerDashboardScreen() {
         ) : null}
 
         {/* Visibility Toggle - Owner Only */}
-        {canManageOwnerSettings ? (
+        {canManageStallOperations ? (
           <View style={[styles.card, { backgroundColor: colors.surface }]}>
             <ThemedText
               variant="body"
@@ -1886,7 +1888,7 @@ export default function OwnerDashboardScreen() {
             </ThemedText>
           </SimplePressable>
 
-          {canManageOwnerSettings ? (
+          {canManageStallOperations ? (
             <SimplePressable
               style={[styles.actionCard, { backgroundColor: colors.surface }]}
               onPress={() => safePush("/(owner)/edit-restaurant")}

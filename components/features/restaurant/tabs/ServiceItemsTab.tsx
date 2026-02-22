@@ -334,6 +334,9 @@ export default function ServiceItemsTab({
       }
 
       if (result.success) {
+        if (result.queued) {
+          Alert.alert("Saved Offline", result.message || "Changes will sync once online.");
+        }
         closeModal();
         void loadItems();
       } else {
@@ -359,6 +362,9 @@ export default function ServiceItemsTab({
           onPress: async () => {
             const result = await deleteServiceItem(item.id);
             if (result.success) {
+              if (result.queued) {
+                Alert.alert("Saved Offline", result.message || "Changes will sync once online.");
+              }
               void loadItems();
             } else {
               Alert.alert("Error", result.error || "Failed to delete item");
@@ -374,6 +380,9 @@ export default function ServiceItemsTab({
       is_available: !item.is_available,
     });
     if (result.success) {
+      if (result.queued) {
+        Alert.alert("Saved Offline", result.message || "Changes will sync once online.");
+      }
       void loadItems();
     }
   };

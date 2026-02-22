@@ -372,6 +372,7 @@ export default function ReviewModerationScreen() {
       <PageHeader
         title="Review Moderation"
         subtitle="Manage all reviews"
+        align="center"
         containerStyle={{
           borderBottomColor: theme.colors.border,
           paddingHorizontal: 16,

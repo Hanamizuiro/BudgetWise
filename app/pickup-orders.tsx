@@ -1,5 +1,4 @@
 import { SimplePressable } from "@/components/ui/ThemedPressable";
-import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
 import { useAuth } from "@/contexts/AuthContext";
 import { useDomainRealtime } from "@/hooks/useDomainRealtime";
 import {
@@ -127,9 +126,6 @@ export default function PickupOrdersScreen() {
         </SimplePressable>
         <Text style={[styles.headerTitle, { color: colors.text }]}>My Pickup Orders</Text>
         <View style={{ width: 24 }} />
-      </View>
-      <View style={styles.syncStatusRow}>
-        <DomainSyncStatus domain="orders" />
       </View>
 
       <ScrollView
@@ -269,10 +265,6 @@ const createStyles = (theme: ReturnType<typeof useTheme>["theme"]) =>
       borderBottomWidth: 1,
     },
     headerTitle: { fontSize: 18, fontWeight: "800" },
-    syncStatusRow: {
-      paddingHorizontal: 16,
-      paddingTop: 8,
-    },
     content: { padding: 16, paddingBottom: 24 },
     loadingWrap: {
       flex: 1,

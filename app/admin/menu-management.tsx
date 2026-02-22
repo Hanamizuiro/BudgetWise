@@ -101,7 +101,7 @@ const styles = StyleSheet.create({
   headerTitleWrap: {
     flex: 1,
     minWidth: 0,
-    alignItems: "flex-start",
+    alignItems: "center",
     justifyContent: "center",
     marginHorizontal: 8,
     gap: 2,
@@ -110,10 +110,12 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: "800",
     lineHeight: 28,
+    textAlign: "center",
   },
   headerSubtitle: {
     fontSize: 14,
     lineHeight: 18,
+    textAlign: "center",
   },
   scrollView: { flex: 1 },
   section: { padding: 20 },
@@ -994,14 +996,15 @@ export default function MenuManagementScreen() {
   const loadRestaurants = useCallback(async () => {
     setLoadError(null);
     try {
-      // Pass ownerOnly flag to only show owner's restaurants (not all for admins)
-      const spots = await getOwnedRestaurants(isOwnerOnly);
+      // In owner mode include accepted collaborator stalls as manageable.
+      // In admin mode keep existing admin/owner behavior.
+      const spots = await getOwnedRestaurants(isOwnerOnly, isOwnerOnly);
       setRestaurants(spots);
 
       if (spots.length === 0) {
         if (isOwnerOnly) {
           setLoadError(
-            "No restaurants found. You need to own a restaurant to manage its menu.",
+            "No restaurants found. You need to own or be a collaborator of a restaurant to manage its menu.",
           );
         } else {
           setLoadError(

@@ -162,6 +162,7 @@ export default function OfflineQueueInspectorScreen() {
       <PageHeader
         title="Offline Queue Inspector"
         subtitle="Outbox health, conflict policy, and retry controls"
+        align="center"
       />
 
       <ScrollView

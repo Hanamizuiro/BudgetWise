@@ -6,9 +6,12 @@
  */
 
 import { logger } from "@/utils/logger";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
+import { isOnline } from "./networkDetector";
+import { syncQueue } from "./offlineCache";
 import { supabase } from "./supabase";
 
 // ============================================================================
@@ -30,6 +33,10 @@ export interface NotificationPreferences {
   newRestaurantAlerts: boolean;
   promotionAlerts: boolean;
   reviewReplies: boolean;
+  orderStatusAlerts: boolean;
+  allowLowPriority: boolean;
+  allowMediumPriority: boolean;
+  allowHighPriority: boolean;
   digestMode: "instant" | "daily" | "weekly";
   quietHoursStart: string | null; // Time format: "HH:MM:SS"
   quietHoursEnd: string | null;
@@ -41,7 +48,10 @@ export type NotificationType =
   | "new_restaurant"
   | "favorite_spot_update"
   | "promotion"
-  | "review_reply";
+  | "review_reply"
+  | "order_status";
+
+export type NotificationPriority = "critical" | "high" | "normal" | "low";
 
 export interface UserNotification {
   id: string;
@@ -59,6 +69,14 @@ export interface UserNotification {
   readAt: string | null;
   pushSent: boolean;
   pushSentAt: string | null;
+  eventKey?: string;
+  collapseKey?: string;
+  deepLink?: string;
+  imageUrl?: string;
+  templateKey?: string;
+  templateParams?: Record<string, any>;
+  experimentVariant?: string;
+  priority: NotificationPriority;
   createdAt: string;
   metadata?: Record<string, any>;
 }
@@ -80,9 +98,23 @@ type RawNotificationRow = {
   read_at: string | null;
   push_sent: boolean;
   push_sent_at: string | null;
+  event_key?: string | null;
+  collapse_key?: string | null;
+  deep_link?: string | null;
+  image_url?: string | null;
+  template_key?: string | null;
+  template_params?: Record<string, any> | null;
+  experiment_variant?: string | null;
+  priority?: string | null;
   created_at: string;
   metadata?: Record<string, any> | null;
 };
+
+const NOTIFICATIONS_CACHE_PREFIX = "@budgetwise_cache_notifications_";
+
+function buildNotificationsCacheKey(userId: string): string {
+  return `${NOTIFICATIONS_CACHE_PREFIX}${userId}`;
+}
 
 // ============================================================================
 // Configuration
@@ -185,6 +217,22 @@ export async function registerForPushNotifications(): Promise<PushToken | null> 
         lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
         sound: "default",
       });
+
+      await Notifications.setNotificationChannelAsync("order-updates", {
+        name: "Order Updates",
+        description: "Critical updates for pickup orders",
+        importance: Notifications.AndroidImportance.HIGH,
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+        vibrationPattern: [0, 300, 150, 300],
+        sound: "default",
+      });
+
+      await Notifications.setNotificationChannelAsync("low-priority", {
+        name: "Low Priority",
+        description: "Promotional and non-urgent notifications",
+        importance: Notifications.AndroidImportance.DEFAULT,
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
+      });
     }
 
     return { token, platform };
@@ -282,6 +330,10 @@ const DEFAULT_PREFERENCES: NotificationPreferences = {
   newRestaurantAlerts: true,
   promotionAlerts: true,
   reviewReplies: true,
+  orderStatusAlerts: true,
+  allowLowPriority: true,
+  allowMediumPriority: true,
+  allowHighPriority: true,
   digestMode: "instant",
   quietHoursStart: null,
   quietHoursEnd: null,
@@ -314,6 +366,10 @@ export async function getNotificationPreferences(
       newRestaurantAlerts: data.new_restaurant_alerts ?? true,
       promotionAlerts: data.promotion_alerts ?? true,
       reviewReplies: data.review_replies ?? true,
+      orderStatusAlerts: data.order_status_alerts ?? true,
+      allowLowPriority: data.allow_low_priority ?? true,
+      allowMediumPriority: data.allow_medium_priority ?? true,
+      allowHighPriority: data.allow_high_priority ?? true,
       digestMode:
         data.digest_mode === "daily" || data.digest_mode === "weekly"
           ? data.digest_mode
@@ -335,29 +391,64 @@ export async function updateNotificationPreferences(
   preferences: Partial<NotificationPreferences>,
 ): Promise<boolean> {
   try {
+    const payload: Record<string, unknown> = {
+      user_id: userId,
+      updated_at: new Date().toISOString(),
+    };
+    if (preferences.priceChangeAlerts !== undefined) {
+      payload.price_change_alerts = preferences.priceChangeAlerts;
+    }
+    if (preferences.priceDropAlerts !== undefined) {
+      payload.price_drop_alerts = preferences.priceDropAlerts;
+    }
+    if (preferences.priceDropOnly !== undefined) {
+      payload.price_drop_only = preferences.priceDropOnly;
+    }
+    if (preferences.minPriceChangePercent !== undefined) {
+      payload.min_price_change_percent = preferences.minPriceChangePercent;
+    }
+    if (preferences.favoriteSpotAlerts !== undefined) {
+      payload.favorite_spot_alerts = preferences.favoriteSpotAlerts;
+    }
+    if (preferences.newMenuAlerts !== undefined) {
+      payload.new_menu_alerts = preferences.newMenuAlerts;
+    }
+    if (preferences.newRestaurantAlerts !== undefined) {
+      payload.new_restaurant_alerts = preferences.newRestaurantAlerts;
+    }
+    if (preferences.promotionAlerts !== undefined) {
+      payload.promotion_alerts = preferences.promotionAlerts;
+    }
+    if (preferences.reviewReplies !== undefined) {
+      payload.review_replies = preferences.reviewReplies;
+    }
+    if (preferences.orderStatusAlerts !== undefined) {
+      payload.order_status_alerts = preferences.orderStatusAlerts;
+    }
+    if (preferences.allowLowPriority !== undefined) {
+      payload.allow_low_priority = preferences.allowLowPriority;
+    }
+    if (preferences.allowMediumPriority !== undefined) {
+      payload.allow_medium_priority = preferences.allowMediumPriority;
+    }
+    if (preferences.allowHighPriority !== undefined) {
+      payload.allow_high_priority = preferences.allowHighPriority;
+    }
+    if (preferences.digestMode !== undefined) {
+      payload.digest_mode = preferences.digestMode;
+    }
+    if (preferences.quietHoursStart !== undefined) {
+      payload.quiet_hours_start = preferences.quietHoursStart;
+    }
+    if (preferences.quietHoursEnd !== undefined) {
+      payload.quiet_hours_end = preferences.quietHoursEnd;
+    }
+
     const { error } = await supabase
       .from("user_notification_preferences")
-      .upsert(
-        {
-          user_id: userId,
-          price_change_alerts: preferences.priceChangeAlerts,
-          price_drop_alerts: preferences.priceDropAlerts,
-          price_drop_only: preferences.priceDropOnly,
-          min_price_change_percent: preferences.minPriceChangePercent,
-          favorite_spot_alerts: preferences.favoriteSpotAlerts,
-          new_menu_alerts: preferences.newMenuAlerts,
-          new_restaurant_alerts: preferences.newRestaurantAlerts,
-          promotion_alerts: preferences.promotionAlerts,
-          review_replies: preferences.reviewReplies,
-          digest_mode: preferences.digestMode,
-          quiet_hours_start: preferences.quietHoursStart,
-          quiet_hours_end: preferences.quietHoursEnd,
-          updated_at: new Date().toISOString(),
-        },
-        {
-          onConflict: "user_id",
-        },
-      );
+      .upsert(payload, {
+        onConflict: "user_id",
+      });
 
     if (error) {
       logger.error("[Notifications] Failed to update preferences:", error);
@@ -402,7 +493,8 @@ const normalizeNotificationType = (
     candidate === "new_restaurant" ||
     candidate === "favorite_spot_update" ||
     candidate === "promotion" ||
-    candidate === "review_reply"
+    candidate === "review_reply" ||
+    candidate === "order_status"
   ) {
     return candidate;
   }
@@ -459,10 +551,63 @@ const shouldIncludeNotification = (
       return preferences.promotionAlerts;
     case "review_reply":
       return preferences.reviewReplies;
+    case "order_status":
+      return preferences.orderStatusAlerts;
     default:
       return preferences.favoriteSpotAlerts;
   }
 };
+
+async function readCachedUserNotifications(
+  userId: string,
+): Promise<UserNotification[]> {
+  try {
+    const raw = await AsyncStorage.getItem(buildNotificationsCacheKey(userId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as UserNotification[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (error) {
+    logger.error("[Notifications] Failed reading notifications cache:", error);
+    return [];
+  }
+}
+
+async function writeCachedUserNotifications(
+  userId: string,
+  data: UserNotification[],
+): Promise<void> {
+  try {
+    await AsyncStorage.setItem(
+      buildNotificationsCacheKey(userId),
+      JSON.stringify(data),
+    );
+  } catch (error) {
+    logger.error("[Notifications] Failed writing notifications cache:", error);
+  }
+}
+
+const toNotificationPriority = (value: unknown): NotificationPriority => {
+  const normalized = typeof value === "string" ? value.toLowerCase() : "";
+  if (
+    normalized === "critical" ||
+    normalized === "high" ||
+    normalized === "normal" ||
+    normalized === "low"
+  ) {
+    return normalized;
+  }
+  return "normal";
+};
+
+function passesPriorityPreference(
+  notification: UserNotification,
+  preferences: NotificationPreferences,
+): boolean {
+  if (notification.priority === "critical") return true;
+  if (notification.priority === "high") return preferences.allowHighPriority;
+  if (notification.priority === "low") return preferences.allowLowPriority;
+  return preferences.allowMediumPriority;
+}
 
 /**
  * Get unread notifications for the user
@@ -471,9 +616,14 @@ export async function getUserNotifications(
   userId: string,
   limit: number = 50,
 ): Promise<UserNotification[]> {
+  if (!isOnline()) {
+    const cached = await readCachedUserNotifications(userId);
+    return cached.slice(0, Math.max(1, limit));
+  }
+
   // Skip if we already know the table doesn't exist
   if (notificationsTableChecked && !notificationsTableExists) {
-    return [];
+    return await readCachedUserNotifications(userId);
   }
 
   try {
@@ -499,6 +649,14 @@ export async function getUserNotifications(
         read_at,
         push_sent,
         push_sent_at,
+        event_key,
+        collapse_key,
+        deep_link,
+        image_url,
+        template_key,
+        template_params,
+        experiment_variant,
+        priority,
         created_at,
         metadata
       `,
@@ -521,7 +679,7 @@ export async function getUserNotifications(
         "[Notifications] Failed to fetch price notifications:",
         error,
       );
-      return [];
+      return await readCachedUserNotifications(userId);
     }
 
     notificationsTableChecked = true;
@@ -555,17 +713,46 @@ export async function getUserNotifications(
         readAt: n.read_at,
         pushSent: n.push_sent,
         pushSentAt: n.push_sent_at,
+        eventKey: n.event_key || undefined,
+        collapseKey: n.collapse_key || undefined,
+        deepLink:
+          n.deep_link ||
+          (typeof n.metadata?.deepLink === "string"
+            ? n.metadata.deepLink
+            : undefined),
+        imageUrl: n.image_url || undefined,
+        templateKey: n.template_key || undefined,
+        templateParams: (n.template_params || undefined) as
+          | Record<string, any>
+          | undefined,
+        experimentVariant: n.experiment_variant || undefined,
+        priority: toNotificationPriority(n.priority ?? n.metadata?.priority),
         createdAt: n.created_at,
         metadata: (n.metadata || undefined) as Record<string, any> | undefined,
       } as UserNotification;
     });
 
     const byPreferences = normalized.filter((item) =>
-      shouldIncludeNotification(item, preferences),
+      shouldIncludeNotification(item, preferences) &&
+      passesPriorityPreference(item, preferences),
+    );
+
+    const dedupedByEvent = new Map<string, UserNotification>();
+    for (const item of byPreferences) {
+      const dedupeKey =
+        item.eventKey ||
+        `${item.notificationType}:${item.restaurantId}:${item.menuItemId || ""}:${item.createdAt}`;
+      if (!dedupedByEvent.has(dedupeKey)) {
+        dedupedByEvent.set(dedupeKey, item);
+      }
+    }
+    const preferenceFiltered = Array.from(dedupedByEvent.values()).sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );
 
     if (preferences.digestMode === "instant") {
-      return byPreferences;
+      await writeCachedUserNotifications(userId, preferenceFiltered);
+      return preferenceFiltered;
     }
 
     // Digest mode reduces notification churn in-app by keeping only the latest
@@ -575,7 +762,7 @@ export async function getUserNotifications(
         ? 7 * 24 * 60 * 60 * 1000
         : 24 * 60 * 60 * 1000;
     const digestThreshold = Date.now() - digestWindowMs;
-    const recent = byPreferences.filter((item) => {
+    const recent = preferenceFiltered.filter((item) => {
       const timestamp = new Date(item.createdAt).getTime();
       return Number.isFinite(timestamp) && timestamp >= digestThreshold;
     });
@@ -588,14 +775,16 @@ export async function getUserNotifications(
       }
     }
 
-    return Array.from(dedupedMap.values()).sort((a, b) => {
+    const digested = Array.from(dedupedMap.values()).sort((a, b) => {
       return (
         new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
       );
     });
+    await writeCachedUserNotifications(userId, digested);
+    return digested;
   } catch (error) {
     logger.error("[Notifications] Error fetching notifications:", error);
-    return [];
+    return await readCachedUserNotifications(userId);
   }
 }
 
@@ -603,15 +792,38 @@ export async function getUserNotifications(
  * Mark notification as read
  */
 export async function markNotificationAsRead(
+  userId: string,
   notificationId: string,
-): Promise<void> {
+  options: { fromSync?: boolean } = {},
+): Promise<boolean> {
+  if (!options.fromSync && !isOnline()) {
+    await syncQueue.enqueue(
+      "MARK_NOTIFICATION_READ",
+      { userId, notificationId },
+      {
+        priority: 2,
+        maxRetries: 6,
+        dedupeKey: `notification:mark-read:${userId}:${notificationId}`,
+        conflictPolicy: "latest-wins",
+      },
+    );
+    return true;
+  }
+
   try {
-    await supabase
+    const { error } = await supabase
       .from("user_notifications")
       .update({ is_read: true, read_at: new Date().toISOString() })
-      .eq("id", notificationId);
+      .eq("id", notificationId)
+      .eq("user_id", userId);
+    if (error) {
+      logger.error("[Notifications] Failed to mark as read:", error);
+      return false;
+    }
+    return true;
   } catch (error) {
     logger.error("[Notifications] Failed to mark as read:", error);
+    return false;
   }
 }
 
@@ -620,15 +832,36 @@ export async function markNotificationAsRead(
  */
 export async function markAllNotificationsAsRead(
   userId: string,
-): Promise<void> {
+  options: { fromSync?: boolean } = {},
+): Promise<boolean> {
+  if (!options.fromSync && !isOnline()) {
+    await syncQueue.enqueue(
+      "MARK_ALL_NOTIFICATIONS_READ",
+      { userId },
+      {
+        priority: 2,
+        maxRetries: 6,
+        dedupeKey: `notification:mark-all-read:${userId}`,
+        conflictPolicy: "latest-wins",
+      },
+    );
+    return true;
+  }
+
   try {
-    await supabase
+    const { error } = await supabase
       .from("user_notifications")
       .update({ is_read: true, read_at: new Date().toISOString() })
       .eq("user_id", userId)
       .eq("is_read", false);
+    if (error) {
+      logger.error("[Notifications] Failed to mark all as read:", error);
+      return false;
+    }
+    return true;
   } catch (error) {
     logger.error("[Notifications] Failed to mark all as read:", error);
+    return false;
   }
 }
 
@@ -639,6 +872,11 @@ export async function getUnreadNotificationCount(
   userId: string,
 ): Promise<number> {
   try {
+    if (!isOnline()) {
+      const cached = await readCachedUserNotifications(userId);
+      return cached.filter((item) => !item.isRead).length;
+    }
+
     const { count, error } = await supabase
       .from("user_notifications")
       .select("id", { count: "exact", head: true })
@@ -646,12 +884,57 @@ export async function getUnreadNotificationCount(
       .eq("is_read", false);
 
     if (error) {
-      return 0;
+      const cached = await readCachedUserNotifications(userId);
+      return cached.filter((item) => !item.isRead).length;
     }
 
     return count || 0;
   } catch {
-    return 0;
+    const cached = await readCachedUserNotifications(userId);
+    return cached.filter((item) => !item.isRead).length;
+  }
+}
+
+export async function logNotificationInteraction(params: {
+  userId: string;
+  notificationId?: string;
+  interactionType:
+    | "open"
+    | "dismiss"
+    | "mark_read"
+    | "mark_all_read"
+    | "action_click";
+  metadata?: Record<string, unknown>;
+}, options: { fromSync?: boolean } = {}): Promise<boolean> {
+  if (!options.fromSync && !isOnline()) {
+    await syncQueue.enqueue(
+      "LOG_NOTIFICATION_INTERACTION",
+      params,
+      {
+        priority: 1,
+        maxRetries: 4,
+        dedupeKey: `notification:interaction:${params.userId}:${params.interactionType}:${params.notificationId || "none"}:${Math.floor(Date.now() / 30000)}`,
+        conflictPolicy: "latest-wins",
+      },
+    );
+    return true;
+  }
+
+  try {
+    const { error } = await supabase.rpc("log_notification_interaction", {
+      p_user_id: params.userId,
+      p_notification_id: params.notificationId ?? null,
+      p_interaction_type: params.interactionType,
+      p_metadata: params.metadata ?? {},
+    });
+    if (error) {
+      logger.error("[Notifications] Failed to log interaction:", error);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    logger.error("[Notifications] Failed to log interaction:", error);
+    return false;
   }
 }
 
