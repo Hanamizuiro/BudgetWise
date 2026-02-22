@@ -331,6 +331,8 @@ export default function RegisterScreen() {
                     }
                     rightIcon={
                       <SimplePressable
+                        minTouchTarget={false}
+                        style={styles.passwordToggleButton}
                         onPress={() => {
                           haptics.light();
                           setShowPassword(!showPassword);
@@ -384,6 +386,8 @@ export default function RegisterScreen() {
                   }
                   rightIcon={
                     <SimplePressable
+                      minTouchTarget={false}
+                      style={styles.passwordToggleButton}
                       onPress={() => {
                         haptics.light();
                         setShowConfirmPassword(!showConfirmPassword);
@@ -409,6 +413,7 @@ export default function RegisterScreen() {
             <View style={styles.eulaContainer}>
               <View style={styles.checkboxRow}>
                 <SimplePressable
+                  minTouchTarget={false}
                   style={styles.checkboxTouchArea}
                   onPress={() => {
                     haptics.light();
@@ -438,28 +443,30 @@ export default function RegisterScreen() {
                       />
                     )}
                   </View>
+                </SimplePressable>
+                <View style={styles.eulaInlineText}>
                   <ThemedText
                     variant="small"
                     color={showEulaError ? "error" : "secondary"}
                     style={styles.eulaText}
                   >
-                    I agree to the{" "}
+                    I agree to the
                   </ThemedText>
-                </SimplePressable>
-
-                <SimplePressable
-                  onPress={() =>
-                    router.push("/privacy-terms?source=registration")
-                  }
-                >
-                  <ThemedText
-                    variant="small"
-                    color="primary"
-                    style={{ textDecorationLine: "underline" }}
+                  <SimplePressable
+                    minTouchTarget={false}
+                    onPress={() =>
+                      router.push("/privacy-terms?source=registration")
+                    }
                   >
-                    Privacy Policy & Terms
-                  </ThemedText>
-                </SimplePressable>
+                    <ThemedText
+                      variant="small"
+                      color="primary"
+                      style={styles.eulaLink}
+                    >
+                      Privacy Policy & Terms
+                    </ThemedText>
+                  </SimplePressable>
+                </View>
               </View>
               {showEulaError && (
                 <ThemedText
@@ -566,6 +573,12 @@ const styles = StyleSheet.create({
     marginLeft: 4,
     marginBottom: 12,
   },
+  passwordToggleButton: {
+    width: 24,
+    height: 24,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   registerButton: {
     marginTop: 8,
   },
@@ -589,19 +602,29 @@ const styles = StyleSheet.create({
   },
   checkboxRow: {
     flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "wrap",
+    alignItems: "flex-start",
   },
   checkboxTouchArea: {
+    paddingTop: 1,
+    marginRight: 8,
+  },
+  eulaInlineText: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
+    flexWrap: "wrap",
+    columnGap: 4,
+    rowGap: 2,
+  },
+  eulaLink: {
+    textDecorationLine: "underline",
+    lineHeight: 20,
   },
   checkbox: {
     width: 20,
     height: 20,
     borderRadius: 6,
     borderWidth: 2,
-    marginRight: 8,
     alignItems: "center",
     justifyContent: "center",
   },

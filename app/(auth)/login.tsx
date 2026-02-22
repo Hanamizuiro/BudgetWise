@@ -385,6 +385,8 @@ export default function LoginScreen() {
                   }
                   rightIcon={
                     <SimplePressable
+                      minTouchTarget={false}
+                      style={styles.passwordToggleButton}
                       onPress={() => {
                         haptics.light();
                         setShowPassword(!showPassword);
@@ -530,6 +532,12 @@ const styles = StyleSheet.create({
     alignSelf: "flex-end",
     marginTop: 4,
     marginBottom: 24,
+  },
+  passwordToggleButton: {
+    width: 24,
+    height: 24,
+    alignItems: "center",
+    justifyContent: "center",
   },
   googleLogo: {
     width: 24,
