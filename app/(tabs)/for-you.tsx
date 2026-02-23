@@ -55,6 +55,7 @@ import {
     Text,
     View
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const { width } = Dimensions.get('window');
 const FEED_DELTA_WINDOW_MS = 300;
@@ -68,6 +69,7 @@ const RecommendedScreen: React.FC = () => {
   const { theme } = useTheme();
   const { isOnline } = useNetwork();
   const { user } = useAuth();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [selectedRestaurant, setSelectedRestaurant] =
@@ -510,6 +512,10 @@ const RecommendedScreen: React.FC = () => {
           {
             backgroundColor: theme.colors.background,
             borderBottomColor: theme.colors.border,
+            paddingTop: Math.max(
+              insets.top + 12,
+              Platform.OS === "ios" ? 70 : 50,
+            ),
           },
         ]}
       >
@@ -547,7 +553,7 @@ const RecommendedScreen: React.FC = () => {
         </View>
       </View>
     ),
-    [hasPreferences, router, theme.colors, user],
+    [hasPreferences, insets.top, router, theme.colors, user],
   );
 
   const renderSectionItem: ListRenderItem<ForYouSection> = useCallback(({ item }) => {
@@ -663,7 +669,10 @@ const RecommendedScreen: React.FC = () => {
         renderItem={renderSectionItem}
         drawDistance={700}
         keyExtractor={sectionKeyExtractor}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[
+          styles.listContent,
+          { paddingBottom: 100 + Math.max(insets.bottom, 0) },
+        ]}
         ListHeaderComponent={headerComponent}
         ListEmptyComponent={
             <EmptyState
@@ -701,7 +710,7 @@ const RecommendedScreen: React.FC = () => {
                 onRefresh={onRefresh}
                 tintColor={theme.colors.primary}
                 colors={[theme.colors.primary]}
-                progressViewOffset={Platform.OS === 'ios' ? 40 : 0}
+                progressViewOffset={Platform.OS === "ios" ? insets.top + 8 : 0}
             />
         }
       />

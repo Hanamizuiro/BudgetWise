@@ -246,10 +246,8 @@ export function formatDuration(seconds: number): string {
  * Format distance in human-readable format
  */
 export function formatDistance(meters: number): string {
-  if (meters < 1000) {
-    return `${Math.round(meters)} m`;
-  }
-  return `${(meters / 1000).toFixed(1)} km`;
+  const kilometers = Math.max(meters, 0) / 1000;
+  return `${kilometers < 1 ? kilometers.toFixed(2) : kilometers.toFixed(1)} km`;
 }
 
 /**

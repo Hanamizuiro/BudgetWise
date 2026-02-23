@@ -8,6 +8,7 @@
 import { reverseGeocode } from "@/services/mapboxGeocoding";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
+import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import React, { useCallback, useEffect, useState } from "react";
@@ -82,7 +83,7 @@ const LongPressLocationPopup: React.FC<LongPressLocationPopupProps> = ({
           );
         }
       } catch (err) {
-        console.error("Reverse geocoding error:", err);
+        logger.error("[LongPressLocationPopup] Reverse geocoding error:", err);
         setError("Could not fetch address");
         // Fallback to coordinates
         setAddress(

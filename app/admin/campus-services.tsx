@@ -9,7 +9,7 @@ import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
 import { DesignTokens } from "@/constants/designTokens";
 import { useAuth } from "@/contexts/AuthContext";
-import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
+import { useDomainRealtime } from "@/hooks/useDomainRealtime";
 import {
   CampusServiceSpot,
   checkIsAdmin,
@@ -379,14 +379,15 @@ export default function CampusServicesScreen() {
     [refreshOwnerDisplayByUserId, removeServiceByRealtime, upsertServiceByRealtime],
   );
 
-  useRealtimeRefresh({
-    tables: [],
+  useDomainRealtime({
+    domain: "admin",
     subscriptions: realtimeSubscriptions,
     onEvent: handleRealtimeEvent,
     shouldRefresh: () => false,
     onRefresh: loadServices,
     enabled: true,
-    debounceMs: 250,
+    bufferMs: 250,
+    reconcileIntervalMs: 10000,
   });
 
   const openAddModal = () => {
@@ -1028,7 +1029,9 @@ export default function CampusServicesScreen() {
             style={styles.modalContent}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
-            contentContainerStyle={{ paddingBottom: 120 }}
+            contentContainerStyle={{
+              paddingBottom: 120 + Math.max(insets.bottom, 0),
+            }}
           >
             {/* Name */}
             <View style={styles.formGroup}>

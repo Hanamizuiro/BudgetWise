@@ -11,6 +11,7 @@ import {
   PriceHistoryRecord,
 } from "@/services/priceHistoryService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -89,7 +90,7 @@ const PriceSparkline: React.FC<PriceSparklineProps> = ({
           setPriceHistory(history.slice(0, 10)); // Last 10 changes
         }
       } catch (error) {
-        console.error("Error loading price history:", error);
+        logger.error("[PriceSparkline] Error loading price history:", error);
       } finally {
         if (active) setIsLoading(false);
       }

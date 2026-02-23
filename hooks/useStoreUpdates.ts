@@ -12,6 +12,7 @@ import {
 } from "@/services/storeUpdateService";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { type RealtimePayload } from "@/services/realtimeSync";
+import { logger } from "@/utils/logger";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, AppStateStatus } from "react-native";
 
@@ -63,7 +64,7 @@ export function useStoreUpdates(userId: string | null): UseStoreUpdatesResult {
           setHasCheckedOnMount(true);
         }
       } catch (error) {
-        console.error("Error fetching store updates:", error);
+        logger.error("[StoreUpdates] Error fetching store updates:", error);
       }
     } while (hasPendingFetchRef.current);
 

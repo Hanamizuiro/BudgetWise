@@ -25,6 +25,7 @@ import {
     StyleSheet,
         View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 
@@ -77,6 +78,7 @@ const mapLabelsToOptions = (labels: string[]): FoodCategoryOption[] => {
 
 export default function PreferencesScreen() {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const navigation = useNavigation();
   const params = useLocalSearchParams();
@@ -95,16 +97,10 @@ export default function PreferencesScreen() {
     // Cleanup: restore tab bar when leaving the screen
     return () => {
       navigation.setOptions({
-        tabBarStyle: {
-          backgroundColor: theme.colors.surface,
-          borderTopColor: theme.colors.border,
-          paddingBottom: 8,
-          paddingTop: 8,
-          height: 60,
-        },
+        tabBarStyle: undefined,
       });
     };
-  }, [navigation, theme.colors]);
+  }, [navigation]);
 
   const [selected, setSelected] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -594,6 +590,7 @@ export default function PreferencesScreen() {
             {
               backgroundColor: theme.colors.surface,
               borderBottomColor: theme.colors.border,
+              paddingTop: Math.max(insets.top + 12, 60),
             },
           ]}
         >
@@ -689,6 +686,7 @@ export default function PreferencesScreen() {
             {
               borderTopColor: theme.colors.border,
               backgroundColor: theme.colors.surface,
+              paddingBottom: 16 + Math.max(insets.bottom, 0),
             },
           ]}
         >

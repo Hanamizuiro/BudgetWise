@@ -60,7 +60,7 @@ import {
   View,
 } from "react-native";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 interface CartItem extends SaleItem {
   id: string;
@@ -72,6 +72,7 @@ type RestaurantData = SpotSubmission | DiningSpot;
 export default function SalesLoggerScreen() {
   const { user } = useAuth();
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const colors = theme.colors;
   const isCompact = width <= DesignTokens.density.compactWidth;
@@ -83,8 +84,8 @@ export default function SalesLoggerScreen() {
     [gridGap, gridPadding, numColumns, width],
   );
   const styles = useMemo(
-    () => createStyles(theme, gridItemSize, isCompact),
-    [theme, gridItemSize, isCompact],
+    () => createStyles(theme, gridItemSize, isCompact, insets.bottom),
+    [theme, gridItemSize, isCompact, insets.bottom],
   );
   const router = useRouter();
   const params = useLocalSearchParams<{
@@ -943,6 +944,7 @@ const createStyles = (
   theme: { colors: Record<string, string>; shadows?: Record<string, object> },
   gridItemSize: number,
   isCompact: boolean,
+  bottomInset: number,
 ) =>
   StyleSheet.create({
     container: { flex: 1 },
@@ -1019,7 +1021,7 @@ const createStyles = (
     menuGrid: {
       padding: DesignTokens.spacing.base,
       paddingTop: 8,
-      paddingBottom: 220,
+      paddingBottom: 220 + Math.max(bottomInset, 0),
     },
     menuRow: {
       gap: isCompact ? DesignTokens.spacing.sm : DesignTokens.spacing.sm + 2,
@@ -1102,7 +1104,7 @@ const createStyles = (
       right: 0,
       paddingHorizontal: DesignTokens.spacing.base,
       paddingTop: DesignTokens.spacing.base,
-      paddingBottom: DesignTokens.spacing.xl,
+      paddingBottom: DesignTokens.spacing.xl + Math.max(bottomInset, 0),
       borderTopWidth: 1,
       borderTopLeftRadius: DesignTokens.radius.xl,
       borderTopRightRadius: DesignTokens.radius.xl,

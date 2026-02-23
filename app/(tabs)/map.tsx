@@ -25,7 +25,7 @@ import { trackFirstValueEvent } from "@/services/activationService";
 import { pathToGeoJSON } from "@/services/astarPathfinding";
 import { getDirections as getMapboxDirections } from "@/services/mapboxDirections";
 import { getItem, removeItem, setItem } from "@/services/mmkvStorage";
-import { isOnline } from "@/services/networkDetector";
+import { isOnline, subscribeToNetworkChanges } from "@/services/networkDetector";
 import { trackQualitySignal } from "@/services/qualityTelemetryService";
 import {
   type RealtimePayload,
@@ -75,6 +75,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useShallow } from "zustand/react/shallow";
 import IsochroneLayer from "../../components/features/map/IsochroneLayer";
 
@@ -184,6 +185,9 @@ const REROUTE_REQUIRED_DEVIATION_HITS = 2;
 const NAVIGATION_OVERVIEW_PREVIEW_MS = 520;
 const MAX_REASONABLE_ROUTE_DISTANCE_METERS = 5000; // 5km max for campus navigation
 const MAX_ASTAR_DETOUR_RATIO = 4.5; // Reject fallback if excessively longer than straight-line
+const MAX_ASTAR_FALLBACK_SEGMENT_METERS = 90; // Reject sparse fallback segments that can cut across buildings
+const MAX_DIRECT_ESTIMATE_FALLBACK_DISTANCE_METERS = 60; // Allow direct fallback only for ultra-short hops
+const LIVE_ROUTE_RECOVERY_RETRY_MS = 10000; // Retry live route every 10s when currently on fallback
 const DIRECT_ESTIMATE_MIN_DISTANCE_METERS = 8;
 const CAMPUS_CENTER_COORDINATES = {
   latitude: LOCATION.BSU_COORDINATES.latitude,
@@ -196,6 +200,8 @@ const MAX_DIRECT_ROUTE_DISTANCE_METERS = 10000; // 10km
 type DirectionsRequestOptions = {
   isReroute?: boolean;
   previewOverview?: boolean;
+  preferLiveRoute?: boolean;
+  silentFailure?: boolean;
 };
 
 type PersistedNavigationSession = {
@@ -215,6 +221,7 @@ type PersistedNavigationSession = {
 const MapScreen: React.FC = () => {
   initializeMapboxModule();
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { request: focusRequest, clearRequest } = useMapFocus();
   const { showAlert, AlertComponent } = useCustomAlert();
@@ -299,12 +306,12 @@ const MapScreen: React.FC = () => {
   const [mapBearing, setMapBearing] = useState(0); // Current map bearing/heading for compass
   const navCameraPadding = useMemo(
     () => ({
-      paddingTop: 150,
-      paddingBottom: 220,
+      paddingTop: 150 + Math.max(insets.top, 0),
+      paddingBottom: 220 + Math.max(insets.bottom, 0),
       paddingLeft: 24,
       paddingRight: 24,
     }),
-    [],
+    [insets.bottom, insets.top],
   );
 
   // Walk radius (isochrone) visibility toggle
@@ -376,6 +383,7 @@ const MapScreen: React.FC = () => {
   const headingReliableStreakRef = useRef(0);
   const rerouteDeviationHitCountRef = useRef(0);
   const hasAttemptedNavigationRestoreRef = useRef(false);
+  const lastLiveRouteRecoveryAtRef = useRef(0);
 
   const sheetRef = useRef<BottomSheet>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1087,6 +1095,17 @@ const MapScreen: React.FC = () => {
       const actualSpeed =
         speed ?? (timeDelta > 0 ? distanceMoved / timeDelta : 0);
       lastSpeedRef.current = actualSpeed;
+      const measuredSpeed = timeDelta > 0 ? distanceMoved / timeDelta : actualSpeed;
+
+      // Ignore unrealistic jumps when confidence is poor.
+      if (
+        accuracy &&
+        ((accuracy > 20 && measuredSpeed > 6.5) ||
+          (accuracy > 35 && measuredSpeed > 4.5))
+      ) {
+        lastRawLocationRef.current = { ...rawLocation, timestamp: now };
+        return smoothedLocationRef.current;
+      }
 
       // Adaptive smoothing factor based on movement and accuracy
       // Higher alpha = more responsive (less smoothing)
@@ -1782,6 +1801,14 @@ const MapScreen: React.FC = () => {
     maxBudgetRef.current = maxBudget;
   }, [maxBudget]);
 
+  useEffect(() => {
+    const unsubscribe = subscribeToNetworkChanges((status) => {
+      setIsOfflineMode(status === "offline");
+    });
+
+    return unsubscribe;
+  }, []);
+
   // Fetch data based on budget changes
   // Note: Using userLocationRef instead of userLocation state to avoid refetching on every location update
   const fetchSpots = useCallback(async (forceFresh: boolean = false) => {
@@ -2411,6 +2438,8 @@ const MapScreen: React.FC = () => {
       const isRerouteRequest = requestOptions.isReroute === true;
       const shouldPreviewOverview =
         requestOptions.previewOverview ?? !isRerouteRequest;
+      const preferLiveRoute = requestOptions.preferLiveRoute === true;
+      const silentFailure = requestOptions.silentFailure === true;
 
       if (!destinationSpot) {
         logger.log("[Directions] No destination spot provided");
@@ -2567,7 +2596,15 @@ const MapScreen: React.FC = () => {
         DIRECT_ESTIMATE_MIN_DISTANCE_METERS,
       );
 
-      const applyDirectEstimate = (modeLabel: string) => {
+      const applyDirectEstimate = (modeLabel: string): boolean => {
+        if (minimumDirectDistance > MAX_DIRECT_ESTIMATE_FALLBACK_DISTANCE_METERS) {
+          logger.warn("[Map] Direct estimate blocked for long distance", {
+            destination: destinationSpot.name,
+            minimumDirectDistance,
+            maxAllowed: MAX_DIRECT_ESTIMATE_FALLBACK_DISTANCE_METERS,
+          });
+          return false;
+        }
         nextRouteModeLabel = modeLabel;
         totalDistance = minimumDirectDistance;
         totalDuration = totalDistance / 1.4; // ~1.4 m/s walking pace
@@ -2597,6 +2634,7 @@ const MapScreen: React.FC = () => {
             },
           },
         ];
+        return true;
       };
 
       const tryApplyAStarFallback = (modeLabel: string): boolean => {
@@ -2633,19 +2671,59 @@ const MapScreen: React.FC = () => {
         }
 
         const astarGeoJSON = pathToGeoJSON(astarResult.path);
+        const astarCoordinates =
+          astarGeoJSON.geometry.coordinates as [number, number][];
+        const hasEnoughVerticesForFallback =
+          minimumDirectDistance <= 80
+            ? astarCoordinates.length >= 2
+            : astarCoordinates.length >= 4;
+        if (!hasEnoughVerticesForFallback) {
+          logger.warn("[Map] Rejecting sparse A* fallback route", {
+            destination: destinationSpot.name,
+            vertices: astarCoordinates.length,
+            minimumDirectDistance,
+          });
+          return false;
+        }
+
+        let longestSegmentMeters = 0;
+        for (let i = 0; i < astarCoordinates.length - 1; i++) {
+          const segmentDistance = getDistance(
+            {
+              latitude: astarCoordinates[i][1],
+              longitude: astarCoordinates[i][0],
+            },
+            {
+              latitude: astarCoordinates[i + 1][1],
+              longitude: astarCoordinates[i + 1][0],
+            },
+          );
+          if (segmentDistance > longestSegmentMeters) {
+            longestSegmentMeters = segmentDistance;
+          }
+        }
+        if (longestSegmentMeters > MAX_ASTAR_FALLBACK_SEGMENT_METERS) {
+          logger.warn("[Map] Rejecting A* fallback with oversized segment", {
+            destination: destinationSpot.name,
+            longestSegmentMeters,
+            maxAllowed: MAX_ASTAR_FALLBACK_SEGMENT_METERS,
+          });
+          return false;
+        }
+
         routeFeature = {
           type: "Feature" as const,
           properties: {},
           geometry: {
             type: "LineString" as const,
-            coordinates: astarGeoJSON.geometry.coordinates as [number, number][],
+            coordinates: astarCoordinates,
           },
         };
         totalDistance = astarResult.totalDistance;
         totalDuration = astarResult.totalDistance / 1.4;
         routeGeometry = {
           type: "LineString" as const,
-          coordinates: astarGeoJSON.geometry.coordinates as [number, number][],
+          coordinates: astarCoordinates,
         };
         steps = [
           {
@@ -2673,6 +2751,14 @@ const MapScreen: React.FC = () => {
         });
 
         if (!result.success || !result.route) {
+          if (preferLiveRoute) {
+            logger.warn("[Map] Live-route recovery failed; preserving current route", {
+              destination: destinationSpot.name,
+              mapboxError: result.error,
+            });
+            setIsLoadingRoute(false);
+            return;
+          }
           // Try A* fallback if Mapbox fails
           logger.log("[Map] Mapbox failed, trying A* fallback");
           if (!tryApplyAStarFallback("Fallback route estimate")) {
@@ -2680,7 +2766,19 @@ const MapScreen: React.FC = () => {
               mapboxError: result.error,
               destination: destinationSpot.name,
             });
-            applyDirectEstimate("Direct route estimate");
+            const didApplyDirectEstimate = applyDirectEstimate("Direct route estimate");
+            if (!didApplyDirectEstimate) {
+              setIsLoadingRoute(false);
+              if (!silentFailure) {
+                showAlert({
+                  title: "Route Not Reliable",
+                  message:
+                    "Live directions are temporarily unavailable. We avoided showing an unsafe estimated path.",
+                  buttons: [{ text: "OK" }],
+                });
+              }
+              return;
+            }
           }
         } else {
           // Use Mapbox result
@@ -2713,11 +2811,48 @@ const MapScreen: React.FC = () => {
 
         if (!isAStarReady) {
           logger.warn("[Map] A* graph not ready, using direct offline estimate");
-          applyDirectEstimate("Offline direct estimate");
+          const didApplyDirectEstimate = applyDirectEstimate("Offline direct estimate");
+          if (!didApplyDirectEstimate) {
+            setIsLoadingRoute(false);
+            if (!silentFailure) {
+              showAlert({
+                title: "Offline Route Unavailable",
+                message:
+                  "Offline map graph is still loading. Please reconnect for live directions or try again shortly.",
+                buttons: [{ text: "OK" }],
+              });
+            }
+            return;
+          }
         } else if (!tryApplyAStarFallback("Offline route estimate")) {
           logger.warn("[Map] Offline A* failed, using direct estimate");
-          applyDirectEstimate("Offline direct estimate");
+          const didApplyDirectEstimate = applyDirectEstimate("Offline direct estimate");
+          if (!didApplyDirectEstimate) {
+            setIsLoadingRoute(false);
+            if (!silentFailure) {
+              showAlert({
+                title: "Offline Route Unavailable",
+                message:
+                  "We couldn't build a safe offline route for this distance. Please reconnect for live routing.",
+                buttons: [{ text: "OK" }],
+              });
+            }
+            return;
+          }
         }
+      }
+
+      if (!routeGeometry) {
+        setIsLoadingRoute(false);
+        if (!silentFailure) {
+          showAlert({
+            title: "Route Not Available",
+            message:
+              "No safe route is available right now. Please retry in a few seconds.",
+            buttons: [{ text: "OK" }],
+          });
+        }
+        return;
       }
 
       // Validate route is reasonable (campus app - routes over 5km are suspicious)
@@ -2884,6 +3019,72 @@ const MapScreen: React.FC = () => {
       user?.id,
     ],
   );
+
+  const attemptLiveRouteRecovery = useCallback(
+    (source: "network-online" | "app-resume" | "manual") => {
+      if (!isNavigatingRef.current) return;
+      if (!navigationDestinationRef.current) return;
+      if (isReroutingRef.current) return;
+      if (routeModeLabelRef.current === "Live route") return;
+      if (!isOnline()) return;
+
+      const now = Date.now();
+      if (now - lastLiveRouteRecoveryAtRef.current < LIVE_ROUTE_RECOVERY_RETRY_MS) {
+        return;
+      }
+
+      lastLiveRouteRecoveryAtRef.current = now;
+      logger.log("[Map] Attempting live-route recovery", {
+        source,
+        destination: navigationDestinationRef.current.name,
+        currentRouteMode: routeModeLabelRef.current,
+      });
+
+      void handleGetDirections(navigationDestinationRef.current, {
+        isReroute: true,
+        previewOverview: false,
+        preferLiveRoute: true,
+        silentFailure: true,
+      });
+    },
+    [handleGetDirections],
+  );
+
+  useEffect(() => {
+    const unsubscribe = subscribeToNetworkChanges((status) => {
+      if (status === "online") {
+        attemptLiveRouteRecovery("network-online");
+      }
+    });
+
+    return unsubscribe;
+  }, [attemptLiveRouteRecovery]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") {
+        attemptLiveRouteRecovery("app-resume");
+      }
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, [attemptLiveRouteRecovery]);
+
+  useEffect(() => {
+    if (!isNavigating || routeModeLabel === "Live route") {
+      return;
+    }
+
+    const interval = setInterval(() => {
+      attemptLiveRouteRecovery("manual");
+    }, LIVE_ROUTE_RECOVERY_RETRY_MS);
+
+    return () => {
+      clearInterval(interval);
+    };
+  }, [attemptLiveRouteRecovery, isNavigating, routeModeLabel]);
 
   // Handle rerouting when user deviates from route
   useEffect(() => {

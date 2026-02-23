@@ -4,6 +4,7 @@ import { buttonA11yProps } from "@/utils/accessibility";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 interface NavigationPanelProps {
   currentInstruction?: string;
@@ -103,6 +104,7 @@ function NavigationPanel({
   routeModeLabel,
 }: NavigationPanelProps) {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const bannerColor =
     theme?.semantic?.navigation?.bannerBackground || "#0F6A3A";
   const palette = {
@@ -119,8 +121,8 @@ function NavigationPanel({
   };
 
   const formatDistance = (meters: number) => {
-    if (meters < 1000) return `${Math.round(meters)} m`;
-    return `${(meters / 1000).toFixed(1)} km`;
+    const kilometers = Math.max(meters, 0) / 1000;
+    return `${kilometers < 1 ? kilometers.toFixed(2) : kilometers.toFixed(1)} km`;
   };
 
   const formatTime = (seconds: number) => {
@@ -165,6 +167,7 @@ function NavigationPanel({
             styles.reroutingBanner,
             {
               backgroundColor: theme.colors.warning,
+              marginTop: Math.max(40, insets.top + 8),
               shadowColor: palette.shadow,
               shadowOpacity: theme.isDark ? 0.24 : 0.16,
             },
@@ -189,7 +192,13 @@ function NavigationPanel({
   return (
     <View style={styles.wrapper} pointerEvents="box-none">
       <View
-        style={[styles.instructionBanner, { backgroundColor: bannerColor }]}
+        style={[
+          styles.instructionBanner,
+          {
+            backgroundColor: bannerColor,
+            paddingTop: Math.max(46, insets.top + 8),
+          },
+        ]}
         accessible={true}
         accessibilityRole="summary"
       >
@@ -224,14 +233,15 @@ function NavigationPanel({
 
       {cleanedNextInstruction ? (
         <View
-          style={[
-            styles.thenBadge,
-            {
-              backgroundColor: palette.surface,
-              borderColor: palette.border,
-              shadowColor: palette.shadow,
-              shadowOpacity: theme.isDark ? 0.24 : 0.16,
-            },
+        style={[
+          styles.thenBadge,
+          {
+            top: Math.max(142, insets.top + 104),
+            backgroundColor: palette.surface,
+            borderColor: palette.border,
+            shadowColor: palette.shadow,
+            shadowOpacity: theme.isDark ? 0.24 : 0.16,
+          },
           ]}
         >
           <Ionicons
@@ -247,7 +257,10 @@ function NavigationPanel({
         </View>
       ) : null}
 
-      <View style={styles.controlsContainer} pointerEvents="box-none">
+      <View
+        style={[styles.controlsContainer, { bottom: 150 + Math.max(insets.bottom, 0) }]}
+        pointerEvents="box-none"
+      >
         {hasCompassControl ? (
           <SimplePressable
             style={[
@@ -296,6 +309,7 @@ function NavigationPanel({
         style={[
           styles.bottomBar,
           {
+            bottom: 24 + Math.max(insets.bottom, 0),
             backgroundColor: palette.surface,
             borderColor: palette.border,
             shadowColor: palette.shadow,

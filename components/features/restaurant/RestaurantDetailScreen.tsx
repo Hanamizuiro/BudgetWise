@@ -824,15 +824,13 @@ export default function RestaurantDetailScreen({
                 style={[
                   styles.actionCard,
                   {
-                    backgroundColor: canPlacePickupOrder
-                      ? theme.colors.primary
-                      : theme.colors.surface,
+                    backgroundColor: theme.colors.surface,
                     borderColor: canPlacePickupOrder
                       ? theme.colors.primary
                       : theme.colors.border,
                     borderWidth: 1.5,
                   },
-                  !canPlacePickupOrder && elevatedCardStyle,
+                  elevatedCardStyle,
                 ]}
                 onPress={handlePickupPress}
               >
@@ -841,7 +839,7 @@ export default function RestaurantDetailScreen({
                   size={20}
                   color={
                     canPlacePickupOrder
-                      ? theme.colors.textInverse
+                      ? theme.colors.primary
                       : theme.colors.textSecondary
                   }
                 />
@@ -850,7 +848,7 @@ export default function RestaurantDetailScreen({
                     styles.actionLabel,
                     {
                       color: canPlacePickupOrder
-                        ? theme.colors.textInverse
+                        ? theme.colors.primary
                         : theme.colors.textSecondary,
                     },
                   ]}
@@ -1210,20 +1208,21 @@ const styles = StyleSheet.create({
   },
   actionRow: {
     flexDirection: "row",
-    gap: 8,
     width: "100%",
     flexWrap: "wrap",
+    justifyContent: "space-between",
+    rowGap: 8,
     marginBottom: 6,
   },
   actionCard: {
-    flexBasis: "22%",
-    flexGrow: 1,
-    minHeight: 66,
-    borderRadius: 14,
+    width: "19.2%",
+    minWidth: 56,
+    minHeight: 62,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
-    paddingHorizontal: 8,
+    paddingHorizontal: 4,
     paddingVertical: 8,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
@@ -1234,9 +1233,9 @@ const styles = StyleSheet.create({
     borderColor: "transparent",
   },
   actionLabel: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: "600",
-    letterSpacing: 0.2,
+    letterSpacing: 0.1,
     textAlign: "center",
   },
   detailMetaRow: {

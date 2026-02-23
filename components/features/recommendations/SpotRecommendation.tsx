@@ -162,12 +162,6 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
     () => getCompactCategoryLabel(spot?.food_category),
     [spot?.food_category],
   );
-
-  if (!spot || !spot.id) {
-    return null;
-  }
-
-  const spotName = spot.name || "Unknown Spot";
   const displayReason = useMemo(() => {
     const rawReason = (reason || "").trim();
     if (!rawReason) {
@@ -181,6 +175,12 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
       .replace(/'/g, "")
       .trim();
   }, [reason]);
+
+  if (!spot || !spot.id) {
+    return null;
+  }
+
+  const spotName = spot.name || "Unknown Spot";
   const hasImage = isValidImageUrl(spot.image_url);
 
   return (
@@ -441,8 +441,6 @@ function SpotRecommendationComponent({
         keyExtractor={keyExtractor}
         horizontal
         showsHorizontalScrollIndicator={false}
-        // @ts-ignore
-        estimatedItemSize={240}
         contentContainerStyle={styles.scrollContent}
         decelerationRate="fast"
         snapToInterval={186}

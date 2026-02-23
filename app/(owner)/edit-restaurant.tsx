@@ -25,7 +25,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -52,6 +52,7 @@ export default function EditRestaurantScreen() {
   const [restaurant, setRestaurant] = useState<DiningSpot | null>(null);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [localImageUri, setLocalImageUri] = useState<string | null>(null);
+  const shouldRecomputePriceRangeRef = useRef(false);
 
   // Form state matching submit-spot structure
   const [formData, setFormData] = useState({
@@ -121,6 +122,11 @@ export default function EditRestaurantScreen() {
   const refreshRestaurantFromRealtime = useCallback(async () => {
     if (!restaurant?.id) return;
     try {
+      if (shouldRecomputePriceRangeRef.current) {
+        shouldRecomputePriceRangeRef.current = false;
+        await updateDiningSpotPriceRange(restaurant.id);
+      }
+
       const latest = await getDiningSpotById(restaurant.id);
       if (!latest) return;
       applyRestaurantToForm(latest);
@@ -137,6 +143,11 @@ export default function EditRestaurantScreen() {
         channelName: "owner_edit_dining_spot_changes",
         filter: `id=eq.${restaurant.id}`,
       },
+      {
+        table: "menu_items",
+        channelName: "owner_edit_menu_items_changes",
+        filter: `dining_spot_id=eq.${restaurant.id}`,
+      },
     ];
   }, [restaurant?.id]);
 
@@ -147,9 +158,15 @@ export default function EditRestaurantScreen() {
   useRealtimeRefresh({
     tables: [],
     subscriptions: restaurantRealtimeSubscriptions,
+    onEvent: (payload) => {
+      if (payload.table === "menu_items") {
+        shouldRecomputePriceRangeRef.current = true;
+      }
+    },
     onRefresh: refreshRestaurantFromRealtime,
     enabled: restaurantRealtimeSubscriptions.length > 0,
     debounceMs: 250,
+    reconcileIntervalMs: 12000,
   });
 
   const pickImage = async () => {

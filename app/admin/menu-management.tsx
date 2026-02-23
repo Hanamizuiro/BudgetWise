@@ -2508,7 +2508,10 @@ export default function MenuManagementScreen() {
           ) : (
             <ScrollView
               style={styles.scrollView}
-              contentContainerStyle={{ padding: 16, paddingBottom: 100 }}
+              contentContainerStyle={{
+                padding: 16,
+                paddingBottom: 100 + Math.max(insets.bottom, 0),
+              }}
               refreshControl={
                 <RefreshControl
                   refreshing={isRefreshing}

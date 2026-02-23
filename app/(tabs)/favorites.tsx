@@ -30,6 +30,7 @@ import {
     Text,
     View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const FavoritesScreen: React.FC = () => {
   const {
@@ -44,7 +45,11 @@ const FavoritesScreen: React.FC = () => {
     loadMoreFavorites,
   } = useFavorites();
   const { theme } = useTheme();
-  const styles = useMemo(() => createStyles(theme), [theme]);
+  const insets = useSafeAreaInsets();
+  const styles = useMemo(
+    () => createStyles(theme, insets.top, insets.bottom),
+    [insets.bottom, insets.top, theme],
+  );
   const { isOnline } = useNetwork();
   const _router = useRouter(); // Kept for potential future use
   const [selectedRestaurant, setSelectedRestaurant] =
@@ -439,7 +444,11 @@ const FavoritesScreen: React.FC = () => {
   );
 };
 
-const createStyles = (theme: { colors: Record<string, string> }) =>
+const createStyles = (
+  theme: { colors: Record<string, string> },
+  topInset: number,
+  bottomInset: number,
+) =>
   StyleSheet.create({
     container: {
       flex: 1,
@@ -449,7 +458,7 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
       justifyContent: "space-between",
       alignItems: "center",
       paddingHorizontal: 20,
-      paddingTop: 60,
+      paddingTop: Math.max(topInset + 12, 52),
       paddingBottom: 16,
       borderBottomWidth: 1,
     },
@@ -482,7 +491,7 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
     listContent: {
       paddingHorizontal: 16,
       paddingTop: 16,
-      paddingBottom: 20,
+      paddingBottom: 96 + Math.max(bottomInset, 0),
     },
     emptyListContent: {
       flexGrow: 1,

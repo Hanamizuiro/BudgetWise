@@ -55,7 +55,7 @@ import {
   View,
 } from "react-native";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 // Date helpers using centralized date utilities
 const formatDate = (date: string): string => {
@@ -72,10 +72,14 @@ type RestaurantData = SpotSubmission | DiningSpot;
 export default function SalesHistoryScreen() {
   const { user } = useAuth();
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const isCompact = width <= DesignTokens.density.compactWidth;
   const colors = theme.colors;
-  const styles = useMemo(() => createStyles(theme, isCompact), [theme, isCompact]);
+  const styles = useMemo(
+    () => createStyles(theme, isCompact, insets.bottom),
+    [insets.bottom, isCompact, theme],
+  );
   const router = useRouter();
   const params = useLocalSearchParams<{
     adminMode?: string;
@@ -1073,6 +1077,7 @@ export default function SalesHistoryScreen() {
 const createStyles = (
   theme: { colors: Record<string, string>; shadows?: Record<string, object> },
   isCompact: boolean,
+  bottomInset: number,
 ) =>
   StyleSheet.create({
     container: { flex: 1 },
@@ -1127,7 +1132,7 @@ const createStyles = (
     periodDivider: { width: 1, backgroundColor: theme.colors.border },
     daysList: {
       padding: DesignTokens.spacing.base,
-      paddingBottom: 300,
+      paddingBottom: 300 + Math.max(bottomInset, 0),
       gap: DesignTokens.spacing.sm,
     },
     dayCard: {
@@ -1159,7 +1164,7 @@ const createStyles = (
     },
     detailPanel: {
       position: "absolute",
-      bottom: 0,
+      bottom: Math.max(bottomInset, 0),
       left: 0,
       right: 0,
       maxHeight: "50%",

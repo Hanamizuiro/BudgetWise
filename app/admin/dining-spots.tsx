@@ -9,7 +9,7 @@ import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
 import { DesignTokens } from "@/constants/designTokens";
-import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
+import { useDomainRealtime } from "@/hooks/useDomainRealtime";
 import {
   assignUserAsOwner,
   createDiningSpot,
@@ -302,14 +302,15 @@ export default function DiningSpotsScreen() {
     [refreshOwnerDisplayByUserId, removeSpotByRealtime, upsertSpotByRealtime],
   );
 
-  useRealtimeRefresh({
-    tables: [],
+  useDomainRealtime({
+    domain: "admin",
     subscriptions: realtimeSubscriptions,
     onEvent: handleRealtimeEvent,
     shouldRefresh: () => false,
     onRefresh: loadSpots,
     enabled: true,
-    debounceMs: 250,
+    bufferMs: 250,
+    reconcileIntervalMs: 10000,
   });
 
   useFocusEffect(

@@ -22,7 +22,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 type StatusFilter = PickupOrderStatus | "all";
 
@@ -56,6 +56,7 @@ function getOrderIdFromPickupItemRealtimeRow(
 export default function PickupOrdersScreen() {
   const { user } = useAuth();
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const colors = theme.colors;
   const styles = useMemo(() => createStyles(theme), [theme]);
   const router = useRouter();
@@ -134,6 +135,7 @@ export default function PickupOrdersScreen() {
     },
     enabled: !!user?.id,
     bufferMs: 300,
+    reconcileIntervalMs: 5000,
   });
 
   const onRefresh = async () => {
@@ -200,7 +202,10 @@ export default function PickupOrdersScreen() {
       </View>
 
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: 24 + Math.max(insets.bottom, 0) },
+        ]}
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}

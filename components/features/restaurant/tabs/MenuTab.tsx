@@ -1,9 +1,9 @@
+import EmptyState from "@/components/common/EmptyState";
+import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
 import { NutritionalInfoModal } from "@/components/features/restaurant/NutritionalInfoModal";
 import PriceSparkline from "@/components/features/restaurant/PriceSparkline";
-import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
 import { SmartFoodDescription } from "@/components/features/restaurant/SmartFoodDescription";
 import { MenuTabSkeleton } from "@/components/features/restaurant/tabs/TabSkeletons";
-import EmptyState from "@/components/common/EmptyState";
 import CustomAlert from "@/components/ui/CustomAlert";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { AnimatedCard } from "@/components/ui/motion";
@@ -22,9 +22,15 @@ import { logger } from "@/utils/logger";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { formatPickupTimeTo12Hour } from "@/utils/pickupDateTime";
 import { Ionicons } from "@expo/vector-icons";
-import { FlashList } from "@shopify/flash-list";
 import { Picker } from "@react-native-picker/picker";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FlashList } from "@shopify/flash-list";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -34,8 +40,9 @@ import {
   Text,
   TextInput,
   useWindowDimensions,
-  View
+  View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 interface MenuTabProps {
   restaurantId: string;
@@ -93,7 +100,9 @@ export default function MenuTab({
   showPickupActions = false,
 }: MenuTabProps) {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
+  const bottomInset = Math.max(insets.bottom, 0);
   const isCompactScreen = screenWidth <= 360;
   const kioskPalette = useMemo(
     () => ({
@@ -104,7 +113,12 @@ export default function MenuTab({
       subtleBorder: theme.isDark ? "#2B313B" : theme.colors.border,
       footer: theme.isDark ? "#14181E" : theme.colors.surface,
     }),
-    [theme.isDark, theme.colors.surface, theme.colors.border, theme.colors.background],
+    [
+      theme.isDark,
+      theme.colors.surface,
+      theme.colors.border,
+      theme.colors.background,
+    ],
   );
   const [menuCategories, setMenuCategories] = useState<MenuCategoryWithItems[]>(
     [],
@@ -219,9 +233,13 @@ export default function MenuTab({
               }
 
               // Group variants by menu_item_id
-              for (const [itemId, variants] of Object.entries(variantsByItemId)) {
+              for (const [itemId, variants] of Object.entries(
+                variantsByItemId,
+              )) {
                 variantsMap[itemId] = variants;
-                const defaultVariant = variants.find((variant) => variant.is_default);
+                const defaultVariant = variants.find(
+                  (variant) => variant.is_default,
+                );
                 if (defaultVariant) {
                   defaultSelectionsMap[itemId] = defaultVariant.id;
                 } else if (variants.length > 0) {
@@ -291,7 +309,10 @@ export default function MenuTab({
             },
             () => {
               if (attemptsLeft > 0) {
-                setTimeout(() => scrollToHighlightedItem(attemptsLeft - 1), 120);
+                setTimeout(
+                  () => scrollToHighlightedItem(attemptsLeft - 1),
+                  120,
+                );
               } else {
                 logger.warn("[MenuTab] Failed to measure highlighted item");
               }
@@ -313,7 +334,10 @@ export default function MenuTab({
             },
             () => {
               if (attemptsLeft > 0) {
-                setTimeout(() => scrollToHighlightedItem(attemptsLeft - 1), 120);
+                setTimeout(
+                  () => scrollToHighlightedItem(attemptsLeft - 1),
+                  120,
+                );
               } else {
                 logger.warn("[MenuTab] Failed to measure highlighted item");
               }
@@ -333,7 +357,10 @@ export default function MenuTab({
             },
             () => {
               if (attemptsLeft > 0) {
-                setTimeout(() => scrollToHighlightedItem(attemptsLeft - 1), 120);
+                setTimeout(
+                  () => scrollToHighlightedItem(attemptsLeft - 1),
+                  120,
+                );
               } else {
                 logger.warn("[MenuTab] Failed to measure highlighted item");
               }
@@ -381,9 +408,9 @@ export default function MenuTab({
     },
     shouldRefresh: (payload) => {
       if (payload.table !== "menu_item_variants") return true;
-      const variant = (payload.new || payload.old) as
-        | { menu_item_id?: string | null }
-        | null;
+      const variant = (payload.new || payload.old) as {
+        menu_item_id?: string | null;
+      } | null;
       if (!variant?.menu_item_id) return true;
       return menuItemIdsRef.current.has(variant.menu_item_id);
     },
@@ -409,7 +436,10 @@ export default function MenuTab({
   };
 
   const cartLines = Object.values(cart);
-  const cartItemsCount = cartLines.reduce((sum, line) => sum + line.quantity, 0);
+  const cartItemsCount = cartLines.reduce(
+    (sum, line) => sum + line.quantity,
+    0,
+  );
   const cartTotal = cartLines.reduce(
     (sum, line) => sum + line.quantity * line.unitPrice,
     0,
@@ -566,7 +596,7 @@ export default function MenuTab({
       <View style={styles.syncStatusRow}>
         <DomainSyncStatus domain="menu" />
       </View>
-      {showPickupActions && menuCategories.length > 0 && (
+      {showPickupActions && menuCategories.length > 0 ? (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -578,19 +608,25 @@ export default function MenuTab({
               style={[
                 styles.categoryChip,
                 {
-                  backgroundColor: showPickupActions ? kioskPalette.subtle : theme.colors.background,
-                  borderColor: showPickupActions ? kioskPalette.subtleBorder : theme.colors.border,
+                  backgroundColor: showPickupActions
+                    ? kioskPalette.subtle
+                    : theme.colors.background,
+                  borderColor: showPickupActions
+                    ? kioskPalette.subtleBorder
+                    : theme.colors.border,
                 },
               ]}
               onPress={() => jumpToCategory(category.id)}
             >
-              <Text style={[styles.categoryChipText, { color: theme.colors.text }]}>
+              <Text
+                style={[styles.categoryChipText, { color: theme.colors.text }]}
+              >
                 {category.name}
               </Text>
             </SimplePressable>
           ))}
         </ScrollView>
-      )}
+      ) : null}
       {menuCategories.length === 0 && !loading && (
         <EmptyState
           variant="empty"
@@ -620,7 +656,7 @@ export default function MenuTab({
           {category.name}
         </Text>
       </View>
-      {category.description && (
+      {category.description ? (
         <Text
           style={[
             styles.categoryDescription,
@@ -629,7 +665,7 @@ export default function MenuTab({
         >
           {category.description}
         </Text>
-      )}
+      ) : null}
 
       {category.items.map((item, itemIndex) => {
         const variants = itemVariants[item.id] || [];
@@ -679,233 +715,333 @@ export default function MenuTab({
                 styles.menuItem,
                 hasVariants && styles.menuItemWithVariants,
                 {
-                  backgroundColor: showPickupActions ? kioskPalette.card : theme.colors.surface,
-                  borderColor: showPickupActions ? kioskPalette.cardBorder : "rgba(0,0,0,0.03)",
-                  shadowOpacity: showPickupActions && theme.isDark ? 0 : 0.06,
-                  elevation: showPickupActions && theme.isDark ? 0 : 4,
+                  backgroundColor: showPickupActions
+                    ? kioskPalette.card
+                    : theme.colors.surface,
+                  borderColor: showPickupActions
+                    ? kioskPalette.cardBorder
+                    : theme.isDark
+                      ? "rgba(255,255,255,0.08)"
+                      : "rgba(15,23,42,0.08)",
+                  shadowOpacity: showPickupActions
+                    ? theme.isDark
+                      ? 0.12
+                      : 0.09
+                    : theme.isDark
+                      ? 0.14
+                      : 0.08,
+                  elevation: showPickupActions ? 6 : 5,
                 },
                 isHighlighted && {
                   borderColor: theme.colors.primary,
                   borderWidth: 2,
                 },
-                item.is_available === false && [styles.unavailableItem, { backgroundColor: theme.colors.background }],
+                item.is_available === false && [
+                  styles.unavailableItem,
+                  { backgroundColor: theme.colors.background },
+                ],
               ]}
             >
               <View style={styles.itemHeader}>
-              <View style={styles.itemTitleRow}>
-                <Text style={[styles.itemName, { color: theme.colors.text }]}>
-                  {item.name}
-                </Text>
-
-                <View style={styles.statusRow}>
-                  {item.is_popular && (
-                    <View style={[styles.popularBadge, { backgroundColor: theme.colors.primary + '15' }]}>
-                      <Ionicons name="star" size={10} color={theme.colors.primary} />
-                      <Text style={[styles.popularText, { color: theme.colors.primary }]}>Popular</Text>
-                    </View>
-                  )}
-                  {item.is_available === false && (
-                    <View style={[styles.unavailableBadge, { borderColor: theme.colors.border, backgroundColor: theme.colors.background }]}>
-                      <Text style={[styles.unavailableText, { color: theme.colors.textSecondary }]}>Sold Out</Text>
-                    </View>
-                  )}
-                </View>
-              </View>
-              <View style={styles.priceContainer}>
-                <Text
-                  style={[styles.itemPrice, { color: theme.colors.primary }]}
-                >
-                  {hasVariants ? "from " : ""}₱{currentPrice.toFixed(0)}
-                </Text>
-                <PriceSparkline
-                  menuItemId={item.id}
-                  currentPrice={currentPrice}
-                  basePrice={item.base_price}
-                  width={40}
-                  height={16}
-                />
-              </View>
-            </View>
-
-            {/* Description */}
-            {item.description && (
-              <SmartFoodDescription
-                description={item.description}
-                allergens={item.allergens}
-                maxLines={2}
-              />
-            )}
-
-            {/* Details Row (Calories, Spice, Dietary) */}
-            <View style={styles.detailRow}>
-              {item.calories != null && item.calories > 0 && (
-                <>
-                  <Text style={[styles.detailText, { color: theme.colors.textSecondary }]}>{item.calories} kcal</Text>
-                  {(item.spice_level != null || (item.dietary_tags && item.dietary_tags.length > 0)) && (
-                    <Text style={[styles.detailSeparator, { color: theme.colors.border }]}>•</Text>
-                  )}
-                </>
-              )}
-              
-              {item.spice_level != null && item.spice_level > 0 && (
-                <>
-                  <Text style={[styles.detailText, { color: theme.colors.textSecondary }]}>
-                    {"🌶️".repeat(item.spice_level)}
+                <View style={styles.itemTitleRow}>
+                  <Text style={[styles.itemName, { color: theme.colors.text }]}>
+                    {item.name}
                   </Text>
-                  {(item.dietary_tags && item.dietary_tags.length > 0) && (
-                    <Text style={[styles.detailSeparator, { color: theme.colors.border }]}>•</Text>
-                  )}
-                </>
-              )}
 
-              {item.dietary_tags && item.dietary_tags.length > 0 && (
-                 item.dietary_tags.map((tag, i) => (
-                    <View key={i} style={[styles.dietaryTag, { backgroundColor: theme.colors.background }]}>
-                        <Text style={[styles.dietaryTagText, { color: theme.colors.textSecondary }]}>{tag}</Text>
-                    </View>
-                 ))
-              )}
-            </View>
-
-            {/* Variants */}
-            {hasVariants && (
-              <View style={styles.variantSelector}>
-                <Text style={styles.variantLabel}>Options</Text>
-                <View style={styles.variantOptionsGrid}>
-                  {variants.map((variant) => {
-                    const isSelected = selectedVariants[item.id] === variant.id;
-                    const variantLabel = variant.size_value
-                      ? `${variant.name} (${variant.size_value})`
-                      : variant.name;
-                    return (
-                      <SimplePressable
-                        key={variant.id}
+                  <View style={styles.statusRow}>
+                    {item.is_popular ? (
+                      <View
                         style={[
-                          styles.variantOption,
-                          isCompactScreen && styles.variantOptionCompact,
-                          {
-                            backgroundColor: isSelected
-                              ? theme.colors.primary
-                              : "transparent",
-                            borderColor: isSelected
-                              ? theme.colors.primary
-                              : theme.colors.border,
-                          },
+                          styles.popularBadge,
+                          { backgroundColor: theme.colors.primary + "15" },
                         ]}
-                        onPress={() =>
-                          setSelectedVariants((prev) => ({
-                            ...prev,
-                            [item.id]: variant.id,
-                          }))
-                        }
-                      >
-                        <Text
-                          style={[
-                            styles.variantOptionText,
-                            isCompactScreen && styles.variantOptionTextCompact,
-                            {
-                              color: isSelected
-                                ? theme.colors.textInverse
-                                : theme.colors.text,
-                            },
-                          ]}
-                          numberOfLines={1}
-                          ellipsizeMode="tail"
-                        >
-                          {variantLabel}
-                        </Text>
-                        <Text
-                          style={[
-                            styles.variantPrice,
-                            {
-                              color: isSelected
-                                ? theme.colors.textInverse
-                                : theme.colors.primary,
-                            },
-                          ]}
-                        >
-                          ₱{variant.price.toFixed(0)}
-                        </Text>
-                      </SimplePressable>
-                    );
-                  })}
-                </View>
-              </View>
-            )}
-
-            {/* Footer Link */}
-            {hasNutritionData && (
-              <SimplePressable
-                style={styles.viewDetailsLink}
-                onPress={() => {
-                  setSelectedMenuItem(item);
-                  setIsNutritionalModalVisible(true);
-                }}
-              >
-                <Text
-                  style={[
-                    styles.viewDetailsLinkText,
-                    { color: theme.colors.primary },
-                  ]}
-                >
-                  View Nutrition Info
-                </Text>
-                <Ionicons
-                  name="chevron-forward"
-                  size={12}
-                  color={theme.colors.primary}
-                />
-              </SimplePressable>
-            )}
-
-            {showPickupActions && item.is_available !== false && (
-              <View style={styles.cartRow}>
-                {(() => {
-                  const selectedVariant = hasVariants
-                    ? variants.find((v) => v.id === selectedVariants[item.id])
-                    : undefined;
-                  const lineId = buildLineId(item.id, selectedVariant?.id);
-                  const quantity = cart[lineId]?.quantity ?? 0;
-
-                  return (
-                    <View
-                      style={[
-                        styles.cartQtyControls,
-                        {
-                          borderColor: showPickupActions ? kioskPalette.subtleBorder : theme.colors.border,
-                          backgroundColor: showPickupActions ? kioskPalette.subtle : theme.colors.background,
-                        },
-                      ]}
-                    >
-                      <SimplePressable
-                        style={styles.qtyControlButton}
-                        onPress={() => removeFromCart(lineId)}
-                        disabled={quantity <= 0}
                       >
                         <Ionicons
-                          name="remove"
-                          size={16}
-                          color={
-                            quantity <= 0
-                              ? theme.colors.border
-                              : theme.colors.textSecondary
-                          }
+                          name="star"
+                          size={10}
+                          color={theme.colors.primary}
                         />
-                      </SimplePressable>
-                      <Text style={[styles.qtyText, { color: theme.colors.text }]}>
-                        {quantity}
-                      </Text>
-                      <SimplePressable
-                        style={styles.qtyControlButton}
-                        onPress={() => addToCart(item, currentPrice, selectedVariant)}
+                        <Text
+                          style={[
+                            styles.popularText,
+                            { color: theme.colors.primary },
+                          ]}
+                        >
+                          Popular
+                        </Text>
+                      </View>
+                    ) : null}
+                    {item.is_available === false && (
+                      <View
+                        style={[
+                          styles.unavailableBadge,
+                          {
+                            borderColor: theme.colors.border,
+                            backgroundColor: theme.colors.background,
+                          },
+                        ]}
                       >
-                        <Ionicons name="add" size={16} color={theme.colors.text} />
-                      </SimplePressable>
-                    </View>
-                  );
-                })()}
+                        <Text
+                          style={[
+                            styles.unavailableText,
+                            { color: theme.colors.textSecondary },
+                          ]}
+                        >
+                          Sold Out
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                </View>
+                <View style={styles.priceContainer}>
+                  <Text
+                    style={[styles.itemPrice, { color: theme.colors.primary }]}
+                  >
+                    {hasVariants ? "from " : ""}₱{currentPrice.toFixed(0)}
+                  </Text>
+                  <PriceSparkline
+                    menuItemId={item.id}
+                    currentPrice={currentPrice}
+                    basePrice={item.base_price}
+                    width={40}
+                    height={16}
+                  />
+                </View>
               </View>
-            )}
+
+              {/* Description */}
+              {item.description ? (
+                <SmartFoodDescription
+                  description={item.description}
+                  allergens={item.allergens}
+                  maxLines={2}
+                />
+              ) : null}
+
+              {/* Details Row (Calories, Spice, Dietary) */}
+              <View style={styles.detailRow}>
+                {item.calories != null && item.calories > 0 && (
+                  <>
+                    <Text
+                      style={[
+                        styles.detailText,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      {item.calories} kcal
+                    </Text>
+                    {item.spice_level != null ||
+                    (item.dietary_tags && item.dietary_tags.length > 0) ? (
+                      <Text
+                        style={[
+                          styles.detailSeparator,
+                          { color: theme.colors.border },
+                        ]}
+                      >
+                        •
+                      </Text>
+                    ) : null}
+                  </>
+                )}
+
+                {item.spice_level != null && item.spice_level > 0 && (
+                  <>
+                    <Text
+                      style={[
+                        styles.detailText,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      {"🌶️".repeat(item.spice_level)}
+                    </Text>
+                    {item.dietary_tags && item.dietary_tags.length > 0 ? (
+                      <Text
+                        style={[
+                          styles.detailSeparator,
+                          { color: theme.colors.border },
+                        ]}
+                      >
+                        •
+                      </Text>
+                    ) : null}
+                  </>
+                )}
+
+                {item.dietary_tags && item.dietary_tags.length > 0
+                  ? item.dietary_tags.map((tag, i) => (
+                      <View
+                        key={i}
+                        style={[
+                          styles.dietaryTag,
+                          { backgroundColor: theme.colors.background },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.dietaryTagText,
+                            { color: theme.colors.textSecondary },
+                          ]}
+                        >
+                          {tag}
+                        </Text>
+                      </View>
+                    ))
+                  : null}
+              </View>
+
+              {/* Variants */}
+              {hasVariants ? (
+                <View style={styles.variantSelector}>
+                  <Text style={styles.variantLabel}>Options</Text>
+                  <View style={styles.variantOptionsGrid}>
+                    {variants.map((variant) => {
+                      const isSelected =
+                        selectedVariants[item.id] === variant.id;
+                      const variantLabel = variant.size_value
+                        ? `${variant.name} (${variant.size_value})`
+                        : variant.name;
+                      return (
+                        <SimplePressable
+                          key={variant.id}
+                          style={[
+                            styles.variantOption,
+                            isCompactScreen && styles.variantOptionCompact,
+                            {
+                              backgroundColor: isSelected
+                                ? theme.colors.primary
+                                : "transparent",
+                              borderColor: isSelected
+                                ? theme.colors.primary
+                                : theme.colors.border,
+                            },
+                          ]}
+                          onPress={() =>
+                            setSelectedVariants((prev) => ({
+                              ...prev,
+                              [item.id]: variant.id,
+                            }))
+                          }
+                        >
+                          <Text
+                            style={[
+                              styles.variantOptionText,
+                              isCompactScreen &&
+                                styles.variantOptionTextCompact,
+                              {
+                                color: isSelected
+                                  ? theme.colors.textInverse
+                                  : theme.colors.text,
+                              },
+                            ]}
+                            numberOfLines={1}
+                            ellipsizeMode="tail"
+                          >
+                            {variantLabel}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.variantPrice,
+                              {
+                                color: isSelected
+                                  ? theme.colors.textInverse
+                                  : theme.colors.primary,
+                              },
+                            ]}
+                          >
+                            ₱{variant.price.toFixed(0)}
+                          </Text>
+                        </SimplePressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              ) : null}
+
+              {/* Footer Link */}
+              {hasNutritionData ? (
+                <SimplePressable
+                  style={styles.viewDetailsLink}
+                  onPress={() => {
+                    setSelectedMenuItem(item);
+                    setIsNutritionalModalVisible(true);
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.viewDetailsLinkText,
+                      { color: theme.colors.primary },
+                    ]}
+                  >
+                    View Nutrition Info
+                  </Text>
+                  <Ionicons
+                    name="chevron-forward"
+                    size={12}
+                    color={theme.colors.primary}
+                  />
+                </SimplePressable>
+              ) : null}
+
+              {showPickupActions && item.is_available !== false ? (
+                <View style={styles.cartRow}>
+                  {(() => {
+                    const selectedVariant = hasVariants
+                      ? variants.find((v) => v.id === selectedVariants[item.id])
+                      : undefined;
+                    const lineId = buildLineId(item.id, selectedVariant?.id);
+                    const quantity = cart[lineId]?.quantity ?? 0;
+
+                    return (
+                      <View
+                        style={[
+                          styles.cartQtyControls,
+                          {
+                            borderColor: showPickupActions
+                              ? kioskPalette.subtleBorder
+                              : theme.colors.border,
+                            backgroundColor: showPickupActions
+                              ? kioskPalette.subtle
+                              : theme.colors.background,
+                          },
+                        ]}
+                      >
+                        <SimplePressable
+                          style={styles.qtyControlButton}
+                          onPress={() => removeFromCart(lineId)}
+                          disabled={quantity <= 0}
+                        >
+                          <Ionicons
+                            name="remove"
+                            size={16}
+                            color={
+                              quantity <= 0
+                                ? theme.colors.border
+                                : theme.colors.textSecondary
+                            }
+                          />
+                        </SimplePressable>
+                        <Text
+                          style={[styles.qtyText, { color: theme.colors.text }]}
+                        >
+                          {quantity}
+                        </Text>
+                        <SimplePressable
+                          style={styles.qtyControlButton}
+                          onPress={() =>
+                            addToCart(item, currentPrice, selectedVariant)
+                          }
+                        >
+                          <Ionicons
+                            name="add"
+                            size={16}
+                            color={theme.colors.text}
+                          />
+                        </SimplePressable>
+                      </View>
+                    );
+                  })()}
+                </View>
+              ) : null}
             </AnimatedCard>
           </View>
         );
@@ -915,7 +1051,12 @@ export default function MenuTab({
 
   if (loading) {
     return (
-      <View style={[styles.loadingContainer, { backgroundColor: theme.colors.surface }]}>
+      <View
+        style={[
+          styles.loadingContainer,
+          { backgroundColor: theme.colors.surface },
+        ]}
+      >
         <MenuTabSkeleton />
       </View>
     );
@@ -927,7 +1068,14 @@ export default function MenuTab({
     return (
       <View
         ref={containerRef}
-        style={[styles.container, { backgroundColor: showPickupActions ? kioskPalette.canvas : theme.colors.surface }]}
+        style={[
+          styles.container,
+          {
+            backgroundColor: showPickupActions
+              ? kioskPalette.canvas
+              : theme.colors.surface,
+          },
+        ]}
       >
         {scrollEnabled ? (
           <ScrollView ref={scrollViewRef} showsVerticalScrollIndicator={false}>
@@ -949,23 +1097,37 @@ export default function MenuTab({
           </View>
         )}
 
-        {showPickupActions && cartItemsCount > 0 && (
+        {showPickupActions && cartItemsCount > 0 ? (
           <View
             style={[
               styles.kioskFooter,
-              { backgroundColor: kioskPalette.footer, borderColor: kioskPalette.subtleBorder },
+              {
+                backgroundColor: kioskPalette.footer,
+                borderColor: kioskPalette.subtleBorder,
+                marginBottom: 8 + bottomInset,
+              },
             ]}
           >
             <View>
-              <Text style={[styles.kioskFooterMeta, { color: theme.colors.textSecondary }]}>
+              <Text
+                style={[
+                  styles.kioskFooterMeta,
+                  { color: theme.colors.textSecondary },
+                ]}
+              >
                 {cartItemsCount} items in cart
               </Text>
-              <Text style={[styles.kioskFooterTotal, { color: theme.colors.text }]}>
+              <Text
+                style={[styles.kioskFooterTotal, { color: theme.colors.text }]}
+              >
                 ₱{cartTotal.toFixed(0)}
               </Text>
             </View>
             <SimplePressable
-              style={[styles.kioskFooterButton, { backgroundColor: theme.colors.primary }]}
+              style={[
+                styles.kioskFooterButton,
+                { backgroundColor: theme.colors.primary },
+              ]}
               onPress={openPickupFlow}
             >
               <Text
@@ -978,7 +1140,7 @@ export default function MenuTab({
               </Text>
             </SimplePressable>
           </View>
-        )}
+        ) : null}
         <NutritionalInfoModal
           item={selectedMenuItem}
           isVisible={isNutritionalModalVisible}
@@ -998,12 +1160,18 @@ export default function MenuTab({
           {showPickupActions ? (
             <View
               ref={containerRef}
-              style={[styles.container, { backgroundColor: kioskPalette.canvas }]}
+              style={[
+                styles.container,
+                { backgroundColor: kioskPalette.canvas },
+              ]}
             >
               <ScrollView
                 ref={scrollViewRef}
                 showsVerticalScrollIndicator={false}
-                contentContainerStyle={styles.kioskScrollContent}
+                contentContainerStyle={[
+                  styles.kioskScrollContent,
+                  { paddingBottom: 104 + bottomInset },
+                ]}
               >
                 {renderHeader()}
                 {menuCategories.map((category) => (
@@ -1024,7 +1192,7 @@ export default function MenuTab({
               {...FLASHLIST_CONFIG}
             />
           )}
-          {showPickupActions && cartItemsCount > 0 && (
+          {showPickupActions && cartItemsCount > 0 ? (
             <View
               style={[
                 styles.kioskFooter,
@@ -1034,22 +1202,35 @@ export default function MenuTab({
                   position: "absolute",
                   left: 16,
                   right: 16,
-                  bottom: 16,
+                  bottom: 16 + bottomInset,
                   marginHorizontal: 0,
                   marginBottom: 0,
                 },
               ]}
             >
               <View>
-                <Text style={[styles.kioskFooterMeta, { color: theme.colors.textSecondary }]}>
+                <Text
+                  style={[
+                    styles.kioskFooterMeta,
+                    { color: theme.colors.textSecondary },
+                  ]}
+                >
                   {cartItemsCount} items in cart
                 </Text>
-                <Text style={[styles.kioskFooterTotal, { color: theme.colors.text }]}>
+                <Text
+                  style={[
+                    styles.kioskFooterTotal,
+                    { color: theme.colors.text },
+                  ]}
+                >
                   ₱{cartTotal.toFixed(0)}
                 </Text>
               </View>
               <SimplePressable
-                style={[styles.kioskFooterButton, { backgroundColor: theme.colors.primary }]}
+                style={[
+                  styles.kioskFooterButton,
+                  { backgroundColor: theme.colors.primary },
+                ]}
                 onPress={openPickupFlow}
               >
                 <Text
@@ -1062,13 +1243,10 @@ export default function MenuTab({
                 </Text>
               </SimplePressable>
             </View>
-          )}
+          ) : null}
         </>
       ) : (
-        <View
-          ref={containerRef}
-          style={styles.scrollContent}
-        >
+        <View ref={containerRef} style={styles.scrollContent}>
           {renderHeader()}
           {menuCategories.map((category) => (
             <View key={category.id}>{renderCategory({ item: category })}</View>
@@ -1091,188 +1269,323 @@ export default function MenuTab({
           transparent
           onRequestClose={() => setPickupModalVisible(false)}
         >
-        <KeyboardAvoidingView
-          style={styles.kioskBackdrop}
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          keyboardVerticalOffset={Platform.OS === "ios" ? 24 : 0}
-        >
-          <View style={[styles.kioskModal, { backgroundColor: kioskPalette.footer, borderColor: kioskPalette.subtleBorder }]}>
-            <ScrollView
-              style={styles.kioskModalScroll}
-              contentContainerStyle={styles.kioskModalScrollContent}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
+          <KeyboardAvoidingView
+            style={styles.kioskBackdrop}
+            behavior={Platform.OS === "ios" ? "padding" : "height"}
+            keyboardVerticalOffset={Platform.OS === "ios" ? 24 : 0}
+          >
+            <View
+              style={[
+                styles.kioskModal,
+                {
+                  backgroundColor: kioskPalette.footer,
+                  borderColor: kioskPalette.subtleBorder,
+                  paddingBottom: 16 + bottomInset,
+                },
+              ]}
             >
-            <View style={styles.kioskHeader}>
-              <Text style={[styles.kioskTitle, { color: theme.colors.text }]}>
-                Pickup Kiosk
-              </Text>
-              <SimplePressable onPress={() => setPickupModalVisible(false)}>
-                <Ionicons name="close" size={22} color={theme.colors.textSecondary} />
-              </SimplePressable>
-            </View>
-
-            <Text style={[styles.kioskStep, { color: theme.colors.textSecondary }]}>
-              Step {kioskStep} of 3
-            </Text>
-
-            {kioskStep === 1 && (
-              <View style={styles.kioskBody}>
-                {cartLines.length === 0 ? (
-                  <Text style={[styles.kioskEmptyText, { color: theme.colors.textSecondary }]}>
-                    Your cart is empty. Add menu items first.
-                  </Text>
-                ) : (
-                  <ScrollView style={{ maxHeight: 240 }}>
-                    {cartLines.map((line) => (
-                      <View key={line.id} style={styles.kioskLine}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={[styles.kioskLineName, { color: theme.colors.text }]}>
-                            {line.itemName}
-                          </Text>
-                          {line.variantName ? (
-                            <Text style={[styles.kioskLineMeta, { color: theme.colors.textSecondary }]}>
-                              {line.variantName}
-                            </Text>
-                          ) : null}
-                        </View>
-                        <Text style={[styles.kioskLineMeta, { color: theme.colors.textSecondary }]}>
-                          x{line.quantity}
-                        </Text>
-                        <Text style={[styles.kioskLinePrice, { color: theme.colors.text }]}>
-                          ₱{(line.quantity * line.unitPrice).toFixed(0)}
-                        </Text>
-                      </View>
-                    ))}
-                  </ScrollView>
-                )}
-                <Text style={[styles.kioskSummaryTotal, { color: theme.colors.text }]}>
-                  Total: ₱{cartTotal.toFixed(0)}
-                </Text>
-              </View>
-            )}
-
-            {kioskStep === 2 && (
-              <View style={styles.kioskBody}>
-                <Text style={[styles.kioskFieldLabel, { color: theme.colors.textSecondary }]}>
-                  Pickup Date
-                </Text>
-                <View
-                  style={[
-                    styles.kioskStaticField,
-                    { borderColor: theme.colors.border, backgroundColor: kioskPalette.subtle },
-                  ]}
-                >
-                  <Ionicons name="calendar-outline" size={16} color={theme.colors.textSecondary} />
-                  <Text style={[styles.kioskStaticFieldText, { color: theme.colors.text }]}>
-                    {pickupDate}
-                  </Text>
-                </View>
-                <Text style={[styles.kioskFieldLabel, { color: theme.colors.textSecondary }]}>
-                  Pickup Time
-                </Text>
-                <View
-                  style={[
-                    styles.kioskPickerWrapper,
-                    { borderColor: theme.colors.border, backgroundColor: kioskPalette.subtle },
-                  ]}
-                >
-                  <Picker
-                    selectedValue={pickupTime}
-                    onValueChange={(value) => setPickupTime(value)}
-                    style={[styles.kioskPicker, { color: theme.colors.text }]}
-                  >
-                    {pickupTimeOptions.map((timeOption) => (
-                      <Picker.Item
-                        key={timeOption}
-                        label={formatPickupTimeTo12Hour(timeOption)}
-                        value={timeOption}
-                      />
-                    ))}
-                  </Picker>
-                </View>
-                <Text style={[styles.kioskFieldLabel, { color: theme.colors.textSecondary }]}>
-                  Notes (optional)
-                </Text>
-                <TextInput
-                  value={pickupNotes}
-                  onChangeText={setPickupNotes}
-                  placeholder="No onions, extra spicy..."
-                  placeholderTextColor={theme.colors.textSecondary}
-                  style={[styles.kioskInput, styles.kioskInputMultiline, { borderColor: theme.colors.border, color: theme.colors.text }]}
-                  multiline
-                />
-              </View>
-            )}
-
-            {kioskStep === 3 && (
-              <View style={styles.kioskBody}>
-                <Text style={[styles.kioskConfirmText, { color: theme.colors.text }]}>
-                  Confirm pickup order
-                </Text>
-                <Text style={[styles.kioskConfirmMeta, { color: theme.colors.textSecondary }]}>
-                  {cartItemsCount} items • ₱{cartTotal.toFixed(0)}
-                </Text>
-                <Text style={[styles.kioskConfirmMeta, { color: theme.colors.textSecondary }]}>
-                  {pickupDate || "--"} at{" "}
-                  {pickupTime ? formatPickupTimeTo12Hour(pickupTime) : "--"}
-                </Text>
-                {pickupNotes ? (
-                  <Text style={[styles.kioskConfirmMeta, { color: theme.colors.textSecondary }]}>
-                    Notes: {pickupNotes}
-                  </Text>
-                ) : null}
-              </View>
-            )}
-
-            <View style={styles.kioskActions}>
-              <SimplePressable
-                style={[styles.kioskSecondaryBtn, { borderColor: theme.colors.border }]}
-                onPress={() =>
-                  setKioskStep((prev) => (prev > 1 ? ((prev - 1) as KioskStep) : prev))
-                }
+              <ScrollView
+                style={styles.kioskModalScroll}
+                contentContainerStyle={[
+                  styles.kioskModalScrollContent,
+                  { paddingBottom: 8 + bottomInset },
+                ]}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
               >
-                <Text style={[styles.kioskSecondaryBtnText, { color: theme.colors.textSecondary }]}>
-                  Back
-                </Text>
-              </SimplePressable>
+                <View style={styles.kioskHeader}>
+                  <Text
+                    style={[styles.kioskTitle, { color: theme.colors.text }]}
+                  >
+                    Pickup Hub
+                  </Text>
+                  <SimplePressable onPress={() => setPickupModalVisible(false)}>
+                    <Ionicons
+                      name="close"
+                      size={22}
+                      color={theme.colors.textSecondary}
+                    />
+                  </SimplePressable>
+                </View>
 
-              {kioskStep < 3 ? (
-                <SimplePressable
-                  style={[styles.kioskPrimaryBtn, { backgroundColor: theme.colors.primary }]}
-                  onPress={() =>
-                    setKioskStep((prev) => (prev < 3 ? ((prev + 1) as KioskStep) : prev))
-                  }
+                <Text
+                  style={[
+                    styles.kioskStep,
+                    { color: theme.colors.textSecondary },
+                  ]}
                 >
-                  <Text
-                    style={[
-                      styles.kioskPrimaryBtnText,
-                      { color: theme.colors.textInverse },
-                    ]}
-                  >
-                    Next
-                  </Text>
-                </SimplePressable>
-              ) : (
-                <SimplePressable
-                  style={[styles.kioskPrimaryBtn, { backgroundColor: theme.colors.primary }]}
-                  onPress={submitPickupOrder}
-                  disabled={isSubmittingPickup}
+                  Step {kioskStep} of 3
+                </Text>
+
+                {kioskStep === 1 && (
+                  <View style={styles.kioskBody}>
+                    {cartLines.length === 0 ? (
+                      <Text
+                        style={[
+                          styles.kioskEmptyText,
+                          { color: theme.colors.textSecondary },
+                        ]}
+                      >
+                        Your cart is empty. Add menu items first.
+                      </Text>
+                    ) : (
+                      <ScrollView style={{ maxHeight: 240 }}>
+                        {cartLines.map((line) => (
+                          <View key={line.id} style={styles.kioskLine}>
+                            <View style={{ flex: 1 }}>
+                              <Text
+                                style={[
+                                  styles.kioskLineName,
+                                  { color: theme.colors.text },
+                                ]}
+                              >
+                                {line.itemName}
+                              </Text>
+                              {line.variantName ? (
+                                <Text
+                                  style={[
+                                    styles.kioskLineMeta,
+                                    { color: theme.colors.textSecondary },
+                                  ]}
+                                >
+                                  {line.variantName}
+                                </Text>
+                              ) : null}
+                            </View>
+                            <Text
+                              style={[
+                                styles.kioskLineMeta,
+                                { color: theme.colors.textSecondary },
+                              ]}
+                            >
+                              x{line.quantity}
+                            </Text>
+                            <Text
+                              style={[
+                                styles.kioskLinePrice,
+                                { color: theme.colors.text },
+                              ]}
+                            >
+                              ₱{(line.quantity * line.unitPrice).toFixed(0)}
+                            </Text>
+                          </View>
+                        ))}
+                      </ScrollView>
+                    )}
+                    <Text
+                      style={[
+                        styles.kioskSummaryTotal,
+                        { color: theme.colors.text },
+                      ]}
+                    >
+                      Total: ₱{cartTotal.toFixed(0)}
+                    </Text>
+                  </View>
+                )}
+
+                {kioskStep === 2 && (
+                  <View style={styles.kioskBody}>
+                    <Text
+                      style={[
+                        styles.kioskFieldLabel,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Pickup Date
+                    </Text>
+                    <View
+                      style={[
+                        styles.kioskStaticField,
+                        {
+                          borderColor: theme.colors.border,
+                          backgroundColor: kioskPalette.subtle,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name="calendar-outline"
+                        size={16}
+                        color={theme.colors.textSecondary}
+                      />
+                      <Text
+                        style={[
+                          styles.kioskStaticFieldText,
+                          { color: theme.colors.text },
+                        ]}
+                      >
+                        {pickupDate}
+                      </Text>
+                    </View>
+                    <Text
+                      style={[
+                        styles.kioskFieldLabel,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Pickup Time
+                    </Text>
+                    <View
+                      style={[
+                        styles.kioskPickerWrapper,
+                        {
+                          borderColor: theme.colors.border,
+                          backgroundColor: kioskPalette.subtle,
+                        },
+                      ]}
+                    >
+                      <Picker
+                        selectedValue={pickupTime}
+                        onValueChange={(value) => setPickupTime(value)}
+                        style={[
+                          styles.kioskPicker,
+                          { color: theme.colors.text },
+                        ]}
+                      >
+                        {pickupTimeOptions.map((timeOption) => (
+                          <Picker.Item
+                            key={timeOption}
+                            label={formatPickupTimeTo12Hour(timeOption)}
+                            value={timeOption}
+                          />
+                        ))}
+                      </Picker>
+                    </View>
+                    <Text
+                      style={[
+                        styles.kioskFieldLabel,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Notes (optional)
+                    </Text>
+                    <TextInput
+                      value={pickupNotes}
+                      onChangeText={setPickupNotes}
+                      placeholder="No onions, extra spicy..."
+                      placeholderTextColor={theme.colors.textSecondary}
+                      style={[
+                        styles.kioskInput,
+                        styles.kioskInputMultiline,
+                        {
+                          borderColor: theme.colors.border,
+                          color: theme.colors.text,
+                        },
+                      ]}
+                      multiline
+                    />
+                  </View>
+                )}
+
+                {kioskStep === 3 && (
+                  <View style={styles.kioskBody}>
+                    <Text
+                      style={[
+                        styles.kioskConfirmText,
+                        { color: theme.colors.text },
+                      ]}
+                    >
+                      Confirm pickup order
+                    </Text>
+                    <Text
+                      style={[
+                        styles.kioskConfirmMeta,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      {cartItemsCount} items • ₱{cartTotal.toFixed(0)}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.kioskConfirmMeta,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      {pickupDate || "--"} at{" "}
+                      {pickupTime ? formatPickupTimeTo12Hour(pickupTime) : "--"}
+                    </Text>
+                    {pickupNotes ? (
+                      <Text
+                        style={[
+                          styles.kioskConfirmMeta,
+                          { color: theme.colors.textSecondary },
+                        ]}
+                      >
+                        Notes: {pickupNotes}
+                      </Text>
+                    ) : null}
+                  </View>
+                )}
+
+                <View
+                  style={[styles.kioskActions, { paddingBottom: bottomInset }]}
                 >
-                  <Text
+                  <SimplePressable
                     style={[
-                      styles.kioskPrimaryBtnText,
-                      { color: theme.colors.textInverse },
+                      styles.kioskSecondaryBtn,
+                      { borderColor: theme.colors.border },
                     ]}
+                    onPress={() =>
+                      setKioskStep((prev) =>
+                        prev > 1 ? ((prev - 1) as KioskStep) : prev,
+                      )
+                    }
                   >
-                    {isSubmittingPickup ? "Submitting..." : "Place Pickup Order"}
-                  </Text>
-                </SimplePressable>
-              )}
+                    <Text
+                      style={[
+                        styles.kioskSecondaryBtnText,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Back
+                    </Text>
+                  </SimplePressable>
+
+                  {kioskStep < 3 ? (
+                    <SimplePressable
+                      style={[
+                        styles.kioskPrimaryBtn,
+                        { backgroundColor: theme.colors.primary },
+                      ]}
+                      onPress={() =>
+                        setKioskStep((prev) =>
+                          prev < 3 ? ((prev + 1) as KioskStep) : prev,
+                        )
+                      }
+                    >
+                      <Text
+                        style={[
+                          styles.kioskPrimaryBtnText,
+                          { color: theme.colors.textInverse },
+                        ]}
+                      >
+                        Next
+                      </Text>
+                    </SimplePressable>
+                  ) : (
+                    <SimplePressable
+                      style={[
+                        styles.kioskPrimaryBtn,
+                        { backgroundColor: theme.colors.primary },
+                      ]}
+                      onPress={submitPickupOrder}
+                      disabled={isSubmittingPickup}
+                    >
+                      <Text
+                        style={[
+                          styles.kioskPrimaryBtnText,
+                          { color: theme.colors.textInverse },
+                        ]}
+                      >
+                        {isSubmittingPickup
+                          ? "Submitting..."
+                          : "Place Pickup Order"}
+                      </Text>
+                    </SimplePressable>
+                  )}
+                </View>
+              </ScrollView>
             </View>
-            </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
+          </KeyboardAvoidingView>
         </Modal>
       ) : null}
       <CustomAlert
@@ -1344,47 +1657,48 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   menuItem: {
-    padding: 16,
-    borderRadius: 16,
-    marginBottom: 16,
-    marginHorizontal: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 14,
+    marginBottom: 12,
+    marginHorizontal: 14,
     // Background color handled inline for theme support
     // Premium Shadow
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 12,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
+    elevation: 5,
     borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.03)",
+    borderColor: "rgba(15,23,42,0.08)",
   },
   menuItemWithVariants: {
-    paddingVertical: 13,
+    paddingVertical: 11,
   },
   itemHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    marginBottom: 10,
+    marginBottom: 8,
   },
   itemTitleRow: {
     flex: 1,
     marginRight: 12,
   },
   itemName: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "700",
     letterSpacing: -0.3,
-    lineHeight: 22,
-    marginBottom: 6,
+    lineHeight: 20,
+    marginBottom: 4,
   },
   priceContainer: {
     alignItems: "flex-end",
-    gap: 4,
-    minWidth: 92,
+    gap: 2,
+    minWidth: 84,
   },
   itemPrice: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "700",
     fontVariant: ["tabular-nums"],
     textAlign: "right",
@@ -1398,20 +1712,20 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     flexWrap: "wrap",
-    gap: 8,
-    marginBottom: 8,
+    gap: 6,
+    marginBottom: 6,
   },
   popularBadge: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
     borderRadius: 100,
     // BG color handled inline
   },
   popularText: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: "700",
     // Color handled inline
     textTransform: "uppercase",
@@ -1434,15 +1748,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     flexWrap: "wrap",
-    gap: 6,
-    marginTop: 4,
+    gap: 5,
+    marginTop: 2,
   },
   detailSeparator: {
     fontSize: 10,
     marginHorizontal: 2,
   },
   detailText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: "500",
   },
   dietaryTag: {
@@ -1456,7 +1770,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   viewDetailsLink: {
-    marginTop: 10,
+    marginTop: 8,
     flexDirection: "row",
     alignItems: "center",
     alignSelf: "flex-start",
@@ -1467,15 +1781,15 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   variantSelector: {
-    marginTop: 10,
-    paddingTop: 10,
+    marginTop: 8,
+    paddingTop: 8,
     borderTopWidth: 1,
     borderTopColor: "rgba(0,0,0,0.05)",
   },
   variantLabel: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: "600",
-    marginBottom: 6,
+    marginBottom: 5,
     textTransform: "uppercase",
     letterSpacing: 0.4,
   },
@@ -1483,18 +1797,18 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "stretch",
-    gap: 6,
+    gap: 5,
   },
   variantOption: {
     flexBasis: "48%",
     flexGrow: 0,
     flexShrink: 1,
     paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 10,
+    paddingVertical: 7,
+    borderRadius: 9,
     borderWidth: 1,
     minWidth: 108,
-    minHeight: 44,
+    minHeight: 40,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -1523,7 +1837,7 @@ const styles = StyleSheet.create({
     fontVariant: ["tabular-nums"],
   },
   cartRow: {
-    marginTop: 10,
+    marginTop: 8,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "flex-end",
@@ -1533,21 +1847,21 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
-    borderRadius: 16,
+    borderRadius: 14,
     paddingHorizontal: 8,
-    minWidth: 140,
+    minWidth: 128,
     gap: 6,
   },
   qtyControlButton: {
-    width: 34,
-    height: 34,
+    width: 32,
+    height: 32,
     alignItems: "center",
     justifyContent: "center",
   },
   qtyText: {
     minWidth: 24,
     textAlign: "center",
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: "700",
   },
   kioskFooter: {
@@ -1616,7 +1930,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   kioskBody: {
-    minHeight: 180,
+    minHeight: 152,
     gap: 10,
   },
   kioskEmptyText: {
@@ -1693,14 +2007,15 @@ const styles = StyleSheet.create({
   kioskActions: {
     flexDirection: "row",
     justifyContent: "space-between",
-    gap: 10,
-    marginTop: 14,
+    alignItems: "center",
+    gap: 12,
+    marginTop: 16,
   },
   kioskSecondaryBtn: {
     flex: 1,
     borderWidth: 1,
-    borderRadius: 10,
-    paddingVertical: 12,
+    borderRadius: 12,
+    height: 54,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1709,9 +2024,9 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   kioskPrimaryBtn: {
-    flex: 2,
-    borderRadius: 10,
-    paddingVertical: 12,
+    flex: 1.65,
+    borderRadius: 12,
+    height: 54,
     alignItems: "center",
     justifyContent: "center",
   },

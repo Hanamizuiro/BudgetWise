@@ -6,7 +6,10 @@ import { logger } from "@/utils/logger";
 export type QualitySignalType =
   | "navigation_distance_mismatch"
   | "search_zero_price_render"
-  | "offline_banner_collision";
+  | "offline_banner_collision"
+  | "realtime_event_lag"
+  | "realtime_reconcile_refresh"
+  | "realtime_refresh_error";
 
 type QualitySignalMetadata = Record<string, unknown>;
 

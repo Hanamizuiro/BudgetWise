@@ -4,7 +4,7 @@ import {
 } from "@/services/realtimeSync";
 import { create } from "zustand";
 
-export type RealtimeDomain = "orders" | "sales" | "menu";
+export type RealtimeDomain = "orders" | "sales" | "menu" | "admin";
 
 type DomainSnapshot = {
   health: RealtimeHealthState;
@@ -35,12 +35,14 @@ const domainEventDedupCache: Record<RealtimeDomain, Map<string, number>> = {
   orders: new Map<string, number>(),
   sales: new Map<string, number>(),
   menu: new Map<string, number>(),
+  admin: new Map<string, number>(),
 };
 
 const defaultDomains: DomainStateRecord = {
   orders: createDefaultDomainSnapshot(),
   sales: createDefaultDomainSnapshot(),
   menu: createDefaultDomainSnapshot(),
+  admin: createDefaultDomainSnapshot(),
 };
 
 function buildFallbackEventKey(payload: RealtimePayload): string {
@@ -123,4 +125,3 @@ export const useDomainRealtimeSnapshot = (domain: RealtimeDomain) =>
 
 export const useDomainRealtimeHealth = (domain: RealtimeDomain) =>
   useRealtimeDomainStore((state) => state.domains[domain].health);
-

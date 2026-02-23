@@ -11,6 +11,7 @@ import {
     TextInput,
         View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 interface DiscussionPost {
@@ -72,7 +73,11 @@ const CATEGORIES = [
 
 export default function DiscussionScreen() {
   const { theme } = useTheme();
-  const styles = useMemo(() => createStyles(theme), [theme]);
+  const insets = useSafeAreaInsets();
+  const styles = useMemo(
+    () => createStyles(theme, insets.top, insets.bottom),
+    [insets.bottom, insets.top, theme],
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [posts] = useState<DiscussionPost[]>(MOCK_POSTS);
@@ -312,7 +317,11 @@ export default function DiscussionScreen() {
   );
 }
 
-const createStyles = (theme: { colors: Record<string, string> }) =>
+const createStyles = (
+  theme: { colors: Record<string, string> },
+  topInset: number,
+  bottomInset: number,
+) =>
   StyleSheet.create({
     container: {
       flex: 1,
@@ -323,7 +332,7 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
       justifyContent: "space-between",
       alignItems: "center",
       paddingHorizontal: 20,
-      paddingTop: 60,
+      paddingTop: Math.max(topInset + 12, 52),
       paddingBottom: 16,
       backgroundColor: theme.colors.surface,
       borderBottomWidth: 1,
@@ -392,7 +401,7 @@ const createStyles = (theme: { colors: Record<string, string> }) =>
     },
     listContainer: {
       paddingHorizontal: 20,
-      paddingBottom: 20,
+      paddingBottom: 96 + Math.max(bottomInset, 0),
     },
     postCard: {
       backgroundColor: theme.colors.surface,

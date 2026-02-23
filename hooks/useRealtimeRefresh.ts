@@ -3,12 +3,14 @@ import {
   subscribeToNetworkChanges,
   type NetworkStatus,
 } from "@/services/networkDetector";
+import { trackQualitySignal } from "@/services/qualityTelemetryService";
 import {
   cleanupAllSubscriptions,
   type RealtimePayload,
   type RealtimeTableSubscriptionSpec,
   subscribeToTableSet,
 } from "@/services/realtimeSync";
+import { logger } from "@/utils/logger";
 import { AppState, type AppStateStatus } from "react-native";
 import { useEffect, useMemo, useRef } from "react";
 
@@ -17,6 +19,7 @@ type UseRealtimeRefreshOptions = {
   onRefresh: () => void;
   enabled?: boolean;
   debounceMs?: number;
+  reconcileIntervalMs?: number;
   skipInitial?: boolean;
   subscriptions?: RealtimeTableSubscriptionSpec[];
   onEvent?: (payload: RealtimePayload) => void;
@@ -24,6 +27,9 @@ type UseRealtimeRefreshOptions = {
   refreshOnReconnect?: boolean;
   refreshOnForeground?: boolean;
 };
+
+const REALTIME_RECONCILE_SIGNAL_THROTTLE_MS = 5 * 60_000;
+const REALTIME_REFRESH_ERROR_SIGNAL_THROTTLE_MS = 60_000;
 
 /**
  * Triggers a debounced refresh callback when any listed table receives
@@ -34,6 +40,7 @@ export const useRealtimeRefresh = ({
   onRefresh,
   enabled = true,
   debounceMs = 250,
+  reconcileIntervalMs = 0,
   skipInitial = true,
   subscriptions = [],
   onEvent,
@@ -43,11 +50,14 @@ export const useRealtimeRefresh = ({
 }: UseRealtimeRefreshOptions) => {
   const hasMountedRef = useRef(false);
   const refreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reconcileTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isRefreshInProgressRef = useRef(false);
   const hasPendingRefreshRef = useRef(false);
   const onRefreshRef = useRef(onRefresh);
   const onEventRef = useRef(onEvent);
   const shouldRefreshRef = useRef(shouldRefresh);
+  const lastReconcileSignalAtRef = useRef<Record<string, number>>({});
+  const lastRefreshErrorSignalAtRef = useRef<Record<string, number>>({});
   const hasSeenNetworkStatusRef = useRef(false);
   const previousNetworkStatusRef = useRef<NetworkStatus>("unknown");
   const previousAppStateRef = useRef<AppStateStatus>(AppState.currentState);
@@ -107,7 +117,30 @@ export const useRealtimeRefresh = ({
   });
 
   const scheduleRefresh = useMemo(
-    () => () => {
+    () => (source: "event" | "reconnect" | "foreground" | "periodic") => {
+      if (source !== "event") {
+        const signalKey = `global:${source}`;
+        const now = Date.now();
+        const previous = lastReconcileSignalAtRef.current[signalKey] ?? 0;
+        if (now - previous < REALTIME_RECONCILE_SIGNAL_THROTTLE_MS) {
+          return;
+        }
+        lastReconcileSignalAtRef.current[signalKey] = now;
+
+        void trackQualitySignal({
+          type: "realtime_reconcile_refresh",
+          dedupeKey: signalKey,
+          throttleMs: REALTIME_RECONCILE_SIGNAL_THROTTLE_MS,
+          metadata: {
+            source,
+            tables: normalizedTables,
+            subscriptions: normalizedSubscriptionsRef.current.map(
+              (spec) => spec.table,
+            ),
+          },
+        });
+      }
+
       if (refreshTimeoutRef.current) {
         clearTimeout(refreshTimeoutRef.current);
       }
@@ -124,6 +157,25 @@ export const useRealtimeRefresh = ({
             isRefreshInProgressRef.current = true;
             try {
               await Promise.resolve(onRefreshRef.current());
+            } catch (error) {
+              logger.error("[RealtimeRefresh] Refresh failed:", error);
+              const signalKey = `global:${source}`;
+              const now = Date.now();
+              const previous =
+                lastRefreshErrorSignalAtRef.current[signalKey] ?? 0;
+              if (now - previous < REALTIME_REFRESH_ERROR_SIGNAL_THROTTLE_MS) {
+                continue;
+              }
+              lastRefreshErrorSignalAtRef.current[signalKey] = now;
+              void trackQualitySignal({
+                type: "realtime_refresh_error",
+                dedupeKey: signalKey,
+                throttleMs: REALTIME_REFRESH_ERROR_SIGNAL_THROTTLE_MS,
+                metadata: {
+                  source,
+                  tables: normalizedTables,
+                },
+              });
             } finally {
               isRefreshInProgressRef.current = false;
             }
@@ -133,8 +185,13 @@ export const useRealtimeRefresh = ({
         void runRefresh();
       }, debounceMs);
     },
-    [debounceMs],
+    [debounceMs, normalizedTables],
   );
+
+  const boundedReconcileIntervalMs = useMemo(() => {
+    if (reconcileIntervalMs <= 0) return 0;
+    return Math.max(3000, Math.min(60000, reconcileIntervalMs));
+  }, [reconcileIntervalMs]);
 
   useEffect(() => {
     if (!enabled || !refreshOnReconnect) return;
@@ -150,7 +207,7 @@ export const useRealtimeRefresh = ({
       previousNetworkStatusRef.current = status;
 
       if (!wasOnline && status === "online") {
-        scheduleRefresh();
+        scheduleRefresh("reconnect");
       }
     });
 
@@ -169,7 +226,7 @@ export const useRealtimeRefresh = ({
       previousAppStateRef.current = nextState;
 
       if (previousState !== "active" && nextState === "active") {
-        scheduleRefresh();
+        scheduleRefresh("foreground");
       }
     });
 
@@ -180,6 +237,21 @@ export const useRealtimeRefresh = ({
   }, [enabled, refreshOnForeground, scheduleRefresh]);
 
   useEffect(() => {
+    if (!enabled || boundedReconcileIntervalMs <= 0) return;
+
+    reconcileTimerRef.current = setInterval(() => {
+      scheduleRefresh("periodic");
+    }, boundedReconcileIntervalMs);
+
+    return () => {
+      if (reconcileTimerRef.current) {
+        clearInterval(reconcileTimerRef.current);
+        reconcileTimerRef.current = null;
+      }
+    };
+  }, [enabled, boundedReconcileIntervalMs, scheduleRefresh]);
+
+  useEffect(() => {
     if (!enabled || !hasScopedSubscriptions || !subscriptionsKey) return;
 
     const channels = subscribeToTableSet(normalizedSubscriptionsRef.current, (payload) => {
@@ -187,10 +259,14 @@ export const useRealtimeRefresh = ({
       if (shouldRefreshRef.current && !shouldRefreshRef.current(payload)) {
         return;
       }
-      scheduleRefresh();
+      scheduleRefresh("event");
     });
 
     return () => {
+      if (reconcileTimerRef.current) {
+        clearInterval(reconcileTimerRef.current);
+        reconcileTimerRef.current = null;
+      }
       if (refreshTimeoutRef.current) {
         clearTimeout(refreshTimeoutRef.current);
         refreshTimeoutRef.current = null;
@@ -216,9 +292,13 @@ export const useRealtimeRefresh = ({
 
     if (eventVersion === 0) return;
 
-    scheduleRefresh();
+    scheduleRefresh("event");
 
     return () => {
+      if (reconcileTimerRef.current) {
+        clearInterval(reconcileTimerRef.current);
+        reconcileTimerRef.current = null;
+      }
       if (refreshTimeoutRef.current) {
         clearTimeout(refreshTimeoutRef.current);
         refreshTimeoutRef.current = null;

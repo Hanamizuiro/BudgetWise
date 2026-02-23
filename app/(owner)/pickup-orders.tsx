@@ -305,6 +305,7 @@ export default function OwnerPickupOrdersScreen() {
     },
     enabled: pickupRealtimeSubscriptions.length > 0,
     bufferMs: 300,
+    reconcileIntervalMs: 5000,
   });
 
   const onRefresh = async () => {

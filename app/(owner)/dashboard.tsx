@@ -259,6 +259,7 @@ export default function OwnerDashboardScreen() {
     onRefresh: refreshPendingPickupCount,
     enabled: pickupRealtimeSubscriptions.length > 0,
     bufferMs: 300,
+    reconcileIntervalMs: 5000,
   });
 
   const salesRealtimeSubscriptions = useMemo(
@@ -287,6 +288,7 @@ export default function OwnerDashboardScreen() {
     onRefresh: refreshSalesFromRealtime,
     enabled: salesRealtimeSubscriptions.length > 0,
     bufferMs: 350,
+    reconcileIntervalMs: 10000,
   });
 
   const loadRestaurants = useCallback(async () => {
@@ -453,6 +455,7 @@ export default function OwnerDashboardScreen() {
     enabled: restaurantRealtimeSubscriptions.length > 0,
     subscriptions: restaurantRealtimeSubscriptions,
     debounceMs: 280,
+    reconcileIntervalMs: 12000,
     onRefresh: () => loadRestaurants(),
   });
 

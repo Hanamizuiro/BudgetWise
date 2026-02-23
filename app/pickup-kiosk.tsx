@@ -19,7 +19,7 @@ export default function PickupKioskScreen() {
 
   const spotId = typeof params.spotId === "string" ? params.spotId : "";
   const spotName =
-    typeof params.spotName === "string" ? params.spotName : "Pickup Kiosk";
+    typeof params.spotName === "string" ? params.spotName : "Pikcup Hub";
   const [isOwnerAssigned, setIsOwnerAssigned] = useState<boolean | null>(null);
   const isMountedRef = useRef(true);
   const kioskPalette = {
@@ -47,7 +47,8 @@ export default function PickupKioskScreen() {
     const spot = await getDiningSpotById(spotId);
     if (!isMountedRef.current) return;
 
-    let ownerId = typeof spot?.owner_id === "string" ? spot.owner_id.trim() : "";
+    let ownerId =
+      typeof spot?.owner_id === "string" ? spot.owner_id.trim() : "";
 
     // Some payloads are missing owner_id; verify from dining_spots before gating pickup.
     if (!ownerId) {
@@ -97,12 +98,16 @@ export default function PickupKioskScreen() {
 
   if (!spotId) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+      <SafeAreaView
+        style={[styles.container, { backgroundColor: colors.background }]}
+      >
         <View style={styles.header}>
           <SimplePressable onPress={() => router.back()}>
             <Ionicons name="arrow-back" size={24} color={colors.text} />
           </SimplePressable>
-          <Text style={[styles.headerTitle, { color: colors.text }]}>Pickup Kiosk</Text>
+          <Text style={[styles.headerTitle, { color: colors.text }]}>
+            Pikcup Hub
+          </Text>
           <View style={{ width: 24 }} />
         </View>
         <View style={styles.emptyWrap}>
@@ -119,12 +124,16 @@ export default function PickupKioskScreen() {
 
   if (isOwnerAssigned === null) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+      <SafeAreaView
+        style={[styles.container, { backgroundColor: colors.background }]}
+      >
         <View style={styles.header}>
           <SimplePressable onPress={() => router.back()}>
             <Ionicons name="arrow-back" size={24} color={colors.text} />
           </SimplePressable>
-          <Text style={[styles.headerTitle, { color: colors.text }]}>Pickup Kiosk</Text>
+          <Text style={[styles.headerTitle, { color: colors.text }]}>
+            Pikcup Hub
+          </Text>
           <View style={{ width: 24 }} />
         </View>
         <View style={styles.emptyWrap}>
@@ -139,12 +148,16 @@ export default function PickupKioskScreen() {
 
   if (!isOwnerAssigned) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+      <SafeAreaView
+        style={[styles.container, { backgroundColor: colors.background }]}
+      >
         <View style={styles.header}>
           <SimplePressable onPress={() => router.back()}>
             <Ionicons name="arrow-back" size={24} color={colors.text} />
           </SimplePressable>
-          <Text style={[styles.headerTitle, { color: colors.text }]}>Pickup Kiosk</Text>
+          <Text style={[styles.headerTitle, { color: colors.text }]}>
+            Pikcup Hub
+          </Text>
           <View style={{ width: 24 }} />
         </View>
         <View style={styles.emptyWrap}>
@@ -152,7 +165,8 @@ export default function PickupKioskScreen() {
             Pickup unavailable
           </Text>
           <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
-            This stall has no assigned owner yet, so pickup ordering is disabled.
+            This stall has no assigned owner yet, so pickup ordering is
+            disabled.
           </Text>
         </View>
       </SafeAreaView>
@@ -160,12 +174,19 @@ export default function PickupKioskScreen() {
   }
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: kioskPalette.canvas }]}>
-      <View style={[styles.header, { borderBottomColor: kioskPalette.cardBorder }]}>
+    <SafeAreaView
+      style={[styles.container, { backgroundColor: kioskPalette.canvas }]}
+    >
+      <View
+        style={[styles.header, { borderBottomColor: kioskPalette.cardBorder }]}
+      >
         <SimplePressable onPress={() => router.back()}>
           <Ionicons name="arrow-back" size={24} color={colors.text} />
         </SimplePressable>
-        <Text style={[styles.headerTitle, { color: colors.text }]} numberOfLines={1}>
+        <Text
+          style={[styles.headerTitle, { color: colors.text }]}
+          numberOfLines={1}
+        >
           {spotName}
         </Text>
         <View style={{ width: 24 }} />
@@ -186,20 +207,60 @@ export default function PickupKioskScreen() {
             Self-Service Pickup
           </Text>
         </View>
-        <Text style={[styles.kioskIntroSubtitle, { color: colors.textSecondary }]}>
+        <Text
+          style={[styles.kioskIntroSubtitle, { color: colors.textSecondary }]}
+        >
           Build your order first, then confirm your pickup schedule.
         </Text>
         <View style={styles.stepRow}>
-          <View style={[styles.stepPill, { backgroundColor: kioskPalette.activeStepBg, borderColor: colors.primary + "44" }]}>
-            <Text style={[styles.stepText, { color: colors.primary }]}>1. Select</Text>
+          <View
+            style={[
+              styles.stepPill,
+              {
+                backgroundColor: kioskPalette.activeStepBg,
+                borderColor: colors.primary + "44",
+              },
+            ]}
+          >
+            <Text style={[styles.stepText, { color: colors.primary }]}>
+              1. Select
+            </Text>
           </View>
-          <Ionicons name="chevron-forward" size={14} color={colors.textSecondary} />
-          <View style={[styles.stepPill, { backgroundColor: kioskPalette.subtle, borderColor: kioskPalette.cardBorder }]}>
-            <Text style={[styles.stepText, { color: kioskPalette.subtleText }]}>2. Review</Text>
+          <Ionicons
+            name="chevron-forward"
+            size={14}
+            color={colors.textSecondary}
+          />
+          <View
+            style={[
+              styles.stepPill,
+              {
+                backgroundColor: kioskPalette.subtle,
+                borderColor: kioskPalette.cardBorder,
+              },
+            ]}
+          >
+            <Text style={[styles.stepText, { color: kioskPalette.subtleText }]}>
+              2. Review
+            </Text>
           </View>
-          <Ionicons name="chevron-forward" size={14} color={colors.textSecondary} />
-          <View style={[styles.stepPill, { backgroundColor: kioskPalette.subtle, borderColor: kioskPalette.cardBorder }]}>
-            <Text style={[styles.stepText, { color: kioskPalette.subtleText }]}>3. Place</Text>
+          <Ionicons
+            name="chevron-forward"
+            size={14}
+            color={colors.textSecondary}
+          />
+          <View
+            style={[
+              styles.stepPill,
+              {
+                backgroundColor: kioskPalette.subtle,
+                borderColor: kioskPalette.cardBorder,
+              },
+            ]}
+          >
+            <Text style={[styles.stepText, { color: kioskPalette.subtleText }]}>
+              3. Place
+            </Text>
           </View>
         </View>
       </View>

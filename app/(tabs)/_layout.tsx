@@ -8,11 +8,13 @@ import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs, useFocusEffect } from "expo-router";
 import React, { useCallback, useMemo, useRef, useState } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const OWNERSHIP_REFRESH_TTL_MS = 15 * 1000;
 
 export default function TabLayout() {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const isNavigating = useIsNavigating();
   const [hasOwnedStores, setHasOwnedStores] = useState(false);
@@ -113,6 +115,7 @@ export default function TabLayout() {
     tables: [],
     subscriptions: ownershipRealtimeSubscriptions,
     enabled: !!user,
+    reconcileIntervalMs: 7000,
     onRefresh: () => {
       void checkOwnership(true);
     },
@@ -128,16 +131,16 @@ export default function TabLayout() {
         : {
             backgroundColor: theme.colors.surface,
             borderTopColor: theme.colors.border,
-            paddingBottom: 8,
+            paddingBottom: 8 + Math.max(insets.bottom, 0),
             paddingTop: 8,
-            height: 60,
+            height: 60 + Math.max(insets.bottom, 0),
           },
       tabBarLabelStyle: {
         fontSize: 12,
         fontWeight: "600" as const,
       },
     }),
-    [theme, isNavigating],
+    [theme, isNavigating, insets.bottom],
   );
 
   return (
