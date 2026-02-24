@@ -7,8 +7,13 @@ import { useToast } from "@/components/ui/Toast";
 import { DesignTokens } from "@/constants/designTokens";
 import { useAuth } from "@/contexts/AuthContext";
 import { useDomainRealtime } from "@/hooks/useDomainRealtime";
+import { useRealtimePresenceTyping } from "@/hooks/useRealtimePresenceTyping";
 import { checkIsAdmin } from "@/services/adminService";
 import { subscribeToNetworkChanges } from "@/services/networkDetector";
+import {
+  type OwnerInlineOrderAlert,
+  subscribeToOwnerInlineOrderAlerts,
+} from "@/services/ownerLiveAlertService";
 import {
   getOwnerPickupOrders,
   getPendingOwnerPickupUpdatesCount,
@@ -108,6 +113,8 @@ export default function OwnerPickupOrdersScreen() {
   const [restaurant, setRestaurant] = useState<RestaurantData | null>(null);
   const [orders, setOrders] = useState<OwnerPickupOrder[]>([]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [inlineOrderAlert, setInlineOrderAlert] =
+    useState<OwnerInlineOrderAlert | null>(null);
   const [ownerNotesDrafts, setOwnerNotesDrafts] = useState<
     Record<string, string>
   >({});
@@ -117,6 +124,22 @@ export default function OwnerPickupOrdersScreen() {
   const orderPositionsRef = useRef<Record<string, number>>({});
   const isRealtimeRefreshInProgressRef = useRef(false);
   const hasPendingRealtimeRefreshRef = useRef(false);
+  const typingStopTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const inlineAlertHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const activeRestaurantId = getRestaurantId(restaurant);
+  const userDisplayName =
+    (typeof user?.user_metadata?.full_name === "string" &&
+      user.user_metadata.full_name.trim()) ||
+    (typeof user?.email === "string" ? user.email.split("@")[0] : null) ||
+    "Manager";
+  const { isConnected: liveChannelConnected, onlineCount, typingByTarget, sendTyping } =
+    useRealtimePresenceTyping({
+      roomId: activeRestaurantId ? `owner-pickup-notes:${activeRestaurantId}` : null,
+      userId: user?.id,
+      userName: userDisplayName,
+    });
   const statusColors: Record<PickupOrderStatus, string> = useMemo(
     () => ({
       pending: colors.warning || "#FF9800",
@@ -278,20 +301,104 @@ export default function OwnerPickupOrdersScreen() {
   }, [orders]);
 
   const pickupRealtimeSubscriptions = useMemo(() => {
-    const restaurantId = getRestaurantId(restaurant);
-    if (!restaurantId) return [];
+    if (!activeRestaurantId) return [];
     return [
       {
         table: "pickup_orders",
         channelName: "pickup_orders_changes",
-        filter: `dining_spot_id=eq.${restaurantId}`,
+        filter: `dining_spot_id=eq.${activeRestaurantId}`,
       },
       {
         table: "pickup_order_items",
         channelName: "pickup_order_items_changes",
       },
     ];
-  }, [restaurant]);
+  }, [activeRestaurantId]);
+
+  const clearTypingTimer = useCallback((orderId: string) => {
+    const timer = typingStopTimersRef.current[orderId];
+    if (timer) {
+      clearTimeout(timer);
+      delete typingStopTimersRef.current[orderId];
+    }
+  }, []);
+
+  const handleOwnerNotesChange = useCallback(
+    (orderId: string, text: string) => {
+      setOwnerNotesDrafts((prev) => ({
+        ...prev,
+        [orderId]: text,
+      }));
+
+      sendTyping({ targetId: orderId, isTyping: true });
+      clearTypingTimer(orderId);
+      typingStopTimersRef.current[orderId] = setTimeout(() => {
+        sendTyping({ targetId: orderId, isTyping: false });
+        delete typingStopTimersRef.current[orderId];
+      }, 1800);
+    },
+    [clearTypingTimer, sendTyping],
+  );
+
+  const handleOwnerNotesBlur = useCallback(
+    (orderId: string) => {
+      clearTypingTimer(orderId);
+      sendTyping({ targetId: orderId, isTyping: false });
+    },
+    [clearTypingTimer, sendTyping],
+  );
+
+  useEffect(() => {
+    return () => {
+      const timers = Object.values(typingStopTimersRef.current);
+      timers.forEach((timer) => clearTimeout(timer));
+      typingStopTimersRef.current = {};
+    };
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = subscribeToOwnerInlineOrderAlerts((alert) => {
+      setInlineOrderAlert(alert);
+
+      if (inlineAlertHideTimerRef.current) {
+        clearTimeout(inlineAlertHideTimerRef.current);
+      }
+      inlineAlertHideTimerRef.current = setTimeout(() => {
+        setInlineOrderAlert(null);
+        inlineAlertHideTimerRef.current = null;
+      }, 4200);
+    });
+
+    return () => {
+      unsubscribe();
+      if (inlineAlertHideTimerRef.current) {
+        clearTimeout(inlineAlertHideTimerRef.current);
+        inlineAlertHideTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleInlineAlertPress = useCallback(() => {
+    const focusOrderId = inlineOrderAlert?.focusOrderId;
+    setInlineOrderAlert(null);
+    if (inlineAlertHideTimerRef.current) {
+      clearTimeout(inlineAlertHideTimerRef.current);
+      inlineAlertHideTimerRef.current = null;
+    }
+
+    if (focusOrderId) {
+      const y = orderPositionsRef.current[focusOrderId];
+      if (typeof y === "number") {
+        scrollViewRef.current?.scrollTo({
+          y: Math.max(y - 18, 0),
+          animated: true,
+        });
+        return;
+      }
+    }
+
+    scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+  }, [inlineOrderAlert]);
 
   useDomainRealtime({
     domain: "orders",
@@ -686,6 +793,53 @@ export default function OwnerPickupOrdersScreen() {
           })}
         </View>
 
+        <View style={[styles.livePresenceBanner, { borderColor: colors.border }]}>
+          <View style={styles.livePresenceLeft}>
+            <Ionicons
+              name={liveChannelConnected ? "radio" : "sync-outline"}
+              size={14}
+              color={liveChannelConnected ? colors.success : colors.textSecondary}
+            />
+            <Text style={[styles.livePresenceText, { color: colors.textSecondary }]}>
+              {liveChannelConnected
+                ? `${onlineCount} collaborator${onlineCount === 1 ? "" : "s"} online`
+                : "Connecting live channel..."}
+            </Text>
+          </View>
+        </View>
+
+        {inlineOrderAlert ? (
+          <SimplePressable
+            style={[
+              styles.inlineOrderAlertBanner,
+              { borderColor: colors.primary + "55" },
+            ]}
+            onPress={handleInlineAlertPress}
+            testID="owner-pickup-inline-alert"
+          >
+            <View style={styles.inlineOrderAlertLeft}>
+              <Ionicons
+                name="notifications-outline"
+                size={14}
+                color={colors.primary}
+              />
+              <Text
+                style={[styles.inlineOrderAlertText, { color: colors.primary }]}
+              >
+                {inlineOrderAlert.message}
+              </Text>
+            </View>
+            <Text
+              style={[
+                styles.inlineOrderAlertActionText,
+                { color: colors.primary },
+              ]}
+            >
+              View
+            </Text>
+          </SimplePressable>
+        ) : null}
+
         {orders.length === 0 ? (
           <EmptyState
             variant="empty"
@@ -698,6 +852,7 @@ export default function OwnerPickupOrdersScreen() {
           orders.map((order, index) => {
             const statusColor = statusColors[order.status];
             const noteDraft = ownerNotesDrafts[order.id] || "";
+            const typingNames = typingByTarget[order.id] || [];
             const createdAt = format(
               new Date(order.created_at),
               "MMM d, h:mm a",
@@ -800,16 +955,26 @@ export default function OwnerPickupOrdersScreen() {
                       { borderColor: colors.border, color: colors.text },
                     ]}
                     value={noteDraft}
-                    onChangeText={(text) =>
-                      setOwnerNotesDrafts((prev) => ({
-                        ...prev,
-                        [order.id]: text,
-                      }))
-                    }
+                    onChangeText={(text) => handleOwnerNotesChange(order.id, text)}
+                    onBlur={() => handleOwnerNotesBlur(order.id)}
                     placeholder="Add note"
                     placeholderTextColor={colors.textSecondary}
                     multiline
                   />
+                  {typingNames.length > 0 ? (
+                    <View style={styles.typingIndicatorRow}>
+                      <Ionicons
+                        name="ellipsis-horizontal-circle-outline"
+                        size={14}
+                        color={colors.primary}
+                      />
+                      <Text style={[styles.typingIndicatorText, { color: colors.primary }]}>
+                        {typingNames.length === 1
+                          ? `${typingNames[0]} is editing notes...`
+                          : `${typingNames.length} collaborators are editing notes...`}
+                      </Text>
+                    </View>
+                  ) : null}
                   {renderActionButtons(order, noteDraft)}
                 </AnimatedCard>
               </View>
@@ -904,6 +1069,55 @@ const createStyles = (
       textAlign: "center",
       includeFontPadding: false,
     },
+    livePresenceBanner: {
+      borderWidth: 1,
+      borderRadius: DesignTokens.radius.md,
+      paddingVertical: DesignTokens.spacing.xs + 2,
+      paddingHorizontal: DesignTokens.spacing.sm + 2,
+      marginBottom: DesignTokens.spacing.sm,
+      backgroundColor: theme.isDark
+        ? "rgba(255,255,255,0.03)"
+        : "rgba(0,0,0,0.015)",
+    },
+    livePresenceLeft: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: DesignTokens.spacing.xs + 2,
+    },
+    livePresenceText: {
+      fontSize: 12,
+      fontWeight: "600",
+    },
+    inlineOrderAlertBanner: {
+      borderWidth: 1,
+      borderRadius: DesignTokens.radius.md,
+      paddingVertical: DesignTokens.spacing.xs + 3,
+      paddingHorizontal: DesignTokens.spacing.sm + 2,
+      marginBottom: DesignTokens.spacing.sm,
+      backgroundColor: theme.isDark
+        ? "rgba(76,175,80,0.13)"
+        : "rgba(76,175,80,0.08)",
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: DesignTokens.spacing.sm,
+    },
+    inlineOrderAlertLeft: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: DesignTokens.spacing.xs + 2,
+      flex: 1,
+    },
+    inlineOrderAlertText: {
+      fontSize: 12,
+      fontWeight: "700",
+      flexShrink: 1,
+    },
+    inlineOrderAlertActionText: {
+      fontSize: 12,
+      fontWeight: "800",
+      letterSpacing: 0.2,
+    },
     orderCard: {
       borderRadius: DesignTokens.radius.xl,
       padding: DesignTokens.spacing.base,
@@ -981,6 +1195,17 @@ const createStyles = (
       backgroundColor: theme.isDark
         ? "rgba(255,255,255,0.05)"
         : "rgba(0,0,0,0.02)",
+    },
+    typingIndicatorRow: {
+      marginTop: DesignTokens.spacing.xs + 2,
+      marginBottom: DesignTokens.spacing.xs,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: DesignTokens.spacing.xs,
+    },
+    typingIndicatorText: {
+      fontSize: 12,
+      fontWeight: "600",
     },
     actionsRow: {
       flexDirection: "row",

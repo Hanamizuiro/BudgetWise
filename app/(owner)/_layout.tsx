@@ -1,11 +1,26 @@
-import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
+import { claimLiveEventBatch } from "@/services/liveEventDedupe";
+import { playInAppNotificationCue } from "@/services/notificationService";
+import { emitOwnerInlineOrderAlert } from "@/services/ownerLiveAlertService";
 import { subscribeToManagedTableSet } from "@/services/realtimeSync";
 import { getOwnedRestaurants } from "@/services/restaurantService";
 import { logger } from "@/utils/logger";
-import { Stack, useRouter } from "expo-router";
+import { Stack, useRouter, useSegments } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+const LIVE_EVENT_DEDUPE_TTL_MS = 15 * 60 * 1000;
+const ORDER_ALERT_BATCH_WINDOW_MS = 1800;
+const ORDER_ALERT_GROUP_THRESHOLD = 3;
+
+type PendingOrderAlert = {
+  orderId: string;
+  customerName: string;
+  itemsCount: number | null;
+  totalAmount: number | null;
+  arrivedAt: number;
+};
 
 /**
  * Owner Area Layout
@@ -13,13 +28,18 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
  */
 export default function OwnerLayout() {
   const { user } = useAuth();
-  const { showAlert, AlertComponent } = useCustomAlert();
+  const { showToast } = useToast();
   const router = useRouter();
+  const segments = useSegments();
   const [ownedDiningSpotIds, setOwnedDiningSpotIds] = useState<string[]>([]);
   const alertedPickupOrderIdsRef = useRef<Set<string>>(new Set());
-  const lastPickupAlertAtRef = useRef(0);
+  const pendingOrderAlertsRef = useRef<PendingOrderAlert[]>([]);
+  const alertBatchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isOnPickupOrdersScreenRef = useRef(false);
   const isSpotRefreshInProgressRef = useRef(false);
   const hasPendingSpotRefreshRef = useRef(false);
+  const isOnPickupOrdersScreen =
+    segments[0] === "(owner)" && segments[1] === "pickup-orders";
 
   const pickupSubscriptionSpecs = useMemo(
     () =>
@@ -86,6 +106,121 @@ export default function OwnerLayout() {
   });
 
   useEffect(() => {
+    isOnPickupOrdersScreenRef.current = isOnPickupOrdersScreen;
+  }, [isOnPickupOrdersScreen]);
+
+  const formatOrderToastMessage = useCallback((alert: PendingOrderAlert) => {
+    const totalAmount =
+      typeof alert.totalAmount === "number"
+        ? `₱${alert.totalAmount.toFixed(2)}`
+        : "new";
+    const itemsCount =
+      typeof alert.itemsCount === "number"
+        ? `${alert.itemsCount} item${alert.itemsCount === 1 ? "" : "s"}`
+        : "new order";
+    return `${alert.customerName} placed ${itemsCount} totaling ${totalAmount}.`;
+  }, []);
+
+  const trimAlertedOrderIds = useCallback(() => {
+    const maxEntries = 3000;
+    const keepEntries = 2000;
+    const seen = alertedPickupOrderIdsRef.current;
+    if (seen.size <= maxEntries) return;
+
+    while (seen.size > keepEntries) {
+      const oldest = seen.values().next().value as string | undefined;
+      if (!oldest) break;
+      seen.delete(oldest);
+    }
+  }, []);
+
+  const flushPendingOrderAlerts = useCallback(() => {
+    if (alertBatchTimerRef.current) {
+      clearTimeout(alertBatchTimerRef.current);
+      alertBatchTimerRef.current = null;
+    }
+
+    const queued = pendingOrderAlertsRef.current;
+    pendingOrderAlertsRef.current = [];
+    if (queued.length === 0) return;
+
+    const dedupedByOrder = new Map<string, PendingOrderAlert>();
+    queued.forEach((alert) => {
+      if (!dedupedByOrder.has(alert.orderId)) {
+        dedupedByOrder.set(alert.orderId, alert);
+      }
+    });
+
+    const alerts = Array.from(dedupedByOrder.values()).sort(
+      (a, b) => b.arrivedAt - a.arrivedAt,
+    );
+    if (alerts.length === 0) return;
+
+    const latestOrderId = alerts[0].orderId;
+    const totalNewOrders = alerts.length;
+
+    void playInAppNotificationCue("owner_new_order");
+
+    if (isOnPickupOrdersScreenRef.current) {
+      emitOwnerInlineOrderAlert({
+        count: totalNewOrders,
+        orderIds: alerts.map((alert) => alert.orderId),
+        focusOrderId: latestOrderId,
+        message:
+          totalNewOrders === 1
+            ? "1 new order received."
+            : `${totalNewOrders} new orders received.`,
+        timestamp: Date.now(),
+      });
+      return;
+    }
+
+    if (totalNewOrders >= ORDER_ALERT_GROUP_THRESHOLD) {
+      showToast({
+        type: "info",
+        message: `${totalNewOrders} new orders received.`,
+        action: {
+          label: "View",
+          onPress: () =>
+            router.push({
+              pathname: "/(owner)/pickup-orders",
+              params: { focusOrderId: latestOrderId },
+            }),
+        },
+        duration: 4200,
+      });
+      return;
+    }
+
+    const toDisplay = [...alerts].reverse();
+    toDisplay.forEach((alert) => {
+      showToast({
+        type: "info",
+        message: formatOrderToastMessage(alert),
+        action: {
+          label: "View",
+          onPress: () =>
+            router.push({
+              pathname: "/(owner)/pickup-orders",
+              params: { focusOrderId: alert.orderId },
+            }),
+        },
+        duration: 4200,
+      });
+    });
+  }, [formatOrderToastMessage, router, showToast]);
+
+  useEffect(() => {
+    return () => {
+      if (alertBatchTimerRef.current) {
+        clearTimeout(alertBatchTimerRef.current);
+        alertBatchTimerRef.current = null;
+      }
+      pendingOrderAlertsRef.current = [];
+    };
+  }, []);
+
+  useEffect(() => {
     if (!user?.id || pickupSubscriptionSpecs.length === 0) return;
 
     const managed = subscribeToManagedTableSet({
@@ -99,41 +234,46 @@ export default function OwnerLayout() {
               status?: string;
               items_count?: number;
               total_amount?: number;
+              customer_name?: string | null;
             }
           | null;
 
         if (!nextOrder?.id || nextOrder.status !== "pending") return;
+        const eventKeys = [
+          `owner-order:${nextOrder.id}`,
+          `event-key:pickup-owner:${user.id}:${nextOrder.id}:created`,
+        ];
+        if (!claimLiveEventBatch(eventKeys, LIVE_EVENT_DEDUPE_TTL_MS)) return;
+
         if (alertedPickupOrderIdsRef.current.has(nextOrder.id)) return;
-        const now = Date.now();
-        if (now - lastPickupAlertAtRef.current < 6000) return;
-
         alertedPickupOrderIdsRef.current.add(nextOrder.id);
-        lastPickupAlertAtRef.current = now;
+        trimAlertedOrderIds();
 
-        const totalAmount =
-          typeof nextOrder.total_amount === "number"
-            ? `₱${nextOrder.total_amount.toFixed(2)}`
-            : "new";
-        const itemsCount =
-          typeof nextOrder.items_count === "number"
-            ? `${nextOrder.items_count} item${nextOrder.items_count === 1 ? "" : "s"}`
-            : "new order";
+        const customerName =
+          typeof nextOrder.customer_name === "string" &&
+          nextOrder.customer_name.trim().length > 0
+            ? nextOrder.customer_name.trim()
+            : "Customer";
 
-        showAlert({
-          title: "New Pickup Order",
-          message: `Incoming ${itemsCount} totaling ${totalAmount}.`,
-          buttons: [
-            { text: "Later", style: "cancel" },
-            {
-              text: "View Orders",
-              onPress: () =>
-                router.push({
-                  pathname: "/(owner)/pickup-orders",
-                  params: { focusOrderId: nextOrder.id },
-                }),
-            },
-          ],
+        pendingOrderAlertsRef.current.push({
+          orderId: nextOrder.id,
+          customerName,
+          itemsCount:
+            typeof nextOrder.items_count === "number"
+              ? nextOrder.items_count
+              : null,
+          totalAmount:
+            typeof nextOrder.total_amount === "number"
+              ? nextOrder.total_amount
+              : null,
+          arrivedAt: Date.now(),
         });
+
+        if (!alertBatchTimerRef.current) {
+          alertBatchTimerRef.current = setTimeout(() => {
+            flushPendingOrderAlerts();
+          }, ORDER_ALERT_BATCH_WINDOW_MS);
+        }
       },
       bufferMs: 300,
     });
@@ -141,11 +281,10 @@ export default function OwnerLayout() {
     return () => {
       void managed.cleanup();
     };
-  }, [pickupSubscriptionSpecs, router, showAlert, user?.id]);
+  }, [flushPendingOrderAlerts, pickupSubscriptionSpecs, trimAlertedOrderIds, user?.id]);
 
   return (
     <>
-      {AlertComponent}
       <Stack
         screenOptions={{
           headerShown: false,

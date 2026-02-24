@@ -57,11 +57,38 @@ type GroupedPushMessage = {
 };
 
 const COALESCE_WINDOW_MS = 45_000;
+const MAX_EXPO_CHUNK_SIZE = 100;
+const EXPO_TOKEN_REGEX = /^ExponentPushToken\[[^\]]+\]$/;
 
 function toEpochMs(value: string | null | undefined): number {
   if (!value) return Date.now();
   const parsed = Date.parse(value);
   return Number.isNaN(parsed) ? Date.now() : parsed;
+}
+
+function isExpoPushToken(value: string | null | undefined): value is string {
+  return typeof value === "string" && EXPO_TOKEN_REGEX.test(value.trim());
+}
+
+function chunkArray<T>(input: T[], size: number): T[][] {
+  if (size <= 0) return [input];
+  const output: T[][] = [];
+  for (let i = 0; i < input.length; i += size) {
+    output.push(input.slice(i, i + size));
+  }
+  return output;
+}
+
+function toSafeErrorMessage(error: unknown): string {
+  if (error instanceof Error && typeof error.message === "string") {
+    return error.message;
+  }
+  if (typeof error === "string") return error;
+  try {
+    return JSON.stringify(error);
+  } catch {
+    return "Unknown error";
+  }
 }
 
 function resolvePriorityWeight(priority: string | null | undefined): number {
@@ -80,7 +107,7 @@ function resolvePriorityWeight(priority: string | null | undefined): number {
 }
 
 function resolveChannelId(priority: string | null | undefined, type: string): string {
-  if (type === "order_status") return "order-updates";
+  if (type === "order_status" || type === "owner_new_order") return "order-updates";
   if ((priority || "").toLowerCase() === "low") return "low-priority";
   if (type === "price_change") return "price-alerts";
   return "general";
@@ -136,6 +163,8 @@ function buildGroupedMessages(pending: PendingNotification[]): GroupedPushMessag
     let body = latest.body;
     let data: Record<string, unknown> = {
       ...(latest.data || {}),
+      notificationId: latest.notification_id,
+      eventKey: latest.event_key,
       grouped: notifications.length > 1,
       groupedCount: notifications.length,
       notificationIds: sourceNotificationIds,
@@ -192,8 +221,19 @@ serve(async (req: Request) => {
 
   try {
     // Initialize Supabase client with service role key
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!supabaseUrl || !supabaseServiceKey) {
+      return new Response(
+        JSON.stringify({
+          error: "Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY",
+        }),
+        {
+          status: 500,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        },
+      );
+    }
 
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
@@ -230,19 +270,55 @@ serve(async (req: Request) => {
     const groupedMessages = buildGroupedMessages(
       pendingNotifications as PendingNotification[],
     );
+    if (groupedMessages.length === 0) {
+      return new Response(
+        JSON.stringify({
+          message: "No valid grouped push messages",
+          total: pendingNotifications.length,
+          grouped: 0,
+          sent: 0,
+          failed: 0,
+        }),
+        {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        },
+      );
+    }
 
     // Send to Expo Push API in chunks of 100 (Expo's limit)
-    const chunks: GroupedPushMessage[][] = [];
-    for (let i = 0; i < groupedMessages.length; i += 100) {
-      chunks.push(groupedMessages.slice(i, i + 100));
-    }
+    const chunks = chunkArray(groupedMessages, MAX_EXPO_CHUNK_SIZE);
 
     const sentNotificationIds = new Set<string>();
     const failedNotificationIds = new Set<string>();
+    const invalidTokenNotificationIds = new Set<string>();
+    const tokensToDeactivate = new Set<string>();
+    const failureReasonByNotificationId = new Map<string, string>();
+    const recordFailure = (notificationId: string, reason: string) => {
+      failedNotificationIds.add(notificationId);
+      if (!failureReasonByNotificationId.has(notificationId)) {
+        failureReasonByNotificationId.set(notificationId, reason);
+      }
+    };
 
     for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex++) {
       const chunk = chunks[chunkIndex];
-      const chunkPayload = chunk.map((item) => item.message);
+      const validChunk = chunk.filter((item) => isExpoPushToken(item.pushToken));
+      const invalidChunk = chunk.filter((item) => !isExpoPushToken(item.pushToken));
+
+      invalidChunk.forEach((groupedMessage) => {
+        tokensToDeactivate.add(groupedMessage.pushToken);
+        groupedMessage.sourceNotificationIds.forEach((id) => {
+          invalidTokenNotificationIds.add(id);
+          recordFailure(id, "Invalid Expo push token");
+        });
+      });
+
+      if (validChunk.length === 0) {
+        continue;
+      }
+
+      const chunkPayload = validChunk.map((item) => item.message);
       try {
         const response = await fetch(EXPO_PUSH_URL, {
           method: "POST",
@@ -253,45 +329,81 @@ serve(async (req: Request) => {
           },
           body: JSON.stringify(chunkPayload),
         });
+        if (!response.ok) {
+          const bodyText = await response.text();
+          validChunk.forEach((groupedMessage) => {
+            groupedMessage.sourceNotificationIds.forEach((id) =>
+              recordFailure(
+                id,
+                `Expo HTTP ${response.status}: ${bodyText.slice(0, 160) || "unknown error"}`,
+              ),
+            );
+          });
+          continue;
+        }
 
-        const result: ExpoPushResponse = await response.json();
+        let result: ExpoPushResponse | null = null;
+        try {
+          result = (await response.json()) as ExpoPushResponse;
+        } catch (parseError) {
+          validChunk.forEach((groupedMessage) => {
+            groupedMessage.sourceNotificationIds.forEach((id) =>
+              recordFailure(
+                id,
+                `Invalid Expo response payload: ${toSafeErrorMessage(parseError)}`,
+              ),
+            );
+          });
+          continue;
+        }
+        if (!result || !Array.isArray(result.data)) {
+          validChunk.forEach((groupedMessage) => {
+            groupedMessage.sourceNotificationIds.forEach((id) =>
+              recordFailure(id, "Expo response missing ticket data"),
+            );
+          });
+          continue;
+        }
 
         // Process results
         result.data.forEach((ticket, index) => {
-          const groupedMessage = chunk[index];
+          const groupedMessage = validChunk[index];
+          if (!groupedMessage) return;
           if (ticket.status === "ok") {
             groupedMessage.sourceNotificationIds.forEach((id) =>
               sentNotificationIds.add(id),
             );
           } else {
-            groupedMessage.sourceNotificationIds.forEach((id) =>
-              failedNotificationIds.add(id),
-            );
+            const reason = ticket.message || ticket.details?.error || "Expo ticket error";
+            groupedMessage.sourceNotificationIds.forEach((id) => recordFailure(id, reason));
             console.warn(
               `Push failed for ${groupedMessage.sourceNotificationIds.join(",")}:`,
-              ticket.message,
+              reason,
             );
 
             // If token is invalid, deactivate it
-            if (ticket.details?.error === "DeviceNotRegistered") {
-              supabase
-                .from("user_push_tokens")
-                .update({ is_active: false })
-                .eq("push_token", groupedMessage.pushToken)
-                .then(() =>
-                  console.log(
-                    `Deactivated invalid token for user ${groupedMessage.userId}`,
-                  ),
-                );
+            if (
+              ticket.details?.error === "DeviceNotRegistered" ||
+              ticket.details?.error === "InvalidCredentials"
+            ) {
+              tokensToDeactivate.add(groupedMessage.pushToken);
             }
           }
         });
+        if (result.data.length < validChunk.length) {
+          for (let i = result.data.length; i < validChunk.length; i += 1) {
+            const missingTicketMessage = validChunk[i];
+            missingTicketMessage.sourceNotificationIds.forEach((id) =>
+              recordFailure(id, "Expo response missing ticket entry"),
+            );
+          }
+        }
       } catch (pushError) {
         console.error("Error sending push chunk:", pushError);
         // Mark all in this chunk as failed so backoff/retry kicks in.
-        chunk.forEach((groupedMessage) => {
+        validChunk.forEach((groupedMessage) => {
           groupedMessage.sourceNotificationIds.forEach((id) =>
-            failedNotificationIds.add(id),
+            recordFailure(id, `Push chunk error: ${toSafeErrorMessage(pushError)}`),
           );
         });
       }
@@ -301,6 +413,18 @@ serve(async (req: Request) => {
     sentNotificationIds.forEach((id) => failedNotificationIds.delete(id));
     const sentIds = Array.from(sentNotificationIds);
     const failedIds = Array.from(failedNotificationIds);
+    if (tokensToDeactivate.size > 0) {
+      const tokenChunks = chunkArray(Array.from(tokensToDeactivate), 500);
+      for (const tokenChunk of tokenChunks) {
+        const { error: deactivateError } = await supabase
+          .from("user_push_tokens")
+          .update({ is_active: false, updated_at: new Date().toISOString() })
+          .in("push_token", tokenChunk);
+        if (deactivateError) {
+          console.error("Failed to deactivate invalid push tokens:", deactivateError);
+        }
+      }
+    }
 
     // Mark successful notifications as sent
     if (sentIds.length > 0) {
@@ -317,16 +441,26 @@ serve(async (req: Request) => {
     }
 
     if (failedIds.length > 0) {
-      const { error: failMarkError } = await supabase.rpc(
-        "mark_push_notifications_failed",
-        {
-          notification_ids: failedIds,
-          failure_reason: "Expo push delivery failed",
-        },
-      );
+      const byReason = new Map<string, string[]>();
+      failedIds.forEach((id) => {
+        const reason = failureReasonByNotificationId.get(id) || "Expo push delivery failed";
+        const ids = byReason.get(reason) || [];
+        ids.push(id);
+        byReason.set(reason, ids);
+      });
 
-      if (failMarkError) {
-        console.error("Error marking notifications as failed:", failMarkError);
+      for (const [reason, ids] of byReason.entries()) {
+        const { error: failMarkError } = await supabase.rpc(
+          "mark_push_notifications_failed",
+          {
+            notification_ids: ids,
+            failure_reason: reason.slice(0, 300),
+          },
+        );
+
+        if (failMarkError) {
+          console.error("Error marking notifications as failed:", failMarkError);
+        }
       }
     }
 
@@ -337,6 +471,8 @@ serve(async (req: Request) => {
         grouped: groupedMessages.length,
         sent: sentIds.length,
         failed: failedIds.length,
+        invalidTokens: tokensToDeactivate.size,
+        invalidTokenNotifications: invalidTokenNotificationIds.size,
       }),
       {
         status: 200,

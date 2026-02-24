@@ -1004,7 +1004,7 @@ export const deleteDiningSpot = async (spotId: string): Promise<boolean> => {
 
 export const getAuditLogs = async (limit: number = 50) => {
   const { data, error } = await supabase
-    .from("admin_audit_log")
+    .from("admin_audit_logs")
     .select("*")
     .order("created_at", { ascending: false })
     .limit(limit);

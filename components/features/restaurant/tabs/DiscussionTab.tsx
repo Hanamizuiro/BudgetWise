@@ -2,6 +2,7 @@ import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
+import { useRouter } from "expo-router";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 
@@ -11,6 +12,7 @@ interface DiscussionTabProps {
 
 export default function DiscussionTab({ restaurantId }: DiscussionTabProps) {
   const { theme } = useTheme();
+  const router = useRouter();
 
   return (
     <BottomSheetScrollView
@@ -46,6 +48,12 @@ export default function DiscussionTab({ restaurantId }: DiscussionTabProps) {
           styles.fullDiscussionButton,
           { borderColor: theme.colors.primary },
         ]}
+        onPress={() =>
+          router.push({
+            pathname: "/(tabs)/DiscussionScreen",
+            params: { restaurantId },
+          })
+        }
       >
         <Ionicons
           name="arrow-forward-circle-outline"

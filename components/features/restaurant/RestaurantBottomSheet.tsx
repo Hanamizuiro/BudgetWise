@@ -91,14 +91,14 @@ function RestaurantBottomSheet({
   const [reportModalVisible, setReportModalVisible] = useState(false);
   const [visitedModalVisible, setVisitedModalVisible] = useState(false);
   const [hasVisitedFeedback, setHasVisitedFeedback] = useState(false);
+  const [hasVisitedIntent, setHasVisitedIntent] = useState(false);
   const [canPlacePickupOrder, setCanPlacePickupOrder] = useState(false);
   const [hasAssignedOwnerForPickup, setHasAssignedOwnerForPickup] =
     useState(false);
   const lastTrackedSpotIdRef = useRef<string | null>(null);
   const visitedAccent = theme.colors.success || theme.colors.primary;
-  const visitedSoftBackground =
-    theme.colors.successBackground || `${visitedAccent}22`;
   const visitedOnAccent = theme.isDark ? "#052E16" : "#FFFFFF";
+  const isVisitedActive = hasVisitedFeedback || hasVisitedIntent;
   const elevatedCardStyle = {
     borderColor: theme.colors.border,
     shadowColor: theme.colors.shadow || "#000",
@@ -437,6 +437,10 @@ function RestaurantBottomSheet({
   useEffect(() => {
     refreshMyVisitedState();
   }, [refreshMyVisitedState]);
+
+  useEffect(() => {
+    setHasVisitedIntent(false);
+  }, [spotId]);
 
   useEffect(() => {
     let active = true;
@@ -803,28 +807,31 @@ function RestaurantBottomSheet({
                 styles.actionCard,
                 { backgroundColor: theme.colors.surface },
                 elevatedCardStyle,
-                hasVisitedFeedback && {
-                  backgroundColor: visitedSoftBackground,
+                isVisitedActive && {
+                  backgroundColor: visitedAccent,
                   borderColor: visitedAccent,
                   borderWidth: 1.5,
                 },
               ]}
-              onPress={() => setVisitedModalVisible(true)}
+              onPress={() => {
+                setHasVisitedIntent(true);
+                setVisitedModalVisible(true);
+              }}
             >
               <Ionicons
                 name={
-                  hasVisitedFeedback
+                  isVisitedActive
                     ? "checkmark-circle"
                     : "checkmark-circle-outline"
                 }
                 size={20}
-                color={hasVisitedFeedback ? visitedAccent : theme.colors.textSecondary}
+                color={isVisitedActive ? visitedOnAccent : theme.colors.textSecondary}
               />
               <Text
                 style={[
                   styles.actionLabel,
                   {
-                    color: hasVisitedFeedback
+                    color: isVisitedActive
                       ? visitedOnAccent
                       : theme.colors.textSecondary,
                   },

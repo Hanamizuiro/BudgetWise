@@ -43,7 +43,7 @@ import {
   Switch,
   Text,
   TextInput,
-  View
+  View,
 } from "react-native";
 
 type DiningSpotRealtimeRow = Partial<DiningSpotWithOwner> & {
@@ -51,9 +51,13 @@ type DiningSpotRealtimeRow = Partial<DiningSpotWithOwner> & {
   owner_id?: string | null;
 };
 
-function sortDiningSpotsByName(items: DiningSpotWithOwner[]): DiningSpotWithOwner[] {
+function sortDiningSpotsByName(
+  items: DiningSpotWithOwner[],
+): DiningSpotWithOwner[] {
   return [...items].sort((a, b) =>
-    (a.name || "").localeCompare(b.name || "", undefined, { sensitivity: "base" }),
+    (a.name || "").localeCompare(b.name || "", undefined, {
+      sensitivity: "base",
+    }),
   );
 }
 
@@ -269,9 +273,15 @@ export default function DiningSpotsScreen() {
   );
 
   const handleRealtimeEvent = useCallback(
-    (payload: { table: string; eventType: string; new: unknown; old: unknown }) => {
+    (payload: {
+      table: string;
+      eventType: string;
+      new: unknown;
+      old: unknown;
+    }) => {
       if (payload.table === "dining_spots") {
-        const row = (payload.new ?? payload.old) as DiningSpotRealtimeRow | null;
+        const row = (payload.new ??
+          payload.old) as DiningSpotRealtimeRow | null;
         const spotId = row?.id;
         if (!spotId) return;
 
@@ -285,16 +295,18 @@ export default function DiningSpotsScreen() {
       }
 
       if (payload.table === "restaurant_owners") {
-        const row = (payload.new ?? payload.old) as
-          | { user_id?: string | null }
-          | null;
+        const row = (payload.new ?? payload.old) as {
+          user_id?: string | null;
+        } | null;
         if (!row?.user_id) return;
         void refreshOwnerDisplayByUserId(row.user_id);
         return;
       }
 
       if (payload.table === "users_profiles") {
-        const row = (payload.new ?? payload.old) as { id?: string | null } | null;
+        const row = (payload.new ?? payload.old) as {
+          id?: string | null;
+        } | null;
         if (!row?.id) return;
         void refreshOwnerDisplayByUserId(row.id);
       }
@@ -642,10 +654,7 @@ export default function DiningSpotsScreen() {
 
     setTogglingVisibility((prev) => ({ ...prev, [spotId]: true }));
 
-    const success = await toggleDiningSpotVisibility(
-      spotId,
-      newVisibility,
-    );
+    const success = await toggleDiningSpotVisibility(spotId, newVisibility);
 
     if (success) {
       setVisibilityStates((prev) => ({ ...prev, [spotId]: newVisibility }));
@@ -925,7 +934,9 @@ export default function DiningSpotsScreen() {
 
   if (isLoading) {
     return (
-      <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+      <View
+        style={[styles.container, { backgroundColor: theme.colors.background }]}
+      >
         <AdminListSkeleton />
       </View>
     );
@@ -937,7 +948,7 @@ export default function DiningSpotsScreen() {
     >
       {AlertComponent}
       <PageHeader
-        title="Manage Eateries"
+        title="Manage Stalls"
         align="center"
         onBackPress={() => {
           if (router.canGoBack()) {
@@ -948,7 +959,11 @@ export default function DiningSpotsScreen() {
         }}
         rightElement={
           <SimplePressable onPress={handleCreate} style={styles.createButton}>
-            <Ionicons name="add-circle" size={28} color={theme.colors.primary} />
+            <Ionicons
+              name="add-circle"
+              size={28}
+              color={theme.colors.primary}
+            />
           </SimplePressable>
         }
         containerStyle={{
@@ -1630,7 +1645,12 @@ export default function DiningSpotsScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  createButton: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  createButton: {
+    width: 40,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   searchContainer: {
     flexDirection: "row",
     alignItems: "center",

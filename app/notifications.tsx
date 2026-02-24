@@ -62,7 +62,10 @@ export default function NotificationsScreen() {
       normalized === "favorite_spot_update" ||
       normalized === "promotion" ||
       normalized === "review_reply" ||
-      normalized === "order_status"
+      normalized === "order_status" ||
+      normalized === "owner_new_order" ||
+      normalized === "admin_report" ||
+      normalized === "admin_support"
     ) {
       return normalized;
     }
@@ -88,32 +91,74 @@ export default function NotificationsScreen() {
       if (!row || typeof row.id !== "string" || typeof row.user_id !== "string") {
         return null;
       }
+      const metadata =
+        row.metadata && typeof row.metadata === "object"
+          ? (row.metadata as Record<string, unknown>)
+          : undefined;
+      const toNumber = (value: unknown): number | undefined => {
+        if (typeof value === "number" && Number.isFinite(value)) return value;
+        if (typeof value === "string") {
+          const parsed = Number(value);
+          if (Number.isFinite(parsed)) return parsed;
+        }
+        return undefined;
+      };
+      const metadataChangeType =
+        typeof metadata?.changeType === "string"
+          ? metadata.changeType
+          : typeof metadata?.change_type === "string"
+            ? metadata.change_type
+            : undefined;
 
       return {
         id: row.id,
         userId: row.user_id,
         restaurantId:
-          typeof row.restaurant_id === "string" ? row.restaurant_id : "",
+          typeof row.restaurant_id === "string"
+            ? row.restaurant_id
+            : typeof metadata?.restaurantId === "string"
+              ? metadata.restaurantId
+              : "",
         restaurantName:
           typeof row.restaurant_name === "string" && row.restaurant_name.length > 0
             ? row.restaurant_name
+            : typeof metadata?.restaurantName === "string" &&
+                metadata.restaurantName.length > 0
+              ? metadata.restaurantName
             : "Store Update",
-        notificationType: mapRealtimeType(row.notification_type ?? row.type),
+        notificationType: mapRealtimeType(
+          row.notification_type ?? row.type ?? metadata?.type,
+        ),
         menuItemId:
-          typeof row.menu_item_id === "string" ? row.menu_item_id : undefined,
+          typeof row.menu_item_id === "string"
+            ? row.menu_item_id
+            : typeof metadata?.menuItemId === "string"
+              ? metadata.menuItemId
+              : undefined,
         menuItemName:
           typeof row.menu_item_name === "string"
             ? row.menu_item_name
+            : typeof metadata?.menuItemName === "string"
+              ? metadata.menuItemName
             : undefined,
         oldPrice:
-          typeof row.old_price === "number" ? row.old_price : undefined,
+          toNumber(row.old_price) ??
+          toNumber(metadata?.oldPrice) ??
+          toNumber(metadata?.old_price),
         newPrice:
-          typeof row.new_price === "number" ? row.new_price : undefined,
+          toNumber(row.new_price) ??
+          toNumber(metadata?.newPrice) ??
+          toNumber(metadata?.new_price),
         changePercent:
-          typeof row.change_percent === "number" ? row.change_percent : undefined,
+          toNumber(row.change_percent) ??
+          toNumber(metadata?.changePercent) ??
+          toNumber(metadata?.change_percent),
         changeType:
           row.change_type === "increase" || row.change_type === "decrease"
             ? row.change_type
+            : metadataChangeType === "increase" ||
+                metadataChangeType === "decrease"
+              ? metadataChangeType
             : undefined,
         isRead: Boolean(row.is_read),
         readAt: typeof row.read_at === "string" ? row.read_at : null,
@@ -143,10 +188,7 @@ export default function NotificationsScreen() {
           typeof row.created_at === "string"
             ? row.created_at
             : new Date().toISOString(),
-        metadata:
-          row.metadata && typeof row.metadata === "object"
-            ? (row.metadata as Record<string, unknown>)
-            : undefined,
+        metadata,
       };
     },
     [],
@@ -291,6 +333,12 @@ export default function NotificationsScreen() {
       }
     } else if (notification.notificationType === "order_status") {
       router.push("/pickup-orders");
+    } else if (notification.notificationType === "owner_new_order") {
+      router.push("/(owner)/pickup-orders");
+    } else if (notification.notificationType === "admin_report") {
+      router.push("/admin/reports");
+    } else if (notification.notificationType === "admin_support") {
+      router.push("/admin/support-messages");
     }
   }, [router, user?.id]);
 
@@ -380,6 +428,9 @@ export default function NotificationsScreen() {
     const isNewMenuItem = normalizedType === "new_menu_item";
     const isNewRestaurant = normalizedType === "new_restaurant";
     const isFavoriteSpotUpdate = normalizedType === "favorite_spot_update";
+    const isOwnerNewOrder = normalizedType === "owner_new_order";
+    const isAdminReport = normalizedType === "admin_report";
+    const isAdminSupport = normalizedType === "admin_support";
     const isPriceDrop = isPriceChange && item.changeType === "decrease";
 
     let iconName: React.ComponentProps<typeof Ionicons>["name"] = "notifications";
@@ -396,6 +447,13 @@ export default function NotificationsScreen() {
         : theme.colors.error + "20";
       title = item.menuItemName || "Price Updated";
       description = item.restaurantName ? `at ${item.restaurantName}` : "Price updated";
+      if (
+        !hasValidPriceData &&
+        typeof item.metadata?.description === "string" &&
+        item.metadata.description.length > 0
+      ) {
+        description = item.metadata.description;
+      }
     } else if (isNewMenuItem) {
       iconName = "restaurant";
       iconColor = theme.colors.warning;
@@ -418,6 +476,39 @@ export default function NotificationsScreen() {
         (typeof item.metadata?.description === "string" &&
           item.metadata.description) ||
         `Update from ${item.restaurantName || "a favorite spot"}`;
+    } else if (isOwnerNewOrder) {
+      iconName = "receipt";
+      iconColor = theme.colors.warning;
+      iconBg = theme.colors.warning + "20";
+      title =
+        (typeof item.metadata?.title === "string" && item.metadata.title) ||
+        "New Pickup Order";
+      description =
+        (typeof item.metadata?.description === "string" &&
+          item.metadata.description) ||
+        "A new pickup order was placed.";
+    } else if (isAdminReport) {
+      iconName = "flag";
+      iconColor = theme.colors.error;
+      iconBg = theme.colors.error + "20";
+      title =
+        (typeof item.metadata?.title === "string" && item.metadata.title) ||
+        "New User Report";
+      description =
+        (typeof item.metadata?.description === "string" &&
+          item.metadata.description) ||
+        "A new report is pending admin review.";
+    } else if (isAdminSupport) {
+      iconName = "chatbox-ellipses";
+      iconColor = theme.colors.primary;
+      iconBg = theme.colors.primary + "20";
+      title =
+        (typeof item.metadata?.title === "string" && item.metadata.title) ||
+        "New Support Message";
+      description =
+        (typeof item.metadata?.description === "string" &&
+          item.metadata.description) ||
+        "A new support message is waiting.";
     }
     const canRenderPriceRow = isPriceChange && hasValidPriceData;
 

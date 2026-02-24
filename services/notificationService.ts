@@ -7,6 +7,7 @@
 
 import { logger } from "@/utils/logger";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import Constants from "expo-constants";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
@@ -49,7 +50,10 @@ export type NotificationType =
   | "favorite_spot_update"
   | "promotion"
   | "review_reply"
-  | "order_status";
+  | "order_status"
+  | "owner_new_order"
+  | "admin_report"
+  | "admin_support";
 
 export type NotificationPriority = "critical" | "high" | "normal" | "low";
 
@@ -111,9 +115,40 @@ type RawNotificationRow = {
 };
 
 const NOTIFICATIONS_CACHE_PREFIX = "@budgetwise_cache_notifications_";
+const IN_APP_SOUND_CUE_FLAG = "__soundCueOnly";
+const IN_APP_SOUND_CUE_THROTTLE_MS = 1200;
+let lastInAppSoundCueAt = 0;
+const FALLBACK_EXPO_PROJECT_ID = "3db7e316-51ea-40a5-b2ba-dcb15f8dab2b";
+
+export type InAppNotificationCueType =
+  | "owner_new_order"
+  | "admin_report"
+  | "admin_support"
+  | "order_status";
 
 function buildNotificationsCacheKey(userId: string): string {
   return `${NOTIFICATIONS_CACHE_PREFIX}${userId}`;
+}
+
+function resolveExpoProjectId(): string | null {
+  const easProjectId =
+    (Constants?.easConfig as { projectId?: string } | null | undefined)
+      ?.projectId ||
+    (Constants?.expoConfig?.extra as { eas?: { projectId?: string } } | undefined)
+      ?.eas?.projectId;
+
+  if (typeof easProjectId === "string" && easProjectId.trim().length > 0) {
+    return easProjectId.trim();
+  }
+
+  if (
+    typeof FALLBACK_EXPO_PROJECT_ID === "string" &&
+    FALLBACK_EXPO_PROJECT_ID.trim().length > 0
+  ) {
+    return FALLBACK_EXPO_PROJECT_ID.trim();
+  }
+
+  return null;
 }
 
 // ============================================================================
@@ -124,14 +159,35 @@ function buildNotificationsCacheKey(userId: string): string {
 // Guard this to avoid boot crashes on environments where notifications are unavailable.
 try {
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowAlert: true,
-      shouldPlaySound: true,
-      shouldSetBadge: true,
-      shouldShowBanner: true,
-      shouldShowList: true,
-      priority: Notifications.AndroidNotificationPriority.HIGH,
-    }),
+    handleNotification: async (notification) => {
+      const rawData = notification.request.content.data;
+      const soundCueOnly =
+        rawData &&
+        typeof rawData === "object" &&
+        ((rawData as Record<string, unknown>)[IN_APP_SOUND_CUE_FLAG] === true ||
+          (rawData as Record<string, unknown>)[IN_APP_SOUND_CUE_FLAG] ===
+            "true");
+
+      if (soundCueOnly) {
+        return {
+          shouldShowAlert: false,
+          shouldPlaySound: true,
+          shouldSetBadge: false,
+          shouldShowBanner: false,
+          shouldShowList: false,
+          priority: Notifications.AndroidNotificationPriority.DEFAULT,
+        };
+      }
+
+      return {
+        shouldShowAlert: true,
+        shouldPlaySound: true,
+        shouldSetBadge: true,
+        shouldShowBanner: true,
+        shouldShowList: true,
+        priority: Notifications.AndroidNotificationPriority.HIGH,
+      };
+    },
   });
 } catch (error) {
   logger.warn("[Notifications] Failed to set notification handler:", error);
@@ -162,12 +218,6 @@ export async function registerForPushNotifications(): Promise<PushToken | null> 
     return null;
   }
 
-  // Must be a physical device for push notifications
-  if (!Device.isDevice) {
-    logger.warn("[Notifications] Push notifications require a physical device");
-    return null;
-  }
-
   try {
     // Check existing permissions
     const { status: existingStatus } =
@@ -186,8 +236,14 @@ export async function registerForPushNotifications(): Promise<PushToken | null> 
     }
 
     // Get the Expo push token
+    const projectId = resolveExpoProjectId();
+    if (!projectId) {
+      logger.warn("[Notifications] Missing Expo projectId; push token unavailable");
+      return null;
+    }
+
     const tokenData = await Notifications.getExpoPushTokenAsync({
-      projectId: "3db7e316-51ea-40a5-b2ba-dcb15f8dab2b", // From app.config.js
+      projectId,
     });
 
     const token = tokenData.data;
@@ -472,9 +528,40 @@ let notificationsTableExists = true;
 const NOTIFICATION_FETCH_MAX_ATTEMPTS = 3;
 const NOTIFICATION_FETCH_BASE_RETRY_MS = 350;
 const NOTIFICATION_FETCH_MAX_RETRY_MS = 2500;
+const NOTIFICATION_CATCHUP_DEFAULT_PAGE_SIZE = 120;
+const NOTIFICATION_CATCHUP_DEFAULT_MAX_PAGES = 25;
 const RETRYABLE_NOTIFICATION_HTTP_CODES = new Set([
   408, 409, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 525, 526,
 ]);
+
+const USER_NOTIFICATIONS_SELECT_FIELDS = `
+  id,
+  user_id,
+  restaurant_id,
+  restaurant_name,
+  notification_type,
+  type,
+  menu_item_id,
+  menu_item_name,
+  old_price,
+  new_price,
+  change_percent,
+  change_type,
+  is_read,
+  read_at,
+  push_sent,
+  push_sent_at,
+  event_key,
+  collapse_key,
+  deep_link,
+  image_url,
+  template_key,
+  template_params,
+  experiment_variant,
+  priority,
+  created_at,
+  metadata
+`;
 
 type NotificationFetchError = {
   code?: string | number | null;
@@ -578,39 +665,33 @@ async function fetchUserNotificationRows(
 ): Promise<{ data: RawNotificationRow[] | null; error: NotificationFetchError | null }> {
   const { data, error } = await supabase
     .from("user_notifications")
-    .select(
-      `
-        id,
-        user_id,
-        restaurant_id,
-        restaurant_name,
-        notification_type,
-        type,
-        menu_item_id,
-        menu_item_name,
-        old_price,
-        new_price,
-        change_percent,
-        change_type,
-        is_read,
-        read_at,
-        push_sent,
-        push_sent_at,
-        event_key,
-        collapse_key,
-        deep_link,
-        image_url,
-        template_key,
-        template_params,
-        experiment_variant,
-        priority,
-        created_at,
-        metadata
-      `,
-    )
+    .select(USER_NOTIFICATIONS_SELECT_FIELDS)
     .eq("user_id", userId)
     .order("created_at", { ascending: false })
     .limit(limit);
+
+  return {
+    data: (data || null) as RawNotificationRow[] | null,
+    error: error ? toNotificationFetchError(error) : null,
+  };
+}
+
+async function fetchUserNotificationRowsSince(
+  userId: string,
+  sinceCreatedAt: string,
+  page: number,
+  pageSize: number,
+): Promise<{ data: RawNotificationRow[] | null; error: NotificationFetchError | null }> {
+  const start = page * pageSize;
+  const end = start + pageSize - 1;
+
+  const { data, error } = await supabase
+    .from("user_notifications")
+    .select(USER_NOTIFICATIONS_SELECT_FIELDS)
+    .eq("user_id", userId)
+    .gt("created_at", sinceCreatedAt)
+    .order("created_at", { ascending: true })
+    .range(start, end);
 
   return {
     data: (data || null) as RawNotificationRow[] | null,
@@ -642,15 +723,22 @@ const normalizeNotificationType = (
     candidate === "favorite_spot_update" ||
     candidate === "promotion" ||
     candidate === "review_reply" ||
-    candidate === "order_status"
+    candidate === "order_status" ||
+    candidate === "owner_new_order" ||
+    candidate === "admin_report" ||
+    candidate === "admin_support"
   ) {
     return candidate;
   }
 
   // Infer best effort for legacy payloads.
   const hasPriceData =
-    toFiniteNumberOrUndefined(row.old_price) !== undefined &&
-    toFiniteNumberOrUndefined(row.new_price) !== undefined;
+    (toFiniteNumberOrUndefined(row.old_price) ??
+      toFiniteNumberOrUndefined(row.metadata?.oldPrice) ??
+      toFiniteNumberOrUndefined(row.metadata?.old_price)) !== undefined &&
+    (toFiniteNumberOrUndefined(row.new_price) ??
+      toFiniteNumberOrUndefined(row.metadata?.newPrice) ??
+      toFiniteNumberOrUndefined(row.metadata?.new_price)) !== undefined;
   if (hasPriceData) return "price_change";
   if (row.menu_item_id || row.menu_item_name) return "new_menu_item";
   return "new_restaurant";
@@ -701,8 +789,13 @@ const shouldIncludeNotification = (
       return preferences.reviewReplies;
     case "order_status":
       return preferences.orderStatusAlerts;
+    case "owner_new_order":
+      return preferences.orderStatusAlerts;
+    case "admin_report":
+    case "admin_support":
+      return true;
     default:
-      return preferences.favoriteSpotAlerts;
+      return true;
   }
 };
 
@@ -755,6 +848,110 @@ function passesPriorityPreference(
   if (notification.priority === "high") return preferences.allowHighPriority;
   if (notification.priority === "low") return preferences.allowLowPriority;
   return preferences.allowMediumPriority;
+}
+
+function normalizeNotificationRows(rows: RawNotificationRow[]): UserNotification[] {
+  return rows.map((n) => {
+    const oldPrice =
+      toFiniteNumberOrUndefined(n.old_price) ??
+      toFiniteNumberOrUndefined(n.metadata?.oldPrice) ??
+      toFiniteNumberOrUndefined(n.metadata?.old_price);
+    const newPrice =
+      toFiniteNumberOrUndefined(n.new_price) ??
+      toFiniteNumberOrUndefined(n.metadata?.newPrice) ??
+      toFiniteNumberOrUndefined(n.metadata?.new_price);
+    const changePercent =
+      toFiniteNumberOrUndefined(n.change_percent) ??
+      toFiniteNumberOrUndefined(n.metadata?.changePercent) ??
+      toFiniteNumberOrUndefined(n.metadata?.change_percent);
+    const metadataChangeType =
+      typeof n.metadata?.changeType === "string"
+        ? n.metadata.changeType
+        : typeof n.metadata?.change_type === "string"
+          ? n.metadata.change_type
+          : undefined;
+
+    return {
+      id: n.id,
+      userId: n.user_id,
+      restaurantId:
+        n.restaurant_id ||
+        (typeof n.metadata?.restaurantId === "string"
+          ? n.metadata.restaurantId
+          : ""),
+      restaurantName:
+        n.restaurant_name ||
+        (typeof n.metadata?.restaurantName === "string"
+          ? n.metadata.restaurantName
+          : "Store Update"),
+      notificationType: normalizeNotificationType(n),
+      menuItemId:
+        n.menu_item_id ||
+        (typeof n.metadata?.menuItemId === "string"
+          ? n.metadata.menuItemId
+          : undefined),
+      menuItemName:
+        n.menu_item_name ||
+        (typeof n.metadata?.menuItemName === "string"
+          ? n.metadata.menuItemName
+          : undefined),
+      oldPrice,
+      newPrice,
+      changePercent,
+      changeType:
+        n.change_type === "increase" || n.change_type === "decrease"
+          ? n.change_type
+          : metadataChangeType === "increase" ||
+              metadataChangeType === "decrease"
+            ? metadataChangeType
+            : undefined,
+      isRead: n.is_read,
+      readAt: n.read_at,
+      pushSent: n.push_sent,
+      pushSentAt: n.push_sent_at,
+      eventKey: n.event_key || undefined,
+      collapseKey: n.collapse_key || undefined,
+      deepLink:
+        n.deep_link ||
+        (typeof n.metadata?.deepLink === "string"
+          ? n.metadata.deepLink
+          : undefined),
+      imageUrl: n.image_url || undefined,
+      templateKey: n.template_key || undefined,
+      templateParams: (n.template_params || undefined) as
+        | Record<string, any>
+        | undefined,
+      experimentVariant: n.experiment_variant || undefined,
+      priority: toNotificationPriority(n.priority ?? n.metadata?.priority),
+      createdAt: n.created_at,
+      metadata: (n.metadata || undefined) as Record<string, any> | undefined,
+    } as UserNotification;
+  });
+}
+
+function applyNotificationPreferenceFilters(
+  notifications: UserNotification[],
+  preferences: NotificationPreferences,
+): UserNotification[] {
+  const byPreferences = notifications.filter(
+    (item) =>
+      shouldIncludeNotification(item, preferences) &&
+      passesPriorityPreference(item, preferences),
+  );
+
+  const dedupedByEvent = new Map<string, UserNotification>();
+  for (const item of byPreferences) {
+    const dedupeKey =
+      item.eventKey ||
+      `${item.notificationType}:${item.restaurantId}:${item.menuItemId || ""}:${item.createdAt}`;
+    if (!dedupedByEvent.has(dedupeKey)) {
+      dedupedByEvent.set(dedupeKey, item);
+    }
+  }
+
+  return Array.from(dedupedByEvent.values()).sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+  );
 }
 
 /**
@@ -829,69 +1026,12 @@ export async function getUserNotifications(
     notificationsTableChecked = true;
     notificationsTableExists = true;
 
-    const normalized = ((data || []) as RawNotificationRow[]).map((n) => {
-      const oldPrice = toFiniteNumberOrUndefined(n.old_price);
-      const newPrice = toFiniteNumberOrUndefined(n.new_price);
-      const changePercent = toFiniteNumberOrUndefined(n.change_percent);
-
-      return {
-        id: n.id,
-        userId: n.user_id,
-        restaurantId: n.restaurant_id || "",
-        restaurantName:
-          n.restaurant_name ||
-          (typeof n.metadata?.restaurantName === "string"
-            ? n.metadata.restaurantName
-            : "Store Update"),
-        notificationType: normalizeNotificationType(n),
-        menuItemId: n.menu_item_id || undefined,
-        menuItemName: n.menu_item_name || undefined,
-        oldPrice,
-        newPrice,
-        changePercent,
-        changeType:
-          n.change_type === "increase" || n.change_type === "decrease"
-            ? n.change_type
-            : undefined,
-        isRead: n.is_read,
-        readAt: n.read_at,
-        pushSent: n.push_sent,
-        pushSentAt: n.push_sent_at,
-        eventKey: n.event_key || undefined,
-        collapseKey: n.collapse_key || undefined,
-        deepLink:
-          n.deep_link ||
-          (typeof n.metadata?.deepLink === "string"
-            ? n.metadata.deepLink
-            : undefined),
-        imageUrl: n.image_url || undefined,
-        templateKey: n.template_key || undefined,
-        templateParams: (n.template_params || undefined) as
-          | Record<string, any>
-          | undefined,
-        experimentVariant: n.experiment_variant || undefined,
-        priority: toNotificationPriority(n.priority ?? n.metadata?.priority),
-        createdAt: n.created_at,
-        metadata: (n.metadata || undefined) as Record<string, any> | undefined,
-      } as UserNotification;
-    });
-
-    const byPreferences = normalized.filter((item) =>
-      shouldIncludeNotification(item, preferences) &&
-      passesPriorityPreference(item, preferences),
+    const normalized = normalizeNotificationRows(
+      (data || []) as RawNotificationRow[],
     );
-
-    const dedupedByEvent = new Map<string, UserNotification>();
-    for (const item of byPreferences) {
-      const dedupeKey =
-        item.eventKey ||
-        `${item.notificationType}:${item.restaurantId}:${item.menuItemId || ""}:${item.createdAt}`;
-      if (!dedupedByEvent.has(dedupeKey)) {
-        dedupedByEvent.set(dedupeKey, item);
-      }
-    }
-    const preferenceFiltered = Array.from(dedupedByEvent.values()).sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    const preferenceFiltered = applyNotificationPreferenceFilters(
+      normalized,
+      preferences,
     );
 
     if (preferences.digestMode === "instant") {
@@ -937,6 +1077,86 @@ export async function getUserNotifications(
       logger.error("[Notifications] Error fetching notifications:", error);
     }
     return await readCachedUserNotifications(userId);
+  }
+}
+
+/**
+ * Fetch notifications created after a known timestamp.
+ * Used for reconnect catch-up to avoid missing live events while offline.
+ */
+export async function getUserNotificationsSince(
+  userId: string,
+  sinceCreatedAt: string,
+  options: {
+    pageSize?: number;
+    maxPages?: number;
+  } = {},
+): Promise<UserNotification[]> {
+  if (!sinceCreatedAt || typeof sinceCreatedAt !== "string") return [];
+  if (!isOnline()) return [];
+
+  if (notificationsTableChecked && !notificationsTableExists) {
+    return [];
+  }
+
+  const pageSize = Math.max(
+    20,
+    Math.min(200, options.pageSize ?? NOTIFICATION_CATCHUP_DEFAULT_PAGE_SIZE),
+  );
+  const maxPages = Math.max(
+    1,
+    Math.min(50, options.maxPages ?? NOTIFICATION_CATCHUP_DEFAULT_MAX_PAGES),
+  );
+
+  try {
+    const preferences = await getNotificationPreferences(userId);
+    const rows: RawNotificationRow[] = [];
+
+    for (let page = 0; page < maxPages; page += 1) {
+      const { data, error } = await fetchUserNotificationRowsSince(
+        userId,
+        sinceCreatedAt,
+        page,
+        pageSize,
+      );
+
+      if (error) {
+        if (isNotificationsSchemaMissingError(error)) {
+          notificationsTableChecked = true;
+          notificationsTableExists = false;
+          logger.warn(
+            "[Notifications] user_notifications table/columns not configured. Feature disabled.",
+          );
+          return [];
+        }
+
+        logger.warn(
+          "[Notifications] Failed to fetch reconnect catch-up notifications:",
+          error,
+        );
+        return [];
+      }
+
+      notificationsTableChecked = true;
+      notificationsTableExists = true;
+
+      const chunk = (data || []) as RawNotificationRow[];
+      if (chunk.length === 0) break;
+
+      rows.push(...chunk);
+      if (chunk.length < pageSize) break;
+    }
+
+    if (rows.length === 0) return [];
+
+    const normalized = normalizeNotificationRows(rows);
+    return applyNotificationPreferenceFilters(normalized, preferences);
+  } catch (error) {
+    logger.warn(
+      "[Notifications] Failed reconnect catch-up due to unexpected error:",
+      error,
+    );
+    return [];
   }
 }
 
@@ -1119,6 +1339,40 @@ export async function scheduleLocalNotification(
       error,
     );
     return null;
+  }
+}
+
+export async function playInAppNotificationCue(
+  cueType: InAppNotificationCueType = "owner_new_order",
+): Promise<boolean> {
+  const now = Date.now();
+  if (now - lastInAppSoundCueAt < IN_APP_SOUND_CUE_THROTTLE_MS) {
+    return false;
+  }
+  lastInAppSoundCueAt = now;
+
+  try {
+    const { status } = await Notifications.getPermissionsAsync();
+    if (status !== "granted") {
+      return false;
+    }
+
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: cueType === "owner_new_order" ? "New Order" : "New Update",
+        body: "Live update",
+        sound: "default",
+        data: {
+          [IN_APP_SOUND_CUE_FLAG]: true,
+          cueType,
+        },
+      },
+      trigger: null,
+    });
+    return true;
+  } catch (error) {
+    logger.warn("[Notifications] Failed to play in-app notification cue:", error);
+    return false;
   }
 }
 

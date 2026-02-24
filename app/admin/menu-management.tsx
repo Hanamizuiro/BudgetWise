@@ -175,50 +175,57 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
   sectionCard: {
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 16,
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 12,
+    borderWidth: 1,
   },
   sectionHeader: {
     flexDirection: "row",
-    alignItems: "flex-start",
-    marginBottom: 12,
+    alignItems: "center",
+    marginBottom: 8,
   },
-  sectionName: { fontSize: 18, fontWeight: "bold", marginBottom: 4 },
-  sectionDesc: { fontSize: 14 },
-  sectionActions: { flexDirection: "row", gap: 8 },
-  iconButton: { padding: 8 },
-  emptyItems: { paddingVertical: 20, alignItems: "center" },
+  sectionName: { fontSize: 16, fontWeight: "800", marginBottom: 2 },
+  sectionDesc: { fontSize: 13 },
+  sectionActions: { flexDirection: "row", gap: 2 },
+  iconButton: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyItems: { paddingVertical: 14, alignItems: "center" },
   emptyItemsText: { fontSize: 14 },
   itemCard: {
-    flexDirection: "row",
-    paddingTop: 12,
-    paddingBottom: 12,
+    paddingTop: 10,
+    paddingBottom: 10,
     borderTopWidth: 1,
   },
+  itemContent: { flex: 1, minWidth: 0 },
   itemHeader: {
     flexDirection: "row",
     alignItems: "center",
     flexWrap: "wrap",
-    gap: 8,
-    marginBottom: 4,
+    gap: 6,
+    marginBottom: 3,
   },
-  itemName: { fontSize: 16, fontWeight: "600", flexShrink: 1 },
+  itemName: { fontSize: 15, fontWeight: "700", flexShrink: 1 },
   popularBadge: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 6,
+    paddingHorizontal: 5,
     paddingVertical: 2,
-    borderRadius: 10,
+    borderRadius: 9,
     gap: 2,
   },
   popularText: { fontSize: 10, fontWeight: "bold" },
   nutritionBadge: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 5,
+    paddingHorizontal: 4,
     paddingVertical: 2,
-    borderRadius: 8,
+    borderRadius: 7,
     borderWidth: 1,
     gap: 2,
   },
@@ -226,27 +233,27 @@ const styles = StyleSheet.create({
     fontSize: 9,
     fontWeight: "600",
   },
-  itemDesc: { fontSize: 14, marginBottom: 6 },
-  itemMeta: { flexDirection: "row", alignItems: "center", gap: 8 },
-  itemPrice: { fontSize: 16, fontWeight: "bold" },
-  itemServing: { fontSize: 13 },
-  spiceLevel: { fontSize: 13 },
+  itemDesc: { fontSize: 13, marginBottom: 4, lineHeight: 18 },
+  itemMeta: { flexDirection: "row", alignItems: "center", gap: 6 },
+  itemPrice: { fontSize: 15, fontWeight: "800" },
+  itemServing: { fontSize: 12 },
+  spiceLevel: { fontSize: 12 },
   itemActions: {
     flexDirection: "row",
-    flexWrap: "wrap",
+    flexWrap: "nowrap",
     justifyContent: "flex-end",
-    alignContent: "flex-start",
-    gap: 4,
-    marginLeft: 8,
-    maxWidth: 124,
+    alignItems: "center",
+    gap: 2,
+    marginTop: 6,
+    alignSelf: "flex-end",
   },
   addItemButton: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 12,
-    marginTop: 8,
-    borderRadius: 8,
+    paddingVertical: 10,
+    marginTop: 6,
+    borderRadius: 10,
     borderWidth: 1,
     borderStyle: "dashed",
     gap: 6,
@@ -485,7 +492,7 @@ const MenuItemRowComponent = ({
           },
         ]}
       >
-        <View style={{ flex: 1 }}>
+        <View style={styles.itemContent}>
           <View style={styles.itemHeader}>
             {bulkMode ? (
               <SimplePressable
@@ -568,6 +575,7 @@ const MenuItemRowComponent = ({
           {item.description ? (
             <Text
               style={[styles.itemDesc, { color: theme.colors.textSecondary }]}
+              numberOfLines={2}
             >
               {item.description}
             </Text>
@@ -599,7 +607,7 @@ const MenuItemRowComponent = ({
           >
             <Ionicons
               name={item.is_available ? "eye-outline" : "eye-off-outline"}
-              size={18}
+              size={17}
               color={
                 isAvailabilityUpdating
                   ? theme.colors.border
@@ -616,7 +624,7 @@ const MenuItemRowComponent = ({
           >
             <Ionicons
               name="chevron-up"
-              size={18}
+              size={17}
               color={isFirst ? theme.colors.border : theme.colors.textSecondary}
             />
           </SimplePressable>
@@ -627,7 +635,7 @@ const MenuItemRowComponent = ({
           >
             <Ionicons
               name="chevron-down"
-              size={18}
+              size={17}
               color={isLast ? theme.colors.border : theme.colors.textSecondary}
             />
           </SimplePressable>
@@ -639,7 +647,7 @@ const MenuItemRowComponent = ({
             >
               <Ionicons
                 name="nutrition"
-                size={18}
+                size={17}
                 color={
                   isFetchingNutrition
                     ? theme.colors.textSecondary
@@ -654,7 +662,7 @@ const MenuItemRowComponent = ({
           >
             <Ionicons
               name="create-outline"
-              size={18}
+              size={17}
               color={theme.colors.primary}
             />
           </SimplePressable>
@@ -664,7 +672,7 @@ const MenuItemRowComponent = ({
           >
             <Ionicons
               name="trash-outline"
-              size={18}
+              size={17}
               color={theme.colors.error}
             />
           </SimplePressable>
@@ -730,11 +738,12 @@ const MenuSectionRowComponent = ({
           styles.sectionCard,
           {
             backgroundColor: theme.colors.surface,
+            borderColor: theme.colors.border,
             shadowColor: "#000",
             shadowOffset: { width: 0, height: 2 },
-            shadowOpacity: 0.1,
-            shadowRadius: 4,
-            elevation: 3,
+            shadowOpacity: 0.06,
+            shadowRadius: 8,
+            elevation: 1,
           },
         ]}
       >
@@ -762,7 +771,7 @@ const MenuSectionRowComponent = ({
             >
               <Ionicons
                 name="chevron-up"
-                size={24}
+                size={20}
                 color={
                   isFirst ? theme.colors.border : theme.colors.textSecondary
                 }
@@ -775,7 +784,7 @@ const MenuSectionRowComponent = ({
             >
               <Ionicons
                 name="chevron-down"
-                size={24}
+                size={20}
                 color={
                   isLast ? theme.colors.border : theme.colors.textSecondary
                 }

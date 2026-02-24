@@ -68,15 +68,22 @@ export default function ProfileScreen() {
     optimisticProfilePatch.full_name ?? profile?.full_name ?? "";
   const displayedAvatarUrl =
     optimisticProfilePatch.avatar_url ?? profile?.avatar_url ?? null;
-  const displayedProgram = optimisticProfilePatch.program ?? profile?.program ?? "";
-  const displayedSection = optimisticProfilePatch.section ?? profile?.section ?? "";
+  const displayedProgram =
+    optimisticProfilePatch.program ?? profile?.program ?? "";
+  const displayedSection =
+    optimisticProfilePatch.section ?? profile?.section ?? "";
 
   useEffect(() => {
     setFullName(profile?.full_name || "");
     setProgram(profile?.program || "");
     setSection(profile?.section || "");
     setOptimisticProfilePatch({});
-  }, [profile?.avatar_url, profile?.full_name, profile?.program, profile?.section]);
+  }, [
+    profile?.avatar_url,
+    profile?.full_name,
+    profile?.program,
+    profile?.section,
+  ]);
 
   const checkAdminStatus = useCallback(async () => {
     if (!user) return;
@@ -84,20 +91,23 @@ export default function ProfileScreen() {
     setIsAdmin(adminStatus);
   }, [user]);
 
-  const checkOwnerStatus = useCallback(async (forceRefresh = false) => {
-    if (!user) return;
-    try {
-      // Include both directly owned stores and accepted collaborator stores.
-      const ownedRestaurants = await getOwnedRestaurants(true, true, {
-        forceRefresh,
-      });
-      const hasSpot = ownedRestaurants && ownedRestaurants.length > 0;
-      setHasApprovedSpot(hasSpot);
-    } catch (error) {
-      logger.error("[Profile] Error checking owner status:", error);
-      setHasApprovedSpot(false);
-    }
-  }, [user]);
+  const checkOwnerStatus = useCallback(
+    async (forceRefresh = false) => {
+      if (!user) return;
+      try {
+        // Include both directly owned stores and accepted collaborator stores.
+        const ownedRestaurants = await getOwnedRestaurants(true, true, {
+          forceRefresh,
+        });
+        const hasSpot = ownedRestaurants && ownedRestaurants.length > 0;
+        setHasApprovedSpot(hasSpot);
+      } catch (error) {
+        logger.error("[Profile] Error checking owner status:", error);
+        setHasApprovedSpot(false);
+      }
+    },
+    [user],
+  );
 
   const loadActivePickupCount = useCallback(async () => {
     if (!user) {
@@ -221,14 +231,20 @@ export default function ProfileScreen() {
 
     setIsUpdating(true);
     setIsEditingName(false);
-    setOptimisticProfilePatch((prev) => ({ ...prev, full_name: trimmedFullName }));
+    setOptimisticProfilePatch((prev) => ({
+      ...prev,
+      full_name: trimmedFullName,
+    }));
     try {
       const { error } = await updateProfile(user.id, {
         full_name: trimmedFullName,
       });
 
       if (error) {
-        setOptimisticProfilePatch((prev) => ({ ...prev, full_name: previousName }));
+        setOptimisticProfilePatch((prev) => ({
+          ...prev,
+          full_name: previousName,
+        }));
         setIsEditingName(true);
         logger.error("[Profile] Update failed:", error.message);
       } else {
@@ -236,7 +252,10 @@ export default function ProfileScreen() {
         // Silent success - no alert
       }
     } catch (err) {
-      setOptimisticProfilePatch((prev) => ({ ...prev, full_name: previousName }));
+      setOptimisticProfilePatch((prev) => ({
+        ...prev,
+        full_name: previousName,
+      }));
       setIsEditingName(true);
       logger.error("[Profile] Error updating name:", err);
     } finally {
@@ -837,7 +856,7 @@ export default function ProfileScreen() {
                     Admin Dashboard
                   </ThemedText>
                   <ThemedText variant="small" color="secondary">
-                    Manage eateries & users
+                    Manage stalls & users
                   </ThemedText>
                 </View>
                 <Ionicons
@@ -1092,5 +1111,8 @@ const styles = StyleSheet.create({
   notificationBadgeText: {
     fontSize: 10,
     fontWeight: "700",
+    lineHeight: 10,
+    textAlign: "center",
+    includeFontPadding: false,
   },
 });

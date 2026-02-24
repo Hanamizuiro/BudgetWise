@@ -558,7 +558,7 @@ export default function AdminDashboardScreen() {
                 <Text
                   style={[styles.actionTitle, { color: theme.colors.text }]}
                 >
-                  Manage Eateries
+                  Manage Stalls
                 </Text>
                 <Text
                   style={[

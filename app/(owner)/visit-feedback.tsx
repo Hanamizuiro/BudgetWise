@@ -229,16 +229,21 @@ export default function VisitFeedbackScreen() {
         >
           <Ionicons name="arrow-back" size={20} color={colors.text} />
         </SimplePressable>
-        <View style={{ flex: 1 }}>
-          <ThemedText variant="h3" weight="bold">
+        <View style={styles.headerTitleWrap} pointerEvents="none">
+          <ThemedText variant="h3" weight="bold" style={styles.headerTitle}>
             Visit Feedback
           </ThemedText>
-          <ThemedText variant="small" color="secondary">
+          <ThemedText
+            variant="small"
+            color="secondary"
+            style={styles.headerSubtitle}
+          >
             {restaurant
               ? ("name" in restaurant && restaurant.name) || "Selected store"
               : "Store insights"}
           </ThemedText>
         </View>
+        <View style={styles.headerSpacer} />
       </View>
 
       <ScrollView
@@ -300,7 +305,7 @@ const createStyles = (
     header: {
       flexDirection: "row",
       alignItems: "center",
-      gap: DesignTokens.spacing.sm + 4,
+      justifyContent: "space-between",
       paddingHorizontal: DesignTokens.spacing.base,
       paddingBottom: DesignTokens.spacing.sm + 4,
       borderBottomWidth: 1,
@@ -312,6 +317,23 @@ const createStyles = (
       borderRadius: DesignTokens.radius.md,
       alignItems: "center",
       justifyContent: "center",
+    },
+    headerTitleWrap: {
+      flex: 1,
+      minWidth: 0,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: 8,
+    },
+    headerTitle: {
+      textAlign: "center",
+    },
+    headerSubtitle: {
+      textAlign: "center",
+    },
+    headerSpacer: {
+      width: 40,
+      height: 40,
     },
     content: {
       flex: 1,
