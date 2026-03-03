@@ -25,19 +25,21 @@ import { trackFirstValueEvent } from "@/services/activationService";
 import { pathToGeoJSON } from "@/services/astarPathfinding";
 import { getDirections as getMapboxDirections } from "@/services/mapboxDirections";
 import { getItem, removeItem, setItem } from "@/services/mmkvStorage";
-import { isOnline, subscribeToNetworkChanges } from "@/services/networkDetector";
-import { trackQualitySignal } from "@/services/qualityTelemetryService";
 import {
-  type RealtimePayload,
-} from "@/services/realtimeSync";
+  isOnline,
+  subscribeToNetworkChanges,
+} from "@/services/networkDetector";
+import { trackQualitySignal } from "@/services/qualityTelemetryService";
+import { type RealtimePayload } from "@/services/realtimeSync";
 import {
   CampusService,
   DiningSpot,
-  getDiningSpotDietaryProfiles,
   getCampusServicesForMap,
+  getDiningSpotDietaryProfiles,
   getDiningSpots,
   getDiningSpotsOffline,
 } from "@/services/restaurantService";
+import { cacheRoute, getCachedRoute } from "@/services/routeCache";
 import { useMapLayerStore, useMapStyleURL, useSearchStore } from "@/stores";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
@@ -278,8 +280,12 @@ const MapScreen: React.FC = () => {
   const navigationStyleURL = "mapbox://styles/mapbox/navigation-day-v1";
   const activeMapStyleURL = isNavigating ? navigationStyleURL : mapStyleURL;
   // Layer visibility from store - persisted via MMKV
-  const { showFoodSpots, showCampusServices, show3DBuildings, setActiveLayerMode } =
-    useMapLayerStore();
+  const {
+    showFoodSpots,
+    showCampusServices,
+    show3DBuildings,
+    setActiveLayerMode,
+  } = useMapLayerStore();
   const { activeFilters, setActiveFilters } = useSearchStore(
     useShallow((s) => ({
       activeFilters: s.activeFilters,
@@ -480,7 +486,10 @@ const MapScreen: React.FC = () => {
   }, []);
 
   const normalizeDietaryFilterTag = useCallback((tag: string): string => {
-    const normalized = tag.trim().toLowerCase().replace(/[_\s]+/g, "-");
+    const normalized = tag
+      .trim()
+      .toLowerCase()
+      .replace(/[_\s]+/g, "-");
     if (normalized === "glutenfree") return "gluten-free";
     return normalized;
   }, []);
@@ -527,7 +536,10 @@ const MapScreen: React.FC = () => {
   }, [diningSpots, normalizeDietaryFilterTag]);
 
   const selectedCategoryFilters = useMemo(
-    () => (activeFilters.categories || []).map((category) => category.toLowerCase()),
+    () =>
+      (activeFilters.categories || []).map((category) =>
+        category.toLowerCase(),
+      ),
     [activeFilters.categories],
   );
   const selectedDietaryFilters = useMemo(
@@ -636,10 +648,13 @@ const MapScreen: React.FC = () => {
 
     if (nextSelectedCategories.length === selectedCategories.length) return;
 
-    logger.log("[Map] Reconciling stale category filters after realtime update", {
-      previous: selectedCategories,
-      next: nextSelectedCategories,
-    });
+    logger.log(
+      "[Map] Reconciling stale category filters after realtime update",
+      {
+        previous: selectedCategories,
+        next: nextSelectedCategories,
+      },
+    );
 
     setActiveFilters({
       ...activeFilters,
@@ -693,7 +708,8 @@ const MapScreen: React.FC = () => {
       const minLat = Math.min(...latitudes);
       const maxLat = Math.max(...latitudes);
       const isDegenerateBounds =
-        Math.abs(maxLng - minLng) < 0.00005 || Math.abs(maxLat - minLat) < 0.00005;
+        Math.abs(maxLng - minLng) < 0.00005 ||
+        Math.abs(maxLat - minLat) < 0.00005;
 
       if (isDegenerateBounds) {
         const midpointIndex = Math.floor(geometry.coordinates.length / 2);
@@ -773,36 +789,37 @@ const MapScreen: React.FC = () => {
     removeItem(NAVIGATION_SESSION_STORAGE_KEY);
   }, []);
 
-  const buildNavigationSessionSnapshot = useCallback(
-    (): Omit<PersistedNavigationSession, "version" | "savedAt"> | null => {
-      if (!isNavigatingRef.current) return null;
-      const destination = navigationDestinationRef.current;
-      const geometry = fullRouteGeometryRef.current;
-      const steps = routeStepsRef.current;
-      if (!destination || !geometry || geometry.coordinates.length < 2) return null;
-      if (!steps || steps.length === 0) return null;
+  const buildNavigationSessionSnapshot = useCallback((): Omit<
+    PersistedNavigationSession,
+    "version" | "savedAt"
+  > | null => {
+    if (!isNavigatingRef.current) return null;
+    const destination = navigationDestinationRef.current;
+    const geometry = fullRouteGeometryRef.current;
+    const steps = routeStepsRef.current;
+    if (!destination || !geometry || geometry.coordinates.length < 2)
+      return null;
+    if (!steps || steps.length === 0) return null;
 
-      const safeStepIndex = Math.max(
-        0,
-        Math.min(currentStepIndexRef.current, steps.length - 1),
-      );
+    const safeStepIndex = Math.max(
+      0,
+      Math.min(currentStepIndexRef.current, steps.length - 1),
+    );
 
-      return {
-        destination,
-        fullRouteGeometry: geometry,
-        routeSteps: steps,
-        currentStepIndex: safeStepIndex,
-        totalRouteDistance: totalRouteDistanceRef.current,
-        totalRouteDuration: totalRouteDurationRef.current,
-        estimatedTimeRemaining:
-          estimatedTimeRemainingRef.current ?? totalRouteDurationRef.current,
-        distanceToDestination:
-          distanceToDestinationRef.current ?? totalRouteDistanceRef.current,
-        routeModeLabel: routeModeLabelRef.current,
-      };
-    },
-    [],
-  );
+    return {
+      destination,
+      fullRouteGeometry: geometry,
+      routeSteps: steps,
+      currentStepIndex: safeStepIndex,
+      totalRouteDistance: totalRouteDistanceRef.current,
+      totalRouteDuration: totalRouteDurationRef.current,
+      estimatedTimeRemaining:
+        estimatedTimeRemainingRef.current ?? totalRouteDurationRef.current,
+      distanceToDestination:
+        distanceToDestinationRef.current ?? totalRouteDistanceRef.current,
+      routeModeLabel: routeModeLabelRef.current,
+    };
+  }, []);
 
   const persistNavigationSession = useCallback(() => {
     const snapshot = buildNavigationSessionSnapshot();
@@ -812,7 +829,10 @@ const MapScreen: React.FC = () => {
       savedAt: Date.now(),
       ...snapshot,
     };
-    setItem<PersistedNavigationSession>(NAVIGATION_SESSION_STORAGE_KEY, payload);
+    setItem<PersistedNavigationSession>(
+      NAVIGATION_SESSION_STORAGE_KEY,
+      payload,
+    );
   }, [buildNavigationSessionSnapshot]);
 
   useEffect(() => {
@@ -861,7 +881,8 @@ const MapScreen: React.FC = () => {
     );
     if (!persisted) return;
 
-    const isStale = Date.now() - persisted.savedAt > NAVIGATION_SESSION_MAX_AGE_MS;
+    const isStale =
+      Date.now() - persisted.savedAt > NAVIGATION_SESSION_MAX_AGE_MS;
     const hasRoute =
       persisted.fullRouteGeometry?.type === "LineString" &&
       Array.isArray(persisted.fullRouteGeometry.coordinates) &&
@@ -1095,7 +1116,8 @@ const MapScreen: React.FC = () => {
       const actualSpeed =
         speed ?? (timeDelta > 0 ? distanceMoved / timeDelta : 0);
       lastSpeedRef.current = actualSpeed;
-      const measuredSpeed = timeDelta > 0 ? distanceMoved / timeDelta : actualSpeed;
+      const measuredSpeed =
+        timeDelta > 0 ? distanceMoved / timeDelta : actualSpeed;
 
       // Ignore unrealistic jumps when confidence is poor.
       if (
@@ -1265,7 +1287,12 @@ const MapScreen: React.FC = () => {
       const remainingDistance =
         remainingOnRoute +
         (distanceFromRoute > 8
-          ? calculateDistance(userLat, userLng, closestPoint.lat, closestPoint.lng)
+          ? calculateDistance(
+              userLat,
+              userLng,
+              closestPoint.lat,
+              closestPoint.lng,
+            )
           : 0);
 
       return {
@@ -1363,7 +1390,8 @@ const MapScreen: React.FC = () => {
                 const speedForHeading =
                   loc.coords.speed ?? lastSpeedRef.current ?? 0;
                 const headingAccuracyOk = (loc.coords.accuracy ?? 999) <= 20;
-                const canUseHeading = speedForHeading >= 0.8 && headingAccuracyOk;
+                const canUseHeading =
+                  speedForHeading >= 0.8 && headingAccuracyOk;
 
                 if (canUseHeading) {
                   headingReliableStreakRef.current += 1;
@@ -1463,7 +1491,8 @@ const MapScreen: React.FC = () => {
                   setRerouteThresholdMeters(dynamicRerouteThreshold);
                   const gpsAccuracyMeters =
                     loc.coords.accuracy ?? Number.POSITIVE_INFINITY;
-                  const gpsWeak = gpsAccuracyMeters > REROUTE_MAX_GPS_ACCURACY_METERS;
+                  const gpsWeak =
+                    gpsAccuracyMeters > REROUTE_MAX_GPS_ACCURACY_METERS;
                   setIsGpsWeak(gpsWeak);
                   if (Number.isFinite(gpsAccuracyMeters)) {
                     setGpsQualityLabel(
@@ -1476,7 +1505,10 @@ const MapScreen: React.FC = () => {
                   } else {
                     setGpsQualityLabel("GPS acquiring...");
                   }
-                  if (routeDeviation <= 6 && (loc.coords.accuracy ?? 99) <= 10) {
+                  if (
+                    routeDeviation <= 6 &&
+                    (loc.coords.accuracy ?? 99) <= 10
+                  ) {
                     setSnapConfidenceLabel("Snap: High confidence");
                   } else if (
                     routeDeviation <= 14 &&
@@ -1500,16 +1532,17 @@ const MapScreen: React.FC = () => {
                     : null;
                   const isWithinStrictArrivalZone = Boolean(
                     currentDestination &&
-                      straightLineToDestination !== null &&
-                      remainingDistance < ARRIVAL_THRESHOLD &&
-                      straightLineToDestination < ARRIVAL_STRAIGHT_THRESHOLD &&
-                      gpsAccuracyMeters <= ARRIVAL_ACCURACY_MAX,
+                    straightLineToDestination !== null &&
+                    remainingDistance < ARRIVAL_THRESHOLD &&
+                    straightLineToDestination < ARRIVAL_STRAIGHT_THRESHOLD &&
+                    gpsAccuracyMeters <= ARRIVAL_ACCURACY_MAX,
                   );
 
                   // Re-arm arrival prompt only after user moves away from destination.
                   if (
                     currentDestination &&
-                    lastArrivalDestinationIdRef.current === currentDestination.id &&
+                    lastArrivalDestinationIdRef.current ===
+                      currentDestination.id &&
                     (remainingDistance > ARRIVAL_REARM_DISTANCE ||
                       (straightLineToDestination !== null &&
                         straightLineToDestination > ARRIVAL_REARM_DISTANCE))
@@ -1527,7 +1560,8 @@ const MapScreen: React.FC = () => {
                     currentDestination &&
                     isWithinStrictArrivalZone &&
                     (!arrivalAlertSuppressedRef.current ||
-                      lastArrivalDestinationIdRef.current !== currentDestination.id)
+                      lastArrivalDestinationIdRef.current !==
+                        currentDestination.id)
                   ) {
                     arrivalHitCountRef.current += 1;
                     if (arrivalHitCountRef.current < ARRIVAL_REQUIRED_HITS) {
@@ -1543,7 +1577,7 @@ const MapScreen: React.FC = () => {
                     );
                     haptics.success();
                     showAlert({
-                      title: "You've Arrived! 🎉",
+                      title: "You've Arrived!",
                       message: `You have arrived at ${currentDestination.name}`,
                       buttons: [
                         {
@@ -1667,9 +1701,12 @@ const MapScreen: React.FC = () => {
                       routeProfileSpeed * (1 - observedWeight);
                     const rawEtaSeconds = Math.max(
                       0,
-                      Math.round(remainingDistance / Math.max(blendedSpeed, 0.8)),
+                      Math.round(
+                        remainingDistance / Math.max(blendedSpeed, 0.8),
+                      ),
                     );
-                    const previousEta = etaSmoothingRef.current ?? rawEtaSeconds;
+                    const previousEta =
+                      etaSmoothingRef.current ?? rawEtaSeconds;
                     const smoothedEta = Math.round(
                       previousEta * 0.7 + rawEtaSeconds * 0.3,
                     );
@@ -1811,51 +1848,54 @@ const MapScreen: React.FC = () => {
 
   // Fetch data based on budget changes
   // Note: Using userLocationRef instead of userLocation state to avoid refetching on every location update
-  const fetchSpots = useCallback(async (forceFresh: boolean = false) => {
-    const userId = user?.id;
+  const fetchSpots = useCallback(
+    async (forceFresh: boolean = false) => {
+      const userId = user?.id;
 
-    logger.log("[Map] Fetching spots with filters:", {
-      maxBudget,
-      hasUser: !!userId,
-      forceFresh,
-    });
-
-    try {
-      // Update offline mode indicator
-      setIsOfflineMode(!isOnline());
-
-      // Fetch both dining spots and campus services in parallel
-      const [diningData, servicesData] = await Promise.all([
-        forceFresh && isOnline()
-          ? getDiningSpots(maxBudget, "none", userLocationRef.current)
-          : getDiningSpotsOffline(maxBudget, "none", userLocationRef.current),
-        getCampusServicesForMap(),
-      ]);
-
-      logger.log("[Map] Loaded filtered spots:", {
-        diningCount: diningData.length,
-        servicesCount: servicesData.length,
+      logger.log("[Map] Fetching spots with filters:", {
         maxBudget,
+        hasUser: !!userId,
+        forceFresh,
       });
 
-      setDiningSpots(diningData);
-      setCampusServices(servicesData);
-    } catch (error) {
-      logger.error("[Map] Error fetching spots:", error);
-      // On error, try to get cached data without filter
       try {
-        const spots = await getDiningSpotsOffline(
-          undefined,
-          "none",
-          userLocationRef.current,
-        );
-        logger.log("[Map] Fallback spots loaded:", spots.length);
-        setDiningSpots(spots);
-      } catch (fallbackError) {
-        logger.error("[Map] Fallback also failed:", fallbackError);
+        // Update offline mode indicator
+        setIsOfflineMode(!isOnline());
+
+        // Fetch both dining spots and campus services in parallel
+        const [diningData, servicesData] = await Promise.all([
+          forceFresh && isOnline()
+            ? getDiningSpots(maxBudget, "none", userLocationRef.current)
+            : getDiningSpotsOffline(maxBudget, "none", userLocationRef.current),
+          getCampusServicesForMap(),
+        ]);
+
+        logger.log("[Map] Loaded filtered spots:", {
+          diningCount: diningData.length,
+          servicesCount: servicesData.length,
+          maxBudget,
+        });
+
+        setDiningSpots(diningData);
+        setCampusServices(servicesData);
+      } catch (error) {
+        logger.error("[Map] Error fetching spots:", error);
+        // On error, try to get cached data without filter
+        try {
+          const spots = await getDiningSpotsOffline(
+            undefined,
+            "none",
+            userLocationRef.current,
+          );
+          logger.log("[Map] Fallback spots loaded:", spots.length);
+          setDiningSpots(spots);
+        } catch (fallbackError) {
+          logger.error("[Map] Fallback also failed:", fallbackError);
+        }
       }
-    }
-  }, [maxBudget, user?.id]); // Removed budget to prevent refreshing on every keystroke
+    },
+    [maxBudget, user?.id],
+  ); // Removed budget to prevent refreshing on every keystroke
 
   const runFetchSpots = useCallback(
     async (forceFresh: boolean = false) => {
@@ -1915,7 +1955,9 @@ const MapScreen: React.FC = () => {
       if (!targetId) return;
 
       setDiningSpots((prevSpots) => {
-        const existingIndex = prevSpots.findIndex((spot) => spot.id === targetId);
+        const existingIndex = prevSpots.findIndex(
+          (spot) => spot.id === targetId,
+        );
 
         if (payload.eventType === "DELETE") {
           setDietaryTagsByDiningSpot((prev) => {
@@ -1929,7 +1971,8 @@ const MapScreen: React.FC = () => {
 
         if (!payload.new) return prevSpots;
 
-        const existingSpot = existingIndex >= 0 ? prevSpots[existingIndex] : undefined;
+        const existingSpot =
+          existingIndex >= 0 ? prevSpots[existingIndex] : undefined;
         const mergedSpot = {
           ...existingSpot,
           ...payload.new,
@@ -1950,7 +1993,11 @@ const MapScreen: React.FC = () => {
       });
 
       setSelectedSpot((prevSpot) => {
-        if (!prevSpot || prevSpot.id !== targetId || prevSpot.spot_type !== "dining") {
+        if (
+          !prevSpot ||
+          prevSpot.id !== targetId ||
+          prevSpot.spot_type !== "dining"
+        ) {
           return prevSpot;
         }
 
@@ -2074,7 +2121,10 @@ const MapScreen: React.FC = () => {
   const handleMapRealtimeEvent = useCallback(
     (payload: RealtimePayload) => {
       if (payload.table === "dining_spots") {
-        logger.log("[Map] Food spot changed, refreshing data:", payload.eventType);
+        logger.log(
+          "[Map] Food spot changed, refreshing data:",
+          payload.eventType,
+        );
         applyDiningSpotRealtimeChange({
           eventType: payload.eventType,
           new: payload.new as DiningSpot | null,
@@ -2203,7 +2253,9 @@ const MapScreen: React.FC = () => {
               ? (spot as { _highlightedServiceItemId?: string })
                   ._highlightedServiceItemId
               : undefined;
-          const isHighlighting = Boolean(menuItemId || highlightedServiceItemId);
+          const isHighlighting = Boolean(
+            menuItemId || highlightedServiceItemId,
+          );
 
           if (isHighlighting) {
             sheetRef.current?.snapToIndex(2); // Open at 90% (full)
@@ -2535,7 +2587,8 @@ const MapScreen: React.FC = () => {
         CAMPUS_CENTER_COORDINATES,
       );
       if (
-        destinationDistanceFromCampus > MAX_DESTINATION_DISTANCE_FROM_CAMPUS_METERS
+        destinationDistanceFromCampus >
+        MAX_DESTINATION_DISTANCE_FROM_CAMPUS_METERS
       ) {
         logger.warn("[Directions] Destination is too far from campus:", {
           destination: destinationSpot.name,
@@ -2559,7 +2612,9 @@ const MapScreen: React.FC = () => {
         latitude: destinationLatitude,
         longitude: destinationLongitude,
       });
-      if (directDistanceFromCurrentLocation > MAX_DIRECT_ROUTE_DISTANCE_METERS) {
+      if (
+        directDistanceFromCurrentLocation > MAX_DIRECT_ROUTE_DISTANCE_METERS
+      ) {
         logger.warn("[Directions] Destination too far from current location:", {
           destination: destinationSpot.name,
           directDistanceFromCurrentLocation,
@@ -2579,7 +2634,8 @@ const MapScreen: React.FC = () => {
         setRouteGeoJSON(null);
       }
 
-      // Check if online - use Mapbox API, otherwise fall back to A* pathfinding
+      // Online → Mapbox API (with retries) → cached route → error
+      // Offline → cached route → A* pathfinding → direct estimate
       const online = isOnline();
       let routeFeature: RouteFeature | null = null;
       let steps: RouteStep[] = [];
@@ -2597,7 +2653,9 @@ const MapScreen: React.FC = () => {
       );
 
       const applyDirectEstimate = (modeLabel: string): boolean => {
-        if (minimumDirectDistance > MAX_DIRECT_ESTIMATE_FALLBACK_DISTANCE_METERS) {
+        if (
+          minimumDirectDistance > MAX_DIRECT_ESTIMATE_FALLBACK_DISTANCE_METERS
+        ) {
           logger.warn("[Map] Direct estimate blocked for long distance", {
             destination: destinationSpot.name,
             minimumDirectDistance,
@@ -2627,10 +2685,10 @@ const MapScreen: React.FC = () => {
             maneuver: {
               type: "arrive",
               instruction: `Walk to ${destinationSpot.name}`,
-              location: [destinationSpot.longitude, destinationSpot.latitude] as [
-                number,
-                number,
-              ],
+              location: [
+                destinationSpot.longitude,
+                destinationSpot.latitude,
+              ] as [number, number],
             },
           },
         ];
@@ -2671,8 +2729,10 @@ const MapScreen: React.FC = () => {
         }
 
         const astarGeoJSON = pathToGeoJSON(astarResult.path);
-        const astarCoordinates =
-          astarGeoJSON.geometry.coordinates as [number, number][];
+        const astarCoordinates = astarGeoJSON.geometry.coordinates as [
+          number,
+          number,
+        ][];
         const hasEnoughVerticesForFallback =
           minimumDirectDistance <= 80
             ? astarCoordinates.length >= 2
@@ -2752,33 +2812,66 @@ const MapScreen: React.FC = () => {
 
         if (!result.success || !result.route) {
           if (preferLiveRoute) {
-            logger.warn("[Map] Live-route recovery failed; preserving current route", {
-              destination: destinationSpot.name,
-              mapboxError: result.error,
-            });
+            logger.warn(
+              "[Map] Live-route recovery failed; preserving current route",
+              {
+                destination: destinationSpot.name,
+                mapboxError: result.error,
+              },
+            );
             setIsLoadingRoute(false);
             return;
           }
-          // Try A* fallback if Mapbox fails
-          logger.log("[Map] Mapbox failed, trying A* fallback");
-          if (!tryApplyAStarFallback("Fallback route estimate")) {
-            logger.warn("[Map] Falling back to direct estimate route", {
-              mapboxError: result.error,
+
+          // -----------------------------------------------------------------
+          // Online but Mapbox failed — try cached road-snapped route.
+          // A* is NEVER used while online (it doesn't follow real roads).
+          // -----------------------------------------------------------------
+          logger.warn("[Map] Mapbox failed while online, trying cached route", {
+            mapboxError: result.error,
+            destination: destinationSpot.name,
+          });
+
+          const cached = getCachedRoute(currentLocation, destinationSpot.id);
+          if (cached) {
+            logger.log("[Map] Using cached Mapbox route as online fallback", {
               destination: destinationSpot.name,
+              cachedDistance: cached.distance,
             });
-            const didApplyDirectEstimate = applyDirectEstimate("Direct route estimate");
-            if (!didApplyDirectEstimate) {
-              setIsLoadingRoute(false);
-              if (!silentFailure) {
-                showAlert({
-                  title: "Route Not Reliable",
-                  message:
-                    "Live directions are temporarily unavailable. We avoided showing an unsafe estimated path.",
-                  buttons: [{ text: "OK" }],
-                });
-              }
-              return;
+            nextRouteModeLabel = "Cached route";
+            routeFeature = {
+              type: "Feature" as const,
+              properties: {},
+              geometry: {
+                type: "LineString",
+                coordinates: cached.coordinates,
+              },
+            };
+            steps = cached.steps.map((s) => ({
+              distance: s.distance,
+              duration: s.duration,
+              maneuver: s.maneuver,
+              name: s.name,
+            })) as RouteStep[];
+            totalDistance = cached.distance;
+            totalDuration = cached.duration;
+            routeGeometry = {
+              type: "LineString" as const,
+              coordinates: cached.coordinates,
+            };
+          } else {
+            // No cache either — inform the user, do NOT use A*.
+            setIsLoadingRoute(false);
+            if (!silentFailure) {
+              showAlert({
+                title: "Route Unavailable",
+                message:
+                  result.error ||
+                  "Could not get directions. Please check your internet connection and try again.",
+                buttons: [{ text: "OK" }],
+              });
             }
+            return;
           }
         } else {
           // Use Mapbox result
@@ -2804,14 +2897,72 @@ const MapScreen: React.FC = () => {
           totalDistance = result.route.distance;
           totalDuration = result.route.duration;
           routeGeometry = result.route.geometry as LineStringGeometry;
+
+          // Cache the Mapbox result for offline reuse
+          try {
+            cacheRoute(
+              currentLocation,
+              destinationSpot.id,
+              result.route.geometry.coordinates as [number, number][],
+              result.route.distance,
+              result.route.duration,
+              result.route.steps.map((s) => ({
+                distance: s.distance,
+                duration: s.duration,
+                maneuver: {
+                  type: s.maneuver.type,
+                  modifier: s.maneuver.modifier,
+                  instruction: s.maneuver.instruction,
+                  bearing_before: s.maneuver.bearing_before,
+                  bearing_after: s.maneuver.bearing_after,
+                  location: s.maneuver.location,
+                },
+                name: s.name,
+              })),
+            );
+          } catch (cacheErr) {
+            logger.warn("[Map] Failed to cache route:", cacheErr);
+          }
         }
       } else {
-        // Offline mode - use A* pathfinding
-        logger.log("[Map] Offline mode - using A* pathfinding");
+        // Offline mode — try cached Mapbox route first, then A* fallback
+        logger.log("[Map] Offline mode - checking route cache first");
 
-        if (!isAStarReady) {
-          logger.warn("[Map] A* graph not ready, using direct offline estimate");
-          const didApplyDirectEstimate = applyDirectEstimate("Offline direct estimate");
+        const cached = getCachedRoute(currentLocation, destinationSpot.id);
+        if (cached) {
+          logger.log("[Map] Using cached Mapbox route for offline navigation", {
+            destination: destinationSpot.name,
+            cachedDistance: cached.distance,
+          });
+          nextRouteModeLabel = "Cached route";
+          routeFeature = {
+            type: "Feature" as const,
+            properties: {},
+            geometry: {
+              type: "LineString",
+              coordinates: cached.coordinates,
+            },
+          };
+          steps = cached.steps.map((s) => ({
+            distance: s.distance,
+            duration: s.duration,
+            maneuver: s.maneuver,
+            name: s.name,
+          })) as RouteStep[];
+          totalDistance = cached.distance;
+          totalDuration = cached.duration;
+          routeGeometry = {
+            type: "LineString" as const,
+            coordinates: cached.coordinates,
+          };
+        } else if (!isAStarReady) {
+          logger.log("[Map] No cache hit, A* fallback");
+          logger.warn(
+            "[Map] A* graph not ready, using direct offline estimate",
+          );
+          const didApplyDirectEstimate = applyDirectEstimate(
+            "Offline direct estimate",
+          );
           if (!didApplyDirectEstimate) {
             setIsLoadingRoute(false);
             if (!silentFailure) {
@@ -2826,7 +2977,9 @@ const MapScreen: React.FC = () => {
           }
         } else if (!tryApplyAStarFallback("Offline route estimate")) {
           logger.warn("[Map] Offline A* failed, using direct estimate");
-          const didApplyDirectEstimate = applyDirectEstimate("Offline direct estimate");
+          const didApplyDirectEstimate = applyDirectEstimate(
+            "Offline direct estimate",
+          );
           if (!didApplyDirectEstimate) {
             setIsLoadingRoute(false);
             if (!silentFailure) {
@@ -2859,7 +3012,9 @@ const MapScreen: React.FC = () => {
       // Apply the route - defined before use in alert callback
       const applyRoute = () => {
         if (!routeGeometry) {
-          logger.error("[Directions] Missing route geometry; cannot start navigation");
+          logger.error(
+            "[Directions] Missing route geometry; cannot start navigation",
+          );
           setIsLoadingRoute(false);
           return;
         }
@@ -3029,7 +3184,10 @@ const MapScreen: React.FC = () => {
       if (!isOnline()) return;
 
       const now = Date.now();
-      if (now - lastLiveRouteRecoveryAtRef.current < LIVE_ROUTE_RECOVERY_RETRY_MS) {
+      if (
+        now - lastLiveRouteRecoveryAtRef.current <
+        LIVE_ROUTE_RECOVERY_RETRY_MS
+      ) {
         return;
       }
 
@@ -3245,14 +3403,23 @@ const MapScreen: React.FC = () => {
     };
 
     if (isNavigating) {
-      cameraConfig.centerCoordinate = [userLocation.longitude, userLocation.latitude];
+      cameraConfig.centerCoordinate = [
+        userLocation.longitude,
+        userLocation.latitude,
+      ];
       cameraConfig.zoomLevel = 19;
       cameraConfig.pitch = 60;
       cameraConfig.padding = navCameraPadding;
     }
 
     safeSetCamera(cameraConfig);
-  }, [safeSetCamera, isNavigating, userHeading, userLocation, navCameraPadding]);
+  }, [
+    safeSetCamera,
+    isNavigating,
+    userHeading,
+    userLocation,
+    navCameraPadding,
+  ]);
 
   const navigationSignalLabel = useMemo(() => {
     if (isGpsWeak && gpsQualityLabel) return gpsQualityLabel;
@@ -3412,11 +3579,7 @@ const MapScreen: React.FC = () => {
                 const contourCount = Array.isArray(data.features)
                   ? data.features.length
                   : 0;
-                logger.log(
-                  "[Map] Isochrone loaded:",
-                  contourCount,
-                  "contours",
-                );
+                logger.log("[Map] Isochrone loaded:", contourCount, "contours");
               }}
               onError={(error: unknown) => {
                 logger.error("[Map] Isochrone error:", error);
@@ -3549,16 +3712,16 @@ const MapScreen: React.FC = () => {
               anchor={{ x: 0.5, y: 0.5 }}
               allowOverlap={true}
             >
-              <View
-                style={styles.snappedPuckContainer}
-              >
+              <View style={styles.snappedPuckContainer}>
                 <View style={styles.snappedPuckHalo} />
                 <View style={styles.snappedPuckInner}>
                   <Ionicons
                     name="navigate"
                     size={20}
                     color="#FFFFFF"
-                    style={{ transform: [{ rotate: `${userHeading || 0}deg` }] }}
+                    style={{
+                      transform: [{ rotate: `${userHeading || 0}deg` }],
+                    }}
                   />
                 </View>
               </View>
@@ -3930,7 +4093,11 @@ const MapScreen: React.FC = () => {
                 { backgroundColor: theme.colors.primary },
               ]}
             >
-              <Ionicons name="layers" size={16} color={theme.colors.textInverse} />
+              <Ionicons
+                name="layers"
+                size={16}
+                color={theme.colors.textInverse}
+              />
               <Text
                 style={[
                   styles.emptyStateActionLabel,
@@ -3945,55 +4112,55 @@ const MapScreen: React.FC = () => {
       )}
 
       {showFilterEmptyState ? (
-          <View style={styles.emptyStateOverlay}>
-            <View
+        <View style={styles.emptyStateOverlay}>
+          <View
+            style={[
+              styles.emptyStateCard,
+              { backgroundColor: theme.colors.surface, ...theme.shadows.lg },
+            ]}
+          >
+            <Ionicons
+              name="funnel-outline"
+              size={42}
+              color={theme.colors.textSecondary}
+            />
+            <Text
+              style={[styles.emptyStateTitle, { color: theme.colors.text }]}
+            >
+              No Matches For Filters
+            </Text>
+            <Text
               style={[
-                styles.emptyStateCard,
-                { backgroundColor: theme.colors.surface, ...theme.shadows.lg },
+                styles.emptyStateMessage,
+                { color: theme.colors.textSecondary },
+              ]}
+            >
+              Try widening your filters to see more spots nearby.
+            </Text>
+            <SimplePressable
+              onPress={() => setActiveFilters({})}
+              style={[
+                styles.emptyStateActionButton,
+                { backgroundColor: theme.colors.primary },
               ]}
             >
               <Ionicons
-                name="funnel-outline"
-                size={42}
-                color={theme.colors.textSecondary}
+                name="refresh-outline"
+                size={16}
+                color={theme.colors.textInverse}
               />
               <Text
-                style={[styles.emptyStateTitle, { color: theme.colors.text }]}
-              >
-                No Matches For Filters
-              </Text>
-              <Text
                 style={[
-                  styles.emptyStateMessage,
-                  { color: theme.colors.textSecondary },
+                  styles.emptyStateActionLabel,
+                  { color: theme.colors.textInverse },
                 ]}
               >
-                Try widening your filters to see more spots nearby.
+                Clear Filters
               </Text>
-              <SimplePressable
-                onPress={() => setActiveFilters({})}
-                style={[
-                  styles.emptyStateActionButton,
-                  { backgroundColor: theme.colors.primary },
-                ]}
-              >
-                <Ionicons
-                  name="refresh-outline"
-                  size={16}
-                  color={theme.colors.textInverse}
-                />
-                <Text
-                  style={[
-                    styles.emptyStateActionLabel,
-                    { color: theme.colors.textInverse },
-                  ]}
-                >
-                  Clear Filters
-                </Text>
-              </SimplePressable>
-            </View>
+            </SimplePressable>
           </View>
-        ) : null}
+        </View>
+      ) : null}
 
       {/* Long Press Location Popup - Shows reverse geocoded address */}
       <LongPressLocationPopup

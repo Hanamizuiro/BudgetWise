@@ -186,14 +186,31 @@ describe("Mapbox Directions Service", () => {
       expect(result.error).toContain("No route found");
     });
 
-    it("should handle network errors", async () => {
-      mockSend.mockRejectedValueOnce(new Error("Network error"));
+    it("should handle network errors after all retries", async () => {
+      // Reject all 3 retry attempts
+      mockSend
+        .mockRejectedValueOnce(new Error("Network error"))
+        .mockRejectedValueOnce(new Error("Network error"))
+        .mockRejectedValueOnce(new Error("Network error"));
 
       const result = await getDirections(mockOrigin, mockDestination);
 
       expect(result.success).toBe(false);
       expect(result.route).toBeNull();
       expect(result.error).toBeDefined();
+    });
+
+    it("should retry on network error and succeed on subsequent attempt", async () => {
+      // First call fails, second succeeds
+      mockSend
+        .mockRejectedValueOnce(new Error("Network error"))
+        .mockResolvedValueOnce(mockSuccessResponse);
+
+      const result = await getDirections(mockOrigin, mockDestination);
+
+      expect(result.success).toBe(true);
+      expect(result.route).not.toBeNull();
+      expect(mockSend).toHaveBeenCalledTimes(2);
     });
 
     it("should handle 401 unauthorized error", async () => {
@@ -209,12 +226,19 @@ describe("Mapbox Directions Service", () => {
       expect(result.error).toContain("Invalid Mapbox access token");
     });
 
-    it("should handle 429 rate limit error", async () => {
-      const error: Error & { statusCode?: number } = new Error(
-        "Rate limit exceeded",
-      );
-      error.statusCode = 429;
-      mockSend.mockRejectedValueOnce(error);
+    it("should handle 429 rate limit error after retries", async () => {
+      const makeError = () => {
+        const e: Error & { statusCode?: number } = new Error(
+          "Rate limit exceeded",
+        );
+        e.statusCode = 429;
+        return e;
+      };
+      // Reject all 3 retry attempts
+      mockSend
+        .mockRejectedValueOnce(makeError())
+        .mockRejectedValueOnce(makeError())
+        .mockRejectedValueOnce(makeError());
 
       const result = await getDirections(mockOrigin, mockDestination);
 

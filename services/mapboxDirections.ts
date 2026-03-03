@@ -63,9 +63,152 @@ const getDirectionsClient = () => {
   return directionsClient;
 };
 
+// ============================================================================
+// Retry & timeout constants
+// ============================================================================
+const MAX_RETRIES = 3;
+const INITIAL_BACKOFF_MS = 800;
+const REQUEST_TIMEOUT_MS = 12_000; // 12 seconds per attempt
+
+/** Race a promise against a timeout */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`Request timed out after ${ms}ms`)),
+      ms,
+    );
+    promise.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(timer);
+        reject(e);
+      },
+    );
+  });
+}
+
+/** Classify whether an error is worth retrying */
+function isRetryableError(error: any): boolean {
+  if (!error) return true;
+  // Don't retry auth or input errors
+  const status = error?.statusCode ?? error?.code;
+  if (status === 401 || status === 403 || status === 422) return false;
+  if (error?.body?.code === "InvalidInput") return false;
+  // Everything else (timeouts, 429, 5xx, network) is retryable
+  return true;
+}
+
 /**
- * Get walking directions between two points
- * Note: Only walking mode is supported since the app is used on campus
+ * Single attempt to fetch walking directions from Mapbox.
+ * Throws on failure so the retry loop can catch & decide.
+ */
+async function fetchDirectionsOnce(
+  client: ReturnType<typeof MapboxDirections>,
+  origin: { latitude: number; longitude: number },
+  destination: { latitude: number; longitude: number },
+): Promise<DirectionsResult> {
+  const response = await withTimeout(
+    client
+      .getDirections({
+        profile: "mapbox/walking",
+        waypoints: [
+          { coordinates: [origin.longitude, origin.latitude] },
+          { coordinates: [destination.longitude, destination.latitude] },
+        ],
+        geometries: "geojson",
+        overview: "full",
+        steps: true,
+        bannerInstructions: true,
+        voiceInstructions: true,
+        annotations: ["distance", "duration", "speed"],
+        alternatives: false,
+        continue_straight: true,
+        walking_speed: 1.4,
+      } as Parameters<typeof client.getDirections>[0])
+      .send(),
+    REQUEST_TIMEOUT_MS,
+  );
+
+  if (response.body.code !== "Ok") {
+    logger.error("[Directions] API returned error:", response.body.code);
+    return {
+      success: false,
+      route: null,
+      error: `Route error: ${response.body.code}`,
+    };
+  }
+
+  const routes = response.body.routes;
+  if (!routes || routes.length === 0) {
+    logger.warn("[Directions] No routes found");
+    return {
+      success: false,
+      route: null,
+      error: "No route found between these locations",
+    };
+  }
+
+  const route = routes[0];
+  const leg = route.legs[0];
+
+  interface MapboxStep {
+    distance: number;
+    duration: number;
+    name?: string;
+    geometry?: GeoJSON.LineString;
+    maneuver?: {
+      type?: string;
+      modifier?: string;
+      instruction?: string;
+      bearing_before?: number;
+      bearing_after?: number;
+      location?: [number, number];
+    };
+  }
+
+  const steps: RouteStep[] = (leg.steps as MapboxStep[]).map((step) => ({
+    distance: step.distance,
+    duration: step.duration,
+    instruction: step.maneuver?.instruction || "",
+    maneuver: {
+      type: step.maneuver?.type || "continue",
+      modifier: step.maneuver?.modifier,
+      instruction: step.maneuver?.instruction || "",
+      bearing_before: step.maneuver?.bearing_before || 0,
+      bearing_after: step.maneuver?.bearing_after || 0,
+      location: step.maneuver?.location || [0, 0],
+    },
+    name: step.name || "",
+    geometry: step.geometry,
+  }));
+
+  const routeInfo: RouteInfo = {
+    distance: route.distance,
+    duration: route.duration,
+    geometry: route.geometry as GeoJSON.LineString,
+    steps,
+  };
+
+  logger.log("[Directions] Route found", {
+    distance: `${(routeInfo.distance / 1000).toFixed(2)} km`,
+    duration: `${Math.round(routeInfo.duration / 60)} min`,
+    steps: steps.length,
+  });
+
+  return { success: true, route: routeInfo };
+}
+
+/**
+ * Get walking directions between two points.
+ *
+ * Automatically retries up to MAX_RETRIES times with exponential back-off
+ * and a per-request timeout so that transient failures do not immediately
+ * fall through to the offline A* path.
+ *
+ * Note: Only walking mode is supported since the app is used on campus.
  */
 export async function getDirections(
   origin: { latitude: number; longitude: number },
@@ -81,143 +224,86 @@ export async function getDirections(
     };
   }
 
-  try {
-    logger.log("[Directions] Requesting walking route", {
-      origin: `${origin.latitude}, ${origin.longitude}`,
-      destination: `${destination.latitude}, ${destination.longitude}`,
-    });
+  logger.log("[Directions] Requesting walking route", {
+    origin: `${origin.latitude}, ${origin.longitude}`,
+    destination: `${destination.latitude}, ${destination.longitude}`,
+  });
 
-    const response = await client
-      .getDirections({
-        profile: "mapbox/walking",
-        waypoints: [
-          { coordinates: [origin.longitude, origin.latitude] },
-          { coordinates: [destination.longitude, destination.latitude] },
-        ],
-        geometries: "geojson",
-        overview: "full",
-        steps: true,
-        bannerInstructions: true,
-        voiceInstructions: true,
-        annotations: ["distance", "duration", "speed"],
-        alternatives: false,
-      })
-      .send();
+  let lastError: any = null;
 
-    if (response.body.code !== "Ok") {
-      logger.error("[Directions] API returned error:", response.body.code);
-      return {
-        success: false,
-        route: null,
-        error: `Route error: ${response.body.code}`,
-      };
-    }
+  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+    try {
+      const result = await fetchDirectionsOnce(client, origin, destination);
 
-    const routes = response.body.routes;
-    if (!routes || routes.length === 0) {
-      logger.warn("[Directions] No routes found");
-      return {
-        success: false,
-        route: null,
-        error: "No route found between these locations",
-      };
-    }
-
-    const route = routes[0];
-    const leg = route.legs[0];
-
-    interface MapboxStep {
-      distance: number;
-      duration: number;
-      name?: string;
-      geometry?: GeoJSON.LineString;
-      maneuver?: {
-        type?: string;
-        modifier?: string;
-        instruction?: string;
-        bearing_before?: number;
-        bearing_after?: number;
-        location?: [number, number];
-      };
-    }
-
-    // Transform steps to our format
-    const steps: RouteStep[] = (leg.steps as MapboxStep[]).map((step) => ({
-      distance: step.distance,
-      duration: step.duration,
-      instruction: step.maneuver?.instruction || "",
-      maneuver: {
-        type: step.maneuver?.type || "continue",
-        modifier: step.maneuver?.modifier,
-        instruction: step.maneuver?.instruction || "",
-        bearing_before: step.maneuver?.bearing_before || 0,
-        bearing_after: step.maneuver?.bearing_after || 0,
-        location: step.maneuver?.location || [0, 0],
-      },
-      name: step.name || "",
-      geometry: step.geometry,
-    }));
-
-    const routeInfo: RouteInfo = {
-      distance: route.distance,
-      duration: route.duration,
-      geometry: route.geometry as GeoJSON.LineString,
-      steps,
-    };
-
-    logger.log("[Directions] Route found", {
-      distance: `${(routeInfo.distance / 1000).toFixed(2)} km`,
-      duration: `${Math.round(routeInfo.duration / 60)} min`,
-      steps: steps.length,
-    });
-
-    return {
-      success: true,
-      route: routeInfo,
-    };
-  } catch (error: any) {
-    // Extract meaningful error information
-    const errorDetails = {
-      message: error?.message || "Unknown error",
-      code: error?.code,
-      statusCode: error?.statusCode,
-      body: error?.body,
-      name: error?.name,
-    };
-    logger.error("[Directions] Error getting directions:", errorDetails);
-
-    // Provide user-friendly error messages
-    let userMessage = "Failed to get directions";
-    if (error?.statusCode === 401 || error?.code === 401) {
-      userMessage = "Invalid Mapbox access token";
-    } else if (error?.statusCode === 429) {
-      userMessage = "Too many requests. Please try again later.";
-    } else if (
-      error?.statusCode === 422 ||
-      error?.body?.code === "InvalidInput"
-    ) {
-      // Handle distance limitation error
-      if (error?.message?.includes("maximum distance")) {
-        userMessage =
-          "Destination is too far for walking directions (max ~10km). Try a closer location.";
-      } else {
-        userMessage = "Invalid route request. Please try a different location.";
+      // If the API returned a structured non-success (e.g. "NoRoute"), don't retry
+      if (!result.success) {
+        return result;
       }
-    } else if (
-      error?.message?.includes("network") ||
-      error?.message?.includes("Network")
-    ) {
-      userMessage = "Network error. Please check your connection.";
-    } else if (error?.message) {
-      userMessage = error.message;
-    }
 
-    return {
-      success: false,
-      route: null,
-      error: userMessage,
-    };
+      return result;
+    } catch (error: any) {
+      lastError = error;
+
+      const willRetry = attempt < MAX_RETRIES && isRetryableError(error);
+      logger.warn("[Directions] Attempt failed", {
+        attempt,
+        maxRetries: MAX_RETRIES,
+        error: error?.message || "Unknown",
+        willRetry,
+      });
+
+      if (!willRetry) break;
+
+      // Exponential back-off: 800ms, 1600ms
+      const delay = INITIAL_BACKOFF_MS * Math.pow(2, attempt - 1);
+      await new Promise((r) => setTimeout(r, delay));
+    }
   }
+
+  // All retries exhausted — build a user-friendly message
+  const error = lastError;
+  const errorDetails = {
+    message: error?.message || "Unknown error",
+    code: error?.code,
+    statusCode: error?.statusCode,
+    body: error?.body,
+    name: error?.name,
+  };
+  logger.error(
+    "[Directions] All retries exhausted, returning failure:",
+    errorDetails,
+  );
+
+  let userMessage = "Failed to get directions";
+  if (error?.statusCode === 401 || error?.code === 401) {
+    userMessage = "Invalid Mapbox access token";
+  } else if (error?.statusCode === 429) {
+    userMessage = "Too many requests. Please try again later.";
+  } else if (
+    error?.statusCode === 422 ||
+    error?.body?.code === "InvalidInput"
+  ) {
+    if (error?.message?.includes("maximum distance")) {
+      userMessage =
+        "Destination is too far for walking directions (max ~10km). Try a closer location.";
+    } else {
+      userMessage = "Invalid route request. Please try a different location.";
+    }
+  } else if (
+    error?.message?.includes("network") ||
+    error?.message?.includes("Network") ||
+    error?.message?.includes("timed out")
+  ) {
+    userMessage = "Network error. Check your connection and try again.";
+  } else if (error?.message) {
+    userMessage = error.message;
+  }
+
+  return {
+    success: false,
+    route: null,
+    error: userMessage,
+  };
 }
 
 /**
