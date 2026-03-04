@@ -232,13 +232,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
       if (nextAppState === "active") {
         logger.log("[Auth] App became active, refreshing session...");
         try {
+          // Always restart auto-refresh when app becomes active
+          await supabase.auth.startAutoRefresh();
+
           // Get fresh session with corruption-safe recovery
           const freshSession = await getCurrentSession();
 
           if (freshSession) {
-            // Start auto refresh to keep session alive
-            await supabase.auth.startAutoRefresh();
-
             // Use refs to get current values (avoid stale closure)
             const currentUser = userRef.current;
 
@@ -250,16 +250,18 @@ export function AuthProvider({ children }: AuthProviderProps) {
                 const userProfile = await getUserProfile(freshSession.user.id);
                 setProfile(userProfile);
               }
+            } else {
+              // Same user — just update the session token silently
+              setSession(freshSession);
             }
-          } else if (sessionRef.current) {
-            // Session was lost while in background (use ref for current value)
-            logger.warn("[Auth] Session lost while app was in background");
-            setSession(null);
-            setUser(null);
-            setProfile(null);
           }
+          // IMPORTANT: If freshSession is null, do NOT clear user state.
+          // getCurrentSession can return null due to transient network errors.
+          // The onAuthStateChange listener will handle real sign-out events.
+          // Only clear state if we're confident the session is truly gone.
         } catch (error) {
-          logger.error("[Auth] Error handling app state change:", error);
+          // Don't log the user out on errors — this could be a network blip
+          logger.error("[Auth] Error handling app state change (keeping session):", error);
         }
       } else if (nextAppState === "background") {
         // Stop auto refresh when app goes to background to save battery

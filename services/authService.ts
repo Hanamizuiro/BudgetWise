@@ -445,7 +445,24 @@ export async function getCurrentSession(): Promise<Session | null> {
     }
 
     if (error) {
-      logger.error("[Auth] Error getting session:", error);
+      // IMPORTANT: Do NOT sign out on transient errors (timeouts, network blips).
+      // Only clear session for definitively invalid/corrupt sessions.
+      const errorMessage = error?.message || "";
+      const isTransient =
+        errorMessage.includes("timed out") ||
+        errorMessage.includes("network") ||
+        errorMessage.includes("Network") ||
+        errorMessage.includes("fetch") ||
+        errorMessage.includes("ECONNREFUSED") ||
+        errorMessage.includes("ETIMEDOUT");
+
+      if (isTransient) {
+        logger.warn("[Auth] Transient error getting session (keeping local session):", errorMessage);
+        // Return the session from data if available, even with error
+        return data?.session ?? null;
+      }
+
+      logger.error("[Auth] Non-transient error getting session:", error);
       try {
         await supabase.auth.signOut({ scope: "local" });
       } catch (signOutErr) {
@@ -466,8 +483,19 @@ export async function getCurrentSession(): Promise<Session | null> {
         return refreshedSession;
       }
 
-      // Refresh failed - clear the invalid session
-      logger.warn("[Auth] Token refresh failed, clearing session");
+      // Refresh failed — but DON'T destroy the session if we still have a
+      // refresh token. The failure may be transient (network). Return the
+      // stale session so the user stays logged in; Supabase's auto-refresh
+      // will recover when connectivity returns.
+      if (data.session.refresh_token) {
+        logger.warn(
+          "[Auth] Token refresh failed but refresh_token exists, keeping session for auto-refresh recovery",
+        );
+        return data.session;
+      }
+
+      // No refresh token at all — truly invalid
+      logger.warn("[Auth] Token refresh failed and no refresh_token, clearing session");
       await supabase.auth.signOut({ scope: "local" });
       return null;
     }
@@ -495,14 +523,18 @@ export async function getCurrentSession(): Promise<Session | null> {
       } catch (clearErr) {
         logger.error("[Auth] Failed to clear corrupt auth storage:", clearErr);
       }
+      // Only sign out for corrupt storage — this is NOT transient
+      try {
+        await supabase.auth.signOut({ scope: "local" });
+      } catch (signOutErr) {
+        logger.error("[Auth] Error clearing session:", signOutErr);
+      }
+      return null;
     }
 
-    // Clear potentially corrupt session on timeout or error
-    try {
-      await supabase.auth.signOut({ scope: "local" });
-    } catch (signOutErr) {
-      logger.error("[Auth] Error clearing session:", signOutErr);
-    }
+    // For all other errors (timeouts, network), do NOT destroy the local session.
+    // The user should stay logged in; auto-refresh will recover.
+    logger.warn("[Auth] Transient error in getCurrentSession, preserving local session");
     return null;
   }
 }
