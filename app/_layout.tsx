@@ -25,6 +25,7 @@ import "react-native-reanimated";
 import ErrorBoundary from "@/components/common/ErrorBoundary";
 import LoadingScreen from "@/components/common/LoadingScreen";
 import OfflineBanner from "@/components/common/OfflineBanner";
+import { LiveOrderBannerProvider } from "@/components/features/owner/LiveOrderBanner";
 import OwnerOrderAlertGlobal from "@/components/features/owner/OwnerOrderAlertGlobal";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ToastProvider } from "@/components/ui/Toast";
@@ -45,11 +46,11 @@ import {
   initializeErrorTracking,
   wrapWithSentry,
 } from "@/services/errorTrackingService";
+import { precacheCriticalScreens } from "@/services/launchPrecache";
 import {
   cleanupSyncManager,
   initializeSyncManager,
 } from "@/services/networkSyncManager";
-import { precacheCriticalScreens } from "@/services/launchPrecache";
 import { secureGet, secureRemove } from "@/services/secureStorage";
 import { supabase } from "@/services/supabase";
 import { initializeNetworkStore } from "@/stores/networkStore";
@@ -533,8 +534,9 @@ function RootLayout() {
 
     let isCancelled = false;
     let frameId: number | null = null;
-    let interactionTask: ReturnType<typeof InteractionManager.runAfterInteractions> | null =
-      null;
+    let interactionTask: ReturnType<
+      typeof InteractionManager.runAfterInteractions
+    > | null = null;
 
     frameId = requestAnimationFrame(() => {
       interactionTask = InteractionManager.runAfterInteractions(() => {
@@ -643,7 +645,9 @@ function RootLayout() {
                   <FavoritesProvider>
                     <MapFocusProvider>
                       <ToastProvider>
-                        <RootLayoutNav />
+                        <LiveOrderBannerProvider>
+                          <RootLayoutNav />
+                        </LiveOrderBannerProvider>
                       </ToastProvider>
                     </MapFocusProvider>
                   </FavoritesProvider>

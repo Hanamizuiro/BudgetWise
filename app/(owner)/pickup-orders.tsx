@@ -36,6 +36,7 @@ import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { formatPickupSchedule } from "@/utils/pickupDateTime";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
 import { format } from "date-fns";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, {
@@ -55,6 +56,16 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import Animated, {
+  FadeInDown,
+  FadeOutUp,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from "react-native-reanimated";
+import { MotionTokens } from "@/constants/designTokens";
 
 type RestaurantData = SpotSubmission | DiningSpot;
 type StatusFilter = PickupOrderStatus | "all";
@@ -809,35 +820,48 @@ export default function OwnerPickupOrdersScreen() {
         </View>
 
         {inlineOrderAlert ? (
-          <SimplePressable
-            style={[
-              styles.inlineOrderAlertBanner,
-              { borderColor: colors.primary + "55" },
-            ]}
-            onPress={handleInlineAlertPress}
-            testID="owner-pickup-inline-alert"
+          <Animated.View
+            entering={FadeInDown.duration(MotionTokens.duration.normal).springify().damping(MotionTokens.spring.damping).stiffness(MotionTokens.spring.stiffness)}
+            exiting={FadeOutUp.duration(MotionTokens.duration.fast)}
           >
-            <View style={styles.inlineOrderAlertLeft}>
-              <Ionicons
-                name="notifications-outline"
-                size={14}
-                color={colors.primary}
-              />
-              <Text
-                style={[styles.inlineOrderAlertText, { color: colors.primary }]}
-              >
-                {inlineOrderAlert.message}
-              </Text>
-            </View>
-            <Text
+            <SimplePressable
               style={[
-                styles.inlineOrderAlertActionText,
-                { color: colors.primary },
+                styles.inlineOrderAlertBanner,
+                { borderColor: colors.primary + "55" },
               ]}
+              onPress={() => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                handleInlineAlertPress();
+              }}
+              testID="owner-pickup-inline-alert"
             >
-              View
-            </Text>
-          </SimplePressable>
+              <View style={styles.inlineOrderAlertLeft}>
+                <View style={[styles.pulseDot, { backgroundColor: colors.primary }]} />
+                <Ionicons
+                  name="bag-check-outline"
+                  size={15}
+                  color={colors.primary}
+                />
+                <Text
+                  style={[styles.inlineOrderAlertText, { color: colors.primary }]}
+                  numberOfLines={1}
+                >
+                  {inlineOrderAlert.message}
+                </Text>
+              </View>
+              <View style={styles.inlineAlertAction}>
+                <Text
+                  style={[
+                    styles.inlineOrderAlertActionText,
+                    { color: colors.primary },
+                  ]}
+                >
+                  View
+                </Text>
+                <Ionicons name="chevron-forward" size={12} color={colors.primary} />
+              </View>
+            </SimplePressable>
+          </Animated.View>
         ) : null}
 
         {orders.length === 0 ? (
@@ -1090,9 +1114,9 @@ const createStyles = (
     },
     inlineOrderAlertBanner: {
       borderWidth: 1,
-      borderRadius: DesignTokens.radius.md,
-      paddingVertical: DesignTokens.spacing.xs + 3,
-      paddingHorizontal: DesignTokens.spacing.sm + 2,
+      borderRadius: DesignTokens.radius.lg,
+      paddingVertical: DesignTokens.spacing.sm + 2,
+      paddingHorizontal: DesignTokens.spacing.md,
       marginBottom: DesignTokens.spacing.sm,
       backgroundColor: theme.isDark
         ? "rgba(76,175,80,0.13)"
@@ -1109,14 +1133,25 @@ const createStyles = (
       flex: 1,
     },
     inlineOrderAlertText: {
-      fontSize: 12,
+      fontSize: 12.5,
       fontWeight: "700",
       flexShrink: 1,
+    },
+    inlineAlertAction: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 2,
     },
     inlineOrderAlertActionText: {
       fontSize: 12,
       fontWeight: "800",
       letterSpacing: 0.2,
+    },
+    pulseDot: {
+      width: 7,
+      height: 7,
+      borderRadius: 4,
+      opacity: 0.85,
     },
     orderCard: {
       borderRadius: DesignTokens.radius.xl,

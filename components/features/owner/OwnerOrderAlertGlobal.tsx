@@ -2,19 +2,20 @@
  * OwnerOrderAlertGlobal
  *
  * Global component that listens for new pickup orders via Supabase Realtime
- * and shows a toast to the restaurant owner regardless of which screen
- * they are on. Uses claimLiveEventBatch for deduplication so the
- * (owner)/_layout.tsx inline-alert / toast logic never double-fires.
+ * and shows a premium animated banner to the restaurant owner regardless of
+ * which screen they are on. Uses claimLiveEventBatch for deduplication so
+ * the (owner)/_layout.tsx inline-alert / toast logic never double-fires.
  *
- * Mount once inside RootLayoutNav (which sits inside ToastProvider + AuthProvider).
+ * Mount once inside RootLayoutNav (which sits inside LiveOrderBannerProvider
+ * + ToastProvider + AuthProvider).
  */
 
-import { useToast } from "@/components/ui/Toast";
+import { useLiveOrderBanner } from "@/components/features/owner/LiveOrderBanner";
 import { useAuth } from "@/contexts/AuthContext";
 import { claimLiveEventBatch } from "@/services/liveEventDedupe";
 import { playInAppNotificationCue } from "@/services/notificationService";
-import { getOwnedRestaurants } from "@/services/restaurantService";
 import { subscribeToManagedTableSet } from "@/services/realtimeSync";
+import { getOwnedRestaurants } from "@/services/restaurantService";
 import { logger } from "@/utils/logger";
 import { useRouter, useSegments } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -42,7 +43,7 @@ type PendingOrderAlert = {
  */
 export default function OwnerOrderAlertGlobal() {
   const { user } = useAuth();
-  const { showToast } = useToast();
+  const { showLiveOrderBanner } = useLiveOrderBanner();
   const router = useRouter();
   const segments = useSegments();
 
@@ -86,14 +87,20 @@ export default function OwnerOrderAlertGlobal() {
             : ids,
         );
       } catch (error) {
-        logger.warn("[OwnerOrderAlertGlobal] Failed to load owned spots:", error);
+        logger.warn(
+          "[OwnerOrderAlertGlobal] Failed to load owned spots:",
+          error,
+        );
       }
     };
 
     void load();
 
     // Re-check periodically in case the user becomes an owner mid-session
-    const interval = setInterval(() => void load(), OWNERSHIP_REFRESH_INTERVAL_MS);
+    const interval = setInterval(
+      () => void load(),
+      OWNERSHIP_REFRESH_INTERVAL_MS,
+    );
     return () => {
       cancelled = true;
       clearInterval(interval);
@@ -109,18 +116,6 @@ export default function OwnerOrderAlertGlobal() {
       if (!oldest) break;
       seen.delete(oldest);
     }
-  }, []);
-
-  const formatToastMessage = useCallback((alert: PendingOrderAlert) => {
-    const amount =
-      typeof alert.totalAmount === "number"
-        ? `₱${alert.totalAmount.toFixed(2)}`
-        : "new";
-    const items =
-      typeof alert.itemsCount === "number"
-        ? `${alert.itemsCount} item${alert.itemsCount === 1 ? "" : "s"}`
-        : "new order";
-    return `🛒 ${alert.customerName} placed ${items} totaling ${amount}.`;
   }, []);
 
   // ── flush (de-batching) ─────────────────────────────────────────────────
@@ -146,44 +141,47 @@ export default function OwnerOrderAlertGlobal() {
 
     const latestOrderId = alerts[0].orderId;
 
-    // Sound / haptic cue
+    // Sound / haptic cue (haptic also fires inside LiveOrderBanner)
     void playInAppNotificationCue("owner_new_order");
 
-    // Grouped toast for many orders
+    const navigateToOrders = (focusId: string) =>
+      router.push({
+        pathname: "/(owner)/pickup-orders",
+        params: { focusOrderId: focusId },
+      });
+
+    // Grouped banner for many orders
     if (alerts.length >= ALERT_GROUP_THRESHOLD) {
-      showToast({
-        type: "info",
-        message: `🛒 ${alerts.length} new orders received!`,
-        duration: 4500,
-        action: {
-          label: "View",
-          onPress: () =>
-            router.push({
-              pathname: "/(owner)/pickup-orders",
-              params: { focusOrderId: latestOrderId },
-            }),
+      showLiveOrderBanner({
+        data: {
+          id: `group_${Date.now()}`,
+          customerName: "",
+          itemsCount: null,
+          totalAmount: null,
+          orderId: latestOrderId,
+          groupedCount: alerts.length,
         },
+        duration: 5500,
+        onPress: () => navigateToOrders(latestOrderId),
       });
       return;
     }
 
-    // Individual toasts for a small batch
+    // Individual banners for a small batch (shown sequentially via queue)
     [...alerts].reverse().forEach((alert) => {
-      showToast({
-        type: "info",
-        message: formatToastMessage(alert),
-        duration: 4500,
-        action: {
-          label: "View",
-          onPress: () =>
-            router.push({
-              pathname: "/(owner)/pickup-orders",
-              params: { focusOrderId: alert.orderId },
-            }),
+      showLiveOrderBanner({
+        data: {
+          id: alert.orderId,
+          customerName: alert.customerName,
+          itemsCount: alert.itemsCount,
+          totalAmount: alert.totalAmount,
+          orderId: alert.orderId,
         },
+        duration: 5000,
+        onPress: () => navigateToOrders(alert.orderId),
       });
     });
-  }, [formatToastMessage, router, showToast]);
+  }, [router, showLiveOrderBanner]);
 
   // ── realtime subscription ───────────────────────────────────────────────
   useEffect(() => {
