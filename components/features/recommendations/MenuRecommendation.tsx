@@ -293,6 +293,7 @@ function MenuRecommendationComponent({
         renderItem={renderItem}
         keyExtractor={keyExtractor}
         horizontal
+        estimatedItemSize={172}
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
         decelerationRate="fast"

@@ -79,6 +79,7 @@ export default function SearchHistory({
         data={history}
         renderItem={renderHistoryItem}
         keyExtractor={(item, index) => `${item}-${index}`}
+        estimatedItemSize={44}
         style={styles.list}
         ListEmptyComponent={
           <EmptyState

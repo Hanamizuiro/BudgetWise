@@ -440,6 +440,7 @@ function SpotRecommendationComponent({
         renderItem={renderItem}
         keyExtractor={keyExtractor}
         horizontal
+        estimatedItemSize={186}
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
         decelerationRate="fast"

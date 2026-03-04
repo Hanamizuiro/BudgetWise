@@ -548,6 +548,7 @@ export default function ReviewsTab({
           />
         }
         scrollEnabled={scrollEnabled}
+        estimatedItemSize={180}
         {...FLASHLIST_CONFIG}
       />
       <ReportModal

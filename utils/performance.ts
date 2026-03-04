@@ -93,6 +93,8 @@ export const FLATLIST_CONFIG_LARGE = {
 export const FLASHLIST_CONFIG = {
   /** Draw distance for recycling (in dp/px) - larger = smoother but more memory */
   drawDistance: 250,
+  /** Estimated average item height — required for optimal recycling. Override per-list for best results. */
+  estimatedItemSize: 120,
 } as const;
 
 /**
@@ -100,6 +102,7 @@ export const FLASHLIST_CONFIG = {
  */
 export const FLASHLIST_CONFIG_VARIABLE = {
   drawDistance: 350,
+  estimatedItemSize: 160,
 } as const;
 
 /**
@@ -109,6 +112,7 @@ export const FLASHLIST_CONFIG_HORIZONTAL = {
   horizontal: true,
   drawDistance: 200,
   showsHorizontalScrollIndicator: false,
+  estimatedItemSize: 180,
 } as const;
 
 export interface PerformanceMetric {

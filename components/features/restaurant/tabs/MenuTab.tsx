@@ -1189,6 +1189,7 @@ export default function MenuTab({
               ListHeaderComponent={renderHeader}
               contentContainerStyle={styles.scrollContent}
               showsVerticalScrollIndicator={false}
+              estimatedItemSize={300}
               {...FLASHLIST_CONFIG}
             />
           )}

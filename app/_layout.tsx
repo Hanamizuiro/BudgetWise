@@ -16,8 +16,9 @@ import { ThemeProvider as NavigationThemeProvider } from "@react-navigation/nati
 import { QueryClientProvider } from "@tanstack/react-query";
 import * as Linking from "expo-linking";
 import { Stack, useRouter, useSegments } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { InteractionManager, LogBox } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
@@ -70,6 +71,12 @@ LogBox.ignoreLogs([
   "Unable to activate keep awake",
   "Error: Unable to activate keep awake",
 ]);
+
+// Keep the native splash screen visible until we explicitly hide it
+// after fonts + initial state are loaded — prevents white flash.
+SplashScreen.preventAutoHideAsync().catch(() => {
+  // Best-effort — some environments (web) don't support this
+});
 
 function RootLayoutNav() {
   const colorScheme = useColorScheme();
@@ -630,14 +637,24 @@ function RootLayout() {
     };
   }, []);
 
+  // Hide the native splash screen once fonts finish loading.
+  // This prevents the white flash between native splash and RN render.
+  const onLayoutRootView = useCallback(async () => {
+    if (fontsLoaded) {
+      // Small delay so the first frame has time to render behind the splash
+      await SplashScreen.hideAsync();
+    }
+  }, [fontsLoaded]);
+
   if (!fontsLoaded) {
+    // While fonts load the native splash screen stays visible (preventAutoHideAsync)
     return null;
   }
 
   return (
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
-        <GestureHandlerRootView style={{ flex: 1 }}>
+        <GestureHandlerRootView style={{ flex: 1 }} onLayout={onLayoutRootView}>
           <BottomSheetModalProvider>
             <AuthProvider>
               <NotificationProvider>

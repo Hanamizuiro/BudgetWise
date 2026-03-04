@@ -804,6 +804,7 @@ export default function NotificationsScreen() {
           data={filteredNotifications}
           renderItem={renderNotification}
           keyExtractor={notificationKeyExtractor}
+          estimatedItemSize={80}
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={renderEmpty}
           refreshControl={

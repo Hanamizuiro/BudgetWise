@@ -709,6 +709,7 @@ const RecommendedScreen: React.FC = () => {
         data={visibleSections}
         renderItem={renderSectionItem}
         drawDistance={700}
+        estimatedItemSize={280}
         keyExtractor={sectionKeyExtractor}
         contentContainerStyle={[
           styles.listContent,

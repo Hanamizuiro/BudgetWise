@@ -995,6 +995,7 @@ export default function DiningSpotsScreen() {
         data={filteredSpots}
         renderItem={renderSpot}
         keyExtractor={(item: DiningSpotWithOwner) => item.id}
+        estimatedItemSize={110}
         contentContainerStyle={styles.listContent}
         refreshControl={
           <RefreshControl

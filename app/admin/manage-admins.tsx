@@ -439,6 +439,7 @@ export default function ManageAdminsScreen() {
         data={filteredUsers}
         keyExtractor={(item) => item.id}
         renderItem={renderUserItem}
+        estimatedItemSize={72}
         contentContainerStyle={styles.listContent}
         refreshControl={
           <RefreshControl

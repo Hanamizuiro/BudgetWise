@@ -275,6 +275,7 @@ export default function DiscussionScreen() {
         data={posts}
         renderItem={renderPost}
         keyExtractor={(item) => item.id}
+        estimatedItemSize={200}
         contentContainerStyle={styles.listContainer}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>

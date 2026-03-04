@@ -427,6 +427,7 @@ export default function PendingSubmissionsScreen() {
           data={submissions}
           renderItem={renderSubmissionItem}
           keyExtractor={(item) => item.id}
+          estimatedItemSize={200}
           contentContainerStyle={styles.listContent}
           refreshControl={
             <RefreshControl

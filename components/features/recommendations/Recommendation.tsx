@@ -222,6 +222,7 @@ export default function RecommendationComponent({
         renderItem={renderItem}
         keyExtractor={keyExtractor}
         horizontal={!isExpanded}
+        estimatedItemSize={isExpanded ? 200 : 160}
         showsHorizontalScrollIndicator={false}
         showsVerticalScrollIndicator={isExpanded}
         contentContainerStyle={isExpanded ? styles.gridContent : styles.scrollContent}

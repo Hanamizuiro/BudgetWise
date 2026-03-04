@@ -4,7 +4,7 @@ import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
 import { AnimatedCard } from "@/components/ui/motion";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
-import { DesignTokens } from "@/constants/designTokens";
+import { DesignTokens, MotionTokens } from "@/constants/designTokens";
 import { useAuth } from "@/contexts/AuthContext";
 import { useDomainRealtime } from "@/hooks/useDomainRealtime";
 import { useRealtimePresenceTyping } from "@/hooks/useRealtimePresenceTyping";
@@ -33,11 +33,11 @@ import {
   SpotSubmission,
 } from "@/services/spotSubmissionService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
-import { formatPickupSchedule } from "@/utils/pickupDateTime";
 import { logger } from "@/utils/logger";
+import { formatPickupSchedule } from "@/utils/pickupDateTime";
 import { Ionicons } from "@expo/vector-icons";
-import * as Haptics from "expo-haptics";
 import { format } from "date-fns";
+import * as Haptics from "expo-haptics";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, {
   useCallback,
@@ -55,17 +55,8 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import Animated, { FadeInDown, FadeOutUp } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
-import Animated, {
-  FadeInDown,
-  FadeOutUp,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withTiming,
-} from "react-native-reanimated";
-import { MotionTokens } from "@/constants/designTokens";
 
 type RestaurantData = SpotSubmission | DiningSpot;
 type StatusFilter = PickupOrderStatus | "all";
@@ -90,12 +81,13 @@ function getRestaurantId(rest: RestaurantData | null): string | null {
   return null;
 }
 
-function getOrderIdFromPickupItemRealtimeRow(
-  payload: { new: unknown; old: unknown },
-): string | null {
-  const row = (payload.new ?? payload.old) as
-    | { pickup_order_id?: string | null }
-    | null;
+function getOrderIdFromPickupItemRealtimeRow(payload: {
+  new: unknown;
+  old: unknown;
+}): string | null {
+  const row = (payload.new ?? payload.old) as {
+    pickup_order_id?: string | null;
+  } | null;
   return row?.pickup_order_id ?? null;
 }
 
@@ -135,7 +127,9 @@ export default function OwnerPickupOrdersScreen() {
   const orderPositionsRef = useRef<Record<string, number>>({});
   const isRealtimeRefreshInProgressRef = useRef(false);
   const hasPendingRealtimeRefreshRef = useRef(false);
-  const typingStopTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const typingStopTimersRef = useRef<
+    Record<string, ReturnType<typeof setTimeout>>
+  >({});
   const inlineAlertHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
@@ -145,12 +139,18 @@ export default function OwnerPickupOrdersScreen() {
       user.user_metadata.full_name.trim()) ||
     (typeof user?.email === "string" ? user.email.split("@")[0] : null) ||
     "Manager";
-  const { isConnected: liveChannelConnected, onlineCount, typingByTarget, sendTyping } =
-    useRealtimePresenceTyping({
-      roomId: activeRestaurantId ? `owner-pickup-notes:${activeRestaurantId}` : null,
-      userId: user?.id,
-      userName: userDisplayName,
-    });
+  const {
+    isConnected: liveChannelConnected,
+    onlineCount,
+    typingByTarget,
+    sendTyping,
+  } = useRealtimePresenceTyping({
+    roomId: activeRestaurantId
+      ? `owner-pickup-notes:${activeRestaurantId}`
+      : null,
+    userId: user?.id,
+    userName: userDisplayName,
+  });
   const statusColors: Record<PickupOrderStatus, string> = useMemo(
     () => ({
       pending: colors.warning || "#FF9800",
@@ -804,14 +804,20 @@ export default function OwnerPickupOrdersScreen() {
           })}
         </View>
 
-        <View style={[styles.livePresenceBanner, { borderColor: colors.border }]}>
+        <View
+          style={[styles.livePresenceBanner, { borderColor: colors.border }]}
+        >
           <View style={styles.livePresenceLeft}>
             <Ionicons
               name={liveChannelConnected ? "radio" : "sync-outline"}
               size={14}
-              color={liveChannelConnected ? colors.success : colors.textSecondary}
+              color={
+                liveChannelConnected ? colors.success : colors.textSecondary
+              }
             />
-            <Text style={[styles.livePresenceText, { color: colors.textSecondary }]}>
+            <Text
+              style={[styles.livePresenceText, { color: colors.textSecondary }]}
+            >
               {liveChannelConnected
                 ? `${onlineCount} collaborator${onlineCount === 1 ? "" : "s"} online`
                 : "Connecting live channel..."}
@@ -821,7 +827,10 @@ export default function OwnerPickupOrdersScreen() {
 
         {inlineOrderAlert ? (
           <Animated.View
-            entering={FadeInDown.duration(MotionTokens.duration.normal).springify().damping(MotionTokens.spring.damping).stiffness(MotionTokens.spring.stiffness)}
+            entering={FadeInDown.duration(MotionTokens.duration.normal)
+              .springify()
+              .damping(MotionTokens.spring.damping)
+              .stiffness(MotionTokens.spring.stiffness)}
             exiting={FadeOutUp.duration(MotionTokens.duration.fast)}
           >
             <SimplePressable
@@ -836,14 +845,19 @@ export default function OwnerPickupOrdersScreen() {
               testID="owner-pickup-inline-alert"
             >
               <View style={styles.inlineOrderAlertLeft}>
-                <View style={[styles.pulseDot, { backgroundColor: colors.primary }]} />
+                <View
+                  style={[styles.pulseDot, { backgroundColor: colors.primary }]}
+                />
                 <Ionicons
                   name="bag-check-outline"
                   size={15}
                   color={colors.primary}
                 />
                 <Text
-                  style={[styles.inlineOrderAlertText, { color: colors.primary }]}
+                  style={[
+                    styles.inlineOrderAlertText,
+                    { color: colors.primary },
+                  ]}
                   numberOfLines={1}
                 >
                   {inlineOrderAlert.message}
@@ -858,7 +872,11 @@ export default function OwnerPickupOrdersScreen() {
                 >
                   View
                 </Text>
-                <Ionicons name="chevron-forward" size={12} color={colors.primary} />
+                <Ionicons
+                  name="chevron-forward"
+                  size={12}
+                  color={colors.primary}
+                />
               </View>
             </SimplePressable>
           </Animated.View>
@@ -915,9 +933,16 @@ export default function OwnerPickupOrdersScreen() {
                       >
                         Created {createdAt}
                       </Text>
-                      <Text style={[styles.orderCustomerName, { color: colors.text }]}>
+                      <Text
+                        style={[
+                          styles.orderCustomerName,
+                          { color: colors.text },
+                        ]}
+                      >
                         Customer:{" "}
-                        {order.customer_name?.trim() ? order.customer_name : "Customer"}
+                        {order.customer_name?.trim()
+                          ? order.customer_name
+                          : "Customer"}
                       </Text>
                     </View>
                     <View
@@ -979,7 +1004,9 @@ export default function OwnerPickupOrdersScreen() {
                       { borderColor: colors.border, color: colors.text },
                     ]}
                     value={noteDraft}
-                    onChangeText={(text) => handleOwnerNotesChange(order.id, text)}
+                    onChangeText={(text) =>
+                      handleOwnerNotesChange(order.id, text)
+                    }
                     onBlur={() => handleOwnerNotesBlur(order.id)}
                     placeholder="Add note"
                     placeholderTextColor={colors.textSecondary}
@@ -992,7 +1019,12 @@ export default function OwnerPickupOrdersScreen() {
                         size={14}
                         color={colors.primary}
                       />
-                      <Text style={[styles.typingIndicatorText, { color: colors.primary }]}>
+                      <Text
+                        style={[
+                          styles.typingIndicatorText,
+                          { color: colors.primary },
+                        ]}
+                      >
                         {typingNames.length === 1
                           ? `${typingNames[0]} is editing notes...`
                           : `${typingNames.length} collaborators are editing notes...`}

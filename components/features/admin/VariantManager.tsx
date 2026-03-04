@@ -355,6 +355,7 @@ export default function VariantManager({
           data={localVariants}
           renderItem={renderVariantItem}
           keyExtractor={(item) => item.id}
+          estimatedItemSize={72}
           contentContainerStyle={styles.listContainer}
           {...FLASHLIST_CONFIG}
         />
