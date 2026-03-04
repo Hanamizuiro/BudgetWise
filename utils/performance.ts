@@ -72,16 +72,16 @@ export const FLATLIST_CONFIG_LARGE = {
 /**
  * FlashList v2 configuration for optimal performance
  * @shopify/flash-list v2 is significantly faster than FlatList
- * 
+ *
  * Key differences from v1:
  * - estimatedItemSize is no longer needed (auto-measured)
  * - Better recycling and performance out of the box
  * - Memoizing props is more important
- * 
+ *
  * Usage:
  * ```tsx
  * import { FlashList } from "@shopify/flash-list";
- * 
+ *
  * <FlashList
  *   data={items}
  *   renderItem={renderItem}
@@ -144,7 +144,7 @@ const SLOW_OPERATION_THRESHOLD = 1000; // Warn if operation takes >1s
  */
 export function startPerformanceMetric(
   name: string,
-  metadata?: Record<string, any>
+  metadata?: Record<string, any>,
 ): { end: (additionalMetadata?: Record<string, any>) => PerformanceMetric } {
   const startTime = Date.now();
 
@@ -172,7 +172,7 @@ export function startPerformanceMetric(
       if (performanceMetrics.length > MAX_METRICS_STORED * 10) {
         performanceMetrics.splice(
           0,
-          performanceMetrics.length - MAX_METRICS_STORED
+          performanceMetrics.length - MAX_METRICS_STORED,
         );
       }
 
@@ -184,13 +184,13 @@ export function startPerformanceMetric(
         const emoji = duration > SLOW_OPERATION_THRESHOLD ? "🐌" : "⚡";
         logger.log(
           `[Performance] ${emoji} Completed: ${name} in ${duration}ms`,
-          additionalMetadata
+          additionalMetadata,
         );
 
         // Warn about slow operations
         if (duration > SLOW_OPERATION_THRESHOLD) {
           logger.warn(
-            `[Performance] Slow operation detected: ${name} took ${duration}ms (threshold: ${SLOW_OPERATION_THRESHOLD}ms)`
+            `[Performance] Slow operation detected: ${name} took ${duration}ms (threshold: ${SLOW_OPERATION_THRESHOLD}ms)`,
           );
         }
       }
@@ -206,7 +206,7 @@ export function startPerformanceMetric(
 export async function measurePerformance<T>(
   name: string,
   operation: () => Promise<T>,
-  metadata?: Record<string, any>
+  metadata?: Record<string, any>,
 ): Promise<T> {
   const metric = startPerformanceMetric(name, metadata);
 
@@ -229,7 +229,7 @@ export async function measurePerformance<T>(
 export function measurePerformanceSync<T>(
   name: string,
   operation: () => T,
-  metadata?: Record<string, any>
+  metadata?: Record<string, any>,
 ): T {
   const metric = startPerformanceMetric(name, metadata);
 
@@ -293,7 +293,7 @@ export function getAllPerformanceReports(): Map<string, PerformanceReport> {
  */
 export function getRecentMetrics(
   name: string,
-  count: number = 10
+  count: number = 10,
 ): PerformanceMetric[] {
   return performanceMetrics.filter((m) => m.name === name).slice(-count);
 }
@@ -372,7 +372,7 @@ export function useRenderPerformance(componentName: string) {
       if (duration > 16) {
         // >16ms means dropped frame (60fps)
         logger.warn(
-          `[Performance] Slow render: ${componentName} took ${duration}ms (>16ms for 60fps)`
+          `[Performance] Slow render: ${componentName} took ${duration}ms (>16ms for 60fps)`,
         );
       }
 

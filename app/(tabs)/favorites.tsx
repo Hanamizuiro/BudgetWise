@@ -8,9 +8,9 @@ import { useFavorites } from "@/contexts/FavoritesContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import type { Favorite } from "@/services/favoritesService";
 import {
-    CampusService,
-    DiningSpot,
-    formatPriceRange,
+  CampusService,
+  DiningSpot,
+  formatPriceRange,
 } from "@/services/restaurantService";
 import { useNetworkCompat as useNetwork } from "@/stores/networkStore";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
@@ -23,12 +23,12 @@ import { FlashList } from "@shopify/flash-list";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {
-    ActivityIndicator,
-    Modal,
-    RefreshControl,
-    StyleSheet,
-    Text,
-    View,
+  ActivityIndicator,
+  Modal,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -440,7 +440,6 @@ const FavoritesScreen: React.FC = () => {
           />
         ) : null}
       </Modal>
-
     </View>
   );
 };

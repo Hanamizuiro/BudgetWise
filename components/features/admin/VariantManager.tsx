@@ -1,25 +1,25 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import {
-    addMenuItemVariant,
-    deleteMenuItemVariant,
-    MenuItemVariant,
-    setDefaultVariant,
-    updateMenuItemVariant,
+  addMenuItemVariant,
+  deleteMenuItemVariant,
+  MenuItemVariant,
+  setDefaultVariant,
+  updateMenuItemVariant,
 } from "@/services/menuService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
 import React, { useState } from "react";
 import {
-    ActivityIndicator,
-    StyleSheet,
-    Text,
-    TextInput,
-        View,
+  ActivityIndicator,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 interface VariantManagerProps {
   menuItemId: string;
@@ -109,7 +109,8 @@ export default function VariantManager({
         await updateMenuItemVariant(editingVariantId, {
           name: variantForm.name.trim(),
           price: price,
-          size_value: normalizedSizeValue.length > 0 ? normalizedSizeValue : null,
+          size_value:
+            normalizedSizeValue.length > 0 ? normalizedSizeValue : null,
         });
 
         if (variantForm.isDefault) {
@@ -125,7 +126,8 @@ export default function VariantManager({
         await addMenuItemVariant(menuItemId, {
           name: variantForm.name.trim(),
           price: price,
-          size_value: normalizedSizeValue.length > 0 ? normalizedSizeValue : undefined,
+          size_value:
+            normalizedSizeValue.length > 0 ? normalizedSizeValue : undefined,
           is_default: variantForm.isDefault,
           sort_order: localVariants.length,
         });
@@ -658,4 +660,3 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
   },
 });
-

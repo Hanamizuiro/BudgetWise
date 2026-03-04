@@ -5,11 +5,11 @@
  */
 
 import { NotificationItemSkeleton } from "@/components/common/SkeletonLoader";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useAuth } from "@/contexts/AuthContext";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { useRenderProfiler } from "@/hooks/useRenderProfiler";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
-import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
   getUserNotifications,
   logNotificationInteraction,
@@ -17,16 +17,21 @@ import {
   markNotificationAsRead,
   UserNotification,
 } from "@/services/notificationService";
-import {
-  type RealtimePayload,
-} from "@/services/realtimeSync";
+import { type RealtimePayload } from "@/services/realtimeSync";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
 import { Href, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ActivityIndicator,
   RefreshControl,
@@ -34,7 +39,6 @@ import {
   Text,
   View,
 } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -53,7 +57,9 @@ export default function NotificationsScreen() {
   const isNotificationLoadInProgressRef = useRef(false);
   const hasPendingNotificationLoadRef = useRef(false);
 
-  const mapRealtimeType = (value: unknown): UserNotification["notificationType"] => {
+  const mapRealtimeType = (
+    value: unknown,
+  ): UserNotification["notificationType"] => {
     const normalized = typeof value === "string" ? value.toLowerCase() : "";
     if (
       normalized === "price_change" ||
@@ -88,7 +94,11 @@ export default function NotificationsScreen() {
 
   const mapRealtimeNotification = useCallback(
     (row: Record<string, unknown> | null): UserNotification | null => {
-      if (!row || typeof row.id !== "string" || typeof row.user_id !== "string") {
+      if (
+        !row ||
+        typeof row.id !== "string" ||
+        typeof row.user_id !== "string"
+      ) {
         return null;
       }
       const metadata =
@@ -120,12 +130,13 @@ export default function NotificationsScreen() {
               ? metadata.restaurantId
               : "",
         restaurantName:
-          typeof row.restaurant_name === "string" && row.restaurant_name.length > 0
+          typeof row.restaurant_name === "string" &&
+          row.restaurant_name.length > 0
             ? row.restaurant_name
             : typeof metadata?.restaurantName === "string" &&
                 metadata.restaurantName.length > 0
               ? metadata.restaurantName
-            : "Store Update",
+              : "Store Update",
         notificationType: mapRealtimeType(
           row.notification_type ?? row.type ?? metadata?.type,
         ),
@@ -140,7 +151,7 @@ export default function NotificationsScreen() {
             ? row.menu_item_name
             : typeof metadata?.menuItemName === "string"
               ? metadata.menuItemName
-            : undefined,
+              : undefined,
         oldPrice:
           toNumber(row.old_price) ??
           toNumber(metadata?.oldPrice) ??
@@ -159,20 +170,17 @@ export default function NotificationsScreen() {
             : metadataChangeType === "increase" ||
                 metadataChangeType === "decrease"
               ? metadataChangeType
-            : undefined,
+              : undefined,
         isRead: Boolean(row.is_read),
         readAt: typeof row.read_at === "string" ? row.read_at : null,
         pushSent: Boolean(row.push_sent),
         pushSentAt:
           typeof row.push_sent_at === "string" ? row.push_sent_at : null,
-        eventKey:
-          typeof row.event_key === "string" ? row.event_key : undefined,
+        eventKey: typeof row.event_key === "string" ? row.event_key : undefined,
         collapseKey:
           typeof row.collapse_key === "string" ? row.collapse_key : undefined,
-        deepLink:
-          typeof row.deep_link === "string" ? row.deep_link : undefined,
-        imageUrl:
-          typeof row.image_url === "string" ? row.image_url : undefined,
+        deepLink: typeof row.deep_link === "string" ? row.deep_link : undefined,
+        imageUrl: typeof row.image_url === "string" ? row.image_url : undefined,
         templateKey:
           typeof row.template_key === "string" ? row.template_key : undefined,
         templateParams:
@@ -253,7 +261,9 @@ export default function NotificationsScreen() {
             ? ((payload.old as Record<string, unknown>).id as string)
             : null;
         if (deletedId) {
-          setNotifications((prev) => prev.filter((item) => item.id !== deletedId));
+          setNotifications((prev) =>
+            prev.filter((item) => item.id !== deletedId),
+          );
         }
       }
     },
@@ -273,74 +283,80 @@ export default function NotificationsScreen() {
     },
   });
 
-  const handleNotificationPress = useCallback(async (notification: UserNotification) => {
-    if (!user?.id) return;
-    haptics.light();
+  const handleNotificationPress = useCallback(
+    async (notification: UserNotification) => {
+      if (!user?.id) return;
+      haptics.light();
 
-    // Mark as read optimistically for snappy UX.
-    if (!notification.isRead) {
-      setNotifications((prev) =>
-        prev.map((n) =>
-          n.id === notification.id ? { ...n, isRead: true } : n,
-        ),
-      );
-      try {
-        await markNotificationAsRead(user.id, notification.id);
-      } catch (error) {
+      // Mark as read optimistically for snappy UX.
+      if (!notification.isRead) {
         setNotifications((prev) =>
           prev.map((n) =>
-            n.id === notification.id ? { ...n, isRead: false } : n,
+            n.id === notification.id ? { ...n, isRead: true } : n,
           ),
         );
-        logger.error("[Notifications] Error marking notification as read:", error);
+        try {
+          await markNotificationAsRead(user.id, notification.id);
+        } catch (error) {
+          setNotifications((prev) =>
+            prev.map((n) =>
+              n.id === notification.id ? { ...n, isRead: false } : n,
+            ),
+          );
+          logger.error(
+            "[Notifications] Error marking notification as read:",
+            error,
+          );
+        }
       }
-    }
 
-    void logNotificationInteraction({
-      userId: user.id,
-      notificationId: notification.id,
-      interactionType: "open",
-      metadata: {
-        type: notification.notificationType,
-        restaurantId: notification.restaurantId || null,
-      },
-    });
+      void logNotificationInteraction({
+        userId: user.id,
+        notificationId: notification.id,
+        interactionType: "open",
+        metadata: {
+          type: notification.notificationType,
+          restaurantId: notification.restaurantId || null,
+        },
+      });
 
-    // Navigate to restaurant or specific item
-    if (notification.deepLink) {
-      router.push(notification.deepLink as Href);
-      return;
-    }
-
-    if (
-      notification.notificationType === "price_change" ||
-      notification.notificationType === "new_menu_item" ||
-      notification.notificationType === "new_restaurant" ||
-      notification.notificationType === "favorite_spot_update"
-    ) {
-      if (notification.restaurantId) {
-        router.push({
-          pathname: "/(tabs)/map",
-          params: { spotId: notification.restaurantId },
-        });
+      // Navigate to restaurant or specific item
+      if (notification.deepLink) {
+        router.push(notification.deepLink as Href);
+        return;
       }
-    } else if (notification.notificationType === "review_reply") {
-      if (notification.restaurantId) {
-        router.push({
-          pathname: "/(tabs)/map",
-          params: { spotId: notification.restaurantId, tab: "reviews" },
-        });
+
+      if (
+        notification.notificationType === "price_change" ||
+        notification.notificationType === "new_menu_item" ||
+        notification.notificationType === "new_restaurant" ||
+        notification.notificationType === "favorite_spot_update"
+      ) {
+        if (notification.restaurantId) {
+          router.push({
+            pathname: "/(tabs)/map",
+            params: { spotId: notification.restaurantId },
+          });
+        }
+      } else if (notification.notificationType === "review_reply") {
+        if (notification.restaurantId) {
+          router.push({
+            pathname: "/(tabs)/map",
+            params: { spotId: notification.restaurantId, tab: "reviews" },
+          });
+        }
+      } else if (notification.notificationType === "order_status") {
+        router.push("/pickup-orders");
+      } else if (notification.notificationType === "owner_new_order") {
+        router.push("/(owner)/pickup-orders");
+      } else if (notification.notificationType === "admin_report") {
+        router.push("/admin/reports");
+      } else if (notification.notificationType === "admin_support") {
+        router.push("/admin/support-messages");
       }
-    } else if (notification.notificationType === "order_status") {
-      router.push("/pickup-orders");
-    } else if (notification.notificationType === "owner_new_order") {
-      router.push("/(owner)/pickup-orders");
-    } else if (notification.notificationType === "admin_report") {
-      router.push("/admin/reports");
-    } else if (notification.notificationType === "admin_support") {
-      router.push("/admin/support-messages");
-    }
-  }, [router, user?.id]);
+    },
+    [router, user?.id],
+  );
 
   const handleMarkAllRead = async () => {
     if (!user?.id || isMarkAllReadInProgress) return;
@@ -392,247 +408,253 @@ export default function NotificationsScreen() {
     return date.toLocaleDateString();
   }, []);
 
-  const renderNotification = useCallback(({
-    item,
-    index,
-  }: {
-    item: UserNotification;
-    index: number;
-  }) => {
-    const oldPriceValue =
-      typeof item.oldPrice === "number" && Number.isFinite(item.oldPrice)
-        ? item.oldPrice
-        : null;
-    const newPriceValue =
-      typeof item.newPrice === "number" && Number.isFinite(item.newPrice)
-        ? item.newPrice
-        : null;
-    const changePercentValue =
-      typeof item.changePercent === "number" &&
-      Number.isFinite(item.changePercent)
-        ? item.changePercent
-        : null;
-    const hasValidPriceData =
-      oldPriceValue !== null && newPriceValue !== null;
+  const renderNotification = useCallback(
+    ({ item, index }: { item: UserNotification; index: number }) => {
+      const oldPriceValue =
+        typeof item.oldPrice === "number" && Number.isFinite(item.oldPrice)
+          ? item.oldPrice
+          : null;
+      const newPriceValue =
+        typeof item.newPrice === "number" && Number.isFinite(item.newPrice)
+          ? item.newPrice
+          : null;
+      const changePercentValue =
+        typeof item.changePercent === "number" &&
+        Number.isFinite(item.changePercent)
+          ? item.changePercent
+          : null;
+      const hasValidPriceData =
+        oldPriceValue !== null && newPriceValue !== null;
 
-    // Legacy/new-stall payloads may arrive tagged as price_change but without prices.
-    // Treat them as new_restaurant to avoid "X at X" display.
-    const normalizedType =
-      item.notificationType === "price_change" &&
-      !hasValidPriceData &&
-      (!item.menuItemName || item.menuItemName === item.restaurantName)
-        ? "new_restaurant"
-        : item.notificationType;
-
-    const isPriceChange = normalizedType === "price_change";
-    const isNewMenuItem = normalizedType === "new_menu_item";
-    const isNewRestaurant = normalizedType === "new_restaurant";
-    const isFavoriteSpotUpdate = normalizedType === "favorite_spot_update";
-    const isOwnerNewOrder = normalizedType === "owner_new_order";
-    const isAdminReport = normalizedType === "admin_report";
-    const isAdminSupport = normalizedType === "admin_support";
-    const isPriceDrop = isPriceChange && item.changeType === "decrease";
-
-    let iconName: React.ComponentProps<typeof Ionicons>["name"] = "notifications";
-    let iconColor = theme.colors.primary;
-    let iconBg = theme.colors.primary + "20";
-    let title = item.menuItemName || item.restaurantName || "Store Update";
-    let description = "";
-
-    if (isPriceChange) {
-      iconName = isPriceDrop ? "trending-down" : "trending-up";
-      iconColor = isPriceDrop ? theme.colors.success : theme.colors.error;
-      iconBg = isPriceDrop
-        ? theme.colors.success + "20"
-        : theme.colors.error + "20";
-      title = item.menuItemName || "Price Updated";
-      description = item.restaurantName ? `at ${item.restaurantName}` : "Price updated";
-      if (
+      // Legacy/new-stall payloads may arrive tagged as price_change but without prices.
+      // Treat them as new_restaurant to avoid "X at X" display.
+      const normalizedType =
+        item.notificationType === "price_change" &&
         !hasValidPriceData &&
-        typeof item.metadata?.description === "string" &&
-        item.metadata.description.length > 0
-      ) {
-        description = item.metadata.description;
-      }
-    } else if (isNewMenuItem) {
-      iconName = "restaurant";
-      iconColor = theme.colors.warning;
-      iconBg = theme.colors.warning + "20";
-      description = `New item added at ${item.restaurantName}`;
-    } else if (isNewRestaurant) {
-      iconName = "storefront";
-      iconColor = theme.colors.teal;
-      iconBg = theme.colors.teal + "20";
-      title = "New Stall Open!";
-      description = `${item.restaurantName} is now visible`;
-    } else if (isFavoriteSpotUpdate) {
-      iconName = "heart";
-      iconColor = theme.colors.error;
-      iconBg = theme.colors.error + "20";
-      title =
-        (typeof item.metadata?.title === "string" && item.metadata.title) ||
-        "Favorite Spot Update";
-      description =
-        (typeof item.metadata?.description === "string" &&
-          item.metadata.description) ||
-        `Update from ${item.restaurantName || "a favorite spot"}`;
-    } else if (isOwnerNewOrder) {
-      iconName = "receipt";
-      iconColor = theme.colors.warning;
-      iconBg = theme.colors.warning + "20";
-      title =
-        (typeof item.metadata?.title === "string" && item.metadata.title) ||
-        "New Pickup Order";
-      description =
-        (typeof item.metadata?.description === "string" &&
-          item.metadata.description) ||
-        "A new pickup order was placed.";
-    } else if (isAdminReport) {
-      iconName = "flag";
-      iconColor = theme.colors.error;
-      iconBg = theme.colors.error + "20";
-      title =
-        (typeof item.metadata?.title === "string" && item.metadata.title) ||
-        "New User Report";
-      description =
-        (typeof item.metadata?.description === "string" &&
-          item.metadata.description) ||
-        "A new report is pending admin review.";
-    } else if (isAdminSupport) {
-      iconName = "chatbox-ellipses";
-      iconColor = theme.colors.primary;
-      iconBg = theme.colors.primary + "20";
-      title =
-        (typeof item.metadata?.title === "string" && item.metadata.title) ||
-        "New Support Message";
-      description =
-        (typeof item.metadata?.description === "string" &&
-          item.metadata.description) ||
-        "A new support message is waiting.";
-    }
-    const canRenderPriceRow = isPriceChange && hasValidPriceData;
+        (!item.menuItemName || item.menuItemName === item.restaurantName)
+          ? "new_restaurant"
+          : item.notificationType;
 
-    return (
-      <Animated.View entering={FadeInDown.delay(index * 50).springify()}>
-        <SimplePressable
-          style={[
-            styles.notificationItem,
-            {
-              backgroundColor: item.isRead
-                ? theme.colors.surface
-                : theme.colors.primary + "10",
-              borderColor: theme.colors.border,
-            },
-          ]}
-          onPress={() => handleNotificationPress(item)}
-          accessibilityLabel={`${item.notificationType} notification. ${title}. ${description}. ${item.isRead ? "Read" : "Unread"}`}
-          accessibilityRole="button"
-        >
-          {/* Icon */}
-          <View
+      const isPriceChange = normalizedType === "price_change";
+      const isNewMenuItem = normalizedType === "new_menu_item";
+      const isNewRestaurant = normalizedType === "new_restaurant";
+      const isFavoriteSpotUpdate = normalizedType === "favorite_spot_update";
+      const isOwnerNewOrder = normalizedType === "owner_new_order";
+      const isAdminReport = normalizedType === "admin_report";
+      const isAdminSupport = normalizedType === "admin_support";
+      const isPriceDrop = isPriceChange && item.changeType === "decrease";
+
+      let iconName: React.ComponentProps<typeof Ionicons>["name"] =
+        "notifications";
+      let iconColor = theme.colors.primary;
+      let iconBg = theme.colors.primary + "20";
+      let title = item.menuItemName || item.restaurantName || "Store Update";
+      let description = "";
+
+      if (isPriceChange) {
+        iconName = isPriceDrop ? "trending-down" : "trending-up";
+        iconColor = isPriceDrop ? theme.colors.success : theme.colors.error;
+        iconBg = isPriceDrop
+          ? theme.colors.success + "20"
+          : theme.colors.error + "20";
+        title = item.menuItemName || "Price Updated";
+        description = item.restaurantName
+          ? `at ${item.restaurantName}`
+          : "Price updated";
+        if (
+          !hasValidPriceData &&
+          typeof item.metadata?.description === "string" &&
+          item.metadata.description.length > 0
+        ) {
+          description = item.metadata.description;
+        }
+      } else if (isNewMenuItem) {
+        iconName = "restaurant";
+        iconColor = theme.colors.warning;
+        iconBg = theme.colors.warning + "20";
+        description = `New item added at ${item.restaurantName}`;
+      } else if (isNewRestaurant) {
+        iconName = "storefront";
+        iconColor = theme.colors.teal;
+        iconBg = theme.colors.teal + "20";
+        title = "New Stall Open!";
+        description = `${item.restaurantName} is now visible`;
+      } else if (isFavoriteSpotUpdate) {
+        iconName = "heart";
+        iconColor = theme.colors.error;
+        iconBg = theme.colors.error + "20";
+        title =
+          (typeof item.metadata?.title === "string" && item.metadata.title) ||
+          "Favorite Spot Update";
+        description =
+          (typeof item.metadata?.description === "string" &&
+            item.metadata.description) ||
+          `Update from ${item.restaurantName || "a favorite spot"}`;
+      } else if (isOwnerNewOrder) {
+        iconName = "receipt";
+        iconColor = theme.colors.warning;
+        iconBg = theme.colors.warning + "20";
+        title =
+          (typeof item.metadata?.title === "string" && item.metadata.title) ||
+          "New Pickup Order";
+        description =
+          (typeof item.metadata?.description === "string" &&
+            item.metadata.description) ||
+          "A new pickup order was placed.";
+      } else if (isAdminReport) {
+        iconName = "flag";
+        iconColor = theme.colors.error;
+        iconBg = theme.colors.error + "20";
+        title =
+          (typeof item.metadata?.title === "string" && item.metadata.title) ||
+          "New User Report";
+        description =
+          (typeof item.metadata?.description === "string" &&
+            item.metadata.description) ||
+          "A new report is pending admin review.";
+      } else if (isAdminSupport) {
+        iconName = "chatbox-ellipses";
+        iconColor = theme.colors.primary;
+        iconBg = theme.colors.primary + "20";
+        title =
+          (typeof item.metadata?.title === "string" && item.metadata.title) ||
+          "New Support Message";
+        description =
+          (typeof item.metadata?.description === "string" &&
+            item.metadata.description) ||
+          "A new support message is waiting.";
+      }
+      const canRenderPriceRow = isPriceChange && hasValidPriceData;
+
+      return (
+        <Animated.View entering={FadeInDown.delay(index * 50).springify()}>
+          <SimplePressable
             style={[
-              styles.iconContainer,
+              styles.notificationItem,
               {
-                backgroundColor: iconBg,
+                backgroundColor: item.isRead
+                  ? theme.colors.surface
+                  : theme.colors.primary + "10",
+                borderColor: theme.colors.border,
               },
             ]}
+            onPress={() => handleNotificationPress(item)}
+            accessibilityLabel={`${item.notificationType} notification. ${title}. ${description}. ${item.isRead ? "Read" : "Unread"}`}
+            accessibilityRole="button"
           >
-            <Ionicons name={iconName} size={24} color={iconColor} />
-          </View>
-
-          {/* Content */}
-          <View style={styles.contentContainer}>
-            <View style={styles.headerRow}>
-              <Text
-                style={[
-                  styles.title,
-                  { color: theme.colors.text },
-                  !item.isRead && styles.unreadTitle,
-                ]}
-                numberOfLines={1}
-              >
-                {title}
-              </Text>
-              {!item.isRead && (
-                <View
-                  style={[
-                    styles.unreadDot,
-                    { backgroundColor: theme.colors.primary },
-                  ]}
-                />
-              )}
+            {/* Icon */}
+            <View
+              style={[
+                styles.iconContainer,
+                {
+                  backgroundColor: iconBg,
+                },
+              ]}
+            >
+              <Ionicons name={iconName} size={24} color={iconColor} />
             </View>
 
-            <Text
-              style={[styles.subtitle, { color: theme.colors.textSecondary }]}
-              numberOfLines={1}
-            >
-              {description}
-            </Text>
+            {/* Content */}
+            <View style={styles.contentContainer}>
+              <View style={styles.headerRow}>
+                <Text
+                  style={[
+                    styles.title,
+                    { color: theme.colors.text },
+                    !item.isRead && styles.unreadTitle,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {title}
+                </Text>
+                {!item.isRead && (
+                  <View
+                    style={[
+                      styles.unreadDot,
+                      { backgroundColor: theme.colors.primary },
+                    ]}
+                  />
+                )}
+              </View>
 
-            {canRenderPriceRow ? (
-              <View style={styles.priceRow}>
-                <Text
-                  style={[styles.oldPrice, { color: theme.colors.textSecondary }]}
-                >
-                  ₱{oldPriceValue.toFixed(0)}
-                </Text>
-                <Ionicons
-                  name="arrow-forward"
-                  size={14}
-                  color={theme.colors.textSecondary}
-                />
-                <Text
-                  style={[
-                    styles.newPrice,
-                    {
-                      color: isPriceDrop
-                        ? theme.colors.success
-                        : theme.colors.error,
-                    },
-                  ]}
-                >
-                  ₱{newPriceValue.toFixed(0)}
-                </Text>
-                <View
-                  style={[
-                    styles.changeBadge,
-                    {
-                      backgroundColor: isPriceDrop
-                        ? theme.colors.success + "20"
-                        : theme.colors.error + "20",
-                    },
-                  ]}
-                >
+              <Text
+                style={[styles.subtitle, { color: theme.colors.textSecondary }]}
+                numberOfLines={1}
+              >
+                {description}
+              </Text>
+
+              {canRenderPriceRow ? (
+                <View style={styles.priceRow}>
+                  <Text
+                    style={[
+                      styles.oldPrice,
+                      { color: theme.colors.textSecondary },
+                    ]}
+                  >
+                    ₱{oldPriceValue.toFixed(0)}
+                  </Text>
+                  <Ionicons
+                    name="arrow-forward"
+                    size={14}
+                    color={theme.colors.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.newPrice,
+                      {
+                        color: isPriceDrop
+                          ? theme.colors.success
+                          : theme.colors.error,
+                      },
+                    ]}
+                  >
+                    ₱{newPriceValue.toFixed(0)}
+                  </Text>
+                  <View
+                    style={[
+                      styles.changeBadge,
+                      {
+                        backgroundColor: isPriceDrop
+                          ? theme.colors.success + "20"
+                          : theme.colors.error + "20",
+                      },
+                    ]}
+                  >
                     <Text
                       style={[
                         styles.changeText,
                         {
                           color: isPriceDrop
-                          ? theme.colors.success
-                          : theme.colors.error,
-                      },
+                            ? theme.colors.success
+                            : theme.colors.error,
+                        },
                       ]}
                     >
                       {isPriceDrop ? "" : "+"}
-                    {changePercentValue !== null
-                      ? `${changePercentValue.toFixed(0)}%`
-                      : ""}
+                      {changePercentValue !== null
+                        ? `${changePercentValue.toFixed(0)}%`
+                        : ""}
                     </Text>
+                  </View>
                 </View>
-              </View>
-            ) : null}
+              ) : null}
 
-            <Text
-              style={[styles.timestamp, { color: theme.colors.textSecondary }]}
-            >
-              {formatTimeAgo(item.createdAt)}
-            </Text>
-          </View>
-        </SimplePressable>
-      </Animated.View>
-    );
-  }, [formatTimeAgo, handleNotificationPress, theme.colors]);
+              <Text
+                style={[
+                  styles.timestamp,
+                  { color: theme.colors.textSecondary },
+                ]}
+              >
+                {formatTimeAgo(item.createdAt)}
+              </Text>
+            </View>
+          </SimplePressable>
+        </Animated.View>
+      );
+    },
+    [formatTimeAgo, handleNotificationPress, theme.colors],
+  );
 
   const renderEmpty = useCallback(
     () => (
@@ -643,7 +665,9 @@ export default function NotificationsScreen() {
           color={theme.colors.textSecondary}
         />
         <Text style={[styles.emptyTitle, { color: theme.colors.text }]}>
-          {activeFilter === "unread" ? "No Unread Notifications" : "No Notifications"}
+          {activeFilter === "unread"
+            ? "No Unread Notifications"
+            : "No Notifications"}
         </Text>
         <Text
           style={[styles.emptySubtitle, { color: theme.colors.textSecondary }]}

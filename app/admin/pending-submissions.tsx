@@ -1,8 +1,8 @@
-import OptimizedImage from "@/components/common/OptimizedImage";
 import EmptyState from "@/components/common/EmptyState";
+import OptimizedImage from "@/components/common/OptimizedImage";
 import { AdminListSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
-import { AnimatedCard } from "@/components/ui/motion";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { AnimatedCard } from "@/components/ui/motion";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
@@ -10,10 +10,10 @@ import { DesignTokens } from "@/constants/designTokens";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
-    approveRestaurantSubmission,
-    getPendingSubmissions,
-    rejectRestaurantSubmission,
-    RestaurantSubmission,
+  approveRestaurantSubmission,
+  getPendingSubmissions,
+  rejectRestaurantSubmission,
+  RestaurantSubmission,
 } from "@/services/adminService";
 import { useRealtimeTableVersion } from "@/stores/realtimeStore";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
@@ -25,16 +25,16 @@ import { FlashList } from "@shopify/flash-list";
 import { useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -89,7 +89,9 @@ export default function PendingSubmissionsScreen() {
   // Reload list when submissions table changes.
   useEffect(() => {
     if (submissionsRealtimeVersion === 0) return;
-    logger.log("[PendingSubmissions] Real-time event detected, reloading list...");
+    logger.log(
+      "[PendingSubmissions] Real-time event detected, reloading list...",
+    );
     loadSubmissions();
   }, [submissionsRealtimeVersion, loadSubmissions]);
 
@@ -213,149 +215,155 @@ export default function PendingSubmissionsScreen() {
           { backgroundColor: theme.colors.surface, ...theme.shadows.sm },
         ]}
       >
-      {/* Image */}
-      {item.image_url && (
-        <OptimizedImage
-          source={item.image_url}
-          style={[
-            styles.submissionImage,
-            { backgroundColor: theme.colors.backgroundSecondary },
-          ]}
-          contentFit="cover"
-          recyclingKey={`submission-${item.id}`}
-          fallbackIcon="restaurant-outline"
-        />
-      )}
+        {/* Image */}
+        {item.image_url && (
+          <OptimizedImage
+            source={item.image_url}
+            style={[
+              styles.submissionImage,
+              { backgroundColor: theme.colors.backgroundSecondary },
+            ]}
+            contentFit="cover"
+            recyclingKey={`submission-${item.id}`}
+            fallbackIcon="restaurant-outline"
+          />
+        )}
 
-      {/* Content */}
-      <View style={styles.submissionContent}>
-        {/* Name and Category */}
-        <View style={styles.submissionHeader}>
-          <ThemedText
-            variant="title"
-            weight="semiBold"
-            style={styles.submissionName}
-          >
-            {item.name}
-          </ThemedText>
-          {item.food_category && (
-            <View
-              style={[
-                styles.categoryBadge,
-                { backgroundColor: theme.colors.primary + "20" },
-              ]}
+        {/* Content */}
+        <View style={styles.submissionContent}>
+          {/* Name and Category */}
+          <View style={styles.submissionHeader}>
+            <ThemedText
+              variant="title"
+              weight="semiBold"
+              style={styles.submissionName}
             >
-              <Text
-                style={[styles.categoryText, { color: theme.colors.primary }]}
+              {item.name}
+            </ThemedText>
+            {item.food_category && (
+              <View
+                style={[
+                  styles.categoryBadge,
+                  { backgroundColor: theme.colors.primary + "20" },
+                ]}
               >
-                {item.food_category}
+                <Text
+                  style={[styles.categoryText, { color: theme.colors.primary }]}
+                >
+                  {item.food_category}
+                </Text>
+              </View>
+            )}
+          </View>
+
+          {/* Description */}
+          {item.description && (
+            <Text
+              style={[
+                styles.description,
+                { color: theme.colors.textSecondary },
+              ]}
+              numberOfLines={2}
+            >
+              {item.description}
+            </Text>
+          )}
+
+          {/* Details */}
+          <View style={styles.detailsRow}>
+            <Ionicons
+              name="location-outline"
+              size={16}
+              color={theme.colors.textSecondary}
+            />
+            <Text
+              style={[styles.detailText, { color: theme.colors.textSecondary }]}
+              numberOfLines={1}
+            >
+              {item.address}
+            </Text>
+          </View>
+
+          {item.phone && (
+            <View style={styles.detailsRow}>
+              <Ionicons
+                name="call-outline"
+                size={16}
+                color={theme.colors.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.detailText,
+                  { color: theme.colors.textSecondary },
+                ]}
+              >
+                {item.phone}
               </Text>
             </View>
           )}
-        </View>
 
-        {/* Description */}
-        {item.description && (
-          <Text
-            style={[styles.description, { color: theme.colors.textSecondary }]}
-            numberOfLines={2}
-          >
-            {item.description}
-          </Text>
-        )}
-
-        {/* Details */}
-        <View style={styles.detailsRow}>
-          <Ionicons
-            name="location-outline"
-            size={16}
-            color={theme.colors.textSecondary}
-          />
-          <Text
-            style={[styles.detailText, { color: theme.colors.textSecondary }]}
-            numberOfLines={1}
-          >
-            {item.address}
-          </Text>
-        </View>
-
-        {item.phone && (
           <View style={styles.detailsRow}>
             <Ionicons
-              name="call-outline"
+              name="time-outline"
               size={16}
               color={theme.colors.textSecondary}
             />
             <Text
               style={[styles.detailText, { color: theme.colors.textSecondary }]}
             >
-              {item.phone}
+              Submitted: {new Date(item.created_at).toLocaleDateString()}
             </Text>
           </View>
-        )}
 
-        <View style={styles.detailsRow}>
-          <Ionicons
-            name="time-outline"
-            size={16}
-            color={theme.colors.textSecondary}
-          />
-          <Text
-            style={[styles.detailText, { color: theme.colors.textSecondary }]}
-          >
-            Submitted: {new Date(item.created_at).toLocaleDateString()}
-          </Text>
-        </View>
-
-        {/* Action Buttons */}
-        <View style={styles.actionButtons}>
-          <SimplePressable
-            style={[
-              styles.actionButton,
-              { backgroundColor: theme.colors.success },
-            ]}
-            onPress={() => handleApprove(item)}
-            disabled={isProcessing}
-          >
-            <Ionicons
-              name="checkmark-circle"
-              size={20}
-              color={theme.colors.textInverse}
-            />
-            <Text
+          {/* Action Buttons */}
+          <View style={styles.actionButtons}>
+            <SimplePressable
               style={[
-                styles.actionButtonText,
-                { color: theme.colors.textInverse },
+                styles.actionButton,
+                { backgroundColor: theme.colors.success },
               ]}
+              onPress={() => handleApprove(item)}
+              disabled={isProcessing}
             >
-              Approve
-            </Text>
-          </SimplePressable>
+              <Ionicons
+                name="checkmark-circle"
+                size={20}
+                color={theme.colors.textInverse}
+              />
+              <Text
+                style={[
+                  styles.actionButtonText,
+                  { color: theme.colors.textInverse },
+                ]}
+              >
+                Approve
+              </Text>
+            </SimplePressable>
 
-          <SimplePressable
-            style={[
-              styles.actionButton,
-              { backgroundColor: theme.colors.error },
-            ]}
-            onPress={() => handleRejectClick(item)}
-            disabled={isProcessing}
-          >
-            <Ionicons
-              name="close-circle"
-              size={20}
-              color={theme.colors.textInverse}
-            />
-            <Text
+            <SimplePressable
               style={[
-                styles.actionButtonText,
-                { color: theme.colors.textInverse },
+                styles.actionButton,
+                { backgroundColor: theme.colors.error },
               ]}
+              onPress={() => handleRejectClick(item)}
+              disabled={isProcessing}
             >
-              Reject
-            </Text>
-          </SimplePressable>
+              <Ionicons
+                name="close-circle"
+                size={20}
+                color={theme.colors.textInverse}
+              />
+              <Text
+                style={[
+                  styles.actionButtonText,
+                  { color: theme.colors.textInverse },
+                ]}
+              >
+                Reject
+              </Text>
+            </SimplePressable>
+          </View>
         </View>
-      </View>
       </View>
     </AnimatedCard>
   );
@@ -366,9 +374,7 @@ export default function PendingSubmissionsScreen() {
         style={[styles.container, { backgroundColor: theme.colors.background }]}
         edges={["top"]}
       >
-        <View
-          style={styles.headerShadowWrap}
-        >
+        <View style={styles.headerShadowWrap}>
           <PageHeader
             title="Pending Submissions"
             align="center"

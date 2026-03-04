@@ -14,14 +14,9 @@ import { MenuItem } from "@/services/menuService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
-import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import React, { memo, useCallback } from "react";
-import {
-  ActivityIndicator,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 
 // ============================================================================
 // Types
@@ -108,8 +103,15 @@ const MenuRecommendationCard = memo(function MenuRecommendationCard({
             {itemName}
           </Text>
           {item.is_popular && (
-            <Animated.View entering={FadeIn.delay(80).duration(220)} style={styles.popularBadge}>
-              <Ionicons name="flame" size={10} color={theme.colors.textInverse} />
+            <Animated.View
+              entering={FadeIn.delay(80).duration(220)}
+              style={styles.popularBadge}
+            >
+              <Ionicons
+                name="flame"
+                size={10}
+                color={theme.colors.textInverse}
+              />
               <Text
                 style={[
                   styles.popularText,
@@ -130,7 +132,10 @@ const MenuRecommendationCard = memo(function MenuRecommendationCard({
               color={theme.colors.primary}
             />
             <Text
-              style={[styles.metaRowPrimaryText, { color: theme.colors.primary }]}
+              style={[
+                styles.metaRowPrimaryText,
+                { color: theme.colors.primary },
+              ]}
               numberOfLines={1}
             >
               {spotName}
@@ -154,14 +159,27 @@ const MenuRecommendationCard = memo(function MenuRecommendationCard({
           </View>
         </View>
 
-        <View style={[styles.priceContainer, { borderTopColor: theme.colors.border }]}>
+        <View
+          style={[
+            styles.priceContainer,
+            { borderTopColor: theme.colors.border },
+          ]}
+        >
           <View style={styles.priceLabelRow}>
-            <Ionicons name="pricetag-outline" size={14} color={theme.colors.primary} />
-            <Text style={[styles.priceLabel, { color: theme.colors.textSecondary }]}>
+            <Ionicons
+              name="pricetag-outline"
+              size={14}
+              color={theme.colors.primary}
+            />
+            <Text
+              style={[styles.priceLabel, { color: theme.colors.textSecondary }]}
+            >
               Price
             </Text>
           </View>
-          <Text style={[styles.price, { color: theme.colors.primary }]}>{priceLabel}</Text>
+          <Text style={[styles.price, { color: theme.colors.primary }]}>
+            {priceLabel}
+          </Text>
         </View>
       </SimplePressable>
     </Animated.View>
@@ -177,7 +195,10 @@ interface SeeAllCardProps {
   count: number;
 }
 
-const SeeAllCard = memo(function SeeAllCard({ onPress, count }: SeeAllCardProps) {
+const SeeAllCard = memo(function SeeAllCard({
+  onPress,
+  count,
+}: SeeAllCardProps) {
   const { theme } = useTheme();
 
   return (
@@ -187,7 +208,12 @@ const SeeAllCard = memo(function SeeAllCard({ onPress, count }: SeeAllCardProps)
       accessibilityRole="button"
       accessibilityLabel={`See more ${count} items`}
     >
-      <View style={[styles.seeAllIconCircle, { backgroundColor: theme.colors.primary + "15" }]}>
+      <View
+        style={[
+          styles.seeAllIconCircle,
+          { backgroundColor: theme.colors.primary + "15" },
+        ]}
+      >
         <Ionicons name="arrow-forward" size={24} color={theme.colors.primary} />
       </View>
       <Text style={[styles.seeAllText, { color: theme.colors.text }]}>
@@ -226,15 +252,19 @@ function MenuRecommendationComponent({
   // Scroll to start when collapsing
   React.useEffect(() => {
     if (prevIsExpanded.current && !isExpanded) {
-        // Collapsing - instant scroll to avoid layout glitches
-        flashListRef.current?.scrollToOffset({ offset: 0, animated: false });
+      // Collapsing - instant scroll to avoid layout glitches
+      flashListRef.current?.scrollToOffset({ offset: 0, animated: false });
     }
     prevIsExpanded.current = isExpanded;
   }, [isExpanded]);
 
   const renderItem = useCallback(
     ({ item, index }: { item: MenuRecommendation; index: number }) => (
-      <MenuRecommendationCard recommendation={item} onPress={onItemPress} cardIndex={index} />
+      <MenuRecommendationCard
+        recommendation={item}
+        onPress={onItemPress}
+        cardIndex={index}
+      />
     ),
     [onItemPress],
   );
@@ -254,8 +284,10 @@ function MenuRecommendationComponent({
   const hasMore = section.recommendations.length > INITIAL_LIMIT;
 
   // Decide what data to show: expandedData if expanded, otherwise initial section data (limited)
-  const dataToShow = isExpanded 
-    ? (expandedData && expandedData.length > 0 ? expandedData : section.recommendations) 
+  const dataToShow = isExpanded
+    ? expandedData && expandedData.length > 0
+      ? expandedData
+      : section.recommendations
     : section.recommendations.slice(0, INITIAL_LIMIT);
 
   return (
@@ -303,27 +335,49 @@ function MenuRecommendationComponent({
           <>
             {/* Loading Indicator if expanding */}
             {isExpanded && isLoadingExpanded && (
-                <View style={[styles.loadingCard, { backgroundColor: theme.colors.surface }]}>
-                    <ActivityIndicator size="small" color={theme.colors.primary} />
-                </View>
+              <View
+                style={[
+                  styles.loadingCard,
+                  { backgroundColor: theme.colors.surface },
+                ]}
+              >
+                <ActivityIndicator size="small" color={theme.colors.primary} />
+              </View>
             )}
 
             {/* See All Card (if collapsed) */}
             {!isExpanded && hasMore && onToggleExpand && (
-              <SeeAllCard onPress={handleToggle} count={section.recommendations.length} />
+              <SeeAllCard
+                onPress={handleToggle}
+                count={section.recommendations.length}
+              />
             )}
 
-             {/* Show Less Card (if expanded and done loading) */}
+            {/* Show Less Card (if expanded and done loading) */}
             {isExpanded && !isLoadingExpanded && onToggleExpand && (
-                <SimplePressable
-                    style={[styles.seeAllCard, { backgroundColor: theme.colors.surface }]}
-                    onPress={handleToggle}
+              <SimplePressable
+                style={[
+                  styles.seeAllCard,
+                  { backgroundColor: theme.colors.surface },
+                ]}
+                onPress={handleToggle}
+              >
+                <View
+                  style={[
+                    styles.seeAllIconCircle,
+                    { backgroundColor: theme.colors.surfaceVariant },
+                  ]}
                 >
-                    <View style={[styles.seeAllIconCircle, { backgroundColor: theme.colors.surfaceVariant }]}>
-                        <Ionicons name="chevron-back" size={24} color={theme.colors.textSecondary} />
-                    </View>
-                    <Text style={[styles.seeAllText, { color: theme.colors.text }]}>Show Less</Text>
-                </SimplePressable>
+                  <Ionicons
+                    name="chevron-back"
+                    size={24}
+                    color={theme.colors.textSecondary}
+                  />
+                </View>
+                <Text style={[styles.seeAllText, { color: theme.colors.text }]}>
+                  Show Less
+                </Text>
+              </SimplePressable>
             )}
             <View style={{ width: 40 }} />
           </>

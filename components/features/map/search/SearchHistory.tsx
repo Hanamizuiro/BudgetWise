@@ -1,10 +1,10 @@
+import EmptyState from "@/components/common/EmptyState";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
-import React from "react";
 import { FlashList } from "@shopify/flash-list";
+import React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
-import EmptyState from "@/components/common/EmptyState";
 
 interface SearchHistoryProps {
   history: string[];
@@ -21,13 +21,16 @@ export default function SearchHistory({
 }: SearchHistoryProps) {
   const { theme } = useTheme();
 
-  const renderHistoryItem = ({ item, index }: { item: string; index: number }) => (
+  const renderHistoryItem = ({
+    item,
+    index,
+  }: {
+    item: string;
+    index: number;
+  }) => (
     <SimplePressable
       key={`${item}-${index}`}
-      style={[
-        styles.item,
-        { borderBottomColor: theme.colors.border },
-      ]}
+      style={[styles.item, { borderBottomColor: theme.colors.border }]}
       onPress={() => onItemPress(item)}
     >
       <View style={styles.left}>
@@ -45,11 +48,7 @@ export default function SearchHistory({
         }}
         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
       >
-        <Ionicons
-          name="close"
-          size={18}
-          color={theme.colors.textSecondary}
-        />
+        <Ionicons name="close" size={18} color={theme.colors.textSecondary} />
       </SimplePressable>
     </SimplePressable>
   );

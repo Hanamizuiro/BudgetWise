@@ -1,7 +1,7 @@
 import EmptyState from "@/components/common/EmptyState";
 import { AdminListSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
-import { AnimatedCard } from "@/components/ui/motion";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { AnimatedCard } from "@/components/ui/motion";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { DesignTokens } from "@/constants/designTokens";
@@ -41,7 +41,7 @@ export default function ManageAdminsScreen() {
   const router = useRouter();
   const { showAlert, AlertComponent } = useCustomAlert();
   const insets = useSafeAreaInsets();
-  
+
   const adminUsersRealtimeVersion =
     useRealtimeTableVersion("users_profiles") +
     useRealtimeTableVersion("admin_users");
@@ -374,7 +374,9 @@ export default function ManageAdminsScreen() {
 
   if (isLoading) {
     return (
-      <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+      <View
+        style={[styles.container, { backgroundColor: theme.colors.background }]}
+      >
         <AdminListSkeleton />
       </View>
     );
@@ -574,207 +576,210 @@ export default function ManageAdminsScreen() {
 
 const createStyles = (theme: { colors: Record<string, string> }) =>
   StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  loadingText: {
-    marginTop: DesignTokens.spacing.base,
-    fontSize: DesignTokens.typography.fontSize.base,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-  },
-  backButton: {
-    padding: 8,
-  },
-  headerContent: {
-    flex: 1,
-    alignItems: "center",
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: "bold",
-  },
-  searchContainer: {
-    padding: DesignTokens.spacing.base,
-  },
-  searchBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: DesignTokens.spacing.base,
-    paddingVertical: DesignTokens.spacing.md,
-    borderRadius: DesignTokens.radius.md,
-    borderWidth: 1,
-    gap: DesignTokens.spacing.md,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: DesignTokens.typography.fontSize.base,
-  },
-  listContent: {
-    padding: DesignTokens.spacing.base,
-    paddingTop: 0,
-  },
-  userCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    padding: DesignTokens.spacing.base,
-    borderRadius: DesignTokens.radius.md,
-    marginBottom: DesignTokens.spacing.md,
-    minHeight: DesignTokens.density.comfyCardMinHeight,
-  },
-  userInfo: {
-    flexDirection: "row",
-    alignItems: "center",
-    flex: 1,
-  },
-  avatarContainer: {
-    marginRight: DesignTokens.spacing.md,
-  },
-  avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  userDetails: {
-    flex: 1,
-  },
-  userName: { fontSize: DesignTokens.typography.fontSize.base, fontWeight: "600" },
-  userEmail: {
-    fontSize: DesignTokens.typography.fontSize.sm,
-    marginTop: 2,
-  },
-  roleContainer: {
-    flexDirection: "row",
-    marginTop: DesignTokens.spacing.xs + 2,
-  },
-  roleBadge: {
-    paddingHorizontal: DesignTokens.spacing.sm,
-    paddingVertical: DesignTokens.spacing.xs,
-    borderRadius: DesignTokens.radius.xs + 2,
-  },
-  roleText: {
-    fontSize: DesignTokens.typography.fontSize.xs,
-    fontWeight: "bold",
-  },
-  actions: {
-    flexDirection: "row",
-    gap: DesignTokens.spacing.sm,
-  },
-  actionButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  promoteButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: DesignTokens.spacing.md,
-    paddingVertical: DesignTokens.spacing.sm,
-    borderRadius: DesignTokens.radius.sm,
-    gap: DesignTokens.spacing.xs + 2,
-  },
-  promoteButtonText: {
-    fontSize: DesignTokens.typography.fontSize.sm,
-    fontWeight: "600",
-  },
-  emptyContainer: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: DesignTokens.spacing["4xl"],
-  },
-  emptyText: {
-    fontSize: DesignTokens.typography.fontSize.base,
-    marginTop: DesignTokens.spacing.base,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    justifyContent: "center",
-    alignItems: "center",
-    padding: DesignTokens.spacing.lg,
-  },
-  modalContent: {
-    width: "100%",
-    maxWidth: 400,
-    borderRadius: DesignTokens.radius.lg,
-    padding: DesignTokens.spacing.xl,
-  },
-  modalTitle: {
-    fontSize: DesignTokens.typography.fontSize.xl,
-    fontWeight: "bold",
-    textAlign: "center",
-  },
-  modalSubtitle: {
-    fontSize: DesignTokens.typography.fontSize.sm,
-    textAlign: "center",
-    marginTop: 4,
-    marginBottom: DesignTokens.spacing.xl,
-  },
-  roleOptions: {
-    gap: DesignTokens.spacing.md,
-  },
-  roleOption: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    padding: DesignTokens.spacing.base,
-    borderRadius: DesignTokens.radius.md,
-    borderWidth: 2,
-  },
-  roleOptionContent: {
-    flexDirection: "row",
-    alignItems: "center",
-    flex: 1,
-    gap: DesignTokens.spacing.md,
-  },
-  roleOptionText: {
-    flex: 1,
-  },
-  roleOptionTitle: {
-    fontSize: DesignTokens.typography.fontSize.base,
-    fontWeight: "600",
-  },
-  roleOptionDescription: {
-    fontSize: DesignTokens.typography.fontSize.xs,
-    marginTop: 2,
-  },
-  modalActions: {
-    flexDirection: "row",
-    gap: DesignTokens.spacing.md,
-    marginTop: DesignTokens.spacing.xl,
-  },
-  modalButton: {
-    flex: 1,
-    paddingVertical: DesignTokens.spacing.md + 2,
-    borderRadius: DesignTokens.radius.md - 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  cancelButton: {},
-  cancelButtonText: {
-    fontSize: DesignTokens.typography.fontSize.base,
-    fontWeight: "600",
-  },
-  confirmButton: {
-    minHeight: 48,
-  },
-  confirmButtonText: {
-    fontSize: DesignTokens.typography.fontSize.base,
-    fontWeight: "600",
-  },
-});
+    container: {
+      flex: 1,
+    },
+    loadingContainer: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    loadingText: {
+      marginTop: DesignTokens.spacing.base,
+      fontSize: DesignTokens.typography.fontSize.base,
+    },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 20,
+      paddingBottom: 16,
+      borderBottomWidth: 1,
+    },
+    backButton: {
+      padding: 8,
+    },
+    headerContent: {
+      flex: 1,
+      alignItems: "center",
+    },
+    headerTitle: {
+      fontSize: 20,
+      fontWeight: "bold",
+    },
+    searchContainer: {
+      padding: DesignTokens.spacing.base,
+    },
+    searchBar: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: DesignTokens.spacing.base,
+      paddingVertical: DesignTokens.spacing.md,
+      borderRadius: DesignTokens.radius.md,
+      borderWidth: 1,
+      gap: DesignTokens.spacing.md,
+    },
+    searchInput: {
+      flex: 1,
+      fontSize: DesignTokens.typography.fontSize.base,
+    },
+    listContent: {
+      padding: DesignTokens.spacing.base,
+      paddingTop: 0,
+    },
+    userCard: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      padding: DesignTokens.spacing.base,
+      borderRadius: DesignTokens.radius.md,
+      marginBottom: DesignTokens.spacing.md,
+      minHeight: DesignTokens.density.comfyCardMinHeight,
+    },
+    userInfo: {
+      flexDirection: "row",
+      alignItems: "center",
+      flex: 1,
+    },
+    avatarContainer: {
+      marginRight: DesignTokens.spacing.md,
+    },
+    avatar: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    userDetails: {
+      flex: 1,
+    },
+    userName: {
+      fontSize: DesignTokens.typography.fontSize.base,
+      fontWeight: "600",
+    },
+    userEmail: {
+      fontSize: DesignTokens.typography.fontSize.sm,
+      marginTop: 2,
+    },
+    roleContainer: {
+      flexDirection: "row",
+      marginTop: DesignTokens.spacing.xs + 2,
+    },
+    roleBadge: {
+      paddingHorizontal: DesignTokens.spacing.sm,
+      paddingVertical: DesignTokens.spacing.xs,
+      borderRadius: DesignTokens.radius.xs + 2,
+    },
+    roleText: {
+      fontSize: DesignTokens.typography.fontSize.xs,
+      fontWeight: "bold",
+    },
+    actions: {
+      flexDirection: "row",
+      gap: DesignTokens.spacing.sm,
+    },
+    actionButton: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    promoteButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: DesignTokens.spacing.md,
+      paddingVertical: DesignTokens.spacing.sm,
+      borderRadius: DesignTokens.radius.sm,
+      gap: DesignTokens.spacing.xs + 2,
+    },
+    promoteButtonText: {
+      fontSize: DesignTokens.typography.fontSize.sm,
+      fontWeight: "600",
+    },
+    emptyContainer: {
+      alignItems: "center",
+      justifyContent: "center",
+      paddingVertical: DesignTokens.spacing["4xl"],
+    },
+    emptyText: {
+      fontSize: DesignTokens.typography.fontSize.base,
+      marginTop: DesignTokens.spacing.base,
+    },
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.5)",
+      justifyContent: "center",
+      alignItems: "center",
+      padding: DesignTokens.spacing.lg,
+    },
+    modalContent: {
+      width: "100%",
+      maxWidth: 400,
+      borderRadius: DesignTokens.radius.lg,
+      padding: DesignTokens.spacing.xl,
+    },
+    modalTitle: {
+      fontSize: DesignTokens.typography.fontSize.xl,
+      fontWeight: "bold",
+      textAlign: "center",
+    },
+    modalSubtitle: {
+      fontSize: DesignTokens.typography.fontSize.sm,
+      textAlign: "center",
+      marginTop: 4,
+      marginBottom: DesignTokens.spacing.xl,
+    },
+    roleOptions: {
+      gap: DesignTokens.spacing.md,
+    },
+    roleOption: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      padding: DesignTokens.spacing.base,
+      borderRadius: DesignTokens.radius.md,
+      borderWidth: 2,
+    },
+    roleOptionContent: {
+      flexDirection: "row",
+      alignItems: "center",
+      flex: 1,
+      gap: DesignTokens.spacing.md,
+    },
+    roleOptionText: {
+      flex: 1,
+    },
+    roleOptionTitle: {
+      fontSize: DesignTokens.typography.fontSize.base,
+      fontWeight: "600",
+    },
+    roleOptionDescription: {
+      fontSize: DesignTokens.typography.fontSize.xs,
+      marginTop: 2,
+    },
+    modalActions: {
+      flexDirection: "row",
+      gap: DesignTokens.spacing.md,
+      marginTop: DesignTokens.spacing.xl,
+    },
+    modalButton: {
+      flex: 1,
+      paddingVertical: DesignTokens.spacing.md + 2,
+      borderRadius: DesignTokens.radius.md - 2,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    cancelButton: {},
+    cancelButtonText: {
+      fontSize: DesignTokens.typography.fontSize.base,
+      fontWeight: "600",
+    },
+    confirmButton: {
+      minHeight: 48,
+    },
+    confirmButtonText: {
+      fontSize: DesignTokens.typography.fontSize.base,
+      fontWeight: "600",
+    },
+  });

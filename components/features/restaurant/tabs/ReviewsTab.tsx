@@ -1,26 +1,24 @@
 import EmptyState from "@/components/common/EmptyState";
-import { ReviewsTabSkeleton } from "@/components/features/restaurant/tabs/TabSkeletons";
 import OptimizedImage from "@/components/common/OptimizedImage";
 import ReportModal from "@/components/common/ReportModal";
+import { ReviewsTabSkeleton } from "@/components/features/restaurant/tabs/TabSkeletons";
 import ReviewSortSelector from "@/components/features/reviews/ReviewSortSelector";
 import ReviewVoteButtons from "@/components/features/reviews/ReviewVoteButtons";
-import { AnimatedCard } from "@/components/ui/motion";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { AnimatedCard } from "@/components/ui/motion";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
+import { type RealtimePayload } from "@/services/realtimeSync";
 import {
-    type RealtimePayload,
-} from "@/services/realtimeSync";
-import {
-    deleteReview,
-    getRestaurantReviewsSorted,
-    ReviewSortOption,
-    ReviewWithProfile,
+  deleteReview,
+  getRestaurantReviewsSorted,
+  ReviewSortOption,
+  ReviewWithProfile,
 } from "@/services/reviewsService";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { useNetworkCompat as useNetwork } from "@/stores/networkStore";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
@@ -28,11 +26,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 
 interface ReviewsTabProps {
@@ -69,11 +67,7 @@ export default function ReviewsTab({
       subtleSurface: theme.colors.surfaceVariant,
       photoPlaceholder: theme.colors.surfaceVariant,
     }),
-    [
-      theme.colors.surface,
-      theme.colors.surfaceVariant,
-      theme.colors.border,
-    ],
+    [theme.colors.surface, theme.colors.surfaceVariant, theme.colors.border],
   );
 
   const fetchReviews = useCallback(async () => {
@@ -125,9 +119,10 @@ export default function ReviewsTab({
 
   const shouldRefreshReviews = useCallback(
     (payload: RealtimePayload) => {
-      const reviewData = (payload.new || payload.old) as
-        | { dining_spot_id?: string | null; campus_service_id?: string | null }
-        | null;
+      const reviewData = (payload.new || payload.old) as {
+        dining_spot_id?: string | null;
+        campus_service_id?: string | null;
+      } | null;
       return !!(
         reviewData &&
         (reviewData.dining_spot_id === restaurantId ||
@@ -149,45 +144,48 @@ export default function ReviewsTab({
     },
   });
 
-  const handleDeleteReview = useCallback(async (reviewId: string) => {
-    haptics.warning();
-    showAlert({
-      title: "Delete Your Review?",
-      message:
-        "This will permanently remove your review and rating. This action cannot be undone.",
-      buttons: [
-        { text: "Keep", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              const result = await deleteReview(reviewId);
-              if (!result.success) {
-                throw new Error(result.error || "Delete failed");
+  const handleDeleteReview = useCallback(
+    async (reviewId: string) => {
+      haptics.warning();
+      showAlert({
+        title: "Delete Your Review?",
+        message:
+          "This will permanently remove your review and rating. This action cannot be undone.",
+        buttons: [
+          { text: "Keep", style: "cancel" },
+          {
+            text: "Delete",
+            style: "destructive",
+            onPress: async () => {
+              try {
+                const result = await deleteReview(reviewId);
+                if (!result.success) {
+                  throw new Error(result.error || "Delete failed");
+                }
+                haptics.success();
+                showAlert({
+                  title: "Review Deleted",
+                  message: "Your review has been removed.",
+                  buttons: [{ text: "OK" }],
+                });
+                fetchReviews();
+              } catch (error) {
+                logger.error("[ReviewsTab] Error deleting review:", error);
+                haptics.error();
+                showAlert({
+                  title: "Couldn't Delete Review",
+                  message:
+                    "Something went wrong. Please check your connection and try again.",
+                  buttons: [{ text: "OK" }],
+                });
               }
-              haptics.success();
-              showAlert({
-                title: "Review Deleted",
-                message: "Your review has been removed.",
-                buttons: [{ text: "OK" }],
-              });
-              fetchReviews();
-            } catch (error) {
-              logger.error("[ReviewsTab] Error deleting review:", error);
-              haptics.error();
-              showAlert({
-                title: "Couldn't Delete Review",
-                message:
-                  "Something went wrong. Please check your connection and try again.",
-                buttons: [{ text: "OK" }],
-              });
-            }
+            },
           },
-        },
-      ],
-    });
-  }, [showAlert, fetchReviews]);
+        ],
+      });
+    },
+    [showAlert, fetchReviews],
+  );
 
   const renderStars = useCallback((rating: number) => {
     return (
@@ -213,183 +211,189 @@ export default function ReviewsTab({
     });
   };
 
-  const renderReview = useCallback(({ item }: { item: ReviewWithProfile }) => {
-    const isUserReview = user?.id === item.user_id;
+  const renderReview = useCallback(
+    ({ item }: { item: ReviewWithProfile }) => {
+      const isUserReview = user?.id === item.user_id;
 
-    return (
-      <AnimatedCard
-        style={[
-          styles.reviewCard,
-          {
-            backgroundColor: palette.cardSurface,
-            borderColor: palette.cardBorder,
-          },
-        ]}
-      >
-        <View style={styles.reviewHeader}>
-          <View style={styles.userInfo}>
-            {item.user_avatar ? (
-              <OptimizedImage
-                source={item.user_avatar}
-                style={styles.avatar}
-                usage="avatar"
-                recyclingKey={`avatar-${item.id}`}
-                fallbackIcon="person"
-              />
-            ) : (
-              <View
-                style={[
-                  styles.avatar,
-                  styles.avatarPlaceholder,
-                  { backgroundColor: theme.colors.primary },
-                ]}
-              >
-                <Ionicons
-                  name="person"
-                  size={20}
-                  color={theme.colors.textInverse}
+      return (
+        <AnimatedCard
+          style={[
+            styles.reviewCard,
+            {
+              backgroundColor: palette.cardSurface,
+              borderColor: palette.cardBorder,
+            },
+          ]}
+        >
+          <View style={styles.reviewHeader}>
+            <View style={styles.userInfo}>
+              {item.user_avatar ? (
+                <OptimizedImage
+                  source={item.user_avatar}
+                  style={styles.avatar}
+                  usage="avatar"
+                  recyclingKey={`avatar-${item.id}`}
+                  fallbackIcon="person"
                 />
+              ) : (
+                <View
+                  style={[
+                    styles.avatar,
+                    styles.avatarPlaceholder,
+                    { backgroundColor: theme.colors.primary },
+                  ]}
+                >
+                  <Ionicons
+                    name="person"
+                    size={20}
+                    color={theme.colors.textInverse}
+                  />
+                </View>
+              )}
+              <View style={styles.userDetails}>
+                <Text style={[styles.userName, { color: theme.colors.text }]}>
+                  {item.user_name || "Anonymous"}
+                  {isUserReview && " (You)"}
+                </Text>
+                <Text
+                  style={[
+                    styles.reviewDate,
+                    { color: theme.colors.textSecondary },
+                  ]}
+                >
+                  {formatDate(item.created_at)}
+                </Text>
+              </View>
+            </View>
+
+            {isUserReview && (
+              <View style={styles.reviewActions}>
+                <SimplePressable
+                  onPress={() => onWriteReview(item)}
+                  style={[
+                    styles.actionIcon,
+                    {
+                      backgroundColor: palette.subtleSurface,
+                      borderColor: palette.cardBorder,
+                    },
+                  ]}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                  <Ionicons
+                    name="pencil-outline"
+                    size={20}
+                    color={theme.colors.primary}
+                  />
+                </SimplePressable>
+                <SimplePressable
+                  onPress={() => handleDeleteReview(item.id)}
+                  style={[
+                    styles.actionIcon,
+                    {
+                      backgroundColor: palette.subtleSurface,
+                      borderColor: palette.cardBorder,
+                    },
+                  ]}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                  <Ionicons name="trash-outline" size={20} color="#EF5350" />
+                </SimplePressable>
               </View>
             )}
-            <View style={styles.userDetails}>
-              <Text style={[styles.userName, { color: theme.colors.text }]}>
-                {item.user_name || "Anonymous"}
-                {isUserReview && " (You)"}
-              </Text>
+            {!isUserReview && (
+              <View style={styles.reviewActions}>
+                <SimplePressable
+                  onPress={() => setSelectedReviewForReport(item)}
+                  style={[
+                    styles.actionIcon,
+                    {
+                      backgroundColor: palette.subtleSurface,
+                      borderColor: palette.cardBorder,
+                    },
+                  ]}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                  <Ionicons
+                    name="flag-outline"
+                    size={18}
+                    color={theme.colors.textSecondary}
+                  />
+                </SimplePressable>
+              </View>
+            )}
+          </View>
+
+          <View style={styles.ratingRow}>
+            {renderStars(item.rating)}
+            {item.visit_date && (
               <Text
                 style={[
-                  styles.reviewDate,
+                  styles.visitDate,
                   { color: theme.colors.textSecondary },
                 ]}
               >
-                {formatDate(item.created_at)}
+                Visited: {formatDate(item.visit_date)}
               </Text>
-            </View>
+            )}
           </View>
 
-          {isUserReview && (
-            <View style={styles.reviewActions}>
-              <SimplePressable
-                onPress={() => onWriteReview(item)}
-                style={[
-                  styles.actionIcon,
-                  {
-                    backgroundColor: palette.subtleSurface,
-                    borderColor: palette.cardBorder,
-                  },
-                ]}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              >
-                <Ionicons
-                  name="pencil-outline"
-                  size={20}
-                  color={theme.colors.primary}
-                />
-              </SimplePressable>
-              <SimplePressable
-                onPress={() => handleDeleteReview(item.id)}
-                style={[
-                  styles.actionIcon,
-                  {
-                    backgroundColor: palette.subtleSurface,
-                    borderColor: palette.cardBorder,
-                  },
-                ]}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              >
-                <Ionicons name="trash-outline" size={20} color="#EF5350" />
-              </SimplePressable>
-            </View>
-          )}
-          {!isUserReview && (
-            <View style={styles.reviewActions}>
-              <SimplePressable
-                onPress={() => setSelectedReviewForReport(item)}
-                style={[
-                  styles.actionIcon,
-                  {
-                    backgroundColor: palette.subtleSurface,
-                    borderColor: palette.cardBorder,
-                  },
-                ]}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              >
-                <Ionicons
-                  name="flag-outline"
-                  size={18}
-                  color={theme.colors.textSecondary}
-                />
-              </SimplePressable>
-            </View>
-          )}
-        </View>
-
-        <View style={styles.ratingRow}>
-          {renderStars(item.rating)}
-          {item.visit_date && (
-            <Text
-              style={[styles.visitDate, { color: theme.colors.textSecondary }]}
-            >
-              Visited: {formatDate(item.visit_date)}
+          {item.title && (
+            <Text style={[styles.reviewTitle, { color: theme.colors.text }]}>
+              {item.title}
             </Text>
           )}
-        </View>
 
-        {item.title && (
-          <Text style={[styles.reviewTitle, { color: theme.colors.text }]}>
-            {item.title}
-          </Text>
-        )}
+          {item.comment && (
+            <Text
+              style={[
+                styles.reviewComment,
+                { color: theme.colors.textSecondary },
+              ]}
+            >
+              {item.comment}
+            </Text>
+          )}
 
-        {item.comment && (
-          <Text
-            style={[
-              styles.reviewComment,
-              { color: theme.colors.textSecondary },
-            ]}
-          >
-            {item.comment}
-          </Text>
-        )}
+          {/* Photo Gallery */}
+          {item.photo_urls && item.photo_urls.length > 0 && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.photoGallery}
+              contentContainerStyle={styles.photoGalleryContent}
+            >
+              {item.photo_urls.map((photoUrl, index) => (
+                <OptimizedImage
+                  key={index}
+                  source={photoUrl}
+                  style={[
+                    styles.reviewPhoto,
+                    { backgroundColor: palette.photoPlaceholder },
+                  ]}
+                  usage="thumbnail"
+                  contentFit="cover"
+                  recyclingKey={`review-photo-${item.id}-${index}`}
+                  fallbackIcon="image-outline"
+                />
+              ))}
+            </ScrollView>
+          )}
 
-        {/* Photo Gallery */}
-        {item.photo_urls && item.photo_urls.length > 0 && (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.photoGallery}
-            contentContainerStyle={styles.photoGalleryContent}
-          >
-            {item.photo_urls.map((photoUrl, index) => (
-              <OptimizedImage
-                key={index}
-                source={photoUrl}
-                style={[
-                  styles.reviewPhoto,
-                  { backgroundColor: palette.photoPlaceholder },
-                ]}
-                usage="thumbnail"
-                contentFit="cover"
-                recyclingKey={`review-photo-${item.id}-${index}`}
-                fallbackIcon="image-outline"
-              />
-            ))}
-          </ScrollView>
-        )}
-
-        {/* Vote Buttons - Not for own review */}
-        {!isUserReview && (
-          <ReviewVoteButtons
-            reviewId={item.id}
-            helpfulCount={item.helpful_count || 0}
-            unhelpfulCount={item.unhelpful_count || 0}
-            userVote={item.user_vote}
-            isOwnReview={isUserReview}
-          />
-        )}
-      </AnimatedCard>
-    );
-  }, [user, theme, palette, onWriteReview, handleDeleteReview, renderStars]);
+          {/* Vote Buttons - Not for own review */}
+          {!isUserReview && (
+            <ReviewVoteButtons
+              reviewId={item.id}
+              helpfulCount={item.helpful_count || 0}
+              unhelpfulCount={item.unhelpful_count || 0}
+              userVote={item.user_vote}
+              isOwnReview={isUserReview}
+            />
+          )}
+        </AnimatedCard>
+      );
+    },
+    [user, theme, palette, onWriteReview, handleDeleteReview, renderStars],
+  );
 
   const renderEmpty = () => (
     <EmptyState
@@ -416,7 +420,11 @@ export default function ReviewsTab({
           }
           void handleRefresh();
         },
-        icon: isOnline ? (user ? "create-outline" : "log-in-outline") : "refresh-outline",
+        icon: isOnline
+          ? user
+            ? "create-outline"
+            : "log-in-outline"
+          : "refresh-outline",
         variant: isOnline ? "primary" : "ghost",
       }}
       compact
@@ -432,7 +440,7 @@ export default function ReviewsTab({
             { backgroundColor: theme.colors.primary },
           ]}
           onPress={() => onWriteReview()}
-          >
+        >
           <Ionicons
             name="create-outline"
             size={20}
@@ -721,4 +729,3 @@ const styles = StyleSheet.create({
     maxWidth: 260,
   },
 });
-

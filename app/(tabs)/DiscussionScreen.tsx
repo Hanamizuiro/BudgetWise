@@ -1,18 +1,12 @@
 import OptimizedImage from "@/components/common/OptimizedImage";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
 import React, { useMemo, useState } from "react";
-import {
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-        View,
-} from "react-native";
+import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 interface DiscussionPost {
   id: string;
@@ -94,7 +88,7 @@ export default function DiscussionScreen() {
           borderColor: theme.colors.border,
         },
       ]}
-      >
+    >
       <View style={styles.postHeader}>
         <View style={styles.authorInfo}>
           {item.author.avatar ? (
@@ -255,7 +249,7 @@ export default function DiscussionScreen() {
                 },
               ]}
               onPress={() => setSelectedCategory(category)}
-              >
+            >
               <Text
                 style={[
                   styles.categoryChipText,
@@ -549,4 +543,3 @@ const createStyles = (
       lineHeight: 20,
     },
   });
-

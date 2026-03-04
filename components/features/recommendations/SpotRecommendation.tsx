@@ -17,13 +17,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { memo, useCallback, useMemo } from "react";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
-import {
-  ActivityIndicator,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
 
 // ============================================================================
 // Types
@@ -191,7 +186,10 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
       <SimplePressable
         style={[
           styles.card,
-          { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
+          {
+            backgroundColor: theme.colors.surface,
+            borderColor: theme.colors.border,
+          },
         ]}
         onPress={handlePress}
         accessibilityRole="button"
@@ -253,13 +251,13 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
           ) : null}
 
           {spot.average_rating && spot.average_rating > 0 ? (
-            <Animated.View entering={FadeIn.delay(100).duration(220)} style={styles.ratingBadge}>
+            <Animated.View
+              entering={FadeIn.delay(100).duration(220)}
+              style={styles.ratingBadge}
+            >
               <Ionicons name="star" size={10} color="#FFD700" />
               <Text
-                style={[
-                  styles.ratingText,
-                  { color: theme.colors.textInverse },
-                ]}
+                style={[styles.ratingText, { color: theme.colors.textInverse }]}
               >
                 {spot.average_rating.toFixed(1)}
               </Text>
@@ -279,12 +277,22 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
             <View
               style={[
                 styles.metaChip,
-                { backgroundColor: theme.colors.surfaceVariant, borderColor: theme.colors.border },
+                {
+                  backgroundColor: theme.colors.surfaceVariant,
+                  borderColor: theme.colors.border,
+                },
               ]}
             >
-              <Ionicons name="sparkles-outline" size={11} color={theme.colors.textSecondary} />
+              <Ionicons
+                name="sparkles-outline"
+                size={11}
+                color={theme.colors.textSecondary}
+              />
               <Text
-                style={[styles.metaChipText, { color: theme.colors.textSecondary }]}
+                style={[
+                  styles.metaChipText,
+                  { color: theme.colors.textSecondary },
+                ]}
                 numberOfLines={1}
               >
                 {displayReason}
@@ -292,14 +300,21 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
             </View>
           </View>
 
-          <View style={[styles.priceRow, { borderTopColor: theme.colors.border }]}>
+          <View
+            style={[styles.priceRow, { borderTopColor: theme.colors.border }]}
+          >
             <View style={styles.priceMeta}>
               <Ionicons
                 name="wallet-outline"
                 size={12}
                 color={theme.colors.primary}
               />
-              <Text style={[styles.priceLabel, { color: theme.colors.textSecondary }]}>
+              <Text
+                style={[
+                  styles.priceLabel,
+                  { color: theme.colors.textSecondary },
+                ]}
+              >
                 Price range
               </Text>
             </View>
@@ -322,7 +337,10 @@ interface SeeAllCardProps {
   count: number;
 }
 
-const SeeAllCard = memo(function SeeAllCard({ onPress, count }: SeeAllCardProps) {
+const SeeAllCard = memo(function SeeAllCard({
+  onPress,
+  count,
+}: SeeAllCardProps) {
   const { theme } = useTheme();
 
   return (
@@ -332,7 +350,12 @@ const SeeAllCard = memo(function SeeAllCard({ onPress, count }: SeeAllCardProps)
       accessibilityRole="button"
       accessibilityLabel={`See more ${count} spots`}
     >
-      <View style={[styles.seeAllIconCircle, { backgroundColor: theme.colors.primary + "15" }]}>
+      <View
+        style={[
+          styles.seeAllIconCircle,
+          { backgroundColor: theme.colors.primary + "15" },
+        ]}
+      >
         <Ionicons name="arrow-forward" size={24} color={theme.colors.primary} />
       </View>
       <Text style={[styles.seeAllText, { color: theme.colors.text }]}>
@@ -370,16 +393,20 @@ function SpotRecommendationComponent({
 
   // Scroll to start when collapsing
   React.useEffect(() => {
-     if (prevIsExpanded.current && !isExpanded) {
-         // Collapsing - instant scroll to avoid layout glitches
-         flashListRef.current?.scrollToOffset({ offset: 0, animated: false });
-     }
-     prevIsExpanded.current = isExpanded;
+    if (prevIsExpanded.current && !isExpanded) {
+      // Collapsing - instant scroll to avoid layout glitches
+      flashListRef.current?.scrollToOffset({ offset: 0, animated: false });
+    }
+    prevIsExpanded.current = isExpanded;
   }, [isExpanded]);
 
   const renderItem = useCallback(
     ({ item, index }: { item: SpotRecommendation; index: number }) => (
-      <SpotRecommendationCard recommendation={item} onPress={onSpotPress} cardIndex={index} />
+      <SpotRecommendationCard
+        recommendation={item}
+        onPress={onSpotPress}
+        cardIndex={index}
+      />
     ),
     [onSpotPress],
   );
@@ -399,8 +426,10 @@ function SpotRecommendationComponent({
   const hasMore = section.recommendations.length > INITIAL_LIMIT;
 
   // If collapsed, show max 6. If expanded, show everything (or expandedData)
-  const dataToShow = isExpanded 
-    ? (expandedData && expandedData.length > 0 ? expandedData : section.recommendations) 
+  const dataToShow = isExpanded
+    ? expandedData && expandedData.length > 0
+      ? expandedData
+      : section.recommendations
     : section.recommendations.slice(0, INITIAL_LIMIT);
 
   // Only show "See All" if NOT expanded AND we actually have more items than the limit
@@ -450,27 +479,49 @@ function SpotRecommendationComponent({
           <>
             {/* Loading Indicator if expanding */}
             {isExpanded && isLoadingExpanded && (
-                <View style={[styles.loadingCard, { backgroundColor: theme.colors.surface }]}>
-                    <ActivityIndicator size="small" color={theme.colors.primary} />
-                </View>
+              <View
+                style={[
+                  styles.loadingCard,
+                  { backgroundColor: theme.colors.surface },
+                ]}
+              >
+                <ActivityIndicator size="small" color={theme.colors.primary} />
+              </View>
             )}
 
             {/* See All Card (if collapsed) */}
             {!isExpanded && hasMore && onToggleExpand && (
-              <SeeAllCard onPress={handleToggle} count={section.recommendations.length} />
+              <SeeAllCard
+                onPress={handleToggle}
+                count={section.recommendations.length}
+              />
             )}
 
             {/* Show Less Card (if expanded and done loading) */}
             {isExpanded && !isLoadingExpanded && onToggleExpand && (
-                <SimplePressable
-                    style={[styles.seeAllCard, { backgroundColor: theme.colors.surface }]}
-                    onPress={handleToggle}
+              <SimplePressable
+                style={[
+                  styles.seeAllCard,
+                  { backgroundColor: theme.colors.surface },
+                ]}
+                onPress={handleToggle}
+              >
+                <View
+                  style={[
+                    styles.seeAllIconCircle,
+                    { backgroundColor: theme.colors.surfaceVariant },
+                  ]}
                 >
-                    <View style={[styles.seeAllIconCircle, { backgroundColor: theme.colors.surfaceVariant }]}>
-                        <Ionicons name="chevron-back" size={24} color={theme.colors.textSecondary} />
-                    </View>
-                    <Text style={[styles.seeAllText, { color: theme.colors.text }]}>Show Less</Text>
-                </SimplePressable>
+                  <Ionicons
+                    name="chevron-back"
+                    size={24}
+                    color={theme.colors.textSecondary}
+                  />
+                </View>
+                <Text style={[styles.seeAllText, { color: theme.colors.text }]}>
+                  Show Less
+                </Text>
+              </SimplePressable>
             )}
             <View style={{ width: 40 }} />
           </>

@@ -7,21 +7,15 @@
 
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import {
-    Recommendation,
-    RecommendationSection,
+  Recommendation,
+  RecommendationSection,
 } from "@/services/menuRecommendationsService";
 import { DiningSpot } from "@/services/restaurantService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
 import React, { memo, useCallback } from "react";
-import {
-    ActivityIndicator,
-    Image,
-    StyleSheet,
-    Text,
-    View
-} from "react-native";
+import { ActivityIndicator, Image, StyleSheet, Text, View } from "react-native";
 
 // ============================================================================
 // Types
@@ -68,18 +62,28 @@ const RecommendationCard = memo(function RecommendationCard({
         {spot.image_url ? (
           <Image source={{ uri: spot.image_url }} style={styles.image} />
         ) : (
-          <View style={[styles.image, { backgroundColor: theme.colors.surfaceVariant, alignItems: 'center', justifyContent: 'center' }]}>
-             <Ionicons name="restaurant" size={32} color={theme.colors.textSecondary} />
+          <View
+            style={[
+              styles.image,
+              {
+                backgroundColor: theme.colors.surfaceVariant,
+                alignItems: "center",
+                justifyContent: "center",
+              },
+            ]}
+          >
+            <Ionicons
+              name="restaurant"
+              size={32}
+              color={theme.colors.textSecondary}
+            />
           </View>
         )}
         {spot.average_rating > 0 && (
           <View style={styles.ratingBadge}>
             <Ionicons name="star" size={10} color="#FFD700" />
             <Text
-              style={[
-                styles.ratingText,
-                { color: theme.colors.textInverse },
-              ]}
+              style={[styles.ratingText, { color: theme.colors.textInverse }]}
             >
               {spot.average_rating.toFixed(1)}
             </Text>
@@ -87,16 +91,26 @@ const RecommendationCard = memo(function RecommendationCard({
         )}
       </View>
       <View style={styles.cardContent}>
-        <Text style={[styles.name, { color: theme.colors.text }]} numberOfLines={1}>
+        <Text
+          style={[styles.name, { color: theme.colors.text }]}
+          numberOfLines={1}
+        >
           {spot.name}
         </Text>
-        <Text style={[styles.reason, { color: theme.colors.textSecondary }]} numberOfLines={2}>
+        <Text
+          style={[styles.reason, { color: theme.colors.textSecondary }]}
+          numberOfLines={2}
+        >
           {reason || "Recommended for you"}
         </Text>
         <View style={styles.priceRow}>
-          <Ionicons name="location-outline" size={12} color={theme.colors.primary} />
+          <Ionicons
+            name="location-outline"
+            size={12}
+            color={theme.colors.primary}
+          />
           <Text style={[styles.price, { color: theme.colors.primary }]}>
-             {spot.food_category || "Dining Spot"}
+            {spot.food_category || "Dining Spot"}
           </Text>
         </View>
       </View>
@@ -113,7 +127,10 @@ interface SeeAllCardProps {
   count: number;
 }
 
-const SeeAllCard = memo(function SeeAllCard({ onPress, count }: SeeAllCardProps) {
+const SeeAllCard = memo(function SeeAllCard({
+  onPress,
+  count,
+}: SeeAllCardProps) {
   const { theme } = useTheme();
 
   return (
@@ -123,7 +140,12 @@ const SeeAllCard = memo(function SeeAllCard({ onPress, count }: SeeAllCardProps)
       accessibilityRole="button"
       accessibilityLabel={`See more ${count} spots`}
     >
-      <View style={[styles.seeAllIconCircle, { backgroundColor: theme.colors.primary + "15" }]}>
+      <View
+        style={[
+          styles.seeAllIconCircle,
+          { backgroundColor: theme.colors.primary + "15" },
+        ]}
+      >
         <Ionicons name="arrow-forward" size={24} color={theme.colors.primary} />
       </View>
       <Text style={[styles.seeAllText, { color: theme.colors.text }]}>
@@ -161,10 +183,10 @@ export default function RecommendationComponent({
 
   // Scroll to start when collapsing
   React.useEffect(() => {
-     if (prevIsExpanded.current && !isExpanded) {
-         flashListRef.current?.scrollToOffset({ offset: 0, animated: true });
-     }
-     prevIsExpanded.current = isExpanded;
+    if (prevIsExpanded.current && !isExpanded) {
+      flashListRef.current?.scrollToOffset({ offset: 0, animated: true });
+    }
+    prevIsExpanded.current = isExpanded;
   }, [isExpanded]);
 
   const renderItem = useCallback(
@@ -185,7 +207,10 @@ export default function RecommendationComponent({
   }
 
   // Decide what data to show: expandedData if expanded, otherwise initial section data
-  const dataToShow = (isExpanded && expandedData && expandedData.length > 0) ? expandedData : section.recommendations;
+  const dataToShow =
+    isExpanded && expandedData && expandedData.length > 0
+      ? expandedData
+      : section.recommendations;
   const hasMore = section.recommendations.length > 6;
   return (
     <View style={styles.section}>
@@ -225,37 +250,78 @@ export default function RecommendationComponent({
         estimatedItemSize={isExpanded ? 200 : 160}
         showsHorizontalScrollIndicator={false}
         showsVerticalScrollIndicator={isExpanded}
-        contentContainerStyle={isExpanded ? styles.gridContent : styles.scrollContent}
+        contentContainerStyle={
+          isExpanded ? styles.gridContent : styles.scrollContent
+        }
         decelerationRate="fast"
         snapToInterval={!isExpanded ? 160 : undefined}
-        ListHeaderComponent={!isExpanded ? <View style={{ width: 20 }} /> : null}
+        ListHeaderComponent={
+          !isExpanded ? <View style={{ width: 20 }} /> : null
+        }
         ListFooterComponent={
           <>
             {/* Loading Indicator if expanding */}
             {isExpanded && isLoadingExpanded && (
-                <View style={[styles.loadingCard, { backgroundColor: theme.colors.surface }]}>
-                    <ActivityIndicator size="small" color={theme.colors.primary} />
-                </View>
+              <View
+                style={[
+                  styles.loadingCard,
+                  { backgroundColor: theme.colors.surface },
+                ]}
+              >
+                <ActivityIndicator size="small" color={theme.colors.primary} />
+              </View>
             )}
 
             {/* See All Card (if collapsed) */}
             {!isExpanded && hasMore && onToggleExpand && (
-              <SeeAllCard onPress={handleToggle} count={section.recommendations.length} />
+              <SeeAllCard
+                onPress={handleToggle}
+                count={section.recommendations.length}
+              />
             )}
 
-             {/* Show Less Card (if expanded and done loading) */}
+            {/* Show Less Card (if expanded and done loading) */}
             {isExpanded && !isLoadingExpanded && onToggleExpand && (
-                <View style={styles.showLessContainer}>
-                  <SimplePressable
-                      style={[styles.showLessButton, { backgroundColor: theme.colors.surface }]}
-                      onPress={handleToggle}
+              <View style={styles.showLessContainer}>
+                <SimplePressable
+                  style={[
+                    styles.showLessButton,
+                    { backgroundColor: theme.colors.surface },
+                  ]}
+                  onPress={handleToggle}
+                >
+                  <View
+                    style={[
+                      styles.seeAllIconCircle,
+                      {
+                        backgroundColor: theme.colors.surfaceVariant,
+                        marginBottom: 0,
+                        width: 40,
+                        height: 40,
+                        borderRadius: 20,
+                      },
+                    ]}
                   >
-                      <View style={[styles.seeAllIconCircle, { backgroundColor: theme.colors.surfaceVariant, marginBottom: 0, width: 40, height: 40, borderRadius: 20 }]}>
-                          <Ionicons name="chevron-up" size={24} color={theme.colors.textSecondary} />
-                      </View>
-                      <Text style={[styles.seeAllText, { color: theme.colors.text, marginBottom: 0, marginLeft: 8 }]}>Show Less</Text>
-                  </SimplePressable>
-                </View>
+                    <Ionicons
+                      name="chevron-up"
+                      size={24}
+                      color={theme.colors.textSecondary}
+                    />
+                  </View>
+                  <Text
+                    style={[
+                      styles.seeAllText,
+                      {
+                        color: theme.colors.text,
+                        marginBottom: 0,
+                        marginLeft: 8,
+                      },
+                    ]}
+                  >
+                    Show Less
+                  </Text>
+                </SimplePressable>
+              </View>
             )}
             {!isExpanded && <View style={{ width: 40 }} />}
             {isExpanded && <View style={{ height: 40 }} />}
@@ -429,5 +495,5 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 16,
     borderRadius: 20,
-  }
+  },
 });
