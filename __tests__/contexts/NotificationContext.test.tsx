@@ -13,6 +13,10 @@ jest.mock("@/services/notificationService", () => ({
   clearBadgeCount: jest.fn(),
   getLastNotificationResponse: jest.fn().mockResolvedValue(null),
   getUnreadNotificationCount: jest.fn().mockResolvedValue(0),
+  getUserNotifications: jest.fn().mockResolvedValue([]),
+  getUserNotificationsSince: jest.fn().mockResolvedValue([]),
+  playInAppNotificationCue: jest.fn(),
+  refreshPushTokenIfNeeded: jest.fn().mockResolvedValue(null),
   registerForPushNotifications: jest.fn().mockResolvedValue(null),
   savePushToken: jest.fn().mockResolvedValue(true),
   setBadgeCount: jest.fn(),
@@ -77,7 +81,13 @@ describe("NotificationContext", () => {
       notificationService.getUnreadNotificationCount as jest.Mock
     ).mockResolvedValue(0);
     (
+      notificationService.getUserNotifications as jest.Mock
+    ).mockResolvedValue([]);
+    (
       notificationService.registerForPushNotifications as jest.Mock
+    ).mockResolvedValue(null);
+    (
+      notificationService.refreshPushTokenIfNeeded as jest.Mock
     ).mockResolvedValue(null);
   });
 
@@ -113,9 +123,22 @@ describe("NotificationContext", () => {
     });
 
     it("should update when refreshUnreadCount is called", async () => {
+      const mockNotifications = Array.from({ length: 5 }, (_, i) => ({
+        id: `notif-${i}`,
+        userId: mockUser.id,
+        restaurantId: "r1",
+        restaurantName: "Test",
+        notificationType: "price_change",
+        isRead: false,
+        readAt: null,
+        pushSent: true,
+        pushSentAt: null,
+        priority: "normal",
+        createdAt: new Date().toISOString(),
+      }));
       (
-        notificationService.getUnreadNotificationCount as jest.Mock
-      ).mockResolvedValue(5);
+        notificationService.getUserNotifications as jest.Mock
+      ).mockResolvedValue(mockNotifications);
 
       const { result } = renderHook(() => useNotifications(), { wrapper });
 
@@ -130,9 +153,22 @@ describe("NotificationContext", () => {
 
   describe("refreshUnreadCount", () => {
     it("should fetch unread count from service", async () => {
+      const mockNotifications = Array.from({ length: 3 }, (_, i) => ({
+        id: `notif-${i}`,
+        userId: mockUser.id,
+        restaurantId: "r1",
+        restaurantName: "Test",
+        notificationType: "price_change",
+        isRead: false,
+        readAt: null,
+        pushSent: true,
+        pushSentAt: null,
+        priority: "normal",
+        createdAt: new Date().toISOString(),
+      }));
       (
-        notificationService.getUnreadNotificationCount as jest.Mock
-      ).mockResolvedValue(3);
+        notificationService.getUserNotifications as jest.Mock
+      ).mockResolvedValue(mockNotifications);
 
       const { result } = renderHook(() => useNotifications(), { wrapper });
 
@@ -141,7 +177,7 @@ describe("NotificationContext", () => {
       });
 
       expect(
-        notificationService.getUnreadNotificationCount,
+        notificationService.getUserNotifications,
       ).toHaveBeenCalledWith(mockUser.id);
     });
 
@@ -159,7 +195,7 @@ describe("NotificationContext", () => {
 
       // Should not be called because user is null
       expect(
-        notificationService.getUnreadNotificationCount,
+        notificationService.getUserNotifications,
       ).not.toHaveBeenCalled();
 
       // Reset mock
@@ -171,7 +207,7 @@ describe("NotificationContext", () => {
 
     it("should handle errors gracefully", async () => {
       (
-        notificationService.getUnreadNotificationCount as jest.Mock
+        notificationService.getUserNotifications as jest.Mock
       ).mockRejectedValue(new Error("Network error"));
 
       const { result } = renderHook(() => useNotifications(), { wrapper });

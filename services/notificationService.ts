@@ -312,13 +312,92 @@ export async function registerForPushNotifications(): Promise<PushToken | null> 
   }
 }
 
+// ============================================================================
+// Token Refresh / Re-registration
+// ============================================================================
+
+const TOKEN_REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000; // 6 hours
+const TOKEN_LAST_REGISTERED_KEY = "@budgetwise_push_token_last_registered";
+const TOKEN_LAST_VALUE_KEY = "@budgetwise_push_token_last_value";
+
 /**
- * Save the push token to Supabase for the current user
+ * Re-register push token if enough time has elapsed since last registration,
+ * or if the device token has changed. Call this on app resume to ensure
+ * the token saved in the database is always current and active.
+ *
+ * Returns the push token if registration/save succeeded, null otherwise.
+ */
+export async function refreshPushTokenIfNeeded(
+  userId: string,
+): Promise<PushToken | null> {
+  try {
+    // Check when we last registered
+    const lastRegisteredStr = await AsyncStorage.getItem(TOKEN_LAST_REGISTERED_KEY);
+    const lastRegistered = lastRegisteredStr ? parseInt(lastRegisteredStr, 10) : 0;
+    const lastTokenValue = await AsyncStorage.getItem(TOKEN_LAST_VALUE_KEY);
+    const elapsed = Date.now() - lastRegistered;
+
+    // Get current device token to detect changes
+    const currentToken = await registerForPushNotifications();
+    if (!currentToken) {
+      return null;
+    }
+
+    // Only save if token changed OR enough time has elapsed
+    const tokenChanged = currentToken.token !== lastTokenValue;
+    const intervalElapsed = elapsed >= TOKEN_REFRESH_INTERVAL_MS;
+
+    if (!tokenChanged && !intervalElapsed) {
+      return currentToken; // Token is fresh, no need to re-save
+    }
+
+    if (tokenChanged) {
+      logger.log(
+        "[Notifications] Push token changed, re-registering...",
+        currentToken.token.substring(0, 20) + "...",
+      );
+    } else {
+      logger.log("[Notifications] Periodic push token refresh...");
+    }
+
+    const saved = await savePushToken(userId, currentToken);
+    if (saved) {
+      await AsyncStorage.setItem(TOKEN_LAST_REGISTERED_KEY, String(Date.now()));
+      await AsyncStorage.setItem(TOKEN_LAST_VALUE_KEY, currentToken.token);
+    }
+
+    return currentToken;
+  } catch (error) {
+    logger.warn("[Notifications] refreshPushTokenIfNeeded error:", error);
+    return null;
+  }
+}
+
+/**
+ * Save the push token to Supabase for the current user.
+ * Also deactivates any OTHER tokens for this user (stale devices)
+ * so push notifications aren't wasted on dead endpoints.
  */
 export async function savePushToken(
   userId: string,
   pushToken: PushToken,
 ): Promise<boolean> {
+  // If offline, queue the token save for later sync
+  if (!isOnline()) {
+    logger.log("[Notifications] Offline — queueing push token save for sync");
+    await syncQueue.enqueue(
+      "SAVE_PUSH_TOKEN",
+      { userId, token: pushToken.token, platform: pushToken.platform },
+      {
+        priority: 2,
+        maxRetries: 5,
+        dedupeKey: `push-token:${userId}`,
+        conflictPolicy: "latest-wins",
+      },
+    );
+    return true; // Queued successfully
+  }
+
   try {
     const { error: rpcError } = await supabase.rpc("upsert_push_token", {
       p_user_id: userId,
@@ -350,6 +429,20 @@ export async function savePushToken(
         );
         return false;
       }
+    }
+
+    // Deactivate any OTHER tokens for this user that aren't the current one.
+    // This prevents sending push to stale/dead device tokens.
+    try {
+      await supabase
+        .from("user_push_tokens")
+        .update({ is_active: false, updated_at: new Date().toISOString() })
+        .eq("user_id", userId)
+        .neq("push_token", pushToken.token)
+        .eq("is_active", true);
+    } catch (deactivateErr) {
+      // Non-critical — the edge function will deactivate them on DeviceNotRegistered
+      logger.warn("[Notifications] Failed to deactivate old tokens:", deactivateErr);
     }
 
     logger.log("[Notifications] Push token saved successfully");

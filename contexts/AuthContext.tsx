@@ -1,12 +1,12 @@
 import {
-    getCurrentSession,
-    getCurrentUser,
-    getUserProfile,
-    UserProfile,
+  getCurrentSession,
+  getCurrentUser,
+  getUserProfile,
+  UserProfile,
 } from "@/services/authService";
 import {
-    getNetworkStatus,
-    initializeNetworkMonitoring,
+  getNetworkStatus,
+  initializeNetworkMonitoring,
 } from "@/services/networkDetector";
 import { supabase } from "@/services/supabase";
 import { withTimeout } from "@/utils/async";
@@ -14,12 +14,12 @@ import { logger } from "@/utils/logger";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Session, User } from "@supabase/supabase-js";
 import React, {
-    createContext,
-    ReactNode,
-    useContext,
-    useEffect,
-    useRef,
-    useState,
+  createContext,
+  ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
 } from "react";
 import { AppState, AppStateStatus } from "react-native";
 
@@ -261,7 +261,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
           // Only clear state if we're confident the session is truly gone.
         } catch (error) {
           // Don't log the user out on errors — this could be a network blip
-          logger.error("[Auth] Error handling app state change (keeping session):", error);
+          logger.error(
+            "[Auth] Error handling app state change (keeping session):",
+            error,
+          );
         }
       } else if (nextAppState === "background") {
         // Stop auto refresh when app goes to background to save battery

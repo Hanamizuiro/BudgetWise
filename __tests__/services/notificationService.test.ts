@@ -7,10 +7,12 @@ import { Platform } from "react-native";
 
 // Mock dependencies before imports
 const mockFrom = jest.fn();
+const mockRpc = jest.fn();
 
 jest.mock("@/services/supabase", () => ({
   supabase: {
     from: (...args: unknown[]) => mockFrom(...args),
+    rpc: (...args: unknown[]) => mockRpc(...args),
   },
 }));
 
@@ -45,6 +47,11 @@ jest.mock("expo-notifications", () => ({
     DEFAULT: 3,
     HIGH: 4,
   },
+  AndroidNotificationVisibility: {
+    PUBLIC: 1,
+    PRIVATE: 0,
+    SECRET: -1,
+  },
 }));
 
 // Import after mocks
@@ -56,7 +63,7 @@ import {
 
 describe("Notification Service", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    jest.resetAllMocks();
     (Platform as any).OS = "ios";
 
     mockGetPermissionsAsync.mockResolvedValue({ status: "granted" });
@@ -65,6 +72,7 @@ describe("Notification Service", () => {
       data: "ExponentPushToken[test-token]",
     });
     mockSetNotificationChannelAsync.mockResolvedValue(undefined);
+    mockRpc.mockResolvedValue({ error: null });
   });
 
   describe("registerForPushNotifications", () => {
@@ -140,8 +148,40 @@ describe("Notification Service", () => {
 
   describe("savePushToken", () => {
     it("should save push token to database", async () => {
+      mockRpc.mockResolvedValueOnce({ error: null });
+      // After RPC success, deactivation step calls supabase.from().update().eq().neq().eq()
+      const mockEqFinal = jest.fn().mockResolvedValue({ error: null });
+      const mockNeq = jest.fn().mockReturnValue({ eq: mockEqFinal });
+      const mockEq = jest.fn().mockReturnValue({ neq: mockNeq });
+      const mockUpdate = jest.fn().mockReturnValue({ eq: mockEq });
+      mockFrom.mockReturnValueOnce({ update: mockUpdate });
+
+      const result = await savePushToken("user-123", {
+        token: "ExponentPushToken[test]",
+        platform: "ios",
+      });
+
+      expect(result).toBe(true);
+      expect(mockRpc).toHaveBeenCalledWith(
+        "upsert_push_token",
+        expect.objectContaining({
+          p_user_id: "user-123",
+          p_push_token: "ExponentPushToken[test]",
+          p_platform: "ios",
+        }),
+      );
+    });
+
+    it("should fall back to upsert when RPC fails", async () => {
+      mockRpc.mockResolvedValueOnce({ error: { message: "RPC not found" } });
       const mockUpsert = jest.fn().mockResolvedValue({ error: null });
       mockFrom.mockReturnValueOnce({ upsert: mockUpsert });
+      // Deactivation step after fallback success
+      const mockEqFinal = jest.fn().mockResolvedValue({ error: null });
+      const mockNeq = jest.fn().mockReturnValue({ eq: mockEqFinal });
+      const mockEq = jest.fn().mockReturnValue({ neq: mockNeq });
+      const mockUpdate = jest.fn().mockReturnValue({ eq: mockEq });
+      mockFrom.mockReturnValueOnce({ update: mockUpdate });
 
       const result = await savePushToken("user-123", {
         token: "ExponentPushToken[test]",
@@ -157,12 +197,13 @@ describe("Notification Service", () => {
           platform: "ios",
         }),
         expect.objectContaining({
-          onConflict: "user_id",
+          onConflict: "user_id,push_token",
         }),
       );
     });
 
     it("should return false on database error", async () => {
+      mockRpc.mockResolvedValueOnce({ error: { message: "RPC error" } });
       const mockUpsert = jest.fn().mockResolvedValue({
         error: { message: "Database error" },
       });
@@ -177,9 +218,7 @@ describe("Notification Service", () => {
     });
 
     it("should handle unexpected errors", async () => {
-      mockFrom.mockImplementationOnce(() => {
-        throw new Error("Unexpected error");
-      });
+      mockRpc.mockRejectedValueOnce(new Error("Unexpected error"));
 
       const result = await savePushToken("user-123", {
         token: "ExponentPushToken[test]",

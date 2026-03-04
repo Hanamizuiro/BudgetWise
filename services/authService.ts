@@ -457,7 +457,10 @@ export async function getCurrentSession(): Promise<Session | null> {
         errorMessage.includes("ETIMEDOUT");
 
       if (isTransient) {
-        logger.warn("[Auth] Transient error getting session (keeping local session):", errorMessage);
+        logger.warn(
+          "[Auth] Transient error getting session (keeping local session):",
+          errorMessage,
+        );
         // Return the session from data if available, even with error
         return data?.session ?? null;
       }
@@ -466,7 +469,10 @@ export async function getCurrentSession(): Promise<Session | null> {
       try {
         await supabase.auth.signOut({ scope: "local" });
       } catch (signOutErr) {
-        logger.warn("[Auth] Local signOut failed after session error:", signOutErr);
+        logger.warn(
+          "[Auth] Local signOut failed after session error:",
+          signOutErr,
+        );
       }
       return null;
     }
@@ -495,7 +501,9 @@ export async function getCurrentSession(): Promise<Session | null> {
       }
 
       // No refresh token at all — truly invalid
-      logger.warn("[Auth] Token refresh failed and no refresh_token, clearing session");
+      logger.warn(
+        "[Auth] Token refresh failed and no refresh_token, clearing session",
+      );
       await supabase.auth.signOut({ scope: "local" });
       return null;
     }
@@ -534,7 +542,9 @@ export async function getCurrentSession(): Promise<Session | null> {
 
     // For all other errors (timeouts, network), do NOT destroy the local session.
     // The user should stay logged in; auto-refresh will recover.
-    logger.warn("[Auth] Transient error in getCurrentSession, preserving local session");
+    logger.warn(
+      "[Auth] Transient error in getCurrentSession, preserving local session",
+    );
     return null;
   }
 }
@@ -591,8 +601,7 @@ async function refreshSessionWithRetry(
 
 function getSupabaseProjectRef(): string | null {
   try {
-    const rawUrl =
-      Constants.expoConfig?.extra?.EXPO_PUBLIC_SUPABASE_URL || "";
+    const rawUrl = Constants.expoConfig?.extra?.EXPO_PUBLIC_SUPABASE_URL || "";
     if (!rawUrl) return null;
     const hostname = new URL(rawUrl).hostname;
     const [projectRef] = hostname.split(".");
@@ -603,10 +612,7 @@ function getSupabaseProjectRef(): string | null {
 }
 
 function getAuthStorageKeys(): string[] {
-  const keys = new Set<string>([
-    "supabase.auth.token",
-    "supabase-auth-token",
-  ]);
+  const keys = new Set<string>(["supabase.auth.token", "supabase-auth-token"]);
 
   const projectRef = getSupabaseProjectRef();
   if (projectRef) {

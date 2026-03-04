@@ -17,6 +17,7 @@ import {
     getUserNotifications,
     getUserNotificationsSince,
     playInAppNotificationCue,
+    refreshPushTokenIfNeeded,
     registerForPushNotifications,
     savePushToken,
     setBadgeCount,
@@ -36,6 +37,7 @@ import React, {
     useRef,
     useState,
 } from "react";
+import { AppState, type AppStateStatus } from "react-native";
 import { useAuth } from "./AuthContext";
 
 // ============================================================================
@@ -700,6 +702,31 @@ export function NotificationProvider({
 
     setupNotifications();
   }, [user, session, refreshUnreadCount]);
+
+  // Re-register push token on app resume to keep it fresh
+  // Expo push tokens can change after app updates, OS updates, etc.
+  // If the token becomes stale, the edge function sends to a dead endpoint
+  // and the user never receives notifications.
+  useEffect(() => {
+    if (!user || !session) return;
+
+    const handleAppStateForToken = async (nextAppState: AppStateStatus) => {
+      if (nextAppState === "active") {
+        try {
+          const refreshedToken = await refreshPushTokenIfNeeded(user.id);
+          if (refreshedToken) {
+            setPushSupported(true);
+            setNotificationsEnabled(true);
+          }
+        } catch (error) {
+          logger.warn("[NotificationContext] Token refresh on resume failed:", error);
+        }
+      }
+    };
+
+    const subscription = AppState.addEventListener("change", handleAppStateForToken);
+    return () => subscription.remove();
+  }, [user, session]);
 
   // Setup notification listeners
   useEffect(() => {
