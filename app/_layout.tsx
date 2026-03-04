@@ -25,6 +25,7 @@ import "react-native-reanimated";
 import ErrorBoundary from "@/components/common/ErrorBoundary";
 import LoadingScreen from "@/components/common/LoadingScreen";
 import OfflineBanner from "@/components/common/OfflineBanner";
+import OwnerOrderAlertGlobal from "@/components/features/owner/OwnerOrderAlertGlobal";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ToastProvider } from "@/components/ui/Toast";
 import { TIMING } from "@/constants/config";
@@ -417,6 +418,7 @@ function RootLayoutNav() {
     <NavigationThemeProvider value={getNavigationTheme(colorScheme === "dark")}>
       {AlertComponent}
       <OfflineBanner />
+      <OwnerOrderAlertGlobal />
       <Stack
         screenOptions={{
           headerShown: false,

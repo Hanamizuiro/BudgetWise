@@ -54,8 +54,8 @@ jest.mock("@/contexts/AuthContext", () => ({
 // Import after mocks
 import { useAuth } from "@/contexts/AuthContext";
 import {
-    NotificationProvider,
-    useNotifications,
+  NotificationProvider,
+  useNotifications,
 } from "@/contexts/NotificationContext";
 import * as notificationService from "@/services/notificationService";
 
@@ -80,9 +80,9 @@ describe("NotificationContext", () => {
     (
       notificationService.getUnreadNotificationCount as jest.Mock
     ).mockResolvedValue(0);
-    (
-      notificationService.getUserNotifications as jest.Mock
-    ).mockResolvedValue([]);
+    (notificationService.getUserNotifications as jest.Mock).mockResolvedValue(
+      [],
+    );
     (
       notificationService.registerForPushNotifications as jest.Mock
     ).mockResolvedValue(null);
@@ -136,9 +136,9 @@ describe("NotificationContext", () => {
         priority: "normal",
         createdAt: new Date().toISOString(),
       }));
-      (
-        notificationService.getUserNotifications as jest.Mock
-      ).mockResolvedValue(mockNotifications);
+      (notificationService.getUserNotifications as jest.Mock).mockResolvedValue(
+        mockNotifications,
+      );
 
       const { result } = renderHook(() => useNotifications(), { wrapper });
 
@@ -166,9 +166,9 @@ describe("NotificationContext", () => {
         priority: "normal",
         createdAt: new Date().toISOString(),
       }));
-      (
-        notificationService.getUserNotifications as jest.Mock
-      ).mockResolvedValue(mockNotifications);
+      (notificationService.getUserNotifications as jest.Mock).mockResolvedValue(
+        mockNotifications,
+      );
 
       const { result } = renderHook(() => useNotifications(), { wrapper });
 
@@ -176,9 +176,9 @@ describe("NotificationContext", () => {
         await result.current.refreshUnreadCount();
       });
 
-      expect(
-        notificationService.getUserNotifications,
-      ).toHaveBeenCalledWith(mockUser.id);
+      expect(notificationService.getUserNotifications).toHaveBeenCalledWith(
+        mockUser.id,
+      );
     });
 
     it("should not fetch when user is null", async () => {
@@ -194,9 +194,7 @@ describe("NotificationContext", () => {
       });
 
       // Should not be called because user is null
-      expect(
-        notificationService.getUserNotifications,
-      ).not.toHaveBeenCalled();
+      expect(notificationService.getUserNotifications).not.toHaveBeenCalled();
 
       // Reset mock
       (useAuth as jest.Mock).mockReturnValue({
@@ -206,9 +204,9 @@ describe("NotificationContext", () => {
     });
 
     it("should handle errors gracefully", async () => {
-      (
-        notificationService.getUserNotifications as jest.Mock
-      ).mockRejectedValue(new Error("Network error"));
+      (notificationService.getUserNotifications as jest.Mock).mockRejectedValue(
+        new Error("Network error"),
+      );
 
       const { result } = renderHook(() => useNotifications(), { wrapper });
 

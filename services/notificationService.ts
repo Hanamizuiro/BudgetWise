@@ -134,8 +134,11 @@ function resolveExpoProjectId(): string | null {
   const easProjectId =
     (Constants?.easConfig as { projectId?: string } | null | undefined)
       ?.projectId ||
-    (Constants?.expoConfig?.extra as { eas?: { projectId?: string } } | undefined)
-      ?.eas?.projectId;
+    (
+      Constants?.expoConfig?.extra as
+        | { eas?: { projectId?: string } }
+        | undefined
+    )?.eas?.projectId;
 
   if (typeof easProjectId === "string" && easProjectId.trim().length > 0) {
     return easProjectId.trim();
@@ -238,7 +241,9 @@ export async function registerForPushNotifications(): Promise<PushToken | null> 
     // Get the Expo push token
     const projectId = resolveExpoProjectId();
     if (!projectId) {
-      logger.warn("[Notifications] Missing Expo projectId; push token unavailable");
+      logger.warn(
+        "[Notifications] Missing Expo projectId; push token unavailable",
+      );
       return null;
     }
 
@@ -260,7 +265,8 @@ export async function registerForPushNotifications(): Promise<PushToken | null> 
         name: "Price Alerts",
         description: "Notifications when menu prices change",
         importance: Notifications.AndroidImportance.HIGH,
-        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+        lockscreenVisibility:
+          Notifications.AndroidNotificationVisibility.PUBLIC,
         vibrationPattern: [0, 250, 250, 250],
         lightColor: "#4CAF50",
         sound: "default",
@@ -270,7 +276,8 @@ export async function registerForPushNotifications(): Promise<PushToken | null> 
         name: "General",
         description: "General app notifications",
         importance: Notifications.AndroidImportance.HIGH,
-        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+        lockscreenVisibility:
+          Notifications.AndroidNotificationVisibility.PUBLIC,
         sound: "default",
       });
 
@@ -278,7 +285,8 @@ export async function registerForPushNotifications(): Promise<PushToken | null> 
         name: "Order Updates",
         description: "Critical updates for pickup orders",
         importance: Notifications.AndroidImportance.HIGH,
-        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+        lockscreenVisibility:
+          Notifications.AndroidNotificationVisibility.PUBLIC,
         vibrationPattern: [0, 300, 150, 300],
         sound: "default",
       });
@@ -287,7 +295,8 @@ export async function registerForPushNotifications(): Promise<PushToken | null> 
         name: "Low Priority",
         description: "Promotional and non-urgent notifications",
         importance: Notifications.AndroidImportance.DEFAULT,
-        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
+        lockscreenVisibility:
+          Notifications.AndroidNotificationVisibility.PRIVATE,
       });
     }
 
@@ -332,8 +341,12 @@ export async function refreshPushTokenIfNeeded(
 ): Promise<PushToken | null> {
   try {
     // Check when we last registered
-    const lastRegisteredStr = await AsyncStorage.getItem(TOKEN_LAST_REGISTERED_KEY);
-    const lastRegistered = lastRegisteredStr ? parseInt(lastRegisteredStr, 10) : 0;
+    const lastRegisteredStr = await AsyncStorage.getItem(
+      TOKEN_LAST_REGISTERED_KEY,
+    );
+    const lastRegistered = lastRegisteredStr
+      ? parseInt(lastRegisteredStr, 10)
+      : 0;
     const lastTokenValue = await AsyncStorage.getItem(TOKEN_LAST_VALUE_KEY);
     const elapsed = Date.now() - lastRegistered;
 
@@ -442,7 +455,10 @@ export async function savePushToken(
         .eq("is_active", true);
     } catch (deactivateErr) {
       // Non-critical — the edge function will deactivate them on DeviceNotRegistered
-      logger.warn("[Notifications] Failed to deactivate old tokens:", deactivateErr);
+      logger.warn(
+        "[Notifications] Failed to deactivate old tokens:",
+        deactivateErr,
+      );
     }
 
     logger.log("[Notifications] Push token saved successfully");
@@ -703,7 +719,9 @@ function parseNumericStatus(value: unknown): number | null {
   return null;
 }
 
-function extractNotificationFetchMessage(error: NotificationFetchError): string {
+function extractNotificationFetchMessage(
+  error: NotificationFetchError,
+): string {
   return (
     error.message ||
     error.details ||
@@ -712,7 +730,9 @@ function extractNotificationFetchMessage(error: NotificationFetchError): string 
   );
 }
 
-function isRetryableNotificationFetchError(error: NotificationFetchError): boolean {
+function isRetryableNotificationFetchError(
+  error: NotificationFetchError,
+): boolean {
   const code = parseNumericStatus(error.code);
   const status = parseNumericStatus(error.status);
   if (
@@ -738,7 +758,9 @@ function isRetryableNotificationFetchError(error: NotificationFetchError): boole
   );
 }
 
-function isNotificationsSchemaMissingError(error: NotificationFetchError): boolean {
+function isNotificationsSchemaMissingError(
+  error: NotificationFetchError,
+): boolean {
   const normalized = extractNotificationFetchMessage(error).toLowerCase();
   return (
     error.code === "PGRST205" ||
@@ -755,7 +777,10 @@ function isNotificationsSchemaMissingError(error: NotificationFetchError): boole
 async function fetchUserNotificationRows(
   userId: string,
   limit: number,
-): Promise<{ data: RawNotificationRow[] | null; error: NotificationFetchError | null }> {
+): Promise<{
+  data: RawNotificationRow[] | null;
+  error: NotificationFetchError | null;
+}> {
   const { data, error } = await supabase
     .from("user_notifications")
     .select(USER_NOTIFICATIONS_SELECT_FIELDS)
@@ -774,7 +799,10 @@ async function fetchUserNotificationRowsSince(
   sinceCreatedAt: string,
   page: number,
   pageSize: number,
-): Promise<{ data: RawNotificationRow[] | null; error: NotificationFetchError | null }> {
+): Promise<{
+  data: RawNotificationRow[] | null;
+  error: NotificationFetchError | null;
+}> {
   const start = page * pageSize;
   const end = start + pageSize - 1;
 
@@ -943,7 +971,9 @@ function passesPriorityPreference(
   return preferences.allowMediumPriority;
 }
 
-function normalizeNotificationRows(rows: RawNotificationRow[]): UserNotification[] {
+function normalizeNotificationRows(
+  rows: RawNotificationRow[],
+): UserNotification[] {
   return rows.map((n) => {
     const oldPrice =
       toFiniteNumberOrUndefined(n.old_price) ??
@@ -1111,7 +1141,10 @@ export async function getUserNotifications(
           fetchError,
         );
       } else {
-        logger.error("[Notifications] Failed to fetch notifications:", fetchError);
+        logger.error(
+          "[Notifications] Failed to fetch notifications:",
+          fetchError,
+        );
       }
       return await readCachedUserNotifications(userId);
     }
@@ -1153,9 +1186,7 @@ export async function getUserNotifications(
     }
 
     const digested = Array.from(dedupedMap.values()).sort((a, b) => {
-      return (
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      );
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
     await writeCachedUserNotifications(userId, digested);
     return digested;
@@ -1360,28 +1391,27 @@ export async function getUnreadNotificationCount(
   }
 }
 
-export async function logNotificationInteraction(params: {
-  userId: string;
-  notificationId?: string;
-  interactionType:
-    | "open"
-    | "dismiss"
-    | "mark_read"
-    | "mark_all_read"
-    | "action_click";
-  metadata?: Record<string, unknown>;
-}, options: { fromSync?: boolean } = {}): Promise<boolean> {
+export async function logNotificationInteraction(
+  params: {
+    userId: string;
+    notificationId?: string;
+    interactionType:
+      | "open"
+      | "dismiss"
+      | "mark_read"
+      | "mark_all_read"
+      | "action_click";
+    metadata?: Record<string, unknown>;
+  },
+  options: { fromSync?: boolean } = {},
+): Promise<boolean> {
   if (!options.fromSync && !isOnline()) {
-    await syncQueue.enqueue(
-      "LOG_NOTIFICATION_INTERACTION",
-      params,
-      {
-        priority: 1,
-        maxRetries: 4,
-        dedupeKey: `notification:interaction:${params.userId}:${params.interactionType}:${params.notificationId || "none"}:${Math.floor(Date.now() / 30000)}`,
-        conflictPolicy: "latest-wins",
-      },
-    );
+    await syncQueue.enqueue("LOG_NOTIFICATION_INTERACTION", params, {
+      priority: 1,
+      maxRetries: 4,
+      dedupeKey: `notification:interaction:${params.userId}:${params.interactionType}:${params.notificationId || "none"}:${Math.floor(Date.now() / 30000)}`,
+      conflictPolicy: "latest-wins",
+    });
     return true;
   }
 
@@ -1464,7 +1494,10 @@ export async function playInAppNotificationCue(
     });
     return true;
   } catch (error) {
-    logger.warn("[Notifications] Failed to play in-app notification cue:", error);
+    logger.warn(
+      "[Notifications] Failed to play in-app notification cue:",
+      error,
+    );
     return false;
   }
 }

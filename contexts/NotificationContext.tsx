@@ -9,33 +9,33 @@
  */
 
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
-import {
-    addNotificationReceivedListener,
-    addNotificationResponseListener,
-    clearBadgeCount,
-    getLastNotificationResponse,
-    getUserNotifications,
-    getUserNotificationsSince,
-    playInAppNotificationCue,
-    refreshPushTokenIfNeeded,
-    registerForPushNotifications,
-    savePushToken,
-    setBadgeCount,
-    type InAppNotificationCueType,
-    type UserNotification,
-} from "@/services/notificationService";
 import { claimLiveEventBatch } from "@/services/liveEventDedupe";
 import { subscribeToNetworkChanges } from "@/services/networkDetector";
+import {
+  addNotificationReceivedListener,
+  addNotificationResponseListener,
+  clearBadgeCount,
+  getLastNotificationResponse,
+  getUserNotifications,
+  getUserNotificationsSince,
+  playInAppNotificationCue,
+  refreshPushTokenIfNeeded,
+  registerForPushNotifications,
+  savePushToken,
+  setBadgeCount,
+  type InAppNotificationCueType,
+  type UserNotification,
+} from "@/services/notificationService";
 import { type RealtimePayload } from "@/services/realtimeSync";
 import { logger } from "@/utils/logger";
 import { useRouter } from "expo-router";
 import React, {
-    createContext,
-    useCallback,
-    useContext,
-    useEffect,
-    useRef,
-    useState,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
 } from "react";
 import { AppState, type AppStateStatus } from "react-native";
 import { useAuth } from "./AuthContext";
@@ -78,9 +78,7 @@ const mapRealtimeType = (
   return "new_restaurant";
 };
 
-const mapRealtimePriority = (
-  value: unknown,
-): UserNotification["priority"] => {
+const mapRealtimePriority = (value: unknown): UserNotification["priority"] => {
   if (
     value === "critical" ||
     value === "high" ||
@@ -146,9 +144,12 @@ export function NotificationProvider({
   const hasPendingCatchupRef = useRef(false);
 
   const extractOrderIdFromNotification = useCallback(
-    (notification: Pick<UserNotification, "notificationType" | "metadata" | "deepLink">):
-      | string
-      | null => {
+    (
+      notification: Pick<
+        UserNotification,
+        "notificationType" | "metadata" | "deepLink"
+      >,
+    ): string | null => {
       if (notification.notificationType !== "owner_new_order") return null;
 
       const metadata = notification.metadata;
@@ -243,7 +244,10 @@ export function NotificationProvider({
             : typeof payload.id === "string"
               ? payload.id
               : null;
-      if (notificationIdCandidate && notificationIdCandidate.trim().length > 0) {
+      if (
+        notificationIdCandidate &&
+        notificationIdCandidate.trim().length > 0
+      ) {
         keys.push(`notification-id:${notificationIdCandidate.trim()}`);
       }
 
@@ -296,7 +300,8 @@ export function NotificationProvider({
           claimNotificationEvent(notification);
         }
 
-        let latestCreatedAt: string | null = latestNotificationCreatedAtRef.current;
+        let latestCreatedAt: string | null =
+          latestNotificationCreatedAtRef.current;
         let latestEpoch = toEpochMs(latestCreatedAt);
         for (const notification of next) {
           const epoch = toEpochMs(notification.createdAt);
@@ -307,7 +312,9 @@ export function NotificationProvider({
         }
         latestNotificationCreatedAtRef.current = latestCreatedAt;
 
-        const count = next.filter((notification) => !notification.isRead).length;
+        const count = next.filter(
+          (notification) => !notification.isRead,
+        ).length;
         setUnreadCount(count);
         void setBadgeCount(count);
         return next;
@@ -318,7 +325,11 @@ export function NotificationProvider({
 
   const mapRealtimeNotification = useCallback(
     (row: Record<string, unknown> | null): UserNotification | null => {
-      if (!row || typeof row.id !== "string" || typeof row.user_id !== "string") {
+      if (
+        !row ||
+        typeof row.id !== "string" ||
+        typeof row.user_id !== "string"
+      ) {
         return null;
       }
       const metadata =
@@ -350,12 +361,13 @@ export function NotificationProvider({
               ? metadata.restaurantId
               : "",
         restaurantName:
-          typeof row.restaurant_name === "string" && row.restaurant_name.length > 0
+          typeof row.restaurant_name === "string" &&
+          row.restaurant_name.length > 0
             ? row.restaurant_name
             : typeof metadata?.restaurantName === "string" &&
                 metadata.restaurantName.length > 0
               ? metadata.restaurantName
-            : "Store Update",
+              : "Store Update",
         notificationType: mapRealtimeType(
           row.notification_type ?? row.type ?? metadata?.type,
         ),
@@ -370,7 +382,7 @@ export function NotificationProvider({
             ? row.menu_item_name
             : typeof metadata?.menuItemName === "string"
               ? metadata.menuItemName
-            : undefined,
+              : undefined,
         oldPrice:
           toNumber(row.old_price) ??
           toNumber(metadata?.oldPrice) ??
@@ -389,20 +401,17 @@ export function NotificationProvider({
             : metadataChangeType === "increase" ||
                 metadataChangeType === "decrease"
               ? metadataChangeType
-            : undefined,
+              : undefined,
         isRead: Boolean(row.is_read),
         readAt: typeof row.read_at === "string" ? row.read_at : null,
         pushSent: Boolean(row.push_sent),
         pushSentAt:
           typeof row.push_sent_at === "string" ? row.push_sent_at : null,
-        eventKey:
-          typeof row.event_key === "string" ? row.event_key : undefined,
+        eventKey: typeof row.event_key === "string" ? row.event_key : undefined,
         collapseKey:
           typeof row.collapse_key === "string" ? row.collapse_key : undefined,
-        deepLink:
-          typeof row.deep_link === "string" ? row.deep_link : undefined,
-        imageUrl:
-          typeof row.image_url === "string" ? row.image_url : undefined,
+        deepLink: typeof row.deep_link === "string" ? row.deep_link : undefined,
+        imageUrl: typeof row.image_url === "string" ? row.image_url : undefined,
         templateKey:
           typeof row.template_key === "string" ? row.template_key : undefined,
         templateParams:
@@ -439,7 +448,9 @@ export function NotificationProvider({
         applyNotificationsUpdate((prev) => {
           const deduped = prev.filter((item) => item.id !== notification.id);
           const merged = [notification, ...deduped];
-          merged.sort((a, b) => toEpochMs(b.createdAt) - toEpochMs(a.createdAt));
+          merged.sort(
+            (a, b) => toEpochMs(b.createdAt) - toEpochMs(a.createdAt),
+          );
           return merged;
         });
         return;
@@ -563,7 +574,10 @@ export function NotificationProvider({
         const data = await getUserNotifications(user.id);
         applyNotificationsUpdate(() => data);
       } catch (error) {
-        logger.error("[NotificationContext] Failed to get notifications:", error);
+        logger.error(
+          "[NotificationContext] Failed to get notifications:",
+          error,
+        );
       }
     } while (hasPendingUnreadRefreshRef.current);
     isUnreadRefreshInProgressRef.current = false;
@@ -719,12 +733,18 @@ export function NotificationProvider({
             setNotificationsEnabled(true);
           }
         } catch (error) {
-          logger.warn("[NotificationContext] Token refresh on resume failed:", error);
+          logger.warn(
+            "[NotificationContext] Token refresh on resume failed:",
+            error,
+          );
         }
       }
     };
 
-    const subscription = AppState.addEventListener("change", handleAppStateForToken);
+    const subscription = AppState.addEventListener(
+      "change",
+      handleAppStateForToken,
+    );
     return () => subscription.remove();
   }, [user, session]);
 
@@ -770,7 +790,10 @@ export function NotificationProvider({
         .then((response) => {
           if (response) {
             const data = response.notification.request.content.data;
-            logger.log("[NotificationContext] App opened from notification:", data);
+            logger.log(
+              "[NotificationContext] App opened from notification:",
+              data,
+            );
             handleNotificationNavigation(data);
           }
         })

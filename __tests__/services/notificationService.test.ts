@@ -56,9 +56,9 @@ jest.mock("expo-notifications", () => ({
 
 // Import after mocks
 import {
-    registerForPushNotifications,
-    removePushToken,
-    savePushToken,
+  registerForPushNotifications,
+  removePushToken,
+  savePushToken,
 } from "@/services/notificationService";
 
 describe("Notification Service", () => {
