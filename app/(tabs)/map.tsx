@@ -2812,16 +2812,23 @@ const MapScreen: React.FC = () => {
       } else {
         // Offline mode — still attempt Mapbox API first (network detector
         // can be wrong on flaky connections), then fall back to cache.
-        logger.log("[Map] Offline mode - attempting Mapbox API anyway, then cache fallback");
+        logger.log(
+          "[Map] Offline mode - attempting Mapbox API anyway, then cache fallback",
+        );
 
-        let offlineMapboxResult: Awaited<ReturnType<typeof getMapboxDirections>> | null = null;
+        let offlineMapboxResult: Awaited<
+          ReturnType<typeof getMapboxDirections>
+        > | null = null;
         try {
           offlineMapboxResult = await getMapboxDirections(currentLocation, {
             latitude: destinationLatitude,
             longitude: destinationLongitude,
           });
         } catch (e) {
-          logger.warn("[Map] Mapbox request failed while offline (expected):", e);
+          logger.warn(
+            "[Map] Mapbox request failed while offline (expected):",
+            e,
+          );
         }
 
         if (offlineMapboxResult?.success && offlineMapboxResult.route) {
@@ -2851,14 +2858,18 @@ const MapScreen: React.FC = () => {
           })) as RouteStep[];
           totalDistance = offlineMapboxResult.route.distance;
           totalDuration = offlineMapboxResult.route.duration;
-          routeGeometry = offlineMapboxResult.route.geometry as LineStringGeometry;
+          routeGeometry = offlineMapboxResult.route
+            .geometry as LineStringGeometry;
 
           // Cache for future offline use
           try {
             cacheRoute(
               currentLocation,
               destinationSpot.id,
-              offlineMapboxResult.route.geometry.coordinates as [number, number][],
+              offlineMapboxResult.route.geometry.coordinates as [
+                number,
+                number,
+              ][],
               offlineMapboxResult.route.distance,
               offlineMapboxResult.route.duration,
               offlineMapboxResult.route.steps.map((s) => ({
@@ -2882,10 +2893,13 @@ const MapScreen: React.FC = () => {
           // Mapbox truly unavailable — use cached route
           const cached = getCachedRoute(currentLocation, destinationSpot.id);
           if (cached) {
-            logger.log("[Map] Using cached Mapbox route for offline navigation", {
-              destination: destinationSpot.name,
-              cachedDistance: cached.distance,
-            });
+            logger.log(
+              "[Map] Using cached Mapbox route for offline navigation",
+              {
+                destination: destinationSpot.name,
+                cachedDistance: cached.distance,
+              },
+            );
             nextRouteModeLabel = "Cached route";
             routeFeature = {
               type: "Feature" as const,
@@ -3103,12 +3117,7 @@ const MapScreen: React.FC = () => {
 
       applyRoute();
     },
-    [
-      showAlert,
-      userLocation,
-      transitionToNavigationCamera,
-      user?.id,
-    ],
+    [showAlert, userLocation, transitionToNavigationCamera, user?.id],
   );
 
   const attemptLiveRouteRecovery = useCallback(
