@@ -15,14 +15,12 @@ import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { LOCATION, NAVIGATION, TIMING } from "@/constants/config";
 import { useAuth } from "@/contexts/AuthContext";
 import { useMapFocus } from "@/contexts/MapFocusContext";
-import { useAStarPathfinding } from "@/hooks/useAStarPathfinding";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useDomainRealtime } from "@/hooks/useDomainRealtime";
 import { useJsThreadStallProfiler } from "@/hooks/useJsThreadStallProfiler";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { useRenderProfiler } from "@/hooks/useRenderProfiler";
 import { trackFirstValueEvent } from "@/services/activationService";
-import { pathToGeoJSON } from "@/services/astarPathfinding";
 import { getDirections as getMapboxDirections } from "@/services/mapboxDirections";
 import { getItem, removeItem, setItem } from "@/services/mmkvStorage";
 import {
@@ -186,8 +184,6 @@ const REROUTE_MAX_GPS_ACCURACY_METERS = 35;
 const REROUTE_REQUIRED_DEVIATION_HITS = 2;
 const NAVIGATION_OVERVIEW_PREVIEW_MS = 520;
 const MAX_REASONABLE_ROUTE_DISTANCE_METERS = 5000; // 5km max for campus navigation
-const MAX_ASTAR_DETOUR_RATIO = 4.5; // Reject fallback if excessively longer than straight-line
-const MAX_ASTAR_FALLBACK_SEGMENT_METERS = 90; // Reject sparse fallback segments that can cut across buildings
 const MAX_DIRECT_ESTIMATE_FALLBACK_DISTANCE_METERS = 60; // Allow direct fallback only for ultra-short hops
 const LIVE_ROUTE_RECOVERY_RETRY_MS = 10000; // Retry live route every 10s when currently on fallback
 const DIRECT_ESTIMATE_MIN_DISTANCE_METERS = 8;
@@ -229,9 +225,6 @@ const MapScreen: React.FC = () => {
   const { showAlert, AlertComponent } = useCustomAlert();
 
   // A* Pathfinding for offline navigation
-  const { isReady: isAStarReady, calculatePath: calculateAStarPath } =
-    useAStarPathfinding();
-
   const [diningSpots, setDiningSpots] = useState<DiningSpot[]>([]);
   const [campusServices, setCampusServices] = useState<CampusService[]>([]);
   const [selectedSpot, setSelectedSpot] =
@@ -2634,8 +2627,8 @@ const MapScreen: React.FC = () => {
         setRouteGeoJSON(null);
       }
 
-      // Online → Mapbox API (with retries) → cached route → error
-      // Offline → cached route → A* pathfinding → direct estimate
+      // Online → Mapbox API → cached route → error
+      // Offline → Mapbox API (best-effort) → cached route → direct estimate
       const online = isOnline();
       let routeFeature: RouteFeature | null = null;
       let steps: RouteStep[] = [];
@@ -2692,114 +2685,6 @@ const MapScreen: React.FC = () => {
             },
           },
         ];
-        return true;
-      };
-
-      const tryApplyAStarFallback = (modeLabel: string): boolean => {
-        const astarResult = calculateAStarPath(currentLocation, {
-          latitude: destinationLatitude,
-          longitude: destinationLongitude,
-        });
-
-        if (!astarResult.success || astarResult.path.length === 0) {
-          logger.warn("[Map] A* fallback unavailable", {
-            error: astarResult.error,
-            pathLength: astarResult.path.length,
-          });
-          return false;
-        }
-
-        const maxAllowedDetourDistance = Math.max(
-          minimumDirectDistance * MAX_ASTAR_DETOUR_RATIO,
-          minimumDirectDistance + 250,
-        );
-        const isReasonableFallback =
-          astarResult.totalDistance > 0 &&
-          astarResult.totalDistance <= MAX_REASONABLE_ROUTE_DISTANCE_METERS &&
-          astarResult.totalDistance <= maxAllowedDetourDistance;
-
-        if (!isReasonableFallback) {
-          logger.warn("[Map] Rejecting unrealistic A* fallback route", {
-            astarDistance: astarResult.totalDistance,
-            straightLineDistance: minimumDirectDistance,
-            maxAllowedDetourDistance,
-            destination: destinationSpot.name,
-          });
-          return false;
-        }
-
-        const astarGeoJSON = pathToGeoJSON(astarResult.path);
-        const astarCoordinates = astarGeoJSON.geometry.coordinates as [
-          number,
-          number,
-        ][];
-        const hasEnoughVerticesForFallback =
-          minimumDirectDistance <= 80
-            ? astarCoordinates.length >= 2
-            : astarCoordinates.length >= 4;
-        if (!hasEnoughVerticesForFallback) {
-          logger.warn("[Map] Rejecting sparse A* fallback route", {
-            destination: destinationSpot.name,
-            vertices: astarCoordinates.length,
-            minimumDirectDistance,
-          });
-          return false;
-        }
-
-        let longestSegmentMeters = 0;
-        for (let i = 0; i < astarCoordinates.length - 1; i++) {
-          const segmentDistance = getDistance(
-            {
-              latitude: astarCoordinates[i][1],
-              longitude: astarCoordinates[i][0],
-            },
-            {
-              latitude: astarCoordinates[i + 1][1],
-              longitude: astarCoordinates[i + 1][0],
-            },
-          );
-          if (segmentDistance > longestSegmentMeters) {
-            longestSegmentMeters = segmentDistance;
-          }
-        }
-        if (longestSegmentMeters > MAX_ASTAR_FALLBACK_SEGMENT_METERS) {
-          logger.warn("[Map] Rejecting A* fallback with oversized segment", {
-            destination: destinationSpot.name,
-            longestSegmentMeters,
-            maxAllowed: MAX_ASTAR_FALLBACK_SEGMENT_METERS,
-          });
-          return false;
-        }
-
-        routeFeature = {
-          type: "Feature" as const,
-          properties: {},
-          geometry: {
-            type: "LineString" as const,
-            coordinates: astarCoordinates,
-          },
-        };
-        totalDistance = astarResult.totalDistance;
-        totalDuration = astarResult.totalDistance / 1.4;
-        routeGeometry = {
-          type: "LineString" as const,
-          coordinates: astarCoordinates,
-        };
-        steps = [
-          {
-            distance: astarResult.totalDistance,
-            duration: totalDuration,
-            maneuver: {
-              type: "arrive",
-              instruction: `Walk to ${destinationSpot.name}`,
-              location: [
-                destinationSpot.longitude,
-                destinationSpot.latitude,
-              ] as [number, number],
-            },
-          },
-        ];
-        nextRouteModeLabel = modeLabel;
         return true;
       };
 
@@ -2925,72 +2810,120 @@ const MapScreen: React.FC = () => {
           }
         }
       } else {
-        // Offline mode — try cached Mapbox route first, then A* fallback
-        logger.log("[Map] Offline mode - checking route cache first");
+        // Offline mode — still attempt Mapbox API first (network detector
+        // can be wrong on flaky connections), then fall back to cache.
+        logger.log("[Map] Offline mode - attempting Mapbox API anyway, then cache fallback");
 
-        const cached = getCachedRoute(currentLocation, destinationSpot.id);
-        if (cached) {
-          logger.log("[Map] Using cached Mapbox route for offline navigation", {
-            destination: destinationSpot.name,
-            cachedDistance: cached.distance,
+        let offlineMapboxResult: Awaited<ReturnType<typeof getMapboxDirections>> | null = null;
+        try {
+          offlineMapboxResult = await getMapboxDirections(currentLocation, {
+            latitude: destinationLatitude,
+            longitude: destinationLongitude,
           });
-          nextRouteModeLabel = "Cached route";
+        } catch (e) {
+          logger.warn("[Map] Mapbox request failed while offline (expected):", e);
+        }
+
+        if (offlineMapboxResult?.success && offlineMapboxResult.route) {
+          // Surprisingly got a live route even though we thought we were offline
+          logger.log("[Map] Got live Mapbox route despite offline status", {
+            destination: destinationSpot.name,
+            distance: offlineMapboxResult.route.distance,
+          });
+          nextRouteModeLabel = "Live route";
           routeFeature = {
             type: "Feature" as const,
             properties: {},
             geometry: {
               type: "LineString",
-              coordinates: cached.coordinates,
+              coordinates: offlineMapboxResult.route.geometry.coordinates as [
+                number,
+                number,
+              ][],
             },
           };
-          steps = cached.steps.map((s) => ({
-            distance: s.distance,
-            duration: s.duration,
-            maneuver: s.maneuver,
-            name: s.name,
+          steps = offlineMapboxResult.route.steps.map((step) => ({
+            distance: step.distance,
+            duration: step.duration,
+            maneuver: step.maneuver,
+            name: step.name,
+            geometry: step.geometry,
           })) as RouteStep[];
-          totalDistance = cached.distance;
-          totalDuration = cached.duration;
-          routeGeometry = {
-            type: "LineString" as const,
-            coordinates: cached.coordinates,
-          };
-        } else if (!isAStarReady) {
-          logger.log("[Map] No cache hit, A* fallback");
-          logger.warn(
-            "[Map] A* graph not ready, using direct offline estimate",
-          );
-          const didApplyDirectEstimate = applyDirectEstimate(
-            "Offline direct estimate",
-          );
-          if (!didApplyDirectEstimate) {
-            setIsLoadingRoute(false);
-            if (!silentFailure) {
-              showAlert({
-                title: "Offline Route Unavailable",
-                message:
-                  "Offline map graph is still loading. Please reconnect for live directions or try again shortly.",
-                buttons: [{ text: "OK" }],
-              });
-            }
-            return;
+          totalDistance = offlineMapboxResult.route.distance;
+          totalDuration = offlineMapboxResult.route.duration;
+          routeGeometry = offlineMapboxResult.route.geometry as LineStringGeometry;
+
+          // Cache for future offline use
+          try {
+            cacheRoute(
+              currentLocation,
+              destinationSpot.id,
+              offlineMapboxResult.route.geometry.coordinates as [number, number][],
+              offlineMapboxResult.route.distance,
+              offlineMapboxResult.route.duration,
+              offlineMapboxResult.route.steps.map((s) => ({
+                distance: s.distance,
+                duration: s.duration,
+                maneuver: {
+                  type: s.maneuver.type,
+                  modifier: s.maneuver.modifier,
+                  instruction: s.maneuver.instruction,
+                  bearing_before: s.maneuver.bearing_before,
+                  bearing_after: s.maneuver.bearing_after,
+                  location: s.maneuver.location,
+                },
+                name: s.name,
+              })),
+            );
+          } catch (cacheErr) {
+            logger.warn("[Map] Failed to cache route:", cacheErr);
           }
-        } else if (!tryApplyAStarFallback("Offline route estimate")) {
-          logger.warn("[Map] Offline A* failed, using direct estimate");
-          const didApplyDirectEstimate = applyDirectEstimate(
-            "Offline direct estimate",
-          );
-          if (!didApplyDirectEstimate) {
-            setIsLoadingRoute(false);
-            if (!silentFailure) {
-              showAlert({
-                title: "Offline Route Unavailable",
-                message:
-                  "We couldn't build a safe offline route for this distance. Please reconnect for live routing.",
-                buttons: [{ text: "OK" }],
-              });
+        } else {
+          // Mapbox truly unavailable — use cached route
+          const cached = getCachedRoute(currentLocation, destinationSpot.id);
+          if (cached) {
+            logger.log("[Map] Using cached Mapbox route for offline navigation", {
+              destination: destinationSpot.name,
+              cachedDistance: cached.distance,
+            });
+            nextRouteModeLabel = "Cached route";
+            routeFeature = {
+              type: "Feature" as const,
+              properties: {},
+              geometry: {
+                type: "LineString",
+                coordinates: cached.coordinates,
+              },
+            };
+            steps = cached.steps.map((s) => ({
+              distance: s.distance,
+              duration: s.duration,
+              maneuver: s.maneuver,
+              name: s.name,
+            })) as RouteStep[];
+            totalDistance = cached.distance;
+            totalDuration = cached.duration;
+            routeGeometry = {
+              type: "LineString" as const,
+              coordinates: cached.coordinates,
+            };
+          } else {
+            logger.log("[Map] No cache hit, using direct offline estimate");
+            const didApplyDirectEstimate = applyDirectEstimate(
+              "Offline direct estimate",
+            );
+            if (!didApplyDirectEstimate) {
+              setIsLoadingRoute(false);
+              if (!silentFailure) {
+                showAlert({
+                  title: "Offline Route Unavailable",
+                  message:
+                    "No cached route available. Please reconnect for live directions.",
+                  buttons: [{ text: "OK" }],
+                });
+              }
+              return;
             }
-            return;
           }
         }
       }
@@ -3072,40 +3005,45 @@ const MapScreen: React.FC = () => {
         setIsLoadingRoute(false);
       };
 
-      const maxAllowedRouteDistanceFromDirect = Math.max(
-        minimumDirectDistance * MAX_ASTAR_DETOUR_RATIO,
-        minimumDirectDistance + 600,
-      );
-      if (totalDistance > maxAllowedRouteDistanceFromDirect) {
-        logger.warn("[Directions] Rejecting unrealistic detour route:", {
-          destination: destinationSpot.name,
-          totalDistance,
-          minimumDirectDistance,
-          maxAllowedRouteDistanceFromDirect,
-          routeMode: nextRouteModeLabel,
-        });
-        void trackQualitySignal({
-          type: "navigation_distance_mismatch",
-          userId: user?.id,
-          metricValue: totalDistance,
-          metadata: {
-            destinationId: destinationSpot.id,
-            destinationName: destinationSpot.name,
-            routeMode: nextRouteModeLabel,
-            directDistance: minimumDirectDistance,
+      // Only apply strict detour validation for non-live (cached/estimated) routes.
+      // Live Mapbox routes follow real roads and can legitimately be longer than straight-line.
+      if (nextRouteModeLabel !== "Live route") {
+        const CACHED_ROUTE_DETOUR_RATIO = 4.5;
+        const maxAllowedRouteDistanceFromDirect = Math.max(
+          minimumDirectDistance * CACHED_ROUTE_DETOUR_RATIO,
+          minimumDirectDistance + 600,
+        );
+        if (totalDistance > maxAllowedRouteDistanceFromDirect) {
+          logger.warn("[Directions] Rejecting unrealistic detour route:", {
+            destination: destinationSpot.name,
+            totalDistance,
+            minimumDirectDistance,
             maxAllowedRouteDistanceFromDirect,
-          },
-          dedupeKey: `${destinationSpot.id}:detour-reject`,
-          throttleMs: 120_000,
-        });
-        setIsLoadingRoute(false);
-        showAlert({
-          title: "Route Not Reliable",
-          message:
-            "We couldn't compute a reliable route right now. Please retry in a few seconds.",
-          buttons: [{ text: "OK" }],
-        });
-        return;
+            routeMode: nextRouteModeLabel,
+          });
+          void trackQualitySignal({
+            type: "navigation_distance_mismatch",
+            userId: user?.id,
+            metricValue: totalDistance,
+            metadata: {
+              destinationId: destinationSpot.id,
+              destinationName: destinationSpot.name,
+              routeMode: nextRouteModeLabel,
+              directDistance: minimumDirectDistance,
+              maxAllowedRouteDistanceFromDirect,
+            },
+            dedupeKey: `${destinationSpot.id}:detour-reject`,
+            throttleMs: 120_000,
+          });
+          setIsLoadingRoute(false);
+          showAlert({
+            title: "Route Not Reliable",
+            message:
+              "We couldn't compute a reliable route right now. Please retry in a few seconds.",
+            buttons: [{ text: "OK" }],
+          });
+          return;
+        }
       }
 
       if (totalDistance > MAX_REASONABLE_ROUTE_DISTANCE_METERS) {
@@ -3168,8 +3106,6 @@ const MapScreen: React.FC = () => {
     [
       showAlert,
       userLocation,
-      isAStarReady,
-      calculateAStarPath,
       transitionToNavigationCamera,
       user?.id,
     ],
