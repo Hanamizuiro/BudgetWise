@@ -1,43 +1,43 @@
 import EmptyState from "@/components/common/EmptyState";
 import { ForYouSkeleton } from "@/components/common/SkeletonLoader";
 import StoreUpdatesModal from "@/components/features/notifications/StoreUpdatesModal";
+import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
 import MenuRecommendationSectionComponent from "@/components/features/recommendations/MenuRecommendation";
 import SpotRecommendationSectionComponent from "@/components/features/recommendations/SpotRecommendation";
-import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
 import RestaurantDetailScreen from "@/components/features/restaurant/RestaurantDetailScreen";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useAuth } from "@/contexts/AuthContext";
 import { useDomainRealtime } from "@/hooks/useDomainRealtime";
 import { useJsThreadStallProfiler } from "@/hooks/useJsThreadStallProfiler";
-import { useRenderProfiler } from "@/hooks/useRenderProfiler";
 import { useMenuRecommendations } from "@/hooks/useMenuRecommendations";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
+import { useRenderProfiler } from "@/hooks/useRenderProfiler";
 import { useStoreUpdates } from "@/hooks/useStoreUpdates";
 import {
-    ForYouSection,
-    getBudgetFriendlyMenuItems,
-    getPopularMenuItems,
-    getPreferenceBasedMenuItems,
-    getPreferenceBasedSpots,
-    getRandomMenuItems,
-    getRandomSpots,
+  ForYouSection,
+  getBudgetFriendlyMenuItems,
+  getPopularMenuItems,
+  getPreferenceBasedMenuItems,
+  getPreferenceBasedSpots,
+  getRandomMenuItems,
+  getRandomSpots,
 } from "@/services/menuRecommendationsService";
 import { MenuItem } from "@/services/menuService";
 import { trackPersonalizationEvent } from "@/services/personalizationEventsService";
 import {
-    hasCompletedPreferences,
-    hasSelectedPreferences,
+  hasCompletedPreferences,
+  hasSelectedPreferences,
 } from "@/services/preferencesService";
 import { DiningSpot, getDiningSpotById } from "@/services/restaurantService";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { useNetworkCompat as useNetwork } from "@/stores/networkStore";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
+import NetInfo from "@react-native-community/netinfo";
 import { FlashList, ListRenderItem } from "@shopify/flash-list";
 import { useFocusEffect, useRouter } from "expo-router";
-import NetInfo from "@react-native-community/netinfo";
 import React, {
   useCallback,
   useDeferredValue,
@@ -47,17 +47,17 @@ import React, {
   useState,
 } from "react";
 import {
-    Dimensions,
-    Modal,
-    Platform,
-    RefreshControl,
-    StyleSheet,
-    Text,
-    View
+  Dimensions,
+  Modal,
+  Platform,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-const { width } = Dimensions.get('window');
+const { width } = Dimensions.get("window");
 const FEED_DELTA_WINDOW_MS = 300;
 
 /**
@@ -190,7 +190,7 @@ const RecommendedScreen: React.FC = () => {
     async (sectionTitle: string, sectionType: "menu" | "spot") => {
       haptics.light();
       // ... (Existing logic for fetching full data if needed)
-       let isNowExpanding = false;
+      let isNowExpanding = false;
       setExpandedSections((prev) => {
         const next = new Set(prev);
         if (next.has(sectionTitle)) {
@@ -219,16 +219,16 @@ const RecommendedScreen: React.FC = () => {
         }
 
         setLoadingSections((prev) => {
-            const next = new Set(prev);
-            next.add(sectionTitle);
-            return next;
+          const next = new Set(prev);
+          next.add(sectionTitle);
+          return next;
         });
         try {
           const limit = 50;
           let items: any[] = [];
-          
+
           // ... (Fetch logic same as before)
-           if (sectionType === "menu") {
+          if (sectionType === "menu") {
             if (sectionTitle === "Best Match" && user?.id) {
               items = await getPreferenceBasedMenuItems(user.id, limit);
             } else if (sectionTitle === "Budget Picks") {
@@ -242,8 +242,8 @@ const RecommendedScreen: React.FC = () => {
             if (sectionTitle === "Quick Pickup" && user?.id) {
               items = await getPreferenceBasedSpots(user.id, limit);
               if (!items || items.length === 0) {
-                 // Fallback if preferences yield no results
-                 items = await getRandomSpots(limit);
+                // Fallback if preferences yield no results
+                items = await getRandomSpots(limit);
               }
             } else if (sectionTitle === "New Near You") {
               items = await getRandomSpots(limit);
@@ -267,16 +267,28 @@ const RecommendedScreen: React.FC = () => {
         }
       }
     },
-    [isOnline, sectionFullData, sectionsByTypeAndTitle.menu, sectionsByTypeAndTitle.spot, user?.id],
+    [
+      isOnline,
+      sectionFullData,
+      sectionsByTypeAndTitle.menu,
+      sectionsByTypeAndTitle.spot,
+      user?.id,
+    ],
   );
 
-  const handleToggleMenuSection = useCallback((title: string) => {
-    handleToggleSection(title, "menu");
-  }, [handleToggleSection]);
+  const handleToggleMenuSection = useCallback(
+    (title: string) => {
+      handleToggleSection(title, "menu");
+    },
+    [handleToggleSection],
+  );
 
-  const handleToggleSpotSection = useCallback((title: string) => {
-    handleToggleSection(title, "spot");
-  }, [handleToggleSection]);
+  const handleToggleSpotSection = useCallback(
+    (title: string) => {
+      handleToggleSection(title, "spot");
+    },
+    [handleToggleSection],
+  );
 
   const {
     updates: storeUpdates,
@@ -330,7 +342,7 @@ const RecommendedScreen: React.FC = () => {
         setHasPreferences(hasCompletedPrefs);
 
         if (!hasCompletedPrefs) {
-             requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
             router.push("/(tabs)/preferences?firstTime=true");
           });
         }
@@ -442,7 +454,8 @@ const RecommendedScreen: React.FC = () => {
           entityId: item.id,
           spotId,
           category:
-            (item as Partial<{ category: string; section_name: string }>).category ||
+            (item as Partial<{ category: string; section_name: string }>)
+              .category ||
             (item as Partial<{ section_name: string }>).section_name ||
             undefined,
           eventKey: `foryou-click:menu:${user.id}:${item.id}:${clickedAt}`,
@@ -465,26 +478,29 @@ const RecommendedScreen: React.FC = () => {
     [user?.id],
   );
 
-  const handleSpotPress = useCallback((spot: DiningSpot) => {
-    haptics.light();
-    if (user?.id) {
-      const clickedAt = new Date().toISOString();
-      void trackPersonalizationEvent({
-        userId: user.id,
-        eventType: "click",
-        entityType: "dining_spot",
-        entityId: spot.id,
-        category: spot.food_category || undefined,
-        eventKey: `foryou-click:spot:${user.id}:${spot.id}:${clickedAt}`,
-        metadata: {
-          source: "for_you",
-          clickedAt,
-        },
-      });
-    }
-    setSelectedRestaurant(spot);
-    setDetailModalVisible(true);
-  }, [user?.id]);
+  const handleSpotPress = useCallback(
+    (spot: DiningSpot) => {
+      haptics.light();
+      if (user?.id) {
+        const clickedAt = new Date().toISOString();
+        void trackPersonalizationEvent({
+          userId: user.id,
+          eventType: "click",
+          entityType: "dining_spot",
+          entityId: spot.id,
+          category: spot.food_category || undefined,
+          eventKey: `foryou-click:spot:${user.id}:${spot.id}:${clickedAt}`,
+          metadata: {
+            source: "for_you",
+            clickedAt,
+          },
+        });
+      }
+      setSelectedRestaurant(spot);
+      setDetailModalVisible(true);
+    },
+    [user?.id],
+  );
 
   const handleStoreUpdatePress = useCallback(
     async (update: { diningSpotId: string }) => {
@@ -522,10 +538,13 @@ const RecommendedScreen: React.FC = () => {
         <View style={styles.headerContent}>
           <View style={{ flex: 1 }}>
             <Text style={[styles.headerTitle, { color: theme.colors.text }]}>
-              {hasPreferences ? "For You" : "Discover"}
+              For You
             </Text>
             <Text
-              style={[styles.headerSubtitle, { color: theme.colors.textSecondary }]}
+              style={[
+                styles.headerSubtitle,
+                { color: theme.colors.textSecondary },
+              ]}
             >
               {hasPreferences
                 ? "Based on your preferences"
@@ -535,54 +554,68 @@ const RecommendedScreen: React.FC = () => {
           {user ? (
             <SimplePressable
               onPress={() => router.push("/(tabs)/preferences")}
-              style={[styles.editButton, { backgroundColor: theme.colors.surface }]}
+              style={[
+                styles.editButton,
+                { backgroundColor: theme.colors.surface },
+              ]}
             >
               <Ionicons
                 name="options-outline"
                 size={20}
                 color={theme.colors.primary}
               />
-              <Text style={[styles.editButtonText, { color: theme.colors.primary }]}>
+              <Text
+                style={[styles.editButtonText, { color: theme.colors.primary }]}
+              >
                 Edit
               </Text>
             </SimplePressable>
           ) : null}
         </View>
-        <View style={styles.syncStatusRow}>
-          <DomainSyncStatus domain="menu" />
-        </View>
+        <DomainSyncStatus domain="menu" />
       </View>
     ),
-    [hasPreferences, insets.top, router, theme.colors, user],
+    [insets.top, router, theme.colors, user, hasPreferences],
   );
 
-  const renderSectionItem: ListRenderItem<ForYouSection> = useCallback(({ item }) => {
-    const isExpanded = expandedSections.has(item.data.title);
-    const isLoading = loadingSections.has(item.data.title);
-    const expandedData = sectionFullData[item.data.title];
+  const renderSectionItem: ListRenderItem<ForYouSection> = useCallback(
+    ({ item }) => {
+      const isExpanded = expandedSections.has(item.data.title);
+      const isLoading = loadingSections.has(item.data.title);
+      const expandedData = sectionFullData[item.data.title];
 
-    return item.type === "menu" ? (
+      return item.type === "menu" ? (
         <MenuRecommendationSectionComponent
-            key={`menu-${item.data.title}`}
-            section={item.data}
-            onItemPress={handleMenuItemPress}
-            isExpanded={isExpanded}
-            isLoadingExpanded={isLoading}
-            expandedData={expandedData}
-            onToggleExpand={handleToggleMenuSection}
+          key={`menu-${item.data.title}`}
+          section={item.data}
+          onItemPress={handleMenuItemPress}
+          isExpanded={isExpanded}
+          isLoadingExpanded={isLoading}
+          expandedData={expandedData}
+          onToggleExpand={handleToggleMenuSection}
         />
-    ) : (
+      ) : (
         <SpotRecommendationSectionComponent
-            key={`spot-${item.data.title}`}
-            section={item.data}
-            onSpotPress={handleSpotPress}
-            isExpanded={isExpanded}
-            isLoadingExpanded={isLoading}
-            expandedData={expandedData}
-            onToggleExpand={handleToggleSpotSection}
+          key={`spot-${item.data.title}`}
+          section={item.data}
+          onSpotPress={handleSpotPress}
+          isExpanded={isExpanded}
+          isLoadingExpanded={isLoading}
+          expandedData={expandedData}
+          onToggleExpand={handleToggleSpotSection}
         />
-    );
-  }, [expandedSections, loadingSections, sectionFullData, handleMenuItemPress, handleToggleMenuSection, handleSpotPress, handleToggleSpotSection]);
+      );
+    },
+    [
+      expandedSections,
+      loadingSections,
+      sectionFullData,
+      handleMenuItemPress,
+      handleToggleMenuSection,
+      handleSpotPress,
+      handleToggleSpotSection,
+    ],
+  );
 
   // Filter out empty sections
   const visibleSections = useMemo(
@@ -615,8 +648,14 @@ const RecommendedScreen: React.FC = () => {
               entityId: itemId,
               spotId: recommendation.spotId,
               category:
-                (recommendation.item as Partial<{ category: string; section_name: string }>).category ||
-                (recommendation.item as Partial<{ section_name: string }>).section_name ||
+                (
+                  recommendation.item as Partial<{
+                    category: string;
+                    section_name: string;
+                  }>
+                ).category ||
+                (recommendation.item as Partial<{ section_name: string }>)
+                  .section_name ||
                 undefined,
               eventKey,
               metadata: {
@@ -663,7 +702,9 @@ const RecommendedScreen: React.FC = () => {
   }
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+    <View
+      style={[styles.container, { backgroundColor: theme.colors.background }]}
+    >
       <FlashList
         data={visibleSections}
         renderItem={renderSectionItem}
@@ -675,43 +716,44 @@ const RecommendedScreen: React.FC = () => {
         ]}
         ListHeaderComponent={headerComponent}
         ListEmptyComponent={
-            <EmptyState
-                icon={isOnline ? "restaurant-outline" : "cloud-offline-outline"}
-                variant={isOnline ? "empty" : "offline"}
-                title={
-                  isOnline
-                    ? user
-                      ? "No Recommendations Yet"
-                      : "Welcome to BudgetWise"
-                    : "You're Offline"
-                }
-                description={
-                    isOnline
-                      ? user
-                        ? "Complete your preferences to discover personalized food spots just for you"
-                        : "Sign in to get personalized food spot recommendations"
-                      : "Showing cached recommendations. Reconnect for fresh updates."
-                }
-                action={
-                    isOnline && user
-                    ? {
-                        label: "Set Preferences",
-                        onPress: () => router.push("/(tabs)/preferences?firstTime=true"),
-                        icon: "options",
-                        }
-                    : undefined
-                }
-                compact
-            />
+          <EmptyState
+            icon={isOnline ? "restaurant-outline" : "cloud-offline-outline"}
+            variant={isOnline ? "empty" : "offline"}
+            title={
+              isOnline
+                ? user
+                  ? "No Recommendations Yet"
+                  : "Welcome to BudgetWise"
+                : "You're Offline"
+            }
+            description={
+              isOnline
+                ? user
+                  ? "Complete your preferences to discover personalized food spots just for you"
+                  : "Sign in to get personalized food spot recommendations"
+                : "Showing cached recommendations. Reconnect for fresh updates."
+            }
+            action={
+              isOnline && user
+                ? {
+                    label: "Set Preferences",
+                    onPress: () =>
+                      router.push("/(tabs)/preferences?firstTime=true"),
+                    icon: "options",
+                  }
+                : undefined
+            }
+            compact
+          />
         }
         refreshControl={
-            <RefreshControl
-                refreshing={isHapticRefreshing}
-                onRefresh={onRefresh}
-                tintColor={theme.colors.primary}
-                colors={[theme.colors.primary]}
-                progressViewOffset={Platform.OS === "ios" ? insets.top + 8 : 0}
-            />
+          <RefreshControl
+            refreshing={isHapticRefreshing}
+            onRefresh={onRefresh}
+            tintColor={theme.colors.primary}
+            colors={[theme.colors.primary]}
+            progressViewOffset={Platform.OS === "ios" ? insets.top + 8 : 0}
+          />
         }
       />
 
@@ -751,7 +793,7 @@ const styles = StyleSheet.create({
   },
   header: {
     paddingHorizontal: 24,
-    paddingTop: Platform.OS === 'ios' ? 70 : 50,
+    paddingTop: Platform.OS === "ios" ? 70 : 50,
     paddingBottom: 8,
     zIndex: 100,
     borderBottomWidth: 0,
@@ -762,13 +804,11 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   headerContent: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'flex-start',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
   },
-  syncStatusRow: {
-    marginTop: 10,
-  },
+
   headerTitle: {
     fontSize: 34,
     fontWeight: "800",

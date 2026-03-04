@@ -1,9 +1,9 @@
 import EmptyStateView from "@/components/common/EmptyState";
+import VariantManager from "@/components/features/admin/VariantManager";
 import { MenuManagementSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
 import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
-import { AnimatedCard } from "@/components/ui/motion";
-import VariantManager from "@/components/features/admin/VariantManager";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { AnimatedCard } from "@/components/ui/motion";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
@@ -13,7 +13,6 @@ import {
   createMenuItem,
   deleteMenuCategory,
   deleteMenuItem,
-  fetchNutritionForMenuItem,
   getMenuItemVariants,
   getRestaurantMenuForAdmin,
   MenuCategoryWithItems,
@@ -23,13 +22,7 @@ import {
   updateMenuCategory,
   updateMenuItem,
 } from "@/services/menuService";
-import {
-  getNutritionWithFallback,
-  parseServingSizeToGrams,
-} from "@/services/nutritionService";
-import {
-  type RealtimePayload,
-} from "@/services/realtimeSync";
+import { type RealtimePayload } from "@/services/realtimeSync";
 import { DiningSpot, getOwnedRestaurants } from "@/services/restaurantService";
 import {
   recordNewItemUpdate,
@@ -57,7 +50,6 @@ import React, {
   useState,
 } from "react";
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -83,7 +75,11 @@ function useStableCallback<Args extends unknown[], ReturnValue>(
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  loadingContainer: { flex: 1, justifyContent: "flex-start", alignItems: "stretch" },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: "flex-start",
+    alignItems: "stretch",
+  },
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -339,26 +335,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 10,
   },
-  calorieInput: {
-    flex: 1,
-  },
   calorieInputFull: {
     flex: 1,
     width: "100%",
-  },
-  fetchNutritionButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    borderRadius: 8,
-    gap: 6,
-    minWidth: 110,
-  },
-  fetchNutritionText: {
-    fontSize: 13,
-    fontWeight: "600",
   },
   helperText: {
     fontSize: 12,
@@ -454,8 +433,6 @@ interface MenuItemRowProps {
   onMove: (item: MenuItem, direction: MoveDirection) => void;
   theme: ThemeLike;
   isOwnerOnly: boolean;
-  isFetchingNutrition: boolean;
-  onFetchNutrition: (item: MenuItem) => void;
   onEdit?: (item: MenuItem) => void;
   onDelete?: (item: MenuItem) => void;
   onToggleAvailability?: (item: MenuItem) => void;
@@ -472,8 +449,6 @@ const MenuItemRowComponent = ({
   onMove,
   theme,
   isOwnerOnly,
-  isFetchingNutrition,
-  onFetchNutrition,
   onEdit,
   onDelete,
   onToggleAvailability,
@@ -482,203 +457,182 @@ const MenuItemRowComponent = ({
   isSelected = false,
   onToggleSelect,
 }: MenuItemRowProps) => {
-    return (
-      <View
-        style={[
-          styles.itemCard,
-          {
-            borderTopColor: theme.colors.border,
-            backgroundColor: theme.colors.surface,
-          },
-        ]}
-      >
-        <View style={styles.itemContent}>
-          <View style={styles.itemHeader}>
-            {bulkMode ? (
-              <SimplePressable
-                style={styles.iconButton}
-                onPress={() => onToggleSelect?.(item)}
-              >
-                <Ionicons
-                  name={isSelected ? "checkbox" : "square-outline"}
-                  size={18}
-                  color={
-                    isSelected ? theme.colors.primary : theme.colors.textSecondary
-                  }
-                />
-              </SimplePressable>
-            ) : null}
-            <Text style={[styles.itemName, { color: theme.colors.text }]}>
-              {item.name}
-            </Text>
-            {!item.is_available ? (
-              <View
-                style={[
-                  styles.popularBadge,
-                  { backgroundColor: theme.colors.error + "20" },
-                ]}
-              >
-                <Ionicons
-                  name="eye-off-outline"
-                  size={12}
-                  color={theme.colors.error}
-                />
-                <Text style={[styles.popularText, { color: theme.colors.error }]}>
-                  Hidden
-                </Text>
-              </View>
-            ) : null}
-            {!!item.calories && (
-              <View
-                style={[
-                  styles.nutritionBadge,
-                  {
-                    backgroundColor: theme.colors.warningBackground,
-                    borderColor: theme.colors.warning,
-                  },
-                ]}
-              >
-                <Ionicons name="flame" size={10} color={theme.colors.warning} />
-                <Text
-                  style={[
-                    styles.nutritionBadgeText,
-                    { color: theme.colors.warning },
-                  ]}
-                >
-                  {Math.round(item.calories)}
-                </Text>
-              </View>
-            )}
-            {item.is_popular ? (
-              <View
-                style={[
-                  styles.popularBadge,
-                  { backgroundColor: theme.colors.accent },
-                ]}
-              >
-                <Ionicons
-                  name="star"
-                  size={12}
-                  color={theme.colors.textInverse}
-                />
-                <Text
-                  style={[
-                    styles.popularText,
-                    { color: theme.colors.textInverse },
-                  ]}
-                >
-                  Popular
-                </Text>
-              </View>
-            ) : null}
-          </View>
-          {item.description ? (
-            <Text
-              style={[styles.itemDesc, { color: theme.colors.textSecondary }]}
-              numberOfLines={2}
-            >
-              {item.description}
-            </Text>
-          ) : null}
-          <View style={styles.itemMeta}>
-            <Text style={[styles.itemPrice, { color: theme.colors.primary }]}>
-              ₱{item.price.toFixed(2)}
-            </Text>
-            {item.serving_size ? (
-              <Text
-                style={[
-                  styles.itemServing,
-                  { color: theme.colors.textSecondary },
-                ]}
-              >
-                • {item.serving_size}
-              </Text>
-            ) : null}
-            {item.spice_level !== null && item.spice_level > 0 && (
-              <Text style={styles.spiceLevel}>Spice: {item.spice_level}</Text>
-            )}
-          </View>
-        </View>
-        <View style={styles.itemActions}>
-          <SimplePressable
-            style={styles.iconButton}
-            onPress={() => onToggleAvailability?.(item)}
-            disabled={isAvailabilityUpdating}
-          >
-            <Ionicons
-              name={item.is_available ? "eye-outline" : "eye-off-outline"}
-              size={17}
-              color={
-                isAvailabilityUpdating
-                  ? theme.colors.border
-                  : item.is_available
-                    ? theme.colors.success
-                    : theme.colors.warning
-              }
-            />
-          </SimplePressable>
-          <SimplePressable
-            style={styles.iconButton}
-            onPress={() => onMove(item, "up")}
-            disabled={isFirst}
-          >
-            <Ionicons
-              name="chevron-up"
-              size={17}
-              color={isFirst ? theme.colors.border : theme.colors.textSecondary}
-            />
-          </SimplePressable>
-          <SimplePressable
-            style={styles.iconButton}
-            onPress={() => onMove(item, "down")}
-            disabled={isLast}
-          >
-            <Ionicons
-              name="chevron-down"
-              size={17}
-              color={isLast ? theme.colors.border : theme.colors.textSecondary}
-            />
-          </SimplePressable>
-          {!isOwnerOnly && (
+  return (
+    <View
+      style={[
+        styles.itemCard,
+        {
+          borderTopColor: theme.colors.border,
+          backgroundColor: theme.colors.surface,
+        },
+      ]}
+    >
+      <View style={styles.itemContent}>
+        <View style={styles.itemHeader}>
+          {bulkMode ? (
             <SimplePressable
               style={styles.iconButton}
-              onPress={() => onFetchNutrition(item)}
-              disabled={isFetchingNutrition}
+              onPress={() => onToggleSelect?.(item)}
             >
               <Ionicons
-                name="nutrition"
-                size={17}
+                name={isSelected ? "checkbox" : "square-outline"}
+                size={18}
                 color={
-                  isFetchingNutrition
-                    ? theme.colors.textSecondary
-                    : theme.colors.success
+                  isSelected ? theme.colors.primary : theme.colors.textSecondary
                 }
               />
             </SimplePressable>
+          ) : null}
+          <Text style={[styles.itemName, { color: theme.colors.text }]}>
+            {item.name}
+          </Text>
+          {!item.is_available ? (
+            <View
+              style={[
+                styles.popularBadge,
+                { backgroundColor: theme.colors.error + "20" },
+              ]}
+            >
+              <Ionicons
+                name="eye-off-outline"
+                size={12}
+                color={theme.colors.error}
+              />
+              <Text style={[styles.popularText, { color: theme.colors.error }]}>
+                Hidden
+              </Text>
+            </View>
+          ) : null}
+          {!!item.calories && (
+            <View
+              style={[
+                styles.nutritionBadge,
+                {
+                  backgroundColor: theme.colors.warningBackground,
+                  borderColor: theme.colors.warning,
+                },
+              ]}
+            >
+              <Ionicons name="flame" size={10} color={theme.colors.warning} />
+              <Text
+                style={[
+                  styles.nutritionBadgeText,
+                  { color: theme.colors.warning },
+                ]}
+              >
+                {Math.round(item.calories)}
+              </Text>
+            </View>
           )}
-          <SimplePressable
-            style={styles.iconButton}
-            onPress={() => onEdit?.(item)}
+          {item.is_popular ? (
+            <View
+              style={[
+                styles.popularBadge,
+                { backgroundColor: theme.colors.accent },
+              ]}
+            >
+              <Ionicons
+                name="star"
+                size={12}
+                color={theme.colors.textInverse}
+              />
+              <Text
+                style={[
+                  styles.popularText,
+                  { color: theme.colors.textInverse },
+                ]}
+              >
+                Popular
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        {item.description ? (
+          <Text
+            style={[styles.itemDesc, { color: theme.colors.textSecondary }]}
+            numberOfLines={2}
           >
-            <Ionicons
-              name="create-outline"
-              size={17}
-              color={theme.colors.primary}
-            />
-          </SimplePressable>
-          <SimplePressable
-            style={styles.iconButton}
-            onPress={() => onDelete?.(item)}
-          >
-            <Ionicons
-              name="trash-outline"
-              size={17}
-              color={theme.colors.error}
-            />
-          </SimplePressable>
+            {item.description}
+          </Text>
+        ) : null}
+        <View style={styles.itemMeta}>
+          <Text style={[styles.itemPrice, { color: theme.colors.primary }]}>
+            ₱{item.price.toFixed(2)}
+          </Text>
+          {item.serving_size ? (
+            <Text
+              style={[
+                styles.itemServing,
+                { color: theme.colors.textSecondary },
+              ]}
+            >
+              • {item.serving_size}
+            </Text>
+          ) : null}
+          {item.spice_level !== null && item.spice_level > 0 && (
+            <Text style={styles.spiceLevel}>Spice: {item.spice_level}</Text>
+          )}
         </View>
       </View>
-    );
+      <View style={styles.itemActions}>
+        <SimplePressable
+          style={styles.iconButton}
+          onPress={() => onToggleAvailability?.(item)}
+          disabled={isAvailabilityUpdating}
+        >
+          <Ionicons
+            name={item.is_available ? "eye-outline" : "eye-off-outline"}
+            size={17}
+            color={
+              isAvailabilityUpdating
+                ? theme.colors.border
+                : item.is_available
+                  ? theme.colors.success
+                  : theme.colors.warning
+            }
+          />
+        </SimplePressable>
+        <SimplePressable
+          style={styles.iconButton}
+          onPress={() => onMove(item, "up")}
+          disabled={isFirst}
+        >
+          <Ionicons
+            name="chevron-up"
+            size={17}
+            color={isFirst ? theme.colors.border : theme.colors.textSecondary}
+          />
+        </SimplePressable>
+        <SimplePressable
+          style={styles.iconButton}
+          onPress={() => onMove(item, "down")}
+          disabled={isLast}
+        >
+          <Ionicons
+            name="chevron-down"
+            size={17}
+            color={isLast ? theme.colors.border : theme.colors.textSecondary}
+          />
+        </SimplePressable>
+        <SimplePressable
+          style={styles.iconButton}
+          onPress={() => onEdit?.(item)}
+        >
+          <Ionicons
+            name="create-outline"
+            size={17}
+            color={theme.colors.primary}
+          />
+        </SimplePressable>
+        <SimplePressable
+          style={styles.iconButton}
+          onPress={() => onDelete?.(item)}
+        >
+          <Ionicons name="trash-outline" size={17} color={theme.colors.error} />
+        </SimplePressable>
+      </View>
+    </View>
+  );
 };
 
 MenuItemRowComponent.displayName = "MenuItemRow";
@@ -707,8 +661,6 @@ interface MenuSectionRowProps {
   bulkMode?: boolean;
   selectedItemIds?: Set<string>;
   onToggleItemSelection?: (item: MenuItem) => void;
-  onFetchNutritionItem: (item: MenuItem) => void;
-  isFetchingNutrition: boolean;
 }
 
 const MenuSectionRowComponent = ({
@@ -729,145 +681,137 @@ const MenuSectionRowComponent = ({
   bulkMode,
   selectedItemIds,
   onToggleItemSelection,
-  onFetchNutritionItem,
-  isFetchingNutrition,
 }: MenuSectionRowProps) => {
-    return (
-      <View
-        style={[
-          styles.sectionCard,
-          {
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.border,
-            shadowColor: "#000",
-            shadowOffset: { width: 0, height: 2 },
-            shadowOpacity: 0.06,
-            shadowRadius: 8,
-            elevation: 1,
-          },
-        ]}
-      >
-        <View style={styles.sectionHeader}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.sectionName, { color: theme.colors.text }]}>
-              {section.name}
-            </Text>
-            {section.description ? (
-              <Text
-                style={[
-                  styles.sectionDesc,
-                  { color: theme.colors.textSecondary },
-                ]}
-              >
-                {section.description}
-              </Text>
-            ) : null}
-          </View>
-          <View style={styles.sectionActions}>
-            <SimplePressable
-              style={styles.iconButton}
-              onPress={() => onMove(section, "up")}
-              disabled={isFirst}
-            >
-              <Ionicons
-                name="chevron-up"
-                size={20}
-                color={
-                  isFirst ? theme.colors.border : theme.colors.textSecondary
-                }
-              />
-            </SimplePressable>
-            <SimplePressable
-              style={styles.iconButton}
-              onPress={() => onMove(section, "down")}
-              disabled={isLast}
-            >
-              <Ionicons
-                name="chevron-down"
-                size={20}
-                color={
-                  isLast ? theme.colors.border : theme.colors.textSecondary
-                }
-              />
-            </SimplePressable>
-            <SimplePressable
-              style={styles.iconButton}
-              onPress={() => onEditSection(section)}
-            >
-              <Ionicons
-                name="create-outline"
-                size={20}
-                color={theme.colors.primary}
-              />
-            </SimplePressable>
-            <SimplePressable
-              style={styles.iconButton}
-              onPress={() => onDeleteSection(section)}
-            >
-              <Ionicons
-                name="trash-outline"
-                size={20}
-                color={theme.colors.error}
-              />
-            </SimplePressable>
-          </View>
-        </View>
-
-        {section.items.length === 0 ? (
-          <View style={styles.emptyItems}>
+  return (
+    <View
+      style={[
+        styles.sectionCard,
+        {
+          backgroundColor: theme.colors.surface,
+          borderColor: theme.colors.border,
+          shadowColor: "#000",
+          shadowOffset: { width: 0, height: 2 },
+          shadowOpacity: 0.06,
+          shadowRadius: 8,
+          elevation: 1,
+        },
+      ]}
+    >
+      <View style={styles.sectionHeader}>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.sectionName, { color: theme.colors.text }]}>
+            {section.name}
+          </Text>
+          {section.description ? (
             <Text
               style={[
-                styles.emptyItemsText,
+                styles.sectionDesc,
                 { color: theme.colors.textSecondary },
               ]}
             >
-              No items in this section
+              {section.description}
             </Text>
-          </View>
-        ) : (
-          <View>
-            {section.items.map((item: MenuItem, index: number) => (
-              <MenuItemRow
-                key={item.id}
-                item={item}
-                isFirst={index === 0}
-                isLast={index === section.items.length - 1}
-                onMove={(nextItem: MenuItem, direction: MoveDirection) =>
-                  onMoveItem(section, nextItem, direction)
-                }
-                theme={theme}
-                isOwnerOnly={isOwnerOnly}
-                isFetchingNutrition={isFetchingNutrition}
-                onFetchNutrition={onFetchNutritionItem}
-                onEdit={
-                  onEditItem ? () => onEditItem(item, section) : undefined
-                }
-                onDelete={onDeleteItem}
-                onToggleAvailability={onToggleItemAvailability}
-                isAvailabilityUpdating={!!pendingAvailabilityItemIds?.has(item.id)}
-                bulkMode={bulkMode}
-                isSelected={!!selectedItemIds?.has(item.id)}
-                onToggleSelect={onToggleItemSelection}
-              />
-            ))}
-          </View>
-        )}
-
-        <SimplePressable
-          style={[styles.addItemButton, { borderColor: theme.colors.primary }]}
-          onPress={() => onAddSection(section)}
-        >
-          <Ionicons
-            name="add-circle-outline"
-            size={20}
-            color={theme.colors.primary}
-          />
-          <Text style={[styles.addItemText, { color: theme.colors.primary }]}>
-            Add Item to {section.name}
-          </Text>
-        </SimplePressable>
+          ) : null}
+        </View>
+        <View style={styles.sectionActions}>
+          <SimplePressable
+            style={styles.iconButton}
+            onPress={() => onMove(section, "up")}
+            disabled={isFirst}
+          >
+            <Ionicons
+              name="chevron-up"
+              size={20}
+              color={isFirst ? theme.colors.border : theme.colors.textSecondary}
+            />
+          </SimplePressable>
+          <SimplePressable
+            style={styles.iconButton}
+            onPress={() => onMove(section, "down")}
+            disabled={isLast}
+          >
+            <Ionicons
+              name="chevron-down"
+              size={20}
+              color={isLast ? theme.colors.border : theme.colors.textSecondary}
+            />
+          </SimplePressable>
+          <SimplePressable
+            style={styles.iconButton}
+            onPress={() => onEditSection(section)}
+          >
+            <Ionicons
+              name="create-outline"
+              size={20}
+              color={theme.colors.primary}
+            />
+          </SimplePressable>
+          <SimplePressable
+            style={styles.iconButton}
+            onPress={() => onDeleteSection(section)}
+          >
+            <Ionicons
+              name="trash-outline"
+              size={20}
+              color={theme.colors.error}
+            />
+          </SimplePressable>
+        </View>
       </View>
-    );
+
+      {section.items.length === 0 ? (
+        <View style={styles.emptyItems}>
+          <Text
+            style={[
+              styles.emptyItemsText,
+              { color: theme.colors.textSecondary },
+            ]}
+          >
+            No items in this section
+          </Text>
+        </View>
+      ) : (
+        <View>
+          {section.items.map((item: MenuItem, index: number) => (
+            <MenuItemRow
+              key={item.id}
+              item={item}
+              isFirst={index === 0}
+              isLast={index === section.items.length - 1}
+              onMove={(nextItem: MenuItem, direction: MoveDirection) =>
+                onMoveItem(section, nextItem, direction)
+              }
+              theme={theme}
+              isOwnerOnly={isOwnerOnly}
+              onEdit={onEditItem ? () => onEditItem(item, section) : undefined}
+              onDelete={onDeleteItem}
+              onToggleAvailability={onToggleItemAvailability}
+              isAvailabilityUpdating={
+                !!pendingAvailabilityItemIds?.has(item.id)
+              }
+              bulkMode={bulkMode}
+              isSelected={!!selectedItemIds?.has(item.id)}
+              onToggleSelect={onToggleItemSelection}
+            />
+          ))}
+        </View>
+      )}
+
+      <SimplePressable
+        style={[styles.addItemButton, { borderColor: theme.colors.primary }]}
+        onPress={() => onAddSection(section)}
+      >
+        <Ionicons
+          name="add-circle-outline"
+          size={20}
+          color={theme.colors.primary}
+        />
+        <Text style={[styles.addItemText, { color: theme.colors.primary }]}>
+          Add Item to {section.name}
+        </Text>
+      </SimplePressable>
+    </View>
+  );
 };
 
 MenuSectionRowComponent.displayName = "MenuSectionRow";
@@ -891,7 +835,9 @@ export default function MenuManagementScreen() {
   const [isLoadingMenu, setIsLoadingMenu] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isBulkMode, setIsBulkMode] = useState(false);
-  const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(new Set());
+  const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(
+    new Set(),
+  );
   const [bulkModalVisible, setBulkModalVisible] = useState(false);
   const [bulkActionType, setBulkActionType] = useState<
     "price" | "availability" | "move_category"
@@ -952,7 +898,6 @@ export default function MenuManagementScreen() {
   // State for managing variants
   const [itemVariants, setItemVariants] = useState<MenuItemVariant[]>([]);
   const [, setIsLoadingVariants] = useState(false);
-  const [isFetchingNutrition, setIsFetchingNutrition] = useState(false);
   const [showNutrients, setShowNutrients] = useState(false);
 
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -1101,8 +1046,14 @@ export default function MenuManagementScreen() {
     bufferMs: 300,
     subscriptions: selectedRestaurant
       ? [
-          { table: "menu_items", filter: `dining_spot_id=eq.${selectedRestaurant.id}` },
-          { table: "menu_sections", filter: `dining_spot_id=eq.${selectedRestaurant.id}` },
+          {
+            table: "menu_items",
+            filter: `dining_spot_id=eq.${selectedRestaurant.id}`,
+          },
+          {
+            table: "menu_sections",
+            filter: `dining_spot_id=eq.${selectedRestaurant.id}`,
+          },
           { table: "menu_item_variants" },
         ]
       : [],
@@ -1226,7 +1177,9 @@ export default function MenuManagementScreen() {
           onPress: async () => {
             const previousMenu = [...menu];
             try {
-              setMenu((prev) => prev.filter((candidate) => candidate.id !== section.id));
+              setMenu((prev) =>
+                prev.filter((candidate) => candidate.id !== section.id),
+              );
               await deleteMenuCategory(section.id);
               showAlert({
                 title: "Section Deleted",
@@ -1403,126 +1356,6 @@ export default function MenuManagementScreen() {
       setItemVariants([]);
     } finally {
       setIsLoadingVariants(false);
-    }
-  };
-
-  const handleFetchNutrition = async () => {
-    if (!itemForm.name.trim()) {
-      showAlert({
-        title: "Item Name Required",
-        message: "Please enter the item name before fetching nutrition data.",
-        buttons: [{ text: "OK" }],
-      });
-      return;
-    }
-
-    setIsFetchingNutrition(true);
-    try {
-      // Parse serving size if provided
-      const servingGrams = itemForm.serving_size
-        ? parseServingSizeToGrams(itemForm.serving_size)
-        : undefined;
-
-      const result = await getNutritionWithFallback(itemForm.name, {
-        portionGrams: servingGrams || 100,
-      });
-
-      if (result && result.data) {
-        const nutrition = result.data;
-        // Update the form with fetched nutrition data
-        setItemForm((prev) => ({
-          ...prev,
-          calories: Math.round(nutrition.calories).toString(),
-          protein_g: nutrition.protein_g ? nutrition.protein_g.toFixed(1) : "",
-          carbs_g: nutrition.carbs_g ? nutrition.carbs_g.toFixed(1) : "",
-          fat_g: nutrition.fat_g ? nutrition.fat_g.toFixed(1) : "",
-          fiber_g: nutrition.fiber_g ? nutrition.fiber_g.toFixed(1) : "",
-          sugar_g: nutrition.sugar_g ? nutrition.sugar_g.toFixed(1) : "",
-          saturated_fat_g: nutrition.saturated_fat_g
-            ? nutrition.saturated_fat_g.toFixed(1)
-            : "",
-          cholesterol_mg: nutrition.cholesterol_mg
-            ? Math.round(nutrition.cholesterol_mg).toString()
-            : "",
-          sodium_mg: nutrition.sodium_mg
-            ? Math.round(nutrition.sodium_mg).toString()
-            : "",
-        }));
-
-        showAlert({
-          title: "Nutrition Data Fetched",
-          message:
-            `Found nutrition data for "${itemForm.name}":\n\n` +
-            `• Calories: ${Math.round(nutrition.calories)} kcal\n` +
-            `• Protein: ${nutrition.protein_g?.toFixed(1)}g\n` +
-            `• Carbs: ${nutrition.carbs_g?.toFixed(1)}g\n` +
-            `• Fat: ${nutrition.fat_g?.toFixed(1)}g\n\n` +
-            `Per ${servingGrams || 100}g serving (Source: ${result.source}).\n\n` +
-            `The form has been updated with the fetched data.`,
-          buttons: [{ text: "OK" }],
-        });
-      } else {
-        showAlert({
-          title: "No Data Found",
-          message: `Could not find nutrition data for "${itemForm.name}". You can enter calories manually or try a different item name.`,
-          buttons: [{ text: "OK" }],
-        });
-      }
-    } catch (error) {
-      logger.error("[MenuManagement] Error fetching nutrition:", error);
-      showAlert({
-        title: "Couldn't Fetch Nutrition",
-        message:
-          "We couldn't get nutrition data right now. Please try again or enter the values manually.",
-        buttons: [{ text: "OK" }],
-      });
-    } finally {
-      setIsFetchingNutrition(false);
-    }
-  };
-
-  // Handler to fetch nutrition for existing menu item and save to DB
-  const handleFetchNutritionForExistingItem = async (item: MenuItem) => {
-    setIsFetchingNutrition(true);
-    try {
-      const updatedItem = await fetchNutritionForMenuItem(item.id);
-
-      if (updatedItem) {
-        showAlert({
-          title: "Nutrition Updated",
-          message:
-            `Nutrition data for "${item.name}" has been updated:\n\n` +
-            `• Calories: ${Math.round(updatedItem.calories || 0)} kcal\n` +
-            `• Protein: ${updatedItem.protein_g?.toFixed(1) || "N/A"}g\n` +
-            `• Carbs: ${updatedItem.carbs_g?.toFixed(1) || "N/A"}g\n` +
-            `• Fat: ${updatedItem.fat_g?.toFixed(1) || "N/A"}g`,
-          buttons: [{ text: "OK" }],
-        });
-
-        // Refresh menu to show updated data
-        if (selectedRestaurant) {
-          await loadMenu(selectedRestaurant);
-        }
-      } else {
-        showAlert({
-          title: "No Data Found",
-          message: `Could not find nutrition data for "${item.name}".`,
-          buttons: [{ text: "OK" }],
-        });
-      }
-    } catch (error) {
-      logger.error(
-        "[MenuManagement] Error fetching nutrition for item:",
-        error,
-      );
-      showAlert({
-        title: "Couldn't Fetch Nutrition",
-        message:
-          "We couldn't get nutrition data right now. Please try again later.",
-        buttons: [{ text: "OK" }],
-      });
-    } finally {
-      setIsFetchingNutrition(false);
     }
   };
 
@@ -1913,7 +1746,9 @@ export default function MenuManagementScreen() {
               setMenu((prev) =>
                 prev.map((section) => ({
                   ...section,
-                  items: section.items.filter((candidate) => candidate.id !== item.id),
+                  items: section.items.filter(
+                    (candidate) => candidate.id !== item.id,
+                  ),
                 })),
               );
               await deleteMenuItem(item.id);
@@ -2264,9 +2099,6 @@ export default function MenuManagementScreen() {
   const onDeleteSectionStable = useStableCallback(handleDeleteSection);
   const onAddItemStable = useStableCallback(handleAddItem); // Maps to 'onAddSection' prop in MenuSectionRow
   const _onReorderItemsStable = useStableCallback(handleDragEndItems);
-  const onFetchNutritionItemStable = useStableCallback(
-    handleFetchNutritionForExistingItem,
-  );
   const onEditItemStable = useStableCallback(handleEditItem);
   const onDeleteItemStable = useStableCallback(handleDeleteItem);
   const _onAddSectionStable = useStableCallback(handleAddSection); // For top-level button, if needed elsewhere
@@ -2403,9 +2235,9 @@ export default function MenuManagementScreen() {
                 />
               </SimplePressable>
             )}
-          <View
-            style={{ flex: 1, marginLeft: restaurants.length > 1 ? 12 : 0 }}
-          >
+            <View
+              style={{ flex: 1, marginLeft: restaurants.length > 1 ? 12 : 0 }}
+            >
               <Text style={[styles.selectedName, { color: theme.colors.text }]}>
                 {selectedRestaurant.name}
               </Text>
@@ -2447,7 +2279,9 @@ export default function MenuManagementScreen() {
                 <Ionicons
                   name={isBulkMode ? "close" : "layers-outline"}
                   size={18}
-                  color={isBulkMode ? theme.colors.text : theme.colors.textInverse}
+                  color={
+                    isBulkMode ? theme.colors.text : theme.colors.textInverse
+                  }
                 />
                 <Text
                   style={[
@@ -2497,7 +2331,11 @@ export default function MenuManagementScreen() {
                 ]}
                 onPress={handleAddSection}
               >
-                <Ionicons name="add" size={20} color={theme.colors.textInverse} />
+                <Ionicons
+                  name="add"
+                  size={20}
+                  color={theme.colors.textInverse}
+                />
                 <Text
                   style={[
                     styles.addButtonText,
@@ -2552,8 +2390,6 @@ export default function MenuManagementScreen() {
                     onEditSection={onEditSectionStable}
                     onDeleteSection={onDeleteSectionStable}
                     onAddSection={onAddItemStable}
-                    onFetchNutritionItem={onFetchNutritionItemStable}
-                    isFetchingNutrition={isFetchingNutrition}
                     onToggleItemAvailability={toggleItemAvailability}
                     pendingAvailabilityItemIds={pendingAvailabilityItemIds}
                     bulkMode={isBulkMode}
@@ -2780,7 +2616,8 @@ export default function MenuManagementScreen() {
                       { color: theme.colors.textSecondary },
                     ]}
                   >
-                    Recommended for drinks, combos, and items with multiple prices.
+                    Recommended for drinks, combos, and items with multiple
+                    prices.
                   </Text>
                 </View>
               </SimplePressable>
@@ -2816,8 +2653,8 @@ export default function MenuManagementScreen() {
                   color={theme.colors.primary}
                 />
                 <Text style={[styles.infoText, { color: theme.colors.text }]}>
-                  Save this item first, then add and arrange size variants at the
-                  top.
+                  Save this item first, then add and arrange size variants at
+                  the top.
                 </Text>
               </View>
             ) : null}
@@ -2903,7 +2740,10 @@ export default function MenuManagementScreen() {
                   color={theme.colors.textSecondary}
                 />
                 <Text
-                  style={[styles.infoText, { color: theme.colors.textSecondary }]}
+                  style={[
+                    styles.infoText,
+                    { color: theme.colors.textSecondary },
+                  ]}
                 >
                   Base price is managed by variants.
                 </Text>
@@ -2959,7 +2799,7 @@ export default function MenuManagementScreen() {
               <TextInput
                 style={[
                   styles.input,
-                  isOwnerOnly ? styles.calorieInputFull : styles.calorieInput,
+                  styles.calorieInputFull,
                   {
                     backgroundColor: theme.colors.surface,
                     color: theme.colors.text,
@@ -2974,54 +2814,7 @@ export default function MenuManagementScreen() {
                 placeholderTextColor={theme.colors.textSecondary}
                 keyboardType="number-pad"
               />
-              {!isOwnerOnly && (
-                <SimplePressable
-                  style={[
-                    styles.fetchNutritionButton,
-                    {
-                      backgroundColor: theme.colors.primary,
-                      opacity: isFetchingNutrition ? 0.7 : 1,
-                    },
-                  ]}
-                  onPress={handleFetchNutrition}
-                  disabled={isFetchingNutrition}
-                >
-                  {isFetchingNutrition ? (
-                    <ActivityIndicator
-                      size="small"
-                      color={theme.colors.textInverse}
-                    />
-                  ) : (
-                    <>
-                      <Ionicons
-                        name="nutrition"
-                        size={18}
-                        color={theme.colors.textInverse}
-                      />
-                      <Text
-                        style={[
-                          styles.fetchNutritionText,
-                          { color: theme.colors.textInverse },
-                        ]}
-                      >
-                        Auto-Fetch
-                      </Text>
-                    </>
-                  )}
-                </SimplePressable>
-              )}
             </View>
-            {!isOwnerOnly && (
-              <Text
-                style={[
-                  styles.helperText,
-                  { color: theme.colors.textSecondary },
-                ]}
-              >
-                Tap &quot;Auto-Fetch&quot; to estimate nutrition from the item
-                name
-              </Text>
-            )}
 
             {/* Toggle Button for Nutrients */}
             <SimplePressable
@@ -3595,7 +3388,9 @@ export default function MenuManagementScreen() {
                   ]}
                   onPress={() => setBulkAvailabilityValue("available")}
                 >
-                  <Text style={{ color: theme.colors.text }}>Set Available</Text>
+                  <Text style={{ color: theme.colors.text }}>
+                    Set Available
+                  </Text>
                 </SimplePressable>
                 <SimplePressable
                   style={[
@@ -3632,7 +3427,9 @@ export default function MenuManagementScreen() {
                     ]}
                     onPress={() => setBulkTargetSectionId(section.id)}
                   >
-                    <Text style={{ color: theme.colors.text, fontWeight: "600" }}>
+                    <Text
+                      style={{ color: theme.colors.text, fontWeight: "600" }}
+                    >
                       {section.name}
                     </Text>
                   </SimplePressable>
@@ -3641,11 +3438,17 @@ export default function MenuManagementScreen() {
             ) : null}
 
             <SimplePressable
-              style={[styles.saveButton, { backgroundColor: theme.colors.primary }]}
+              style={[
+                styles.saveButton,
+                { backgroundColor: theme.colors.primary },
+              ]}
               onPress={applyBulkAction}
             >
               <Text
-                style={[styles.saveButtonText, { color: theme.colors.textInverse }]}
+                style={[
+                  styles.saveButtonText,
+                  { color: theme.colors.textInverse },
+                ]}
               >
                 Apply To {selectedItemIds.size} Items
               </Text>
