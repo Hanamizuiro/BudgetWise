@@ -1,4 +1,6 @@
+// @ts-nocheck — Deno edge function; not compiled by the project's tsconfig.
 /* eslint-disable import/no-unresolved */
+/* eslint-disable no-console */
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -213,7 +215,7 @@ serve(async (req: Request) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       },
     );
-  } catch (error) {
+  } catch (_error) {
     return new Response(
       JSON.stringify({
         success: false,

@@ -135,7 +135,7 @@ describe("Mapbox Directions Service", () => {
 
       expect(mockGetDirections).toHaveBeenCalledWith(
         expect.objectContaining({
-          profile: "mapbox/walking",
+          profile: "walking",
           waypoints: [
             { coordinates: [mockOrigin.longitude, mockOrigin.latitude] },
             {

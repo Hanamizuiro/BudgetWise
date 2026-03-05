@@ -90,8 +90,17 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   });
 }
 
+/** Shape of errors thrown by the Mapbox SDK or network layer */
+interface MapboxError {
+  message?: string;
+  code?: number | string;
+  statusCode?: number;
+  body?: { code?: string };
+  name?: string;
+}
+
 /** Classify whether an error is worth retrying */
-function isRetryableError(error: any): boolean {
+function isRetryableError(error: MapboxError): boolean {
   if (!error) return true;
   // Don't retry auth or input errors
   const status = error?.statusCode ?? error?.code;
@@ -127,7 +136,7 @@ async function fetchDirectionsOnce(
         alternatives: false,
         continue_straight: true,
         walking_speed: 1.4,
-      } as Parameters<typeof client.getDirections>[0])
+      } as unknown as Parameters<typeof client.getDirections>[0])
       .send(),
     REQUEST_TIMEOUT_MS,
   );
@@ -229,7 +238,7 @@ export async function getDirections(
     destination: `${destination.latitude}, ${destination.longitude}`,
   });
 
-  let lastError: any = null;
+  let lastError: MapboxError | null = null;
 
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
     try {
@@ -241,14 +250,14 @@ export async function getDirections(
       }
 
       return result;
-    } catch (error: any) {
-      lastError = error;
+    } catch (error: unknown) {
+      lastError = error as MapboxError;
 
-      const willRetry = attempt < MAX_RETRIES && isRetryableError(error);
+      const willRetry = attempt < MAX_RETRIES && isRetryableError(lastError!);
       logger.warn("[Directions] Attempt failed", {
         attempt,
         maxRetries: MAX_RETRIES,
-        error: error?.message || "Unknown",
+        error: lastError?.message || "Unknown",
         willRetry,
       });
 

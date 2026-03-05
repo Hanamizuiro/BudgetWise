@@ -114,9 +114,12 @@ export async function startSchoolEmailVerification(
     if (error && !data?.message) {
       try {
         // FunctionsHttpError stores the response; try extracting JSON body.
+        const errorContext = (
+          error as { context?: { json?: () => Promise<{ message?: string }> } }
+        ).context;
         const errorBody =
-          typeof (error as any).context?.json === "function"
-            ? await (error as any).context.json()
+          typeof errorContext?.json === "function"
+            ? await errorContext.json()
             : null;
         if (errorBody?.message) {
           edgeMessage = errorBody.message;

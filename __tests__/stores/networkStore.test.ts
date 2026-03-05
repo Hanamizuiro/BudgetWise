@@ -8,9 +8,25 @@
 
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 
+// Import after mocks
+import * as networkDetector from "@/services/networkDetector";
+import * as networkSyncManager from "@/services/networkSyncManager";
+import {
+  initializeNetworkStore,
+  useIsOffline,
+  useIsOnline,
+  useNetworkCompat,
+  useNetworkStore,
+  usePendingSyncCount,
+  useSyncStatus,
+} from "@/stores/networkStore";
+
 // Mock dependencies before importing the store
 jest.mock("@/services/networkDetector", () => ({
   isOnline: jest.fn().mockReturnValue(true),
+  getNetworkStatus: jest.fn().mockReturnValue("online"),
+  initializeNetworkMonitoring: jest.fn(),
+  cleanupNetworkMonitoring: jest.fn(),
   subscribeToNetworkChanges: jest.fn().mockReturnValue(jest.fn()),
 }));
 
@@ -26,19 +42,10 @@ jest.mock("@/utils/logger", () => ({
   },
 }));
 
-// Import after mocks
-import * as networkDetector from "@/services/networkDetector";
-import * as networkSyncManager from "@/services/networkSyncManager";
-import {
-  useNetworkStore,
-  initializeNetworkStore,
-  useIsOnline,
-  useIsOffline,
-  useSyncStatus,
-  usePendingSyncCount,
-  useNetworkCompat,
-} from "@/stores/networkStore";
-
+const mockGetNetworkStatus =
+  networkDetector.getNetworkStatus as jest.MockedFunction<
+    typeof networkDetector.getNetworkStatus
+  >;
 const mockIsOnline = networkDetector.isOnline as jest.MockedFunction<
   typeof networkDetector.isOnline
 >;
@@ -65,6 +72,7 @@ describe("networkStore", () => {
     });
 
     // Default mock implementations
+    mockGetNetworkStatus.mockReturnValue("online");
     mockIsOnline.mockReturnValue(true);
     mockSubscribeToNetworkChanges.mockReturnValue(jest.fn());
     mockGetPendingOperationsCount.mockResolvedValue(0);
@@ -165,13 +173,13 @@ describe("networkStore", () => {
     });
 
     describe("refreshNetworkStatus", () => {
-      it("should call isOnline and update state", () => {
-        mockIsOnline.mockReturnValue(false);
+      it("should call getNetworkStatus and update state", () => {
+        mockGetNetworkStatus.mockReturnValue("offline");
 
         const { refreshNetworkStatus } = useNetworkStore.getState();
         refreshNetworkStatus();
 
-        expect(mockIsOnline).toHaveBeenCalled();
+        expect(mockGetNetworkStatus).toHaveBeenCalled();
         expect(useNetworkStore.getState().isOnline).toBe(false);
       });
 
@@ -182,7 +190,7 @@ describe("networkStore", () => {
         refreshNetworkStatus();
 
         expect(useNetworkStore.getState().lastChecked).toBeGreaterThanOrEqual(
-          beforeTime
+          beforeTime,
         );
       });
     });
@@ -200,7 +208,7 @@ describe("networkStore", () => {
 
       it("should handle errors gracefully", async () => {
         mockGetPendingOperationsCount.mockRejectedValue(
-          new Error("Test error")
+          new Error("Test error"),
         );
 
         const { refreshSyncStatus } = useNetworkStore.getState();
@@ -243,7 +251,7 @@ describe("networkStore", () => {
 
       expect(mockSubscribeToNetworkChanges).toHaveBeenCalledTimes(1);
       expect(typeof mockSubscribeToNetworkChanges.mock.calls[0][0]).toBe(
-        "function"
+        "function",
       );
 
       cleanup();
@@ -442,7 +450,7 @@ describe("networkStore", () => {
     });
 
     it("should call refreshNetworkStatus correctly", () => {
-      mockIsOnline.mockReturnValue(false);
+      mockGetNetworkStatus.mockReturnValue("offline");
 
       const { result } = renderHook(() => useNetworkCompat());
 
@@ -450,7 +458,7 @@ describe("networkStore", () => {
         result.current.refreshNetworkStatus();
       });
 
-      expect(mockIsOnline).toHaveBeenCalled();
+      expect(mockGetNetworkStatus).toHaveBeenCalled();
     });
 
     it("should call refreshSyncStatus correctly", async () => {
@@ -510,12 +518,12 @@ describe("networkStore", () => {
         .mockReturnValueOnce(
           new Promise((resolve) => {
             resolveFirst = resolve;
-          })
+          }),
         )
         .mockReturnValueOnce(
           new Promise((resolve) => {
             resolveSecond = resolve;
-          })
+          }),
         );
 
       const { refreshSyncStatus } = useNetworkStore.getState();

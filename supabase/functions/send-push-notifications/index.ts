@@ -8,6 +8,10 @@
  * Schedule: Add cron trigger in Supabase dashboard (every 5 minutes)
  */
 
+// @ts-nocheck — Deno edge function; not compiled by the project's tsconfig.
+/* eslint-disable import/no-unresolved */
+/* eslint-disable no-console */
+
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -106,20 +110,28 @@ function resolvePriorityWeight(priority: string | null | undefined): number {
   }
 }
 
-function resolveChannelId(priority: string | null | undefined, type: string): string {
-  if (type === "order_status" || type === "owner_new_order") return "order-updates";
+function resolveChannelId(
+  priority: string | null | undefined,
+  type: string,
+): string {
+  if (type === "order_status" || type === "owner_new_order")
+    return "order-updates";
   if ((priority || "").toLowerCase() === "low") return "low-priority";
   if (type === "price_change") return "price-alerts";
   return "general";
 }
 
-function resolveExpoPriority(priority: string | null | undefined): ExpoPushMessage["priority"] {
+function resolveExpoPriority(
+  priority: string | null | undefined,
+): ExpoPushMessage["priority"] {
   const normalized = (priority || "normal").toLowerCase();
   if (normalized === "critical" || normalized === "high") return "high";
   return "normal";
 }
 
-function buildGroupedMessages(pending: PendingNotification[]): GroupedPushMessage[] {
+function buildGroupedMessages(
+  pending: PendingNotification[],
+): GroupedPushMessage[] {
   const grouped = new Map<string, PendingNotification[]>();
 
   const sorted = [...pending].sort(
@@ -134,7 +146,9 @@ function buildGroupedMessages(pending: PendingNotification[]): GroupedPushMessag
     const collapseKey =
       notification.collapse_key ||
       `${type}:${String(notification.data?.restaurantId || "global")}`;
-    const bucket = Math.floor(toEpochMs(notification.created_at) / COALESCE_WINDOW_MS);
+    const bucket = Math.floor(
+      toEpochMs(notification.created_at) / COALESCE_WINDOW_MS,
+    );
     const groupKey = `${notification.user_id}:${notification.push_token}:${collapseKey}:${bucket}`;
 
     const existing = grouped.get(groupKey);
@@ -148,10 +162,14 @@ function buildGroupedMessages(pending: PendingNotification[]): GroupedPushMessag
   const output: GroupedPushMessage[] = [];
 
   for (const notifications of grouped.values()) {
-    const sourceNotificationIds = notifications.map((item) => item.notification_id);
+    const sourceNotificationIds = notifications.map(
+      (item) => item.notification_id,
+    );
     const latest = notifications[notifications.length - 1];
     const latestType =
-      typeof latest.data?.type === "string" ? String(latest.data.type) : "update";
+      typeof latest.data?.type === "string"
+        ? String(latest.data.type)
+        : "update";
     const highestPriority = notifications.reduce((current, item) => {
       return resolvePriorityWeight(item.notification_priority) >
         resolvePriorityWeight(current.notification_priority)
@@ -194,7 +212,10 @@ function buildGroupedMessages(pending: PendingNotification[]): GroupedPushMessag
         data,
         sound: "default",
         priority: resolveExpoPriority(highestPriority.notification_priority),
-        channelId: resolveChannelId(highestPriority.notification_priority, latestType),
+        channelId: resolveChannelId(
+          highestPriority.notification_priority,
+          latestType,
+        ),
         ttl: 86400, // 24 hours
       },
       sourceNotificationIds,
@@ -303,8 +324,12 @@ serve(async (req: Request) => {
 
     for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex++) {
       const chunk = chunks[chunkIndex];
-      const validChunk = chunk.filter((item) => isExpoPushToken(item.pushToken));
-      const invalidChunk = chunk.filter((item) => !isExpoPushToken(item.pushToken));
+      const validChunk = chunk.filter((item) =>
+        isExpoPushToken(item.pushToken),
+      );
+      const invalidChunk = chunk.filter(
+        (item) => !isExpoPushToken(item.pushToken),
+      );
 
       invalidChunk.forEach((groupedMessage) => {
         tokensToDeactivate.add(groupedMessage.pushToken);
@@ -374,8 +399,11 @@ serve(async (req: Request) => {
               sentNotificationIds.add(id),
             );
           } else {
-            const reason = ticket.message || ticket.details?.error || "Expo ticket error";
-            groupedMessage.sourceNotificationIds.forEach((id) => recordFailure(id, reason));
+            const reason =
+              ticket.message || ticket.details?.error || "Expo ticket error";
+            groupedMessage.sourceNotificationIds.forEach((id) =>
+              recordFailure(id, reason),
+            );
             console.warn(
               `Push failed for ${groupedMessage.sourceNotificationIds.join(",")}:`,
               reason,
@@ -403,7 +431,10 @@ serve(async (req: Request) => {
         // Mark all in this chunk as failed so backoff/retry kicks in.
         validChunk.forEach((groupedMessage) => {
           groupedMessage.sourceNotificationIds.forEach((id) =>
-            recordFailure(id, `Push chunk error: ${toSafeErrorMessage(pushError)}`),
+            recordFailure(
+              id,
+              `Push chunk error: ${toSafeErrorMessage(pushError)}`,
+            ),
           );
         });
       }
@@ -421,7 +452,10 @@ serve(async (req: Request) => {
           .update({ is_active: false, updated_at: new Date().toISOString() })
           .in("push_token", tokenChunk);
         if (deactivateError) {
-          console.error("Failed to deactivate invalid push tokens:", deactivateError);
+          console.error(
+            "Failed to deactivate invalid push tokens:",
+            deactivateError,
+          );
         }
       }
     }
@@ -443,7 +477,8 @@ serve(async (req: Request) => {
     if (failedIds.length > 0) {
       const byReason = new Map<string, string[]>();
       failedIds.forEach((id) => {
-        const reason = failureReasonByNotificationId.get(id) || "Expo push delivery failed";
+        const reason =
+          failureReasonByNotificationId.get(id) || "Expo push delivery failed";
         const ids = byReason.get(reason) || [];
         ids.push(id);
         byReason.set(reason, ids);
@@ -459,7 +494,10 @@ serve(async (req: Request) => {
         );
 
         if (failMarkError) {
-          console.error("Error marking notifications as failed:", failMarkError);
+          console.error(
+            "Error marking notifications as failed:",
+            failMarkError,
+          );
         }
       }
     }
