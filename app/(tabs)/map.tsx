@@ -193,7 +193,7 @@ const CAMPUS_CENTER_COORDINATES = {
 };
 const MAX_DISTANCE_FROM_CAMPUS_METERS = 50000; // 50km
 const MAX_DESTINATION_DISTANCE_FROM_CAMPUS_METERS = 20000; // 20km
-const MAX_DIRECT_ROUTE_DISTANCE_METERS = 10000; // 10km
+const MAX_DIRECT_ROUTE_DISTANCE_METERS = 50000; // 50km
 
 type DirectionsRequestOptions = {
   isReroute?: boolean;
@@ -2615,7 +2615,7 @@ const MapScreen: React.FC = () => {
         showAlert({
           title: "Destination Too Far",
           message:
-            "This destination is too far for campus walk navigation. Please choose a closer stall.",
+            "This destination is too far for navigation. Please choose a closer location.",
           buttons: [{ text: "OK" }],
         });
         setIsLoadingRoute(false);

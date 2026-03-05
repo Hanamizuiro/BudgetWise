@@ -111,18 +111,19 @@ function isRetryableError(error: MapboxError): boolean {
 }
 
 /**
- * Single attempt to fetch walking directions from Mapbox.
+ * Single attempt to fetch directions from Mapbox for a given profile.
  * Throws on failure so the retry loop can catch & decide.
  */
 async function fetchDirectionsOnce(
   client: ReturnType<typeof MapboxDirections>,
   origin: { latitude: number; longitude: number },
   destination: { latitude: number; longitude: number },
+  profile: "walking" | "driving" = "walking",
 ): Promise<DirectionsResult> {
   const response = await withTimeout(
     client
       .getDirections({
-        profile: "walking",
+        profile,
         waypoints: [
           { coordinates: [origin.longitude, origin.latitude] },
           { coordinates: [destination.longitude, destination.latitude] },
@@ -201,7 +202,7 @@ async function fetchDirectionsOnce(
     steps,
   };
 
-  logger.log("[Directions] Route found", {
+  logger.log(`[Directions] Route found (${profile})`, {
     distance: `${(routeInfo.distance / 1000).toFixed(2)} km`,
     duration: `${Math.round(routeInfo.duration / 60)} min`,
     steps: steps.length,
@@ -211,13 +212,13 @@ async function fetchDirectionsOnce(
 }
 
 /**
- * Get walking directions between two points.
+ * Get directions between two points.
  *
- * Automatically retries up to MAX_RETRIES times with exponential back-off
- * and a per-request timeout so that transient failures do not immediately
- * fall through to the offline A* path.
+ * Tries walking first. If walking returns no route (e.g. distance too far),
+ * automatically retries with the driving profile so the user can still navigate.
  *
- * Note: Only walking mode is supported since the app is used on campus.
+ * Retries up to MAX_RETRIES times per profile with exponential back-off
+ * and a per-request timeout.
  */
 export async function getDirections(
   origin: { latitude: number; longitude: number },
@@ -233,16 +234,63 @@ export async function getDirections(
     };
   }
 
-  logger.log("[Directions] Requesting walking route", {
+  logger.log("[Directions] Requesting route", {
     origin: `${origin.latitude}, ${origin.longitude}`,
     destination: `${destination.latitude}, ${destination.longitude}`,
   });
 
+  // Try walking first, then fall back to driving if walking yields no route.
+  const profilesToTry: ("walking" | "driving")[] = ["walking", "driving"];
+
+  for (const profile of profilesToTry) {
+    const result = await fetchWithRetries(client, origin, destination, profile);
+
+    if (result.success) {
+      return result;
+    }
+
+    // If the error is "no route" style, try the next profile.
+    const noRoute =
+      result.error?.includes("No route") ||
+      result.error?.includes("NoRoute") ||
+      result.error?.includes("NoSegment") ||
+      result.error?.includes("Route error");
+
+    if (noRoute && profile !== profilesToTry[profilesToTry.length - 1]) {
+      logger.log(
+        `[Directions] ${profile} returned no route, falling back to next profile`,
+      );
+      continue;
+    }
+
+    // Non-route error or last profile — return as-is.
+    return result;
+  }
+
+  return {
+    success: false,
+    route: null,
+    error: "Failed to get directions",
+  };
+}
+
+/** Internal: retry loop for a single profile */
+async function fetchWithRetries(
+  client: ReturnType<typeof MapboxDirections>,
+  origin: { latitude: number; longitude: number },
+  destination: { latitude: number; longitude: number },
+  profile: "walking" | "driving",
+): Promise<DirectionsResult> {
   let lastError: MapboxError | null = null;
 
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
     try {
-      const result = await fetchDirectionsOnce(client, origin, destination);
+      const result = await fetchDirectionsOnce(
+        client,
+        origin,
+        destination,
+        profile,
+      );
 
       // If the API returned a structured non-success (e.g. "NoRoute"), don't retry
       if (!result.success) {
@@ -254,7 +302,7 @@ export async function getDirections(
       lastError = error as MapboxError;
 
       const willRetry = attempt < MAX_RETRIES && isRetryableError(lastError!);
-      logger.warn("[Directions] Attempt failed", {
+      logger.warn(`[Directions] ${profile} attempt failed`, {
         attempt,
         maxRetries: MAX_RETRIES,
         error: lastError?.message || "Unknown",
