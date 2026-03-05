@@ -330,7 +330,6 @@ function MenuRecommendationComponent({
         contentContainerStyle={styles.scrollContent}
         decelerationRate="fast"
         snapToInterval={172}
-        ListHeaderComponent={<View style={{ width: 24 }} />}
         ListFooterComponent={
           <>
             {/* Loading Indicator if expanding */}
@@ -435,6 +434,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingVertical: 4,
+    paddingLeft: 24,
   },
   cardWrapper: {
     marginRight: 12,

@@ -253,9 +253,6 @@ export default function RecommendationComponent({
         }
         decelerationRate="fast"
         snapToInterval={!isExpanded ? 160 : undefined}
-        ListHeaderComponent={
-          !isExpanded ? <View style={{ width: 20 }} /> : null
-        }
         ListFooterComponent={
           <>
             {/* Loading Indicator if expanding */}
@@ -364,6 +361,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingVertical: 4,
+    paddingLeft: 24,
   },
   loadingCard: {
     width: 144,
