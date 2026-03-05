@@ -245,7 +245,7 @@ const RecommendedScreen: React.FC = () => {
                 // Fallback if preferences yield no results
                 items = await getRandomSpots(limit);
               }
-            } else if (sectionTitle === "New Near You") {
+            } else if (sectionTitle === "New Stalls") {
               items = await getRandomSpots(limit);
             } else {
               items = await getRandomSpots(limit);

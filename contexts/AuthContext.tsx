@@ -127,8 +127,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
               "NetInfo probe timed out",
             );
             networkStatus =
-              state.isConnected === false ||
-              state.isInternetReachable === false
+              state.isConnected === false || state.isInternetReachable === false
                 ? "offline"
                 : state.isConnected
                   ? "online"
@@ -171,31 +170,53 @@ export function AuthProvider({ children }: AuthProviderProps) {
           return;
         }
 
-        // Online - do full authentication
-        await withTimeout(
-          (async () => {
-            const currentSession = await getCurrentSession();
-            setSession(currentSession);
+        // Online - do full authentication.
+        // Each step has its own timeout so a slow profile fetch doesn't
+        // nuke a valid session that was already retrieved.
+        let currentSession = null;
+        try {
+          currentSession = await withTimeout(
+            getCurrentSession(),
+            8000,
+            "Get session timed out",
+          );
+          setSession(currentSession);
+        } catch (sessionError) {
+          logger.warn("[Auth] Could not get session:", sessionError);
+          // No session — user will be sent to login
+        }
 
-            if (currentSession?.user) {
-              const currentUser = await getCurrentUser();
-              setUser(currentUser);
+        if (currentSession?.user) {
+          // Use the user from the session directly — getCurrentSession()
+          // already returns a validated session with user data attached.
+          // Calling getCurrentUser() (supabase.auth.getUser()) is a separate
+          // network round-trip that frequently times out and is redundant here.
+          const currentUser = currentSession.user;
+          setUser(currentUser);
 
-              if (currentUser) {
-                const userProfile = await getUserProfile(currentUser.id);
-                setProfile(userProfile);
-              }
-            }
-          })(),
-          10000,
-          "Auth initialization timed out",
-        );
+          try {
+            const userProfile = await withTimeout(
+              getUserProfile(currentUser.id),
+              5000,
+              "Get profile timed out",
+            );
+            setProfile(userProfile);
+          } catch (profileError) {
+            logger.warn(
+              "[Auth] Could not load profile (non-critical):",
+              profileError,
+            );
+            // Profile is non-critical — session + user are enough to proceed
+          }
+        }
       } catch (error) {
         logger.error("[Auth] Error initializing auth:", error);
-        // On timeout or error, clear state and allow user to login
-        setSession(null);
-        setUser(null);
-        setProfile(null);
+        // Only clear state if we never got a session at all
+        if (!session) {
+          setSession(null);
+          setUser(null);
+          setProfile(null);
+        }
       } finally {
         setIsLoading(false);
       }

@@ -58,7 +58,10 @@ async function readForYouSectionsCache(
     }
 
     // Keep backward compatibility with older payloads while enforcing user scope.
-    if (parsed.version !== "1.0.0" && parsed.version !== FOR_YOU_CACHE_VERSION) {
+    if (
+      parsed.version !== "1.0.0" &&
+      parsed.version !== FOR_YOU_CACHE_VERSION
+    ) {
       return [];
     }
 
@@ -68,7 +71,8 @@ async function readForYouSectionsCache(
       return [];
     }
 
-    const isStale = Date.now() - (parsed.timestamp || 0) > FOR_YOU_CACHE_MAX_AGE_MS;
+    const isStale =
+      Date.now() - (parsed.timestamp || 0) > FOR_YOU_CACHE_MAX_AGE_MS;
     if (isStale && options?.allowStale !== true) {
       return [];
     }
@@ -98,7 +102,10 @@ async function writeForYouSectionsCache(
       version: FOR_YOU_CACHE_VERSION,
       userScope: getUserScope(userId),
     };
-    await AsyncStorage.setItem(getForYouCacheKey(userId), JSON.stringify(payload));
+    await AsyncStorage.setItem(
+      getForYouCacheKey(userId),
+      JSON.stringify(payload),
+    );
   } catch (error) {
     logger.error("[MenuRecommendations] Failed to write For You cache:", error);
   }
@@ -253,7 +260,9 @@ function normalizeForYouSections(sections: ForYouSection[]): ForYouSection[] {
 
   for (const section of sections) {
     if (section.type === "menu") {
-      const sanitized = sanitizeMenuRecommendations(section.data.recommendations);
+      const sanitized = sanitizeMenuRecommendations(
+        section.data.recommendations,
+      );
       const dedupedAcrossSections = sanitized.filter((recommendation) => {
         const itemId = recommendation.item.id;
         if (seenMenuItemIds.has(itemId)) return false;
@@ -306,22 +315,28 @@ function getLastKnownUserLocation(): UserLocation | undefined {
     const lastLocation = locationStorage.getLastLocation();
     if (!lastLocation) return undefined;
     const { latitude, longitude } = lastLocation;
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return undefined;
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude))
+      return undefined;
     return { latitude, longitude };
   } catch {
     return undefined;
   }
 }
 
-function extractMenuCategory(recommendation: MenuRecommendation): string | undefined {
+function extractMenuCategory(
+  recommendation: MenuRecommendation,
+): string | undefined {
   const category =
     (recommendation.item as Partial<{ category: string | null }>)?.category ||
-    (recommendation.item as Partial<{ section_name: string | null }>)?.section_name ||
+    (recommendation.item as Partial<{ section_name: string | null }>)
+      ?.section_name ||
     undefined;
   return category ? category.toLowerCase() : undefined;
 }
 
-function extractSpotCategory(recommendation: SpotRecommendation): string | undefined {
+function extractSpotCategory(
+  recommendation: SpotRecommendation,
+): string | undefined {
   return recommendation.spot.food_category?.toLowerCase() || undefined;
 }
 
@@ -333,7 +348,8 @@ function getMenuPersonalizationBoost(
   const menuScore = snapshot.menuItemScores[recommendation.item.id] || 0;
   const spotScore = snapshot.spotScores[recommendation.spotId] || 0;
   const categoryScore = extractMenuCategory(recommendation)
-    ? snapshot.categoryScores[extractMenuCategory(recommendation) as string] || 0
+    ? snapshot.categoryScores[extractMenuCategory(recommendation) as string] ||
+      0
     : 0;
   return menuScore * 3 + spotScore * 1.2 + categoryScore;
 }
@@ -345,7 +361,8 @@ function getSpotPersonalizationBoost(
   if (!snapshot) return 0;
   const spotScore = snapshot.spotScores[recommendation.spot.id] || 0;
   const categoryScore = extractSpotCategory(recommendation)
-    ? snapshot.categoryScores[extractSpotCategory(recommendation) as string] || 0
+    ? snapshot.categoryScores[extractSpotCategory(recommendation) as string] ||
+      0
     : 0;
   return spotScore * 2.5 + categoryScore;
 }
@@ -357,7 +374,8 @@ function mergeMenuCandidates(
   const byItemId = new Map<string, MenuRecommendation>();
   for (const candidate of candidates) {
     if (!candidate?.item?.id) continue;
-    const boostedScore = (candidate.score || 0) + getMenuPersonalizationBoost(candidate, snapshot);
+    const boostedScore =
+      (candidate.score || 0) + getMenuPersonalizationBoost(candidate, snapshot);
     const next: MenuRecommendation = {
       ...candidate,
       score: boostedScore,
@@ -377,7 +395,8 @@ function mergeSpotCandidates(
   const bySpotId = new Map<string, SpotRecommendation>();
   for (const candidate of candidates) {
     if (!candidate?.spot?.id) continue;
-    const boostedScore = (candidate.score || 0) + getSpotPersonalizationBoost(candidate, snapshot);
+    const boostedScore =
+      (candidate.score || 0) + getSpotPersonalizationBoost(candidate, snapshot);
     const next: SpotRecommendation = {
       ...candidate,
       score: boostedScore,
@@ -405,7 +424,8 @@ function applyMenuDiversity(
     const spotId = recommendation.spotId || "";
     const category = extractMenuCategory(recommendation) || "uncategorized";
     const nextSpotStreak = spotId === lastSpotId ? spotStreak + 1 : 1;
-    const nextCategoryStreak = category === lastCategory ? categoryStreak + 1 : 1;
+    const nextCategoryStreak =
+      category === lastCategory ? categoryStreak + 1 : 1;
     const exceedsStreakLimit = nextSpotStreak > 2 || nextCategoryStreak > 3;
 
     if (exceedsStreakLimit) {
@@ -423,7 +443,8 @@ function applyMenuDiversity(
 
   for (const recommendation of deferred) {
     if (selected.length >= limit) break;
-    if (selected.some((entry) => entry.item.id === recommendation.item.id)) continue;
+    if (selected.some((entry) => entry.item.id === recommendation.item.id))
+      continue;
     selected.push(recommendation);
   }
 
@@ -441,7 +462,8 @@ function applySpotDiversity(
 
   for (const recommendation of candidates) {
     const category = extractSpotCategory(recommendation) || "uncategorized";
-    const nextCategoryStreak = category === lastCategory ? categoryStreak + 1 : 1;
+    const nextCategoryStreak =
+      category === lastCategory ? categoryStreak + 1 : 1;
     if (nextCategoryStreak > 2) {
       deferred.push(recommendation);
       continue;
@@ -455,7 +477,8 @@ function applySpotDiversity(
 
   for (const recommendation of deferred) {
     if (selected.length >= limit) break;
-    if (selected.some((entry) => entry.spot.id === recommendation.spot.id)) continue;
+    if (selected.some((entry) => entry.spot.id === recommendation.spot.id))
+      continue;
     selected.push(recommendation);
   }
 
@@ -574,10 +597,13 @@ async function fetchAllMenuItems(): Promise<
       return {
         ...item,
         spot_name: (item.dining_spots as { name: string })?.name || "Unknown",
-        spot_id: (item.dining_spots as { id: string })?.id || item.dining_spot_id,
+        spot_id:
+          (item.dining_spots as { id: string })?.id || item.dining_spot_id,
         spot_image:
-          (item.dining_spots as { image_url: string | null })?.image_url || null,
-        spot_category: (item.dining_spots as { food_category: string })?.food_category || "",
+          (item.dining_spots as { image_url: string | null })?.image_url ||
+          null,
+        spot_category:
+          (item.dining_spots as { food_category: string })?.food_category || "",
         section_name: sectionName,
       };
     });
@@ -611,33 +637,46 @@ export async function getPreferenceBasedMenuItems(
       const itemDesc = item.description?.toLowerCase() || "";
       const sectionName = (item as any).section_name || "";
       const spotCategory = (item as any).spot_category || "";
-      
+
       const sectionMatch = categoryMatches(sectionName, preferences);
       const spotMatch = categoryMatches(spotCategory, preferences);
 
       const matched = sectionMatch.matches || spotMatch.matches;
-      
-      let matchedPreference = sectionMatch.matchedPreference || spotMatch.matchedPreference || "";
-      let matchedField = sectionMatch.matches ? "Menu Section" : "Spot Category";
 
-      return { item, matched, sectionMatch: sectionMatch.matches, matchedPreference, matchedField };
+      let matchedPreference =
+        sectionMatch.matchedPreference || spotMatch.matchedPreference || "";
+      let matchedField = sectionMatch.matches
+        ? "Menu Section"
+        : "Spot Category";
+
+      return {
+        item,
+        matched,
+        sectionMatch: sectionMatch.matches,
+        matchedPreference,
+        matchedField,
+      };
     });
 
     const filteredItems = itemMatches.filter((m) => m.matched);
 
     // Score and sort
-    const recommendations = filteredItems.map(({ item, sectionMatch, matchedPreference, matchedField }) => ({
-      item,
-      spotName: (item as any).spot_name,
-      spotId: (item as any).spot_id,
-      spotImage: (item as any).spot_image,
-      reason: matchedPreference ? `${matchedPreference} • ${matchedField}` : "",
-      score: calculateMenuScore(item, {
-        categoryMatch: true,
-        sectionMatch,
-        isPopular: item.is_popular,
+    const recommendations = filteredItems.map(
+      ({ item, sectionMatch, matchedPreference, matchedField }) => ({
+        item,
+        spotName: (item as any).spot_name,
+        spotId: (item as any).spot_id,
+        spotImage: (item as any).spot_image,
+        reason: matchedPreference
+          ? `${matchedPreference} • ${matchedField}`
+          : "",
+        score: calculateMenuScore(item, {
+          categoryMatch: true,
+          sectionMatch,
+          isPopular: item.is_popular,
+        }),
       }),
-    }));
+    );
 
     // Deduplicate by item ID
     const uniqueRecommendations = Array.from(
@@ -690,14 +729,21 @@ export async function getBudgetFriendlyMenuItems(
 
     const recommendations: MenuRecommendation[] = (data || [])
       .map((item) => {
-        const effectivePrice = getEffectiveMenuItemPrice(item as MenuItemWithPricing);
+        const effectivePrice = getEffectiveMenuItemPrice(
+          item as MenuItemWithPricing,
+        );
         return {
           item,
           spotName: (item.dining_spots as { name: string })?.name || "Unknown",
-          spotId: (item.dining_spots as { id: string })?.id || item.dining_spot_id,
+          spotId:
+            (item.dining_spots as { id: string })?.id || item.dining_spot_id,
           spotImage:
-            (item.dining_spots as { image_url: string | null })?.image_url || null,
-          reason: effectivePrice > 0 ? `₱${effectivePrice} • Great value` : "Great value",
+            (item.dining_spots as { image_url: string | null })?.image_url ||
+            null,
+          reason:
+            effectivePrice > 0
+              ? `₱${effectivePrice} • Great value`
+              : "Great value",
           score:
             calculateMenuScore(item, { priceMatch: true }) +
             (effectivePrice > 0 ? Math.max(0, 50 - effectivePrice) : 0),
@@ -722,7 +768,6 @@ export async function getBudgetFriendlyMenuItems(
     const result = Array.from(uniqueMap.values());
     setCachedQueryResult(cacheKey, result);
     return result;
-
   } catch (error) {
     logger.error(
       "[MenuRecommendations] Exception fetching budget items:",
@@ -784,7 +829,6 @@ export async function getPopularMenuItems(
     const result = Array.from(uniqueMap.values());
     setCachedQueryResult(cacheKey, result);
     return result;
-
   } catch (error) {
     logger.error(
       "[MenuRecommendations] Exception fetching popular items:",
@@ -883,37 +927,53 @@ function categoryMatches(
   preferences: string[],
 ): { matches: boolean; matchedPreference?: string } {
   if (!categoryToCheck) return { matches: false };
-  
+
   const categoryLower = categoryToCheck.toLowerCase();
-  
+
   for (const pref of preferences) {
     const prefLower = pref.toLowerCase();
-    
+
     // 1. Direct match or strict word boundary
-    const regex = new RegExp(`\\b${prefLower}\\b`, 'i');
+    const regex = new RegExp(`\\b${prefLower}\\b`, "i");
     if (regex.test(categoryToCheck)) {
       return { matches: true, matchedPreference: pref };
     }
 
     // 2. Partial inclusion (safer for things like "Rice Meals" matching "Rice")
     if (categoryLower.includes(prefLower)) {
-       return { matches: true, matchedPreference: pref };
+      return { matches: true, matchedPreference: pref };
     }
 
     // 3. Reverse inclusion (e.g. "Coffee & Tea" matches "Coffee")
     if (prefLower.includes(categoryLower)) {
-        return { matches: true, matchedPreference: pref };
+      return { matches: true, matchedPreference: pref };
     }
-    
+
     // 4. Common variations / Synonyms
-    if (prefLower === 'coffee' && (categoryLower.includes('drink') || categoryLower.includes('beverage') || categoryLower.includes('cafe'))) {
-        return { matches: true, matchedPreference: pref };
+    if (
+      prefLower === "coffee" &&
+      (categoryLower.includes("drink") ||
+        categoryLower.includes("beverage") ||
+        categoryLower.includes("cafe"))
+    ) {
+      return { matches: true, matchedPreference: pref };
     }
-    if ((prefLower === 'drinks' || prefLower === 'beverages') && (categoryLower.includes('coffee') || categoryLower.includes('juice') || categoryLower.includes('shake'))) {
-        return { matches: true, matchedPreference: pref };
+    if (
+      (prefLower === "drinks" || prefLower === "beverages") &&
+      (categoryLower.includes("coffee") ||
+        categoryLower.includes("juice") ||
+        categoryLower.includes("shake"))
+    ) {
+      return { matches: true, matchedPreference: pref };
     }
-     if (prefLower === 'meals' && (categoryLower.includes('rice') || categoryLower.includes('chicken') || categoryLower.includes('pork') || categoryLower.includes('beef'))) {
-        return { matches: true, matchedPreference: pref };
+    if (
+      prefLower === "meals" &&
+      (categoryLower.includes("rice") ||
+        categoryLower.includes("chicken") ||
+        categoryLower.includes("pork") ||
+        categoryLower.includes("beef"))
+    ) {
+      return { matches: true, matchedPreference: pref };
     }
   }
 
@@ -995,13 +1055,13 @@ export async function getPreferenceBasedSpots(
     const matchedSpots = (data || []).map((spot) => {
       const foodCategory = spot.food_category?.toLowerCase() || "";
       const spotName = spot.name?.toLowerCase() || "";
-      
+
       let matchedPreference = "";
       let matchedField = "";
 
       const matched = preferences.some((pref) => {
         const prefLower = pref.toLowerCase();
-        const regex = new RegExp(`\\b${prefLower}\\b`, 'i');
+        const regex = new RegExp(`\\b${prefLower}\\b`, "i");
 
         // 1. Category Match (Primary for spots)
         if (regex.test(foodCategory)) {
@@ -1012,18 +1072,23 @@ export async function getPreferenceBasedSpots(
 
         // 2. Name Match (Secondary)
         if (regex.test(spotName)) {
-           matchedPreference = pref;
-           matchedField = "Store Name";
-           return true; 
+          matchedPreference = pref;
+          matchedField = "Store Name";
+          return true;
         }
 
         return false;
       });
 
-      return { spot: spot as DiningSpot, matched, matchedPreference, matchedField };
+      return {
+        spot: spot as DiningSpot,
+        matched,
+        matchedPreference,
+        matchedField,
+      };
     });
 
-    const filteredSpots = matchedSpots.filter(m => m.matched);
+    const filteredSpots = matchedSpots.filter((m) => m.matched);
 
     // Score and sort - include matched preference in reason
     const recommendations = filteredSpots.map(
@@ -1032,7 +1097,9 @@ export async function getPreferenceBasedSpots(
         const reviewBoost = Math.min(18, (spot.total_reviews || 0) * 0.35);
         return {
           spot,
-          reason: matchedPreference ? `${matchedPreference} • ${matchedField}` : "",
+          reason: matchedPreference
+            ? `${matchedPreference} • ${matchedField}`
+            : "",
           score: 70 + rating * 8 + reviewBoost,
         };
       },
@@ -1043,7 +1110,9 @@ export async function getPreferenceBasedSpots(
       new Map(recommendations.map((r) => [r.spot.id, r])).values(),
     );
 
-    return uniqueRecommendations.sort((a, b) => b.score - a.score).slice(0, limit);
+    return uniqueRecommendations
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit);
   } catch (error) {
     logger.error(
       "[MenuRecommendations] Error getting preference spots:",
@@ -1170,7 +1239,9 @@ export async function getAllForYouSections(
       allowStale: true,
     });
     if (cachedSections.length > 0) {
-      logger.log("[MenuRecommendations] Offline - using cached For You sections");
+      logger.log(
+        "[MenuRecommendations] Offline - using cached For You sections",
+      );
       return cachedSections;
     }
   }
@@ -1242,7 +1313,7 @@ export async function getAllForYouSections(
     );
 
     const quickPickupFromDistance = userLocation
-      ? visibleSpots
+      ? (visibleSpots
           .map((spot) => {
             const hasCoords =
               Number.isFinite(spot.latitude) && Number.isFinite(spot.longitude);
@@ -1267,7 +1338,7 @@ export async function getAllForYouSections(
               score,
             } satisfies SpotRecommendation;
           })
-          .filter(Boolean) as SpotRecommendation[]
+          .filter(Boolean) as SpotRecommendation[])
       : [];
 
     const quickPickupCandidates = mergeSpotCandidates(
@@ -1291,7 +1362,10 @@ export async function getAllForYouSections(
         const createdAtMs = Date.parse(spot.created_at || "");
         if (!Number.isFinite(createdAtMs)) return null;
 
-        const ageDays = Math.max(0, (nowMs - createdAtMs) / (24 * 60 * 60 * 1000));
+        const ageDays = Math.max(
+          0,
+          (nowMs - createdAtMs) / (24 * 60 * 60 * 1000),
+        );
         if (ageDays > 45) return null;
 
         const hasCoords =
@@ -1312,7 +1386,8 @@ export async function getAllForYouSections(
         }
 
         const freshnessScore = Math.max(0, 120 - ageDays * 2.2);
-        const distanceScore = distanceKm === null ? 0 : Math.max(0, 35 - distanceKm * 9);
+        const distanceScore =
+          distanceKm === null ? 0 : Math.max(0, 35 - distanceKm * 9);
         const ratingScore = (spot.average_rating || 0) * 6;
         const score =
           freshnessScore +
@@ -1338,7 +1413,9 @@ export async function getAllForYouSections(
       .sort((a, b) => b.score - a.score);
 
     const newNearPool =
-      newNearCandidates.length > 0 ? newNearCandidates : randomSpotsPool.slice(0, 20);
+      newNearCandidates.length > 0
+        ? newNearCandidates
+        : randomSpotsPool.slice(0, 20);
     const newNearRecommendations = applySpotDiversity(
       addSpotExplorationSlots(
         applySpotDiversity(
@@ -1391,7 +1468,7 @@ export async function getAllForYouSections(
       sections.push({
         type: "spot",
         data: {
-          title: "New Near You",
+          title: "New Stalls",
           subtitle: "Fresh spots with controlled exploration",
           icon: "compass",
           recommendations: newNearRecommendations,
@@ -1437,7 +1514,10 @@ async function fetchVisibleSpots(limit: number = 150): Promise<DiningSpot[]> {
       .limit(limit);
 
     if (error) {
-      logger.error("[MenuRecommendations] Error fetching visible spots:", error);
+      logger.error(
+        "[MenuRecommendations] Error fetching visible spots:",
+        error,
+      );
       return [];
     }
 
@@ -1445,7 +1525,10 @@ async function fetchVisibleSpots(limit: number = 150): Promise<DiningSpot[]> {
     setCachedQueryResult(cacheKey, spots);
     return spots;
   } catch (error) {
-    logger.error("[MenuRecommendations] Exception fetching visible spots:", error);
+    logger.error(
+      "[MenuRecommendations] Exception fetching visible spots:",
+      error,
+    );
     return [];
   }
 }
