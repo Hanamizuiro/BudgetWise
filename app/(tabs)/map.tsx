@@ -183,7 +183,6 @@ const NAVIGATION_SESSION_MAX_AGE_MS = 1000 * 60 * 60 * 6; // 6 hours
 const REROUTE_MAX_GPS_ACCURACY_METERS = 35;
 const REROUTE_REQUIRED_DEVIATION_HITS = 2;
 const NAVIGATION_OVERVIEW_PREVIEW_MS = 520;
-const MAX_REASONABLE_ROUTE_DISTANCE_METERS = 5000; // 5km max for campus navigation
 const MAX_DIRECT_ESTIMATE_FALLBACK_DISTANCE_METERS = 60; // Allow direct fallback only for ultra-short hops
 const LIVE_ROUTE_RECOVERY_RETRY_MS = 10000; // Retry live route every 10s when currently on fallback
 const DIRECT_ESTIMATE_MIN_DISTANCE_METERS = 8;
@@ -193,7 +192,6 @@ const CAMPUS_CENTER_COORDINATES = {
 };
 const MAX_DISTANCE_FROM_CAMPUS_METERS = 50000; // 50km
 const MAX_DESTINATION_DISTANCE_FROM_CAMPUS_METERS = 20000; // 20km
-const MAX_DIRECT_ROUTE_DISTANCE_METERS = 50000; // 50km
 
 type DirectionsRequestOptions = {
   isReroute?: boolean;
@@ -885,8 +883,7 @@ const MapScreen: React.FC = () => {
     const hasDestination = Boolean(persisted.destination?.id);
     const hasReasonableDistance =
       typeof persisted.totalRouteDistance === "number" &&
-      persisted.totalRouteDistance > 0 &&
-      persisted.totalRouteDistance <= MAX_REASONABLE_ROUTE_DISTANCE_METERS;
+      persisted.totalRouteDistance > 0;
 
     if (
       persisted.version !== 1 ||
@@ -2601,27 +2598,6 @@ const MapScreen: React.FC = () => {
         return;
       }
 
-      const directDistanceFromCurrentLocation = getDistance(currentLocation, {
-        latitude: destinationLatitude,
-        longitude: destinationLongitude,
-      });
-      if (
-        directDistanceFromCurrentLocation > MAX_DIRECT_ROUTE_DISTANCE_METERS
-      ) {
-        logger.warn("[Directions] Destination too far from current location:", {
-          destination: destinationSpot.name,
-          directDistanceFromCurrentLocation,
-        });
-        showAlert({
-          title: "Destination Too Far",
-          message:
-            "This destination is too far for navigation. Please choose a closer location.",
-          buttons: [{ text: "OK" }],
-        });
-        setIsLoadingRoute(false);
-        return;
-      }
-
       setIsLoadingRoute(true);
       if (!isRerouteRequest) {
         setRouteGeoJSON(null);
@@ -3060,41 +3036,7 @@ const MapScreen: React.FC = () => {
         }
       }
 
-      if (totalDistance > MAX_REASONABLE_ROUTE_DISTANCE_METERS) {
-        logger.warn("[Directions] Long route detected:", {
-          distance: totalDistance,
-          duration: totalDuration,
-          destination: destinationSpot.name,
-          destCoords: {
-            lat: destinationLatitude,
-            lon: destinationLongitude,
-          },
-          origin: currentLocation,
-        });
-        void trackQualitySignal({
-          type: "navigation_distance_mismatch",
-          userId: user?.id,
-          metricValue: totalDistance,
-          metadata: {
-            destinationId: destinationSpot.id,
-            destinationName: destinationSpot.name,
-            routeMode: nextRouteModeLabel,
-            directDistance: minimumDirectDistance,
-            maxReasonableDistance: MAX_REASONABLE_ROUTE_DISTANCE_METERS,
-          },
-          dedupeKey: `${destinationSpot.id}:max-distance-reject`,
-          throttleMs: 120_000,
-        });
 
-        showAlert({
-          title: "Route Too Long",
-          message:
-            "The computed route is outside the supported campus range. Please choose a closer destination.",
-          buttons: [{ text: "OK" }],
-        });
-        setIsLoadingRoute(false);
-        return;
-      }
 
       if (
         nextRouteModeLabel !== "Live route" &&

@@ -112,7 +112,6 @@ function NavigationPanel({
     border: theme.colors.border,
     text: theme.colors.text,
     textSecondary: theme.colors.textSecondary,
-    textInverse: theme.colors.textInverse,
     primary: theme.colors.primary,
     shadow: theme.colors.shadow || "#000",
     subtle: theme.isDark ? theme.colors.surfaceVariant : "#F1F3F4",
@@ -176,10 +175,10 @@ function NavigationPanel({
           <Ionicons
             name="sync"
             size={22}
-            color={palette.textInverse}
+            color="#FFFFFF"
             style={styles.reroutingIcon}
           />
-          <Text style={[styles.reroutingText, { color: palette.textInverse }]}>
+          <Text style={[styles.reroutingText, { color: "#FFFFFF" }]}>
             {rerouteThresholdMeters
               ? `Rerouting... (>${Math.round(rerouteThresholdMeters)}m off route)`
               : "Rerouting..."}
@@ -207,20 +206,20 @@ function NavigationPanel({
             <Ionicons
               name={maneuverIcon.name}
               size={40}
-              color={palette.textInverse}
+              color="#FFFFFF"
               style={{ transform: [{ rotate: `${maneuverIcon.rotation}deg` }] }}
             />
           </View>
 
           <View style={styles.instructionTextContainer}>
             <Text
-              style={[styles.instructionMainText, { color: palette.textInverse }]}
+              style={[styles.instructionMainText, { color: "#FFFFFF" }]}
               numberOfLines={2}
             >
               {cleanedCurrentInstruction}
             </Text>
             <Text
-              style={[styles.instructionSubText, { color: palette.textInverse }]}
+              style={[styles.instructionSubText, { color: "#FFFFFF" }]}
               numberOfLines={1}
             >
               {distanceToNext > 0
@@ -389,7 +388,7 @@ function NavigationPanel({
           onPress={onEndNavigation}
           {...buttonA11yProps("End navigation", "Stops navigation session")}
         >
-          <Text style={[styles.endButtonText, { color: palette.textInverse }]}>
+          <Text style={[styles.endButtonText, { color: "#FFFFFF" }]}>
             EXIT
           </Text>
         </SimplePressable>

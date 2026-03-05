@@ -120,24 +120,26 @@ async function fetchDirectionsOnce(
   destination: { latitude: number; longitude: number },
   profile: "walking" | "driving" = "walking",
 ): Promise<DirectionsResult> {
+  const baseOptions = {
+    profile,
+    waypoints: [
+      { coordinates: [origin.longitude, origin.latitude] },
+      { coordinates: [destination.longitude, destination.latitude] },
+    ],
+    geometries: "geojson" as const,
+    overview: "full" as const,
+    steps: true,
+    bannerInstructions: true,
+    voiceInstructions: true,
+    annotations: ["distance", "duration", "speed"],
+    alternatives: false,
+  };
+
   const response = await withTimeout(
     client
-      .getDirections({
-        profile,
-        waypoints: [
-          { coordinates: [origin.longitude, origin.latitude] },
-          { coordinates: [destination.longitude, destination.latitude] },
-        ],
-        geometries: "geojson",
-        overview: "full",
-        steps: true,
-        bannerInstructions: true,
-        voiceInstructions: true,
-        annotations: ["distance", "duration", "speed"],
-        alternatives: false,
-        continue_straight: true,
-        walking_speed: 1.4,
-      } as unknown as Parameters<typeof client.getDirections>[0])
+      .getDirections(
+        baseOptions as unknown as Parameters<typeof client.getDirections>[0],
+      )
       .send(),
     REQUEST_TIMEOUT_MS,
   );
