@@ -468,10 +468,11 @@ function SpotRecommendationComponent({
         keyExtractor={keyExtractor}
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={styles.scrollContentVertical}
         style={styles.horizontalList}
         decelerationRate="fast"
         snapToInterval={186}
+        ListHeaderComponent={<View style={styles.listLeftSpacer} />}
         ListFooterComponent={
           <>
             {/* Loading Indicator if expanding */}
@@ -574,9 +575,11 @@ const styles = StyleSheet.create({
     marginTop: 2,
     fontWeight: "500",
   },
-  scrollContent: {
+  scrollContentVertical: {
     paddingVertical: 8,
-    paddingLeft: 24,
+  },
+  listLeftSpacer: {
+    width: 24,
   },
   horizontalList: {
     height: 260, // card height (244) + paddingVertical (8+8)

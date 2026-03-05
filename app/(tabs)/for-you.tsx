@@ -766,6 +766,7 @@ const RecommendedScreen: React.FC = () => {
             onRefresh={onRefresh}
             tintColor={theme.colors.primary}
             colors={[theme.colors.primary]}
+            progressBackgroundColor={theme.colors.surface}
             progressViewOffset={Platform.OS === "ios" ? insets.top + 8 : 0}
           />
         }

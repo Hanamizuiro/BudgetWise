@@ -1,10 +1,10 @@
 import ReportModalComponent from "@/components/common/ReportModal";
+import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
 import MenuTab from "@/components/features/restaurant/tabs/MenuTab";
 import OverviewTab from "@/components/features/restaurant/tabs/OverviewTab";
 import ReviewsTab from "@/components/features/restaurant/tabs/ReviewsTab";
 import ServiceItemsTab from "@/components/features/restaurant/tabs/ServiceItemsTab";
 import VisitedSurveyModal from "@/components/features/restaurant/VisitedSurveyModal";
-import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
 import ReviewForm from "@/components/features/reviews/ReviewForm";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { AnimatedTabTransition } from "@/components/ui/motion";
@@ -13,8 +13,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { useDomainRealtime } from "@/hooks/useDomainRealtime";
 import { useJsThreadStallProfiler } from "@/hooks/useJsThreadStallProfiler";
-import { useRenderProfiler } from "@/hooks/useRenderProfiler";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
+import { useRenderProfiler } from "@/hooks/useRenderProfiler";
 import { trackSpotView } from "@/services/analyticsService";
 import { type RealtimePayload } from "@/services/realtimeSync";
 import {
@@ -24,6 +24,7 @@ import {
   getDiningSpotMenuItemIds,
 } from "@/services/restaurantService";
 import { getSchoolEmailStatus } from "@/services/schoolEmailService";
+import { supabase } from "@/services/supabase";
 import { getMyLatestVisitFeedback } from "@/services/visitFeedbackService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
@@ -37,7 +38,6 @@ import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { useRouter } from "expo-router";
-import { supabase } from "@/services/supabase";
 import React, {
   memo,
   useCallback,
@@ -700,7 +700,8 @@ function RestaurantBottomSheet({
     if (!spot) return allTabs;
     const isCampusService = "service_category" in spot;
     if (isCampusService) {
-      const hasItems = (spot as DiningSpot & { has_items?: boolean }).has_items ?? true;
+      const hasItems =
+        (spot as DiningSpot & { has_items?: boolean }).has_items ?? true;
       return [
         {
           id: "overview" as TabType,
@@ -849,7 +850,8 @@ function RestaurantBottomSheet({
                 style={[
                   styles.actionLabel,
                   {
-                    color: isVisitedActive ? visitedOnAccent
+                    color: isVisitedActive
+                      ? visitedOnAccent
                       : theme.colors.textSecondary,
                   },
                 ]}
@@ -900,7 +902,8 @@ function RestaurantBottomSheet({
                   />
                 )}
                 <Text
-                  style={[styles.actionLabel,
+                  style={[
+                    styles.actionLabel,
                     {
                       color: hasRoute
                         ? theme.colors.textInverse

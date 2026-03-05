@@ -24,6 +24,7 @@ import {
   registerForPushNotifications,
   savePushToken,
   setBadgeCount,
+  triggerUnsentPushDelivery,
   type InAppNotificationCueType,
   type UserNotification,
 } from "@/services/notificationService";
@@ -682,6 +683,8 @@ export function NotificationProvider({
           const saved = await savePushToken(user.id, pushToken);
           if (saved) {
             logger.log("[NotificationContext] Push notifications enabled");
+            // Trigger delivery of any notifications created while token was inactive
+            void triggerUnsentPushDelivery(user.id);
           }
         } else {
           // Push not available, but in-app notifications still work!
@@ -732,6 +735,8 @@ export function NotificationProvider({
           if (refreshedToken) {
             setPushSupported(true);
             setNotificationsEnabled(true);
+            // Trigger delivery of any notifications missed while app was backgrounded
+            void triggerUnsentPushDelivery(user.id);
           }
         } catch (error) {
           logger.warn(

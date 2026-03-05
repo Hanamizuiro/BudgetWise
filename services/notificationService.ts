@@ -481,6 +481,39 @@ export async function removePushToken(userId: string): Promise<void> {
   }
 }
 
+/**
+ * Trigger delivery of unsent push notifications for this user.
+ * Call after re-registering a push token on app resume so that notifications
+ * created while the token was inactive get delivered immediately.
+ */
+export async function triggerUnsentPushDelivery(
+  userId: string,
+): Promise<number> {
+  try {
+    const { data, error } = await supabase.rpc(
+      "trigger_unsent_push_for_user",
+      { p_user_id: userId },
+    );
+    if (error) {
+      logger.warn(
+        "[Notifications] triggerUnsentPushDelivery RPC error:",
+        error.message,
+      );
+      return 0;
+    }
+    const requeued = typeof data === "number" ? data : 0;
+    if (requeued > 0) {
+      logger.log(
+        `[Notifications] Re-queued ${requeued} unsent notifications for push delivery`,
+      );
+    }
+    return requeued;
+  } catch (error) {
+    logger.warn("[Notifications] triggerUnsentPushDelivery error:", error);
+    return 0;
+  }
+}
+
 // ============================================================================
 // Notification Preferences
 // ============================================================================

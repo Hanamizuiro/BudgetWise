@@ -21,6 +21,7 @@ jest.mock("@/services/notificationService", () => ({
   registerForPushNotifications: jest.fn().mockResolvedValue(null),
   savePushToken: jest.fn().mockResolvedValue(true),
   setBadgeCount: jest.fn(),
+  triggerUnsentPushDelivery: jest.fn().mockResolvedValue(0),
 }));
 
 // Mock logger
