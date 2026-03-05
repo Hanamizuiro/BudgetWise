@@ -9,8 +9,8 @@
 import { logger } from "@/utils/logger";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { calculateDistance } from "./geoService";
-import { locationStorage } from "./mmkvStorage";
 import { MenuItem } from "./menuService";
+import { locationStorage } from "./mmkvStorage";
 import { isOnline } from "./networkDetector";
 import {
   getPersonalizationSnapshot,
@@ -545,6 +545,7 @@ async function fetchAllMenuItems(): Promise<
     spot_id: string;
     spot_image?: string | null;
     spot_category?: string;
+    section_name?: string;
   })[]
 > {
   const cached = getCachedQueryResult<
@@ -553,6 +554,7 @@ async function fetchAllMenuItems(): Promise<
       spot_id: string;
       spot_image?: string | null;
       spot_category?: string;
+      section_name?: string;
     })[]
   >("all_menu_items");
   if (cached) return cached;
@@ -588,9 +590,12 @@ async function fetchAllMenuItems(): Promise<
       let sectionName = "";
       if (item.menu_sections) {
         if (Array.isArray(item.menu_sections)) {
-          sectionName = (item.menu_sections[0] as any)?.name || "";
+          sectionName =
+            (item.menu_sections[0] as { name?: string } | undefined)?.name ||
+            "";
         } else {
-          sectionName = (item.menu_sections as any)?.name || "";
+          sectionName =
+            (item.menu_sections as { name?: string })?.name || "";
         }
       }
 
@@ -633,19 +638,19 @@ export async function getPreferenceBasedMenuItems(
 
     // Match items based on category preferences
     const itemMatches = allItems.map((item) => {
-      const itemName = item.name?.toLowerCase() || "";
-      const itemDesc = item.description?.toLowerCase() || "";
-      const sectionName = (item as any).section_name || "";
-      const spotCategory = (item as any).spot_category || "";
+      const _itemName = item.name?.toLowerCase() || "";
+      const _itemDesc = item.description?.toLowerCase() || "";
+      const sectionName = item.section_name || "";
+      const spotCategory = item.spot_category || "";
 
       const sectionMatch = categoryMatches(sectionName, preferences);
       const spotMatch = categoryMatches(spotCategory, preferences);
 
       const matched = sectionMatch.matches || spotMatch.matches;
 
-      let matchedPreference =
+      const matchedPreference =
         sectionMatch.matchedPreference || spotMatch.matchedPreference || "";
-      let matchedField = sectionMatch.matches
+      const matchedField = sectionMatch.matches
         ? "Menu Section"
         : "Spot Category";
 
@@ -664,9 +669,9 @@ export async function getPreferenceBasedMenuItems(
     const recommendations = filteredItems.map(
       ({ item, sectionMatch, matchedPreference, matchedField }) => ({
         item,
-        spotName: (item as any).spot_name,
-        spotId: (item as any).spot_id,
-        spotImage: (item as any).spot_image,
+        spotName: item.spot_name,
+        spotId: item.spot_id,
+        spotImage: item.spot_image,
         reason: matchedPreference
           ? `${matchedPreference} • ${matchedField}`
           : "",

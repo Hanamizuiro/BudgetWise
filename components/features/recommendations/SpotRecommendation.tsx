@@ -472,7 +472,7 @@ function SpotRecommendationComponent({
         contentContainerStyle={styles.scrollContent}
         decelerationRate="fast"
         snapToInterval={186}
-        ListHeaderComponent={<View style={{ width: 20 }} />}
+        ListHeaderComponent={<View style={{ width: 24 }} />}
         ListFooterComponent={
           <>
             {/* Loading Indicator if expanding */}

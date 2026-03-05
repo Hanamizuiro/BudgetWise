@@ -330,7 +330,7 @@ function MenuRecommendationComponent({
         contentContainerStyle={styles.scrollContent}
         decelerationRate="fast"
         snapToInterval={172}
-        ListHeaderComponent={<View style={{ width: 20 }} />}
+        ListHeaderComponent={<View style={{ width: 24 }} />}
         ListFooterComponent={
           <>
             {/* Loading Indicator if expanding */}
