@@ -1,9 +1,10 @@
 import { ThemedText } from "@/components/ui/ThemedComponents";
-import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { MenuItem } from "@/services/menuService";
+import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import {
+  Linking,
   Modal,
   Pressable,
   ScrollView,
@@ -97,7 +98,7 @@ export const NutritionalInfoModal: React.FC<NutritionalInfoModalProps> = ({
 
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
           {/* Description */}
-          {item.description && (
+          {item.description ? (
             <View
               style={[
                 styles.section,
@@ -109,7 +110,7 @@ export const NutritionalInfoModal: React.FC<NutritionalInfoModalProps> = ({
                 {item.description}
               </ThemedText>
             </View>
-          )}
+          ) : null}
 
           {/* Calories */}
           {item.calories !== null &&
@@ -132,7 +133,7 @@ export const NutritionalInfoModal: React.FC<NutritionalInfoModalProps> = ({
             )}
 
           {/* Macronutrients */}
-          {hasMacros && (
+          {hasMacros ? (
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
                 <Ionicons
@@ -213,7 +214,7 @@ export const NutritionalInfoModal: React.FC<NutritionalInfoModalProps> = ({
                 )}
               </View>
             </View>
-          )}
+          ) : null}
 
           {/* Additional Nutrients */}
           {(item.fiber_g !== null ||
@@ -341,7 +342,7 @@ export const NutritionalInfoModal: React.FC<NutritionalInfoModalProps> = ({
           )}
 
           {/* Nutrition Source Badge */}
-          {sourceLabel && (
+          {sourceLabel ? (
             <View style={styles.sourceBadgeContainer}>
               <View
                 style={[
@@ -364,10 +365,10 @@ export const NutritionalInfoModal: React.FC<NutritionalInfoModalProps> = ({
                 </Text>
               </View>
             </View>
-          )}
+          ) : null}
 
           {/* Allergens */}
-          {item.allergens && item.allergens.length > 0 && (
+          {item.allergens && item.allergens.length > 0 ? (
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
                 <Ionicons
@@ -397,10 +398,10 @@ export const NutritionalInfoModal: React.FC<NutritionalInfoModalProps> = ({
                 <AllergenBadges allergens={item.allergens} />
               </View>
             </View>
-          )}
+          ) : null}
 
           {/* Dietary Tags */}
-          {item.dietary_tags && item.dietary_tags.length > 0 && (
+          {item.dietary_tags && item.dietary_tags.length > 0 ? (
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
                 <Ionicons name="leaf" size={20} color={theme.colors.success} />
@@ -437,7 +438,7 @@ export const NutritionalInfoModal: React.FC<NutritionalInfoModalProps> = ({
                 ))}
               </View>
             </View>
-          )}
+          ) : null}
 
           {/* Spice Level */}
           {item.spice_level !== null && item.spice_level > 0 && (
@@ -495,7 +496,22 @@ export const NutritionalInfoModal: React.FC<NutritionalInfoModalProps> = ({
               style={styles.footerText}
             >
               Nutritional information is approximate and may vary based on
-              preparation methods and ingredients.
+              specific ingredients and preparation. Caloric and macronutrient
+              estimates are aggregated using data from the{" "}
+              <Text
+                style={styles.footerLink}
+                onPress={() => Linking.openURL("https://www.fnri.dost.gov.ph/")}
+              >
+                DOST-FNRI Philippine Food Composition Tables
+              </Text>{" "}
+              and{" "}
+              <Text
+                style={styles.footerLink}
+                onPress={() => Linking.openURL("https://www.mynetdiary.com")}
+              >
+                MyNetDiary
+              </Text>
+              .
             </ThemedText>
           </View>
         </ScrollView>
@@ -724,5 +740,9 @@ const styles = StyleSheet.create({
   footerText: {
     flex: 1,
     lineHeight: 18,
+  },
+  footerLink: {
+    textDecorationLine: "underline",
+    color: "#1a73e8",
   },
 });

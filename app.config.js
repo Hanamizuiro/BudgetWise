@@ -27,15 +27,15 @@ module.exports = () => {
         associatedDomains: ["applinks:agadhjybuvyshbcdlskc.supabase.co"],
         infoPlist: {
           NSLocationWhenInUseUsageDescription:
-            "BudgetWise needs your location to show nearby restaurants and provide navigation.",
+            "BudgetWise needs your location to show nearby stalls and provide navigation.",
           NSLocationAlwaysUsageDescription:
-            "BudgetWise needs your location to provide turn-by-turn navigation to restaurants.",
+            "BudgetWise needs your location to provide turn-by-turn navigation to stalls.",
           NSCameraUsageDescription:
-            "BudgetWise needs camera access to take photos of restaurants and upload them.",
+            "BudgetWise needs camera access to take photos of stalls and upload them.",
           NSPhotoLibraryUsageDescription:
-            "BudgetWise needs access to your photo library to select and upload restaurant images.",
+            "BudgetWise needs access to your photo library to select and upload stall images.",
           NSPhotoLibraryAddUsageDescription:
-            "BudgetWise needs permission to save restaurant photos to your library.",
+            "BudgetWise needs permission to save stall photos to your library.",
           CFBundleURLTypes: [
             {
               CFBundleURLSchemes: [
