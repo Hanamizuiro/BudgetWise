@@ -3036,8 +3036,6 @@ const MapScreen: React.FC = () => {
         }
       }
 
-
-
       if (
         nextRouteModeLabel !== "Live route" &&
         totalDistance > minimumDirectDistance * 1.8

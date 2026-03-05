@@ -73,7 +73,9 @@ const getManeuverIcon = (
   return { name, rotation };
 };
 
-const getNextManeuverIcon = (instruction?: string): keyof typeof Ionicons.glyphMap => {
+const getNextManeuverIcon = (
+  instruction?: string,
+): keyof typeof Ionicons.glyphMap => {
   if (!instruction) return "arrow-up";
   const str = instruction.toLowerCase();
   if (str.includes("left")) return "arrow-back";
@@ -232,15 +234,15 @@ function NavigationPanel({
 
       {cleanedNextInstruction ? (
         <View
-        style={[
-          styles.thenBadge,
-          {
-            top: Math.max(142, insets.top + 104),
-            backgroundColor: palette.surface,
-            borderColor: palette.border,
-            shadowColor: palette.shadow,
-            shadowOpacity: theme.isDark ? 0.24 : 0.16,
-          },
+          style={[
+            styles.thenBadge,
+            {
+              top: Math.max(142, insets.top + 104),
+              backgroundColor: palette.surface,
+              borderColor: palette.border,
+              shadowColor: palette.shadow,
+              shadowOpacity: theme.isDark ? 0.24 : 0.16,
+            },
           ]}
         >
           <Ionicons
@@ -248,7 +250,10 @@ function NavigationPanel({
             size={16}
             color={palette.text}
           />
-          <Text style={[styles.thenLabel, { color: palette.text }]} numberOfLines={1}>
+          <Text
+            style={[styles.thenLabel, { color: palette.text }]}
+            numberOfLines={1}
+          >
             {nextInstructionDistance != null && nextInstructionDistance > 0
               ? `Then in ${formatDistance(nextInstructionDistance)}`
               : "Then"}
@@ -257,7 +262,10 @@ function NavigationPanel({
       ) : null}
 
       <View
-        style={[styles.controlsContainer, { bottom: 150 + Math.max(insets.bottom, 0) }]}
+        style={[
+          styles.controlsContainer,
+          { bottom: 150 + Math.max(insets.bottom, 0) },
+        ]}
         pointerEvents="box-none"
       >
         {hasCompassControl ? (
@@ -322,7 +330,10 @@ function NavigationPanel({
               <SimplePressable
                 style={[styles.menuButton, { backgroundColor: palette.subtle }]}
                 onPress={onMenuPress}
-                {...buttonA11yProps("Navigation options", "Show more navigation settings")}
+                {...buttonA11yProps(
+                  "Navigation options",
+                  "Show more navigation settings",
+                )}
               >
                 <Ionicons name="menu" size={24} color={palette.textSecondary} />
               </SimplePressable>
@@ -338,10 +349,14 @@ function NavigationPanel({
             <View
               style={[
                 styles.followBadge,
-                followMode === "follow" ? styles.followBadgeOn : styles.followBadgeOff,
+                followMode === "follow"
+                  ? styles.followBadgeOn
+                  : styles.followBadgeOff,
                 {
                   backgroundColor:
-                    followMode === "follow" ? palette.successSoft : palette.warningSoft,
+                    followMode === "follow"
+                      ? palette.successSoft
+                      : palette.warningSoft,
                 },
               ]}
             >
@@ -351,7 +366,10 @@ function NavigationPanel({
             </View>
             {routeModeLabel ? (
               <View
-                style={[styles.routeModeBadge, { backgroundColor: palette.subtle }]}
+                style={[
+                  styles.routeModeBadge,
+                  { backgroundColor: palette.subtle },
+                ]}
               >
                 <Text
                   style={[
@@ -366,7 +384,10 @@ function NavigationPanel({
             ) : null}
             {snapConfidenceLabel ? (
               <Text
-                style={[styles.snapConfidenceText, { color: palette.textSecondary }]}
+                style={[
+                  styles.snapConfidenceText,
+                  { color: palette.textSecondary },
+                ]}
                 numberOfLines={1}
               >
                 {snapConfidenceLabel}
@@ -388,9 +409,7 @@ function NavigationPanel({
           onPress={onEndNavigation}
           {...buttonA11yProps("End navigation", "Stops navigation session")}
         >
-          <Text style={[styles.endButtonText, { color: "#FFFFFF" }]}>
-            EXIT
-          </Text>
+          <Text style={[styles.endButtonText, { color: "#FFFFFF" }]}>EXIT</Text>
         </SimplePressable>
       </View>
     </View>
