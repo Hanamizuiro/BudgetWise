@@ -417,6 +417,7 @@ export default function ProfileScreen() {
           onRefresh={handleRefresh}
           colors={[colors.primary]}
           tintColor={colors.primary}
+          progressBackgroundColor={colors.surface}
         />
       }
     >

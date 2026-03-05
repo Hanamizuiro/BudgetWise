@@ -257,6 +257,8 @@ export default function VisitFeedbackScreen() {
               loadData();
             }}
             tintColor={colors.primary}
+            colors={[colors.primary]}
+            progressBackgroundColor={colors.surface}
           />
         }
       >

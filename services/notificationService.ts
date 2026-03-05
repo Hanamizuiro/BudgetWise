@@ -490,10 +490,9 @@ export async function triggerUnsentPushDelivery(
   userId: string,
 ): Promise<number> {
   try {
-    const { data, error } = await supabase.rpc(
-      "trigger_unsent_push_for_user",
-      { p_user_id: userId },
-    );
+    const { data, error } = await supabase.rpc("trigger_unsent_push_for_user", {
+      p_user_id: userId,
+    });
     if (error) {
       logger.warn(
         "[Notifications] triggerUnsentPushDelivery RPC error:",

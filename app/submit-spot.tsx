@@ -414,6 +414,7 @@ export default function SubmitSpotScreen() {
               onRefresh={handleRefresh}
               colors={[colors.primary]}
               tintColor={colors.primary}
+              progressBackgroundColor={colors.surface}
             />
           }
         >

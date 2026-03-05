@@ -394,6 +394,7 @@ const FavoritesScreen: React.FC = () => {
             onRefresh={handleRefresh}
             colors={[theme.colors.primary]}
             tintColor={theme.colors.primary}
+            progressBackgroundColor={theme.colors.surface}
           />
         }
         onEndReached={() => {

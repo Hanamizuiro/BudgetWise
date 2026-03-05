@@ -211,6 +211,8 @@ export default function PickupOrdersScreen() {
             refreshing={isRefreshing}
             onRefresh={onRefresh}
             tintColor={colors.primary}
+            colors={[colors.primary]}
+            progressBackgroundColor={colors.surface}
           />
         }
       >
