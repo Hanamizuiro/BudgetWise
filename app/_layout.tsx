@@ -643,7 +643,9 @@ function RootLayout() {
   useEffect(() => {
     const timer = setTimeout(async () => {
       try {
-        logger.warn('[Layout] Splash screen safety timeout reached (10s) — force hiding');
+        logger.warn(
+          "[Layout] Splash screen safety timeout reached (10s) — force hiding",
+        );
         await SplashScreen.hideAsync();
       } catch {
         // Already hidden or not preventable — ignore

@@ -12,6 +12,7 @@ import { supabase } from "@/services/supabase";
 import { withTimeout } from "@/utils/async";
 import { logger } from "@/utils/logger";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import NetInfo from "@react-native-community/netinfo";
 import { Session, User } from "@supabase/supabase-js";
 import React, {
   createContext,
@@ -108,18 +109,45 @@ export function AuthProvider({ children }: AuthProviderProps) {
         // Initialize network monitoring first
         initializeNetworkMonitoring();
 
-        // Check if we're offline
-        const networkStatus = getNetworkStatus();
-        const online = networkStatus !== "offline";
+        // Check if we're offline or network status is still unknown.
+        // At startup, getNetworkStatus() often returns 'unknown' because the
+        // NetInfo listener hasn't fired yet. Treating 'unknown' as "online"
+        // causes a 15-second timeout when there is no connectivity. Instead,
+        // we try to determine the real status first with a short probe, and
+        // fall back to a fast local-only session check when uncertain.
+        let networkStatus = getNetworkStatus();
         logger.log("[Auth] Initializing auth, networkStatus:", networkStatus);
 
+        // If status is still 'unknown', give NetInfo a moment to resolve
+        if (networkStatus === "unknown") {
+          try {
+            const state = await withTimeout(
+              NetInfo.fetch(),
+              3000,
+              "NetInfo probe timed out",
+            );
+            networkStatus =
+              state.isConnected === false ||
+              state.isInternetReachable === false
+                ? "offline"
+                : state.isConnected
+                  ? "online"
+                  : "unknown";
+            logger.log("[Auth] Probed network status:", networkStatus);
+          } catch {
+            logger.log("[Auth] NetInfo probe failed, assuming unknown");
+          }
+        }
+
+        const online = networkStatus === "online";
+
         if (!online) {
-          // When offline, try to get cached session from local storage quickly
-          logger.log("[Auth] Offline mode - checking cached session");
+          // Offline or unknown — try a quick local-only session check
+          logger.log("[Auth] Offline/unknown mode - checking cached session");
           try {
             const cachedSession = await withTimeout(
               getCurrentSession(),
-              3000, // Shorter timeout for offline - just check local storage
+              3000, // Shorter timeout - just check local storage
               "Offline session check timed out",
             );
 
@@ -159,7 +187,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
               }
             }
           })(),
-          15000,
+          10000,
           "Auth initialization timed out",
         );
       } catch (error) {

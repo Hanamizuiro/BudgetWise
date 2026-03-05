@@ -1,15 +1,10 @@
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { Colors } from "@/constants/theme.config";
 import { handleBoundaryError } from "@/services/errorTrackingService";
 import { logger } from "@/utils/logger";
 import * as SplashScreen from "expo-splash-screen";
 import React, { Component, ErrorInfo, ReactNode } from "react";
-import {
-    Appearance,
-    StyleSheet,
-    Text,
-        View,
-} from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { Appearance, StyleSheet, Text, View } from "react-native";
 
 interface Props {
   children: ReactNode;
@@ -161,4 +156,3 @@ const styles = StyleSheet.create({
 });
 
 export default ErrorBoundary;
-
