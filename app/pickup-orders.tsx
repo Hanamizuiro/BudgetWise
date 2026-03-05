@@ -13,7 +13,13 @@ import { formatPickupSchedule } from "@/utils/pickupDateTime";
 import { Ionicons } from "@expo/vector-icons";
 import { format } from "date-fns";
 import { useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ActivityIndicator,
   RefreshControl,
@@ -22,7 +28,10 @@ import {
   Text,
   View,
 } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 
 type StatusFilter = PickupOrderStatus | "all";
 
@@ -34,7 +43,9 @@ const STATUS_FILTER_ROWS: StatusFilter[][] = [
 function normalizePickupStatus(
   status: PickupOrderStatus | string | null | undefined,
 ): PickupOrderStatus {
-  const normalized = String(status ?? "").trim().toLowerCase();
+  const normalized = String(status ?? "")
+    .trim()
+    .toLowerCase();
   if (normalized === "pending") return "pending";
   if (normalized === "accepted") return "accepted";
   if (normalized === "ready") return "ready";
@@ -44,12 +55,13 @@ function normalizePickupStatus(
   return "cancelled";
 }
 
-function getOrderIdFromPickupItemRealtimeRow(
-  payload: { new: unknown; old: unknown },
-): string | null {
-  const row = (payload.new ?? payload.old) as
-    | { pickup_order_id?: string | null }
-    | null;
+function getOrderIdFromPickupItemRealtimeRow(payload: {
+  new: unknown;
+  old: unknown;
+}): string | null {
+  const row = (payload.new ?? payload.old) as {
+    pickup_order_id?: string | null;
+  } | null;
   return row?.pickup_order_id ?? null;
 }
 
@@ -143,13 +155,10 @@ export default function PickupOrdersScreen() {
     await loadOrders();
   };
 
-  const canCancelOrder = useCallback(
-    (status: PickupOrderStatus) => {
-      const normalizedStatus = normalizePickupStatus(status);
-      return normalizedStatus === "pending" || normalizedStatus === "accepted";
-    },
-    [],
-  );
+  const canCancelOrder = useCallback((status: PickupOrderStatus) => {
+    const normalizedStatus = normalizePickupStatus(status);
+    return normalizedStatus === "pending" || normalizedStatus === "accepted";
+  }, []);
 
   const handleCancelOrder = useCallback(
     async (order: MyPickupOrder) => {
@@ -180,7 +189,9 @@ export default function PickupOrdersScreen() {
 
   if (isLoading) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+      <SafeAreaView
+        style={[styles.container, { backgroundColor: colors.background }]}
+      >
         <View style={styles.loadingWrap}>
           <ActivityIndicator size="large" color={colors.primary} />
           <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
@@ -192,12 +203,16 @@ export default function PickupOrdersScreen() {
   }
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+    <SafeAreaView
+      style={[styles.container, { backgroundColor: colors.background }]}
+    >
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
         <SimplePressable onPress={() => router.back()}>
           <Ionicons name="arrow-back" size={24} color={colors.text} />
         </SimplePressable>
-        <Text style={[styles.headerTitle, { color: colors.text }]}>My Pickup Orders</Text>
+        <Text style={[styles.headerTitle, { color: colors.text }]}>
+          My Pickup Orders
+        </Text>
         <View style={{ width: 24 }} />
       </View>
 
@@ -218,7 +233,10 @@ export default function PickupOrdersScreen() {
       >
         <View style={styles.filtersWrap}>
           {STATUS_FILTER_ROWS.map((row, rowIndex) => (
-            <View key={`pickup-filter-row-${rowIndex}`} style={styles.filtersRow}>
+            <View
+              key={`pickup-filter-row-${rowIndex}`}
+              style={styles.filtersRow}
+            >
               {row.map((filter, filterIndex) => {
                 const isActive = filter === statusFilter;
                 const isLastInRow = filterIndex === row.length - 1;
@@ -231,7 +249,9 @@ export default function PickupOrdersScreen() {
                       !isLastInRow && styles.filterChipSpacing,
                       {
                         borderColor: isActive ? colors.primary : colors.border,
-                        backgroundColor: isActive ? colors.primary : colors.surface,
+                        backgroundColor: isActive
+                          ? colors.primary
+                          : colors.surface,
                       },
                     ]}
                     onPress={() => setStatusFilter(filter)}
@@ -242,7 +262,11 @@ export default function PickupOrdersScreen() {
                       minimumFontScale={0.86}
                       style={[
                         styles.filterChipText,
-                        { color: isActive ? colors.textInverse : colors.textSecondary },
+                        {
+                          color: isActive
+                            ? colors.textInverse
+                            : colors.textSecondary,
+                        },
                       ]}
                     >
                       {filter === "all" ? "All" : filter}
@@ -256,9 +280,17 @@ export default function PickupOrdersScreen() {
 
         {orders.length === 0 ? (
           <View style={[styles.emptyCard, { backgroundColor: colors.surface }]}>
-            <Ionicons name="bag-handle-outline" size={36} color={colors.textSecondary} />
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>No pickup orders</Text>
-            <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
+            <Ionicons
+              name="bag-handle-outline"
+              size={36}
+              color={colors.textSecondary}
+            />
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>
+              No pickup orders
+            </Text>
+            <Text
+              style={[styles.emptySubtitle, { color: colors.textSecondary }]}
+            >
               Your pickup history will appear here.
             </Text>
           </View>
@@ -266,7 +298,10 @@ export default function PickupOrdersScreen() {
           orders.map((order) => {
             const normalizedStatus = normalizePickupStatus(order.status);
             const statusColor = statusColors[normalizedStatus];
-            const createdAt = format(new Date(order.created_at), "MMM d, h:mm a");
+            const createdAt = format(
+              new Date(order.created_at),
+              "MMM d, h:mm a",
+            );
             return (
               <View
                 key={order.id}
@@ -284,7 +319,12 @@ export default function PickupOrdersScreen() {
                     <Text style={[styles.orderId, { color: colors.text }]}>
                       Order #{order.id.slice(0, 8)}
                     </Text>
-                    <Text style={[styles.orderMeta, { color: colors.textSecondary }]}>
+                    <Text
+                      style={[
+                        styles.orderMeta,
+                        { color: colors.textSecondary },
+                      ]}
+                    >
                       Submitted {createdAt}
                     </Text>
                   </View>
@@ -298,18 +338,28 @@ export default function PickupOrdersScreen() {
                       },
                     ]}
                   >
-                    <Ionicons name="time-outline" size={12} color={statusColor} />
+                    <Ionicons
+                      name="time-outline"
+                      size={12}
+                      color={statusColor}
+                    />
                     <Text style={[styles.statusText, { color: statusColor }]}>
                       {normalizedStatus.toUpperCase()}
                     </Text>
                   </View>
                 </View>
 
-                <Text style={[styles.orderMeta, { color: colors.textSecondary }]}>
-                  Pickup: {formatPickupSchedule(order.pickup_date, order.pickup_time)}
+                <Text
+                  style={[styles.orderMeta, { color: colors.textSecondary }]}
+                >
+                  Pickup:{" "}
+                  {formatPickupSchedule(order.pickup_date, order.pickup_time)}
                 </Text>
-                <Text style={[styles.orderMeta, { color: colors.textSecondary }]}>
-                  {order.items_count} items • ₱{Number(order.total_amount).toFixed(2)}
+                <Text
+                  style={[styles.orderMeta, { color: colors.textSecondary }]}
+                >
+                  {order.items_count} items • ₱
+                  {Number(order.total_amount).toFixed(2)}
                 </Text>
 
                 {order.notes ? (
@@ -319,11 +369,23 @@ export default function PickupOrdersScreen() {
                 ) : null}
 
                 {order.owner_notes ? (
-                  <View style={[styles.ownerNoteBox, { borderColor: colors.border }]}>
-                    <Text style={[styles.ownerNoteLabel, { color: colors.textSecondary }]}>
+                  <View
+                    style={[
+                      styles.ownerNoteBox,
+                      { borderColor: colors.border },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.ownerNoteLabel,
+                        { color: colors.textSecondary },
+                      ]}
+                    >
                       Owner note
                     </Text>
-                    <Text style={[styles.ownerNoteText, { color: colors.text }]}>
+                    <Text
+                      style={[styles.ownerNoteText, { color: colors.text }]}
+                    >
                       {order.owner_notes}
                     </Text>
                   </View>
@@ -336,7 +398,12 @@ export default function PickupOrdersScreen() {
                         {item.quantity}x {item.item_name}
                         {item.variant_name ? ` (${item.variant_name})` : ""}
                       </Text>
-                      <Text style={[styles.itemText, { color: colors.textSecondary }]}>
+                      <Text
+                        style={[
+                          styles.itemText,
+                          { color: colors.textSecondary },
+                        ]}
+                      >
                         ₱{Number(item.subtotal).toFixed(2)}
                       </Text>
                     </View>
@@ -359,8 +426,14 @@ export default function PickupOrdersScreen() {
                     }
                     disabled={activeCancelOrderId !== null}
                   >
-                    <Ionicons name="close-circle-outline" size={16} color={colors.error} />
-                    <Text style={[styles.cancelButtonText, { color: colors.error }]}>
+                    <Ionicons
+                      name="close-circle-outline"
+                      size={16}
+                      color={colors.error}
+                    />
+                    <Text
+                      style={[styles.cancelButtonText, { color: colors.error }]}
+                    >
                       {activeCancelOrderId === order.id
                         ? "Cancelling..."
                         : "Cancel Order"}

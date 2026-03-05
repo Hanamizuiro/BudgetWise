@@ -1,16 +1,15 @@
 import EmptyState from "@/components/common/EmptyState";
-import VisitFeedbackInsights from "@/components/features/dashboard/VisitFeedbackInsights";
 import { SalesHistorySkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
-import { AnimatedCard } from "@/components/ui/motion";
+import VisitFeedbackInsights from "@/components/features/dashboard/VisitFeedbackInsights";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { AnimatedCard } from "@/components/ui/motion";
 import { ThemedText } from "@/components/ui/ThemedComponents";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { DesignTokens } from "@/constants/designTokens";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { checkIsAdmin } from "@/services/adminService";
-import {
-  type RealtimePayload,
-} from "@/services/realtimeSync";
+import { type RealtimePayload } from "@/services/realtimeSync";
 import {
   DiningSpot,
   getDiningSpotById,
@@ -39,7 +38,6 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 type RestaurantData = SpotSubmission | DiningSpot;
@@ -76,15 +74,16 @@ export default function VisitFeedbackScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [restaurant, setRestaurant] = useState<RestaurantData | null>(null);
-  const [summary, setSummary] = useState<VisitFeedbackSummary>(
-    EMPTY_VISIT_SUMMARY,
-  );
+  const [summary, setSummary] =
+    useState<VisitFeedbackSummary>(EMPTY_VISIT_SUMMARY);
   const [recent, setRecent] = useState<VisitFeedbackRecord[]>([]);
 
   const getRestaurantId = (rest: RestaurantData | null): string | null => {
     if (!rest) return null;
-    if ("dining_spot_id" in rest && rest.dining_spot_id) return rest.dining_spot_id;
-    if ("restaurant_id" in rest && rest.restaurant_id) return rest.restaurant_id;
+    if ("dining_spot_id" in rest && rest.dining_spot_id)
+      return rest.dining_spot_id;
+    if ("restaurant_id" in rest && rest.restaurant_id)
+      return rest.restaurant_id;
     if ("id" in rest) return rest.id;
     return null;
   };
@@ -170,14 +169,7 @@ export default function VisitFeedbackScreen() {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [
-    user,
-    isAdminMode,
-    params.restaurantId,
-    loadFeedback,
-    showAlert,
-    router,
-  ]);
+  }, [user, isAdminMode, params.restaurantId, loadFeedback, showAlert, router]);
 
   useEffect(() => {
     loadData();
@@ -187,9 +179,9 @@ export default function VisitFeedbackScreen() {
     (payload: RealtimePayload) => {
       const restaurantId = getRestaurantId(restaurant);
       if (!restaurantId) return false;
-      const row = (payload.new || payload.old) as
-        | { dining_spot_id?: string | null }
-        | null;
+      const row = (payload.new || payload.old) as {
+        dining_spot_id?: string | null;
+      } | null;
       return !!row?.dining_spot_id && row.dining_spot_id === restaurantId;
     },
     [restaurant],
@@ -208,7 +200,10 @@ export default function VisitFeedbackScreen() {
     },
   });
 
-  const styles = useMemo(() => createStyles(theme, isCompact), [theme, isCompact]);
+  const styles = useMemo(
+    () => createStyles(theme, isCompact),
+    [theme, isCompact],
+  );
 
   if (isLoading) {
     return (

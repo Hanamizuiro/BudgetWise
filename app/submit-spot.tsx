@@ -31,7 +31,13 @@ import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Control, SubmitHandler, useForm } from "react-hook-form";
 import {
   ActivityIndicator,
@@ -157,16 +163,16 @@ export default function SubmitSpotScreen() {
       if (!user?.id) return false;
 
       if (payload.table === "restaurant_owners") {
-        const row = (payload.new || payload.old) as
-          | { user_id?: string | null }
-          | null;
+        const row = (payload.new || payload.old) as {
+          user_id?: string | null;
+        } | null;
         return row?.user_id === user.id;
       }
 
       if (payload.table === "restaurant_submissions") {
-        const row = (payload.new || payload.old) as
-          | { owner_id?: string | null }
-          | null;
+        const row = (payload.new || payload.old) as {
+          owner_id?: string | null;
+        } | null;
         if (!row?.owner_id) return false;
         if (owner?.id) return row.owner_id === owner.id;
         return true;

@@ -1,5 +1,5 @@
-import { useCustomAlert } from "@/components/ui/CustomAlert";
 import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
+import { useCustomAlert } from "@/components/ui/CustomAlert";
 import {
   ThemedAvatar,
   ThemedButton,
