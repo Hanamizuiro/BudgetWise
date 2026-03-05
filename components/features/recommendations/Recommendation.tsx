@@ -82,9 +82,7 @@ const RecommendationCard = memo(function RecommendationCard({
         {spot.average_rating > 0 && (
           <View style={styles.ratingBadge}>
             <Ionicons name="star" size={10} color="#FFD700" />
-            <Text
-              style={[styles.ratingText, { color: "#FFFFFF" }]}
-            >
+            <Text style={[styles.ratingText, { color: "#FFFFFF" }]}>
               {spot.average_rating.toFixed(1)}
             </Text>
           </View>
