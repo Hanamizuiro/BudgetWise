@@ -594,8 +594,7 @@ async function fetchAllMenuItems(): Promise<
             (item.menu_sections[0] as { name?: string } | undefined)?.name ||
             "";
         } else {
-          sectionName =
-            (item.menu_sections as { name?: string })?.name || "";
+          sectionName = (item.menu_sections as { name?: string })?.name || "";
         }
       }
 
