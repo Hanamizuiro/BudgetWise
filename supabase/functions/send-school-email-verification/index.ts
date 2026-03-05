@@ -36,7 +36,10 @@ serve(async (req: Request) => {
 
     if (!supabaseUrl || !supabaseAnonKey || !supabaseServiceRoleKey) {
       return new Response(
-        JSON.stringify({ error: "Missing Supabase environment variables" }),
+        JSON.stringify({
+          success: false,
+          message: "Missing Supabase environment variables",
+        }),
         {
           status: 500,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -47,7 +50,8 @@ serve(async (req: Request) => {
     if (!resendApiKey) {
       return new Response(
         JSON.stringify({
-          error:
+          success: false,
+          message:
             "RESEND_API_KEY is not configured. Set it in Supabase Edge Function secrets.",
         }),
         {
@@ -59,10 +63,13 @@ serve(async (req: Request) => {
 
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) {
-      return new Response(JSON.stringify({ error: "Missing authorization" }), {
-        status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return new Response(
+        JSON.stringify({ success: false, message: "Missing authorization" }),
+        {
+          status: 401,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        },
+      );
     }
 
     const clientSupabase = createClient(supabaseUrl, supabaseAnonKey, {
@@ -82,7 +89,7 @@ serve(async (req: Request) => {
 
     if (userError || !user) {
       return new Response(
-        JSON.stringify({ error: "Unauthorized user", details: userError }),
+        JSON.stringify({ success: false, message: "Unauthorized user" }),
         {
           status: 401,
           headers: { ...corsHeaders, "Content-Type": "application/json" },

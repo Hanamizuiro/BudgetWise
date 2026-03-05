@@ -1,4 +1,4 @@
-import EmptyState from "@/components/common/EmptyState";
+import EmptyStateComponent from "@/components/common/EmptyState";
 import { ForYouSkeleton } from "@/components/common/SkeletonLoader";
 import StoreUpdatesModal from "@/components/features/notifications/StoreUpdatesModal";
 import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
@@ -57,7 +57,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-const { width } = Dimensions.get("window");
+const { width: _width } = Dimensions.get("window");
 const FEED_DELTA_WINDOW_MS = 300;
 
 /**
@@ -90,6 +90,7 @@ const RecommendedScreen: React.FC = () => {
   const [expandedSections, setExpandedSections] = useState<Set<string>>(
     new Set(),
   );
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [sectionFullData, setSectionFullData] = useState<Record<string, any[]>>(
     {},
   );
@@ -212,6 +213,7 @@ const RecommendedScreen: React.FC = () => {
           if (cachedSection) {
             setSectionFullData((prev) => ({
               ...prev,
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
               [sectionTitle]: cachedSection.data.recommendations as any[],
             }));
           }
@@ -225,6 +227,7 @@ const RecommendedScreen: React.FC = () => {
         });
         try {
           const limit = 50;
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
           let items: any[] = [];
 
           // ... (Fetch logic same as before)
@@ -298,12 +301,13 @@ const RecommendedScreen: React.FC = () => {
 
   useEffect(() => {
     isMountedRef.current = true;
+    const buffered = bufferedRealtimeTablesRef.current;
     return () => {
       isMountedRef.current = false;
       if (refreshDebounceRef.current) {
         clearTimeout(refreshDebounceRef.current);
       }
-      bufferedRealtimeTablesRef.current.clear();
+      buffered.clear();
     };
   }, []);
 
@@ -502,7 +506,7 @@ const RecommendedScreen: React.FC = () => {
     [user?.id],
   );
 
-  const handleStoreUpdatePress = useCallback(
+  const _handleStoreUpdatePress = useCallback(
     async (update: { diningSpotId: string }) => {
       haptics.light();
       try {
@@ -697,6 +701,15 @@ const RecommendedScreen: React.FC = () => {
     [],
   );
 
+  // FlashList v2 auto-measures item sizes
+
+  const overrideItemLayout = useCallback(
+    (layout: { span?: number }, _item: ForYouSection) => {
+      layout.span = 1;
+    },
+    [],
+  );
+
   if (isSectionsLoading && forYouSections.length === 0) {
     return <ForYouSkeleton />;
   }
@@ -709,7 +722,7 @@ const RecommendedScreen: React.FC = () => {
         data={visibleSections}
         renderItem={renderSectionItem}
         drawDistance={700}
-        estimatedItemSize={280}
+        overrideItemLayout={overrideItemLayout}
         keyExtractor={sectionKeyExtractor}
         contentContainerStyle={[
           styles.listContent,
@@ -717,7 +730,7 @@ const RecommendedScreen: React.FC = () => {
         ]}
         ListHeaderComponent={headerComponent}
         ListEmptyComponent={
-          <EmptyState
+          <EmptyStateComponent
             icon={isOnline ? "restaurant-outline" : "cloud-offline-outline"}
             variant={isOnline ? "empty" : "offline"}
             title={
@@ -774,14 +787,12 @@ const RecommendedScreen: React.FC = () => {
           />
         ) : null}
       </Modal>
-
-      {user && (
+      {user != null && (
         <StoreUpdatesModal
           visible={showUpdatesModal}
           updates={storeUpdates}
           userId={user.id}
           onClose={() => setShowUpdatesModal(false)}
-          onUpdatePress={handleStoreUpdatePress}
         />
       )}
     </View>

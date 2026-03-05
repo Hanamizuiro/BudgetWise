@@ -1,40 +1,41 @@
 import OptimizedImage from "@/components/common/OptimizedImage";
-import ReportModal from "@/components/common/ReportModal";
+import ReportModalComponent from "@/components/common/ReportModal";
+import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
 import MenuTab from "@/components/features/restaurant/tabs/MenuTab";
 import OverviewTab from "@/components/features/restaurant/tabs/OverviewTab";
 import ReviewsTab from "@/components/features/restaurant/tabs/ReviewsTab";
 import ServiceItemsTab from "@/components/features/restaurant/tabs/ServiceItemsTab";
 import VisitedSurveyModal from "@/components/features/restaurant/VisitedSurveyModal";
-import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
 import ReviewForm from "@/components/features/reviews/ReviewForm";
+import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
-import { useAuth } from "@/contexts/AuthContext";
 import { TIMING } from "@/constants/config";
+import { useAuth } from "@/contexts/AuthContext";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { useMapFocus } from "@/contexts/MapFocusContext";
 import { useDomainRealtime } from "@/hooks/useDomainRealtime";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { trackSpotView } from "@/services/analyticsService";
-import {
-  type RealtimePayload,
-} from "@/services/realtimeSync";
+import { type RealtimePayload } from "@/services/realtimeSync";
 import {
   DiningSpot,
   getDiningSpotById,
   getDiningSpotLivePriceRange,
   getDiningSpotMenuItemIds,
 } from "@/services/restaurantService";
+import { getSchoolEmailStatus } from "@/services/schoolEmailService";
+import { supabase } from "@/services/supabase";
 import { getMyLatestVisitFeedback } from "@/services/visitFeedbackService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
+import { getVersionedImageUrl } from "@/utils/image";
 import { logger } from "@/utils/logger";
 import { navigateToTab } from "@/utils/router";
-import { getVersionedImageUrl } from "@/utils/image";
 import { isValidImageUrl } from "@/utils/validation";
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Animated,
   Linking,
   StyleSheet,
@@ -42,9 +43,6 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
-import { getSchoolEmailStatus } from "@/services/schoolEmailService";
-import { supabase } from "@/services/supabase";
 
 // Header animation constants
 const HEADER_MAX_HEIGHT = 220;
@@ -78,6 +76,7 @@ export default function RestaurantDetailScreen({
   const { focusOnSpot } = useMapFocus();
   const insets = useSafeAreaInsets();
   const { isFavorite, toggleFavorite } = useFavorites();
+  const { showAlert, AlertComponent } = useCustomAlert();
   const [activeTab, setActiveTab] = useState<TabType>(initialTab);
   const [reviewFormVisible, setReviewFormVisible] = useState(false);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -104,6 +103,7 @@ export default function RestaurantDetailScreen({
 
   // Refs for async safety
   const isMountedRef = useRef(true);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const scrollViewRef = useRef<any>(null);
   const tabContentYRef = useRef(0);
   const refreshWithLivePriceRef = useRef(false);
@@ -113,7 +113,7 @@ export default function RestaurantDetailScreen({
   const scrollY = useRef(new Animated.Value(0)).current;
 
   // Animated header translateY to collapse the hero (native-driver friendly)
-  const headerTranslateY = scrollY.interpolate({
+  const _headerTranslateY = scrollY.interpolate({
     inputRange: [0, HEADER_SCROLL_DISTANCE],
     outputRange: [0, -HEADER_SCROLL_DISTANCE],
     extrapolate: "clamp",
@@ -262,16 +262,19 @@ export default function RestaurantDetailScreen({
       }
 
       if (payload.table === "campus_services") {
-        const campusService = (payload.new || payload.old) as Record<string, unknown> | null;
+        const campusService = (payload.new || payload.old) as Record<
+          string,
+          unknown
+        > | null;
         if (!isMountedRef.current) return;
         setSpot((prev) => ({ ...prev, ...(campusService as object) }));
         return;
       }
 
       if (payload.table === "visit_feedback") {
-        const row = (payload.new || payload.old) as
-          | { user_id?: string | null }
-          | null;
+        const row = (payload.new || payload.old) as {
+          user_id?: string | null;
+        } | null;
         if (user?.id && row?.user_id && row.user_id !== user.id) return;
         void refreshMyVisitedState();
       }
@@ -279,30 +282,37 @@ export default function RestaurantDetailScreen({
     [refreshMyVisitedState, user?.id],
   );
 
-  const shouldRefreshFromRealtime = useCallback((payload: RealtimePayload) => {
-    if (payload.table === "campus_services" || payload.table === "visit_feedback") {
-      return false;
-    }
-    if (payload.table === "service_items") {
-      const serviceItem = (payload.new || payload.old) as
-        | { dining_spot_id?: string | null; campus_service_id?: string | null }
-        | null;
-      return (
-        serviceItem?.dining_spot_id === spot.id ||
-        serviceItem?.campus_service_id === spot.id
-      );
-    }
-    if (payload.table === "menu_item_variants") {
-      const variant = (payload.new || payload.old) as
-        | { menu_item_id?: string | null }
-        | null;
-      if (!variant?.menu_item_id) return false;
-      const menuItemIds = menuItemIdsRef.current;
-      if (menuItemIds.size === 0) return true;
-      return menuItemIds.has(variant.menu_item_id);
-    }
-    return true;
-  }, [spot.id]);
+  const shouldRefreshFromRealtime = useCallback(
+    (payload: RealtimePayload) => {
+      if (
+        payload.table === "campus_services" ||
+        payload.table === "visit_feedback"
+      ) {
+        return false;
+      }
+      if (payload.table === "service_items") {
+        const serviceItem = (payload.new || payload.old) as {
+          dining_spot_id?: string | null;
+          campus_service_id?: string | null;
+        } | null;
+        return (
+          serviceItem?.dining_spot_id === spot.id ||
+          serviceItem?.campus_service_id === spot.id
+        );
+      }
+      if (payload.table === "menu_item_variants") {
+        const variant = (payload.new || payload.old) as {
+          menu_item_id?: string | null;
+        } | null;
+        if (!variant?.menu_item_id) return false;
+        const menuItemIds = menuItemIdsRef.current;
+        if (menuItemIds.size === 0) return true;
+        return menuItemIds.has(variant.menu_item_id);
+      }
+      return true;
+    },
+    [spot.id],
+  );
 
   useRealtimeRefresh({
     tables: [],
@@ -511,18 +521,24 @@ export default function RestaurantDetailScreen({
       }
 
       if (!ownerId) {
-        Alert.alert(
-          "Pickup Unavailable",
-          "This stall has no assigned owner yet, so pickup ordering is disabled.",
-        );
+        showAlert({
+          title: "Pickup Unavailable",
+          message:
+            "This stall has no assigned owner yet, so pickup ordering is disabled.",
+          icon: "storefront-outline",
+          buttons: [{ text: "OK", style: "default" }],
+        });
         return;
       }
 
       if (!canPlacePickupOrder) {
-        Alert.alert(
-          "Pickup Locked",
-          "Verify or link your @ms.bulsu.edu.ph school email in Settings to place pickup orders.",
-        );
+        showAlert({
+          title: "Pickup Locked",
+          message:
+            "Verify or link your @ms.bulsu.edu.ph school email in Settings to place pickup orders.",
+          icon: "lock-closed",
+          buttons: [{ text: "OK", style: "default" }],
+        });
         return;
       }
 
@@ -623,7 +639,7 @@ export default function RestaurantDetailScreen({
           label: "Overview",
           icon: "information-circle-outline",
         },
-        ...(((spot as any).has_items ?? true)
+        ...(((spot as DiningSpot & { has_items?: boolean }).has_items ?? true)
           ? [
               {
                 id: "services" as TabType,
@@ -760,7 +776,12 @@ export default function RestaurantDetailScreen({
                   color={favorite ? "#FF4444" : theme.colors.textSecondary}
                 />
               )}
-              <Text style={[styles.actionLabel, { color: theme.colors.textSecondary }]}>
+              <Text
+                style={[
+                  styles.actionLabel,
+                  { color: theme.colors.textSecondary },
+                ]}
+              >
                 {favorite ? "Saved" : "Save"}
               </Text>
             </SimplePressable>
@@ -779,9 +800,17 @@ export default function RestaurantDetailScreen({
               onPress={() => setVisitedModalVisible(true)}
             >
               <Ionicons
-                name={hasVisitedFeedback ? "checkmark-circle" : "checkmark-circle-outline"}
+                name={
+                  hasVisitedFeedback
+                    ? "checkmark-circle"
+                    : "checkmark-circle-outline"
+                }
                 size={20}
-                color={hasVisitedFeedback ? visitedAccent : theme.colors.textSecondary}
+                color={
+                  hasVisitedFeedback
+                    ? visitedAccent
+                    : theme.colors.textSecondary
+                }
               />
               <Text
                 style={[
@@ -812,7 +841,10 @@ export default function RestaurantDetailScreen({
                 color={theme.colors.textSecondary}
               />
               <Text
-                style={[styles.actionLabel, { color: theme.colors.textSecondary }]}
+                style={[
+                  styles.actionLabel,
+                  { color: theme.colors.textSecondary },
+                ]}
                 numberOfLines={1}
               >
                 Directions
@@ -873,7 +905,10 @@ export default function RestaurantDetailScreen({
                 color={theme.colors.textSecondary}
               />
               <Text
-                style={[styles.actionLabel, { color: theme.colors.textSecondary }]}
+                style={[
+                  styles.actionLabel,
+                  { color: theme.colors.textSecondary },
+                ]}
                 numberOfLines={1}
               >
                 Report
@@ -1057,7 +1092,7 @@ export default function RestaurantDetailScreen({
         onSuccess={handleReviewSuccess}
       />
 
-      <ReportModal
+      <ReportModalComponent
         visible={reportModalVisible}
         onClose={() => setReportModalVisible(false)}
         targetType="restaurant"
@@ -1071,8 +1106,13 @@ export default function RestaurantDetailScreen({
         diningSpotId={spot.id}
         spotName={spot.name}
         spotType={"service_category" in spot ? "campus_service" : "dining"}
-        onSubmitted={() => { setHasVisitedFeedback(true); refreshMyVisitedState(); }}
+        onSubmitted={() => {
+          setHasVisitedFeedback(true);
+          refreshMyVisitedState();
+        }}
       />
+
+      {AlertComponent}
     </View>
   );
 }
@@ -1338,4 +1378,3 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
 });
-

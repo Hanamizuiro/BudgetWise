@@ -1,4 +1,4 @@
-import ReportModal from "@/components/common/ReportModal";
+import ReportModalComponent from "@/components/common/ReportModal";
 import MenuTab from "@/components/features/restaurant/tabs/MenuTab";
 import OverviewTab from "@/components/features/restaurant/tabs/OverviewTab";
 import ReviewsTab from "@/components/features/restaurant/tabs/ReviewsTab";
@@ -6,6 +6,7 @@ import ServiceItemsTab from "@/components/features/restaurant/tabs/ServiceItemsT
 import VisitedSurveyModal from "@/components/features/restaurant/VisitedSurveyModal";
 import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
 import ReviewForm from "@/components/features/reviews/ReviewForm";
+import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { AnimatedTabTransition } from "@/components/ui/motion";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useAuth } from "@/contexts/AuthContext";
@@ -15,9 +16,7 @@ import { useJsThreadStallProfiler } from "@/hooks/useJsThreadStallProfiler";
 import { useRenderProfiler } from "@/hooks/useRenderProfiler";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { trackSpotView } from "@/services/analyticsService";
-import {
-    type RealtimePayload,
-} from "@/services/realtimeSync";
+import { type RealtimePayload } from "@/services/realtimeSync";
 import {
   DiningSpot,
   getDiningSpotById,
@@ -28,11 +27,11 @@ import { getSchoolEmailStatus } from "@/services/schoolEmailService";
 import { getMyLatestVisitFeedback } from "@/services/visitFeedbackService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import {
-    CampusServiceWithHighlight,
-    DiningSpotWithHighlight,
-    Review,
-    UnifiedSpot,
-    UnifiedSpotWithHighlight,
+  CampusServiceWithHighlight,
+  DiningSpotWithHighlight,
+  Review,
+  UnifiedSpot,
+  UnifiedSpotWithHighlight,
 } from "@/types";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
@@ -40,24 +39,23 @@ import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { useRouter } from "expo-router";
 import { supabase } from "@/services/supabase";
 import React, {
-    memo,
-    useCallback,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
 } from "react";
 import {
-    Alert,
-    ActivityIndicator,
-    Linking,
-    StyleSheet,
-    Text,
-    View
+  ActivityIndicator,
+  Linking,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 
 // Constants for collapsing header
-const IMAGE_MAX_HEIGHT = 180;
+const _IMAGE_MAX_HEIGHT = 180;
 
 interface RestaurantBottomSheetProps {
   spot: UnifiedSpotWithHighlight | null;
@@ -83,6 +81,7 @@ function RestaurantBottomSheet({
   const router = useRouter();
   const { user } = useAuth();
   const { isFavorite, toggleFavorite } = useFavorites();
+  const { showAlert, AlertComponent } = useCustomAlert();
   const [isTogglingFavorite, setIsTogglingFavorite] = useState(false);
   const [isDirectionsPending, setIsDirectionsPending] = useState(false);
   const [activeTab, setActiveTab] = useState<TabType>("overview");
@@ -171,7 +170,7 @@ function RestaurantBottomSheet({
     if (
       highlightedServiceItemId &&
       isCampusService &&
-      (spot as any).has_items
+      (spot as DiningSpot & { has_items?: boolean }).has_items
     ) {
       setActiveTab("services");
     }
@@ -182,40 +181,44 @@ function RestaurantBottomSheet({
   const hasPendingSpotRefreshRef = useRef(false);
   const pendingPreferLivePriceRef = useRef(false);
   const menuItemIdsRef = useRef<Set<string>>(new Set());
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const bottomSheetRef = useRef<any>(null); // Ref for scrolling
   const [tabContentY, setTabContentY] = useState(0);
 
   const spotId = spot?.id;
 
-  const refreshSpotData = useCallback(async (preferLivePrice = false) => {
-    if (!spotId || !isMountedRef.current) return;
+  const refreshSpotData = useCallback(
+    async (preferLivePrice = false) => {
+      if (!spotId || !isMountedRef.current) return;
 
-    const freshSpot = await getDiningSpotById(spotId);
-    if (!freshSpot || !isMountedRef.current) return;
+      const freshSpot = await getDiningSpotById(spotId);
+      if (!freshSpot || !isMountedRef.current) return;
 
-    let nextSpot: DiningSpot = freshSpot;
+      let nextSpot: DiningSpot = freshSpot;
 
-    if (preferLivePrice) {
-      const [livePriceRange, menuItemIds] = await Promise.all([
-        getDiningSpotLivePriceRange(spotId),
-        getDiningSpotMenuItemIds(spotId),
-      ]);
-      menuItemIdsRef.current = new Set(menuItemIds);
-      if (livePriceRange && isMountedRef.current) {
-        nextSpot = {
-          ...freshSpot,
-          min_price: livePriceRange.min_price,
-          max_price: livePriceRange.max_price,
-          price_range_text: livePriceRange.price_range_text,
-        };
+      if (preferLivePrice) {
+        const [livePriceRange, menuItemIds] = await Promise.all([
+          getDiningSpotLivePriceRange(spotId),
+          getDiningSpotMenuItemIds(spotId),
+        ]);
+        menuItemIdsRef.current = new Set(menuItemIds);
+        if (livePriceRange && isMountedRef.current) {
+          nextSpot = {
+            ...freshSpot,
+            min_price: livePriceRange.min_price,
+            max_price: livePriceRange.max_price,
+            price_range_text: livePriceRange.price_range_text,
+          };
+        }
       }
-    }
 
-    safeSetSpot(nextSpot);
-    if (onSpotUpdate) {
-      onSpotUpdate({ ...nextSpot, spot_type: "dining" });
-    }
-  }, [spotId, onSpotUpdate, safeSetSpot]);
+      safeSetSpot(nextSpot);
+      if (onSpotUpdate) {
+        onSpotUpdate({ ...nextSpot, spot_type: "dining" });
+      }
+    },
+    [spotId, onSpotUpdate, safeSetSpot],
+  );
 
   useEffect(() => {
     if (!spotId || !spot || "service_category" in spot) {
@@ -300,9 +303,7 @@ function RestaurantBottomSheet({
         prevSpot.email !== initialSpot.email ||
         prevSpot.website !== initialSpot.website ||
         prevSpot.hours !== initialSpot.hours ||
-        ("foodpanda_url" in prevSpot
-          ? prevSpot.foodpanda_url
-          : undefined) !==
+        ("foodpanda_url" in prevSpot ? prevSpot.foodpanda_url : undefined) !==
           ("foodpanda_url" in initialSpot
             ? initialSpot.foodpanda_url
             : undefined) ||
@@ -346,15 +347,20 @@ function RestaurantBottomSheet({
       }
 
       if (payload.table === "campus_services") {
-        const campusService = (payload.new || payload.old) as Record<string, unknown> | null;
-        safeSetSpot((prev) => (prev ? { ...prev, ...(campusService as object) } : prev));
+        const campusService = (payload.new || payload.old) as Record<
+          string,
+          unknown
+        > | null;
+        safeSetSpot((prev) =>
+          prev ? { ...prev, ...(campusService as object) } : prev,
+        );
         return;
       }
 
       if (payload.table === "visit_feedback") {
-        const row = (payload.new || payload.old) as
-          | { user_id?: string | null }
-          | null;
+        const row = (payload.new || payload.old) as {
+          user_id?: string | null;
+        } | null;
         if (user?.id && row?.user_id && row.user_id !== user.id) return;
         void refreshMyVisitedState();
       }
@@ -365,13 +371,17 @@ function RestaurantBottomSheet({
   const shouldRefreshFromRealtime = useCallback(
     (payload: RealtimePayload) => {
       if (!spotId) return false;
-      if (payload.table === "campus_services" || payload.table === "visit_feedback") {
+      if (
+        payload.table === "campus_services" ||
+        payload.table === "visit_feedback"
+      ) {
         return false;
       }
       if (payload.table === "service_items") {
-        const serviceItem = (payload.new || payload.old) as
-          | { dining_spot_id?: string | null; campus_service_id?: string | null }
-          | null;
+        const serviceItem = (payload.new || payload.old) as {
+          dining_spot_id?: string | null;
+          campus_service_id?: string | null;
+        } | null;
         return (
           serviceItem?.dining_spot_id === spotId ||
           serviceItem?.campus_service_id === spotId
@@ -379,9 +389,9 @@ function RestaurantBottomSheet({
       }
       if (payload.table === "menu_item_variants") {
         if (spot && "service_category" in spot) return false;
-        const variant = (payload.new || payload.old) as
-          | { menu_item_id?: string | null }
-          | null;
+        const variant = (payload.new || payload.old) as {
+          menu_item_id?: string | null;
+        } | null;
         if (!variant?.menu_item_id) return false;
         const menuItemIds = menuItemIdsRef.current;
         if (menuItemIds.size === 0) return true;
@@ -574,18 +584,24 @@ function RestaurantBottomSheet({
       }
 
       if (!ownerId) {
-        Alert.alert(
-          "Pickup Unavailable",
-          "This stall has no assigned owner yet, so pickup ordering is disabled.",
-        );
+        showAlert({
+          title: "Pickup Unavailable",
+          message:
+            "This stall has no assigned owner yet, so pickup ordering is disabled.",
+          icon: "storefront-outline",
+          buttons: [{ text: "OK", style: "default" }],
+        });
         return;
       }
 
       if (!canPlacePickupOrder) {
-        Alert.alert(
-          "Pickup Locked",
-          "Verify or link your @ms.bulsu.edu.ph school email in Settings to place pickup orders.",
-        );
+        showAlert({
+          title: "Pickup Locked",
+          message:
+            "Verify or link your @ms.bulsu.edu.ph school email in Settings to place pickup orders.",
+          icon: "lock-closed",
+          buttons: [{ text: "OK", style: "default" }],
+        });
         return;
       }
 
@@ -684,7 +700,7 @@ function RestaurantBottomSheet({
     if (!spot) return allTabs;
     const isCampusService = "service_category" in spot;
     if (isCampusService) {
-      const hasItems = (spot as any).has_items ?? true;
+      const hasItems = (spot as DiningSpot & { has_items?: boolean }).has_items ?? true;
       return [
         {
           id: "overview" as TabType,
@@ -825,14 +841,15 @@ function RestaurantBottomSheet({
                     : "checkmark-circle-outline"
                 }
                 size={20}
-                color={isVisitedActive ? visitedOnAccent : theme.colors.textSecondary}
+                color={
+                  isVisitedActive ? visitedOnAccent : theme.colors.textSecondary
+                }
               />
               <Text
                 style={[
                   styles.actionLabel,
                   {
-                    color: isVisitedActive
-                      ? visitedOnAccent
+                    color: isVisitedActive ? visitedOnAccent
                       : theme.colors.textSecondary,
                   },
                 ]}
@@ -843,7 +860,7 @@ function RestaurantBottomSheet({
             </SimplePressable>
 
             {/* Directions Button */}
-            {onGetDirections && spot && (
+            {onGetDirections != null && spot != null && (
               <SimplePressable
                 style={[
                   styles.actionCard,
@@ -883,8 +900,7 @@ function RestaurantBottomSheet({
                   />
                 )}
                 <Text
-                  style={[
-                    styles.actionLabel,
+                  style={[styles.actionLabel,
                     {
                       color: hasRoute
                         ? theme.colors.textInverse
@@ -989,30 +1005,35 @@ function RestaurantBottomSheet({
         </View>
 
         {/* Tab Bar */}
-        <View style={[styles.tabBar, { backgroundColor: theme.colors.surfaceVariant }]}>
+        <View
+          style={[
+            styles.tabBar,
+            { backgroundColor: theme.colors.surfaceVariant },
+          ]}
+        >
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
               <SimplePressable
                 key={tab.id}
-                  style={[
-                    styles.tab,
-                    isActive && {
-                      backgroundColor: theme.colors.surface,
-                      zIndex: 5,
-                      shadowColor: theme.colors.shadow || "#000",
-                      shadowOffset: { width: 0, height: 2 },
-                      shadowOpacity: theme.isDark ? 0.3 : 0.14,
-                      shadowRadius: 6,
-                      elevation: 6,
-                      borderWidth: 1,
-                      borderColor: theme.colors.border,
-                    },
+                style={[
+                  styles.tab,
+                  isActive && {
+                    backgroundColor: theme.colors.surface,
+                    zIndex: 5,
+                    shadowColor: theme.colors.shadow || "#000",
+                    shadowOffset: { width: 0, height: 2 },
+                    shadowOpacity: theme.isDark ? 0.3 : 0.14,
+                    shadowRadius: 6,
+                    elevation: 6,
+                    borderWidth: 1,
+                    borderColor: theme.colors.border,
+                  },
                 ]}
                 onPress={() => setActiveTab(tab.id)}
               >
                 <Ionicons
-                  name={tab.icon as any}
+                  name={tab.icon as keyof typeof Ionicons.glyphMap}
                   size={18}
                   color={
                     isActive ? theme.colors.text : theme.colors.textSecondary
@@ -1061,8 +1082,7 @@ function RestaurantBottomSheet({
         spotType={"service_category" in spot ? "campus_service" : "dining"}
       />
 
-
-      <ReportModal
+      <ReportModalComponent
         visible={reportModalVisible}
         onClose={() => setReportModalVisible(false)}
         targetType="restaurant"
@@ -1076,8 +1096,13 @@ function RestaurantBottomSheet({
         diningSpotId={spot.id}
         spotName={spot.name}
         spotType={"service_category" in spot ? "campus_service" : "dining"}
-        onSubmitted={() => { setHasVisitedFeedback(true); refreshMyVisitedState(); }}
+        onSubmitted={() => {
+          setHasVisitedFeedback(true);
+          refreshMyVisitedState();
+        }}
       />
+
+      {AlertComponent}
     </>
   );
 }

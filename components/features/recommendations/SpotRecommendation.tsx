@@ -14,7 +14,7 @@ import { DiningSpot, formatPriceRange } from "@/services/restaurantService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { isValidImageUrl } from "@/utils/validation";
 import { Ionicons } from "@expo/vector-icons";
-import { FlashList } from "@shopify/flash-list";
+import { FlashList, FlashListRef } from "@shopify/flash-list";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { memo, useCallback, useMemo } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
@@ -380,7 +380,7 @@ function SpotRecommendationComponent({
 }: SpotRecommendationProps) {
   const { theme } = useTheme();
   const iconName = ICON_MAP[section.icon] || "restaurant-outline";
-  const flashListRef = React.useRef<any>(null);
+  const flashListRef = React.useRef<FlashListRef<SpotRecommendation>>(null);
   const prevIsExpanded = React.useRef(isExpanded);
 
   const handleToggle = useCallback(() => {
@@ -467,15 +467,15 @@ function SpotRecommendationComponent({
         renderItem={renderItem}
         keyExtractor={keyExtractor}
         horizontal
-        estimatedItemSize={186}
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
+        style={styles.horizontalList}
         decelerationRate="fast"
         snapToInterval={186}
         ListFooterComponent={
           <>
             {/* Loading Indicator if expanding */}
-            {isExpanded && isLoadingExpanded && (
+            {isExpanded && isLoadingExpanded ? (
               <View
                 style={[
                   styles.loadingCard,
@@ -484,18 +484,18 @@ function SpotRecommendationComponent({
               >
                 <ActivityIndicator size="small" color={theme.colors.primary} />
               </View>
-            )}
+            ) : null}
 
             {/* See All Card (if collapsed) */}
-            {!isExpanded && hasMore && onToggleExpand && (
+            {!isExpanded && hasMore && onToggleExpand ? (
               <SeeAllCard
                 onPress={handleToggle}
                 count={section.recommendations.length}
               />
-            )}
+            ) : null}
 
             {/* Show Less Card (if expanded and done loading) */}
-            {isExpanded && !isLoadingExpanded && onToggleExpand && (
+            {isExpanded && !isLoadingExpanded && onToggleExpand ? (
               <SimplePressable
                 style={[
                   styles.seeAllCard,
@@ -519,7 +519,7 @@ function SpotRecommendationComponent({
                   Show Less
                 </Text>
               </SimplePressable>
-            )}
+            ) : null}
             <View style={{ width: 40 }} />
           </>
         }
@@ -575,8 +575,11 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   scrollContent: {
-    paddingVertical: 4,
+    paddingVertical: 8,
     paddingLeft: 24,
+  },
+  horizontalList: {
+    height: 260, // card height (244) + paddingVertical (8+8)
   },
   loadingCard: {
     width: 160,

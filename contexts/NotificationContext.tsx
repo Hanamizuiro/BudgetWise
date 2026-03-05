@@ -14,6 +14,7 @@ import { subscribeToNetworkChanges } from "@/services/networkDetector";
 import {
   addNotificationReceivedListener,
   addNotificationResponseListener,
+  addPushTokenListener,
   clearBadgeCount,
   getLastNotificationResponse,
   getUserNotifications,
@@ -746,6 +747,32 @@ export function NotificationProvider({
       handleAppStateForToken,
     );
     return () => subscription.remove();
+  }, [user, session]);
+
+  // Listen for OS-level push token changes at runtime.
+  // In rare cases the token may be rotated while the app is running.
+  // Re-save immediately so the edge function always has the current token.
+  useEffect(() => {
+    if (!user || !session) return;
+
+    const tokenSubscription = addPushTokenListener(async (deviceToken) => {
+      logger.log(
+        "[NotificationContext] OS push token changed, re-registering...",
+      );
+      try {
+        const pushToken = await registerForPushNotifications();
+        if (pushToken) {
+          await savePushToken(user.id, pushToken);
+        }
+      } catch (error) {
+        logger.warn(
+          "[NotificationContext] Failed to re-register changed token:",
+          error,
+        );
+      }
+    });
+
+    return () => tokenSubscription.remove();
   }, [user, session]);
 
   // Setup notification listeners

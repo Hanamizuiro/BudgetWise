@@ -10,6 +10,7 @@ import React from "react";
 jest.mock("@/services/notificationService", () => ({
   addNotificationReceivedListener: jest.fn(),
   addNotificationResponseListener: jest.fn(),
+  addPushTokenListener: jest.fn().mockReturnValue({ remove: jest.fn() }),
   clearBadgeCount: jest.fn(),
   getLastNotificationResponse: jest.fn().mockResolvedValue(null),
   getUnreadNotificationCount: jest.fn().mockResolvedValue(0),

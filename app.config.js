@@ -105,7 +105,12 @@ module.exports = () => {
               "Allow BudgetWise to use Face ID for secure authentication.",
           },
         ],
-        "expo-notifications",
+        [
+          "expo-notifications",
+          {
+            defaultChannel: "general",
+          },
+        ],
         // Sentry for error tracking (free tier: 5,000 errors/month)
         // NOTE: This plugin requires a development build (not Expo Go)
         // Enabled for all environments: development, preview, and production

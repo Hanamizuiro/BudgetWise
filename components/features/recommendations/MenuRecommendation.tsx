@@ -13,7 +13,7 @@ import {
 import { MenuItem } from "@/services/menuService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
-import { FlashList } from "@shopify/flash-list";
+import { FlashList, FlashListRef } from "@shopify/flash-list";
 import React, { memo, useCallback } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
@@ -102,7 +102,7 @@ const MenuRecommendationCard = memo(function MenuRecommendationCard({
           >
             {itemName}
           </Text>
-          {item.is_popular && (
+          {item.is_popular ? (
             <Animated.View
               entering={FadeIn.delay(80).duration(220)}
               style={styles.popularBadge}
@@ -121,7 +121,7 @@ const MenuRecommendationCard = memo(function MenuRecommendationCard({
                 Hot
               </Text>
             </Animated.View>
-          )}
+          ) : null}
         </View>
 
         <View style={styles.metaList}>
@@ -240,7 +240,7 @@ function MenuRecommendationComponent({
 }: MenuRecommendationProps) {
   const { theme } = useTheme();
   const iconName = ICON_MAP[section.icon] || "sparkles";
-  const flashListRef = React.useRef<any>(null);
+  const flashListRef = React.useRef<FlashListRef<MenuRecommendation>>(null);
   const prevIsExpanded = React.useRef(isExpanded);
 
   const handleToggle = useCallback(() => {
@@ -325,15 +325,15 @@ function MenuRecommendationComponent({
         renderItem={renderItem}
         keyExtractor={keyExtractor}
         horizontal
-        estimatedItemSize={172}
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
+        style={styles.horizontalList}
         decelerationRate="fast"
         snapToInterval={172}
         ListFooterComponent={
           <>
             {/* Loading Indicator if expanding */}
-            {isExpanded && isLoadingExpanded && (
+            {isExpanded && isLoadingExpanded ? (
               <View
                 style={[
                   styles.loadingCard,
@@ -342,18 +342,18 @@ function MenuRecommendationComponent({
               >
                 <ActivityIndicator size="small" color={theme.colors.primary} />
               </View>
-            )}
+            ) : null}
 
             {/* See All Card (if collapsed) */}
-            {!isExpanded && hasMore && onToggleExpand && (
+            {!isExpanded && hasMore && onToggleExpand ? (
               <SeeAllCard
                 onPress={handleToggle}
                 count={section.recommendations.length}
               />
-            )}
+            ) : null}
 
             {/* Show Less Card (if expanded and done loading) */}
-            {isExpanded && !isLoadingExpanded && onToggleExpand && (
+            {isExpanded && !isLoadingExpanded && onToggleExpand ? (
               <SimplePressable
                 style={[
                   styles.seeAllCard,
@@ -377,7 +377,7 @@ function MenuRecommendationComponent({
                   Show Less
                 </Text>
               </SimplePressable>
-            )}
+            ) : null}
             <View style={{ width: 40 }} />
           </>
         }
@@ -433,8 +433,11 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   scrollContent: {
-    paddingVertical: 4,
+    paddingVertical: 8,
     paddingLeft: 24,
+  },
+  horizontalList: {
+    height: 188, // card height (172) + paddingVertical (8+8)
   },
   cardWrapper: {
     marginRight: 12,

@@ -117,12 +117,15 @@ export async function startSchoolEmailVerification(
         const errorContext = (
           error as { context?: { json?: () => Promise<{ message?: string }> } }
         ).context;
-        const errorBody =
+        const errorBody:
+          | { message?: string; error?: string }
+          | null
+          | undefined =
           typeof errorContext?.json === "function"
             ? await errorContext.json()
             : null;
-        if (errorBody?.message) {
-          edgeMessage = errorBody.message;
+        if (errorBody?.message || errorBody?.error) {
+          edgeMessage = errorBody.message || errorBody.error;
         }
       } catch {
         // Could not parse error body — keep the generic message.

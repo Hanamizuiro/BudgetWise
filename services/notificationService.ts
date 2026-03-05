@@ -173,7 +173,6 @@ try {
 
       if (soundCueOnly) {
         return {
-          shouldShowAlert: false,
           shouldPlaySound: true,
           shouldSetBadge: false,
           shouldShowBanner: false,
@@ -183,7 +182,6 @@ try {
       }
 
       return {
-        shouldShowAlert: true,
         shouldPlaySound: true,
         shouldSetBadge: true,
         shouldShowBanner: true,
@@ -222,44 +220,9 @@ export async function registerForPushNotifications(): Promise<PushToken | null> 
   }
 
   try {
-    // Check existing permissions
-    const { status: existingStatus } =
-      await Notifications.getPermissionsAsync();
-    let finalStatus = existingStatus;
-
-    // Request permissions if not already granted
-    if (existingStatus !== "granted") {
-      const { status } = await Notifications.requestPermissionsAsync();
-      finalStatus = status;
-    }
-
-    if (finalStatus !== "granted") {
-      logger.warn("[Notifications] Push notification permission denied");
-      return null;
-    }
-
-    // Get the Expo push token
-    const projectId = resolveExpoProjectId();
-    if (!projectId) {
-      logger.warn(
-        "[Notifications] Missing Expo projectId; push token unavailable",
-      );
-      return null;
-    }
-
-    const tokenData = await Notifications.getExpoPushTokenAsync({
-      projectId,
-    });
-
-    const token = tokenData.data;
-    const platform = Platform.OS as "ios" | "android" | "web";
-
-    logger.log(
-      "[Notifications] Push token registered:",
-      token.substring(0, 20) + "...",
-    );
-
-    // Configure Android notification channel
+    // Android: create notification channels BEFORE requesting permissions or tokens.
+    // On Android 13+ (API 33), the permission prompt won't appear until at least
+    // one channel exists. See: https://docs.expo.dev/versions/latest/sdk/notifications/#android
     if (Platform.OS === "android") {
       await Notifications.setNotificationChannelAsync("price-alerts", {
         name: "Price Alerts",
@@ -299,6 +262,43 @@ export async function registerForPushNotifications(): Promise<PushToken | null> 
           Notifications.AndroidNotificationVisibility.PRIVATE,
       });
     }
+
+    // Check existing permissions
+    const { status: existingStatus } =
+      await Notifications.getPermissionsAsync();
+    let finalStatus = existingStatus;
+
+    // Request permissions if not already granted
+    if (existingStatus !== "granted") {
+      const { status } = await Notifications.requestPermissionsAsync();
+      finalStatus = status;
+    }
+
+    if (finalStatus !== "granted") {
+      logger.warn("[Notifications] Push notification permission denied");
+      return null;
+    }
+
+    // Get the Expo push token
+    const projectId = resolveExpoProjectId();
+    if (!projectId) {
+      logger.warn(
+        "[Notifications] Missing Expo projectId; push token unavailable",
+      );
+      return null;
+    }
+
+    const tokenData = await Notifications.getExpoPushTokenAsync({
+      projectId,
+    });
+
+    const token = tokenData.data;
+    const platform = Platform.OS as "ios" | "android" | "web";
+
+    logger.log(
+      "[Notifications] Push token registered:",
+      token.substring(0, 20) + "...",
+    );
 
     return { token, platform };
   } catch (error: any) {
@@ -1547,6 +1547,18 @@ export function addNotificationResponseListener(
   callback: (response: Notifications.NotificationResponse) => void,
 ): Notifications.EventSubscription {
   return Notifications.addNotificationResponseReceivedListener(callback);
+}
+
+/**
+ * Listen for push token changes at runtime.
+ * In rare situations the OS may rotate the push token while the app is
+ * running. Register this listener to re-save the new token immediately
+ * so push delivery is never disrupted.
+ */
+export function addPushTokenListener(
+  callback: (token: Notifications.DevicePushToken) => void,
+): Notifications.EventSubscription {
+  return Notifications.addPushTokenListener(callback);
 }
 
 /**
