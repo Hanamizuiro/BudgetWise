@@ -1,0 +1,6852 @@
+{
+  "stalls": [
+    {
+      "stall_name": "University Canteen",
+      "categories": [
+        {
+          "category_name": "Coffee",
+          "items": [
+            {
+              "name": "Iced Coffee Latte",
+              "nutrition": {
+                "calories": "~180 kcal",
+                "fat": "7 g",
+                "carbs": "22 g",
+                "sugar": "18 g",
+                "protein": "8 g",
+                "sodium": "90 mg"
+              }
+            },
+            {
+              "name": "Iced Coffee (With Sugar)",
+              "nutrition": {
+                "calories": "~90 kcal",
+                "fat": "0 g",
+                "carbs": "23 g",
+                "sugar": "22 g",
+                "protein": "0 g",
+                "sodium": "10 mg"
+              }
+            },
+            {
+              "name": "Iced Americano (No Sugar)",
+              "nutrition": {
+                "calories": "~10 kcal",
+                "fat": "0 g",
+                "carbs": "2 g",
+                "sugar": "0 g",
+                "protein": "0 g",
+                "sodium": "5 mg"
+              }
+            },
+            {
+              "name": "Brewed Coffee Hot",
+              "nutrition": {
+                "calories": "~5 kcal",
+                "fat": "0 g",
+                "carbs": "1 g",
+                "protein": "0 g",
+                "sodium": "5 mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Streetfood",
+          "items": [
+            {
+              "name": "Kikiam (5 pieces)",
+              "nutrition": {
+                "calories": "~250 kcal",
+                "fat": "15 g",
+                "carbs": "20 g",
+                "protein": "8 g",
+                "sodium": "500 mg"
+              }
+            },
+            {
+              "name": "Fish Ball (10 pieces)",
+              "nutrition": {
+                "calories": "~300 kcal",
+                "fat": "18 g",
+                "carbs": "28 g",
+                "protein": "12 g",
+                "sodium": "700 mg"
+              }
+            },
+            {
+              "name": "Squid Ball (3 pieces)",
+              "nutrition": {
+                "calories": "~180 kcal",
+                "fat": "10 g",
+                "carbs": "15 g",
+                "protein": "8 g",
+                "sodium": "450 mg"
+              }
+            },
+            {
+              "name": "Hotdog on Stick",
+              "nutrition": {
+                "calories": "~280 kcal",
+                "fat": "25 g",
+                "carbs": "5 g",
+                "protein": "10 g",
+                "sodium": "800 mg"
+              }
+            },
+            {
+              "name": "Hungarian Sausage on Stick",
+              "nutrition": {
+                "calories": "~380 kcal",
+                "fat": "34 g",
+                "carbs": "4 g",
+                "protein": "14 g",
+                "sodium": "1,100 mg"
+              }
+            },
+            {
+              "name": "Pancit Canton",
+              "nutrition": {
+                "calories": "380 kcal",
+                "fat": "14 g",
+                "carbs": "55 g",
+                "protein": "10 g",
+                "sodium": "1,050 mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Sizzlers Meals",
+          "items": [
+            {
+              "name": "Sizzling Pork Sisig",
+              "nutrition": {
+                "calories": "~650 kcal",
+                "fat": "45 g",
+                "carbs": "10 g",
+                "protein": "45 g",
+                "sodium": "1,200 mg"
+              }
+            },
+            {
+              "name": "Sizzling Burger Steak",
+              "nutrition": {
+                "calories": "~600 kcal",
+                "fat": "40 g",
+                "carbs": "18 g",
+                "protein": "35 g",
+                "sodium": "1,000 mg"
+              }
+            },
+            {
+              "name": "Sizzling Hungarian",
+              "nutrition": {
+                "calories": "~700 kcal",
+                "fat": "55 g",
+                "carbs": "8 g",
+                "protein": "30 g",
+                "sodium": "1,400 mg"
+              }
+            },
+            {
+              "name": "Spicy Hotdog",
+              "nutrition": {
+                "calories": "~650 kcal",
+                "fat": "50 g",
+                "carbs": "10 g",
+                "protein": "28 g",
+                "sodium": "1,300 mg"
+              }
+            },
+            {
+              "name": "Sizzling Chicken",
+              "nutrition": {
+                "calories": "~550 kcal",
+                "fat": "30 g",
+                "carbs": "15 g",
+                "protein": "45 g",
+                "sodium": "1,000 mg"
+              }
+            },
+            {
+              "name": "Sizzling Tofu",
+              "nutrition": {
+                "calories": "~400 kcal",
+                "fat": "25 g",
+                "carbs": "20 g",
+                "protein": "22 g",
+                "sodium": "800 mg"
+              }
+            },
+            {
+              "name": "Sizzling Bangus",
+              "nutrition": {
+                "calories": "~500 kcal",
+                "fat": "32 g",
+                "carbs": "10 g",
+                "protein": "40 g",
+                "sodium": "900 mg"
+              }
+            },
+            {
+              "name": "Sizzling Pork",
+              "nutrition": {
+                "calories": "~700 kcal",
+                "fat": "50 g",
+                "carbs": "10 g",
+                "protein": "45 g",
+                "sodium": "1,100 mg"
+              }
+            },
+            {
+              "name": "Sizzling Shawarma",
+              "nutrition": {
+                "calories": "~650 kcal",
+                "fat": "45 g",
+                "carbs": "20 g",
+                "protein": "40 g",
+                "sodium": "1,200 mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Lutong Ulam",
+          "items": [
+            {
+              "name": "Lutong Ulam with Rice"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Hwaiting K-Mart",
+      "categories": [
+        {
+          "category_name": "Menu",
+          "items": [
+            {
+              "name": "Buldak"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Kuya Buddy's Shawarma & Quesadillas",
+      "categories": [
+        {
+          "category_name": "Budget Meal",
+          "items": [
+            {
+              "name": "Tosilog",
+              "nutrition": {
+                "calories": "820 kcal",
+                "fat": "32 g",
+                "carbs": "98 g",
+                "protein": "32 g",
+                "sodium": "1,050 mg"
+              }
+            },
+            {
+              "name": "Longsilog",
+              "nutrition": {
+                "calories": "880 kcal",
+                "fat": "38 g",
+                "carbs": "100 g",
+                "protein": "30 g",
+                "sodium": "1,250 mg"
+              }
+            },
+            {
+              "name": "Burgersilog",
+              "nutrition": {
+                "calories": "900 kcal",
+                "fat": "42 g",
+                "carbs": "95 g",
+                "protein": "32 g",
+                "sodium": "1,300 mg"
+              }
+            },
+            {
+              "name": "Chicken Nuggets Silog",
+              "nutrition": {
+                "calories": "820 kcal",
+                "fat": "34 g",
+                "carbs": "105 g",
+                "protein": "28 g",
+                "sodium": "1,100 mg"
+              }
+            },
+            {
+              "name": "Shanghaisilog",
+              "nutrition": {
+                "calories": "870 kcal",
+                "fat": "36 g",
+                "carbs": "98 g",
+                "protein": "30 g",
+                "sodium": "1,200 mg"
+              }
+            },
+            {
+              "name": "Hotsilog",
+              "nutrition": {
+                "calories": "910 kcal",
+                "fat": "44 g",
+                "carbs": "95 g",
+                "protein": "29 g",
+                "sodium": "1,400 mg"
+              }
+            },
+            {
+              "name": "Tapa",
+              "nutrition": {
+                "calories": "860 kcal",
+                "fat": "35 g",
+                "carbs": "95 g",
+                "protein": "38 g",
+                "sodium": "1,350 mg"
+              }
+            },
+            {
+              "name": "Siomaisilog",
+              "nutrition": {
+                "calories": "790 kcal",
+                "fat": "30 g",
+                "carbs": "105 g",
+                "protein": "27 g",
+                "sodium": "1,150 mg"
+              }
+            },
+            {
+              "name": "Sisig",
+              "nutrition": {
+                "calories": "950 kcal",
+                "fat": "50 g",
+                "carbs": "92 g",
+                "protein": "35 g",
+                "sodium": "1,450 mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Rice & Snacks",
+          "items": [
+            {
+              "name": "Shawarma Rice (Regular)",
+              "nutrition": {
+                "calories": "620 kcal",
+                "fat": "22 g",
+                "carbs": "78 g",
+                "protein": "32 g",
+                "sodium": "950 mg"
+              }
+            },
+            {
+              "name": "Shawarma Rice (Large)",
+              "nutrition": {
+                "calories": "920 kcal",
+                "fat": "34 g",
+                "carbs": "110 g",
+                "protein": "45 g",
+                "sodium": "1,350 mg"
+              }
+            },
+            {
+              "name": "Quesadillas (Regular)",
+              "nutrition": {
+                "calories": "600 kcal",
+                "fat": "30 g",
+                "carbs": "50 g",
+                "protein": "25 g",
+                "sodium": "1,000 mg"
+              }
+            },
+            {
+              "name": "Quesadillas (Large)",
+              "nutrition": {
+                "calories": "950 kcal",
+                "fat": "48 g",
+                "carbs": "70 g",
+                "protein": "38 g",
+                "sodium": "1,600 mg"
+              }
+            },
+            {
+              "name": "Shawarma (Regular)",
+              "nutrition": {
+                "calories": "520 kcal",
+                "fat": "18 g",
+                "carbs": "55 g",
+                "protein": "28 g",
+                "sodium": "850 mg"
+              }
+            },
+            {
+              "name": "Shawarma (Large)",
+              "nutrition": {
+                "calories": "820 kcal",
+                "fat": "32 g",
+                "carbs": "80 g",
+                "protein": "40 g",
+                "sodium": "1,200 mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Pancit Canton Combo Meals",
+          "items": [
+            {
+              "name": "With Fried Siomai (4 pcs)",
+              "nutrition": {
+                "calories": "620 kcal",
+                "fat": "26 g",
+                "carbs": "60 g",
+                "protein": "22 g",
+                "sodium": "1,450 mg"
+              }
+            },
+            {
+              "name": "With Hotdog (1 regular)",
+              "nutrition": {
+                "calories": "700 kcal",
+                "fat": "34 g",
+                "carbs": "62 g",
+                "protein": "18 g",
+                "sodium": "1,600 mg"
+              }
+            },
+            {
+              "name": "With Lumpiang Shanghai (4 pcs)",
+              "nutrition": {
+                "calories": "680 kcal",
+                "fat": "30 g",
+                "carbs": "63 g",
+                "protein": "24 g",
+                "sodium": "1,500 mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Add-ons",
+          "items": [
+            {
+              "name": "Extra Rice (1 cup cooked)",
+              "nutrition": {
+                "calories": "210 kcal",
+                "fat": "0 g",
+                "carbs": "45 g",
+                "protein": "4 g",
+                "sodium": "0 mg"
+              }
+            },
+            {
+              "name": "Egg (1 fried)",
+              "nutrition": {
+                "calories": "70 kcal",
+                "fat": "5 g",
+                "carbs": "1 g",
+                "protein": "6 g",
+                "sodium": "70 mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "A La Carte",
+          "items": [
+            {
+              "name": "Pancit Canton",
+              "nutrition": {
+                "calories": "380 kcal",
+                "fat": "14 g",
+                "carbs": "55 g",
+                "protein": "10 g",
+                "sodium": "1,050 mg"
+              }
+            },
+            {
+              "name": "Pancit Canton with Egg",
+              "nutrition": {
+                "calories": "450 kcal",
+                "fat": "20 g",
+                "carbs": "56 g",
+                "protein": "16 g",
+                "sodium": "1,120 mg"
+              }
+            },
+            {
+              "name": "Pancit Canton with Rice",
+              "nutrition": {
+                "calories": "590 kcal",
+                "fat": "14 g",
+                "carbs": "100 g",
+                "protein": "14 g",
+                "sodium": "1,100 mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Burgers",
+          "items": [
+            {
+              "name": "Burger with Egg and Cheese",
+              "nutrition": {
+                "calories": "550 kcal",
+                "fat": "32 g",
+                "carbs": "38 g",
+                "protein": "28 g",
+                "sodium": "900 mg"
+              }
+            },
+            {
+              "name": "Cheese Burger",
+              "nutrition": {
+                "calories": "480 kcal",
+                "fat": "26 g",
+                "carbs": "37 g",
+                "protein": "24 g",
+                "sodium": "780 mg"
+              }
+            },
+            {
+              "name": "Burger with Veggie",
+              "nutrition": {
+                "calories": "420 kcal",
+                "fat": "18 g",
+                "carbs": "40 g",
+                "protein": "20 g",
+                "sodium": "700 mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Beverages",
+          "items": [
+            {
+              "name": "Cucumber",
+              "nutrition": {
+                "calories": "110 kcal",
+                "fat": "0 g",
+                "carbs": "27 g",
+                "protein": "1 g",
+                "sodium": "15 mg"
+              }
+            },
+            {
+              "name": "Lemon Iced Tea",
+              "nutrition": {
+                "calories": "140 kcal",
+                "fat": "0 g",
+                "carbs": "35 g",
+                "protein": "0 g",
+                "sodium": "20 mg"
+              }
+            },
+            {
+              "name": "Sago't Gulaman",
+              "nutrition": {
+                "calories": "220 kcal",
+                "fat": "0 g",
+                "carbs": "55 g",
+                "protein": "1 g",
+                "sodium": "40 mg"
+              }
+            },
+            {
+              "name": "Melon",
+              "nutrition": {
+                "calories": "160 kcal",
+                "fat": "0 g",
+                "carbs": "40 g",
+                "protein": "1 g",
+                "sodium": "25 mg"
+              }
+            },
+            {
+              "name": "Water",
+              "nutrition": {
+                "calories": "0"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Tri-A's Food House",
+      "categories": [
+        {
+          "category_name": "Menu",
+          "items": [
+            {
+              "name": "Siomai (5 pieces)",
+              "nutrition": {
+                "calories": "250 kcal",
+                "fat": "12 g",
+                "carbs": "22 g",
+                "protein": "14 g",
+                "sodium": "600 mg"
+              }
+            },
+            {
+              "name": "Japanese Siomai (5 pieces)",
+              "nutrition": {
+                "calories": "300 kcal",
+                "fat": "18 g",
+                "carbs": "20 g",
+                "protein": "15 g",
+                "sodium": "650 mg"
+              }
+            },
+            {
+              "name": "1 Meal (Meat and Rice)"
+            },
+            {
+              "name": "1 Meal (Gulay and Rice)"
+            },
+            {
+              "name": "Fried Siomai with Rice",
+              "nutrition": {
+                "calories": "560 kcal",
+                "fat": "26 g",
+                "carbs": "60 g",
+                "protein": "18 g",
+                "sodium": "1,100 mg"
+              }
+            },
+            {
+              "name": "Dinuguan with Rice",
+              "nutrition": {
+                "calories": "650 kcal",
+                "fat": "35 g",
+                "carbs": "65 g",
+                "protein": "28 g",
+                "sodium": "1,300 mg"
+              }
+            },
+            {
+              "name": "Torta Talong with Rice",
+              "nutrition": {
+                "calories": "520 kcal",
+                "fat": "20 g",
+                "carbs": "70 g",
+                "protein": "18 g",
+                "sodium": "750 mg"
+              }
+            },
+            {
+              "name": "Sweet and Sour Tilapya with Rice",
+              "nutrition": {
+                "calories": "600 kcal",
+                "fat": "22 g",
+                "carbs": "75 g",
+                "protein": "32 g",
+                "sodium": "1,100 mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Fries (Sour Cream, Plain, Cheese, BBQ)",
+          "items": [
+            {
+              "name": "Small (approx. 100g)",
+              "nutrition": {
+                "calories": "310 kcal",
+                "fat": "15 g",
+                "carbs": "41 g",
+                "protein": "4 g",
+                "sodium": "210 mg"
+              }
+            },
+            {
+              "name": "Medium (approx. 150g)",
+              "nutrition": {
+                "calories": "450 kcal",
+                "fat": "22 g",
+                "carbs": "60 g",
+                "protein": "6 g",
+                "sodium": "320 mg"
+              }
+            },
+            {
+              "name": "Large (approx. 200g)",
+              "nutrition": {
+                "calories": "600 kcal",
+                "fat": "30 g",
+                "carbs": "80 g",
+                "protein": "8 g",
+                "sodium": "420 mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Beverages",
+          "items": [
+            {
+              "name": "Buko Shake (Large)"
+            },
+            {
+              "name": "Mango Shake (Large)"
+            },
+            {
+              "name": "Banana Shake (Large)"
+            },
+            {
+              "name": "Dragon Fruit Shake (Large)"
+            },
+            {
+              "name": "Avocado Shake (Large)"
+            },
+            {
+              "name": "Melon Shake (Large)"
+            },
+            {
+              "name": "Buko Mango Shake (Large)"
+            },
+            {
+              "name": "Buko Melon Shake (Large)"
+            },
+            {
+              "name": "Buko Banana Shake (Large)"
+            },
+            {
+              "name": "Buko Shake (Extra Large)"
+            },
+            {
+              "name": "Mango Shake (Extra Large)"
+            },
+            {
+              "name": "Banana Shake (Extra Large)"
+            },
+            {
+              "name": "Dragon Fruit Shake (Extra Large)"
+            },
+            {
+              "name": "Avocado Shake (Extra Large)"
+            },
+            {
+              "name": "Melon Shake (Extra Large)"
+            },
+            {
+              "name": "Buko Mango Shake (Extra Large)"
+            },
+            {
+              "name": "Buko Melon Shake (Extra Large)"
+            },
+            {
+              "name": "Buko Banana Shake (Extra Large)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Jigz 2 Go",
+      "categories": [
+        {
+          "category_name": "Japanese Cake",
+          "items": [
+            {
+              "name": "Oreo"
+            },
+            {
+              "name": "Cheese"
+            },
+            {
+              "name": "Chocolate"
+            },
+            {
+              "name": "Dulce de Leche"
+            }
+          ]
+        },
+        {
+          "category_name": "Fries (Cheese, BBQ, Sour Cream)",
+          "items": [
+            {
+              "name": "Small (approx. 100g)",
+              "nutrition": {
+                "calories": "310 kcal",
+                "fat": "15 g",
+                "carbs": "41 g",
+                "protein": "4 g",
+                "sodium": "210 mg"
+              }
+            },
+            {
+              "name": "Medium (approx. 150g)",
+              "nutrition": {
+                "calories": "450 kcal",
+                "fat": "22 g",
+                "carbs": "60 g",
+                "protein": "6 g",
+                "sodium": "320 mg"
+              }
+            },
+            {
+              "name": "Large (approx. 200g)",
+              "nutrition": {
+                "calories": "600 kcal",
+                "fat": "30 g",
+                "carbs": "80 g",
+                "protein": "8 g",
+                "sodium": "420 mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Snacks & Meals",
+          "items": [
+            {
+              "name": "Cheese Sticks (4 pieces)"
+            },
+            {
+              "name": "Siomai (4 pieces)"
+            },
+            {
+              "name": "Tapsilog"
+            },
+            {
+              "name": "Spamsilog"
+            },
+            {
+              "name": "Nuggets (3 pieces)"
+            },
+            {
+              "name": "Burger Steak"
+            },
+            {
+              "name": "Chicken Pastil"
+            },
+            {
+              "name": "Siomai Rice (4 pieces)"
+            }
+          ]
+        },
+        {
+          "category_name": "Water & Beverages",
+          "items": [
+            {
+              "name": "Water (Paper Cup)"
+            },
+            {
+              "name": "Water (Own Tumbler Big)"
+            },
+            {
+              "name": "Water (Own Tumbler Small)"
+            },
+            {
+              "name": "Magnolia Healthtea (Apple)"
+            },
+            {
+              "name": "Magnolia Healthtea (Grapes)"
+            },
+            {
+              "name": "Magnolia Healthtea (Strawberry)"
+            },
+            {
+              "name": "Magnolia Healthtea (Lemon)"
+            },
+            {
+              "name": "Fruit Soda Blueberry (16 oz)"
+            },
+            {
+              "name": "Fruit Soda Green Apple (16 oz)"
+            },
+            {
+              "name": "Fruit Soda Strawberry (16 oz)"
+            },
+            {
+              "name": "Fruit Soda Blue Lemonade (16 oz)"
+            },
+            {
+              "name": "Fruit Soda Lychee (16 oz)"
+            },
+            {
+              "name": "Fruit Soda Four Season (16 oz)"
+            },
+            {
+              "name": "Fruit Soda Blueberry (22 oz)"
+            },
+            {
+              "name": "Fruit Soda Green Apple (22 oz)"
+            },
+            {
+              "name": "Fruit Soda Strawberry (22 oz)"
+            },
+            {
+              "name": "Fruit Soda Blue Lemonade (22 oz)"
+            },
+            {
+              "name": "Fruit Soda Lychee (22 oz)"
+            },
+            {
+              "name": "Fruit Soda Four Season (22 oz)"
+            },
+            {
+              "name": "Thailand Ice Popsicle Choco Mouse"
+            },
+            {
+              "name": "Thailand Ice Popsicle Strawberry"
+            },
+            {
+              "name": "Thailand Ice Popsicle Melon"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Mommy's Variety Store",
+      "categories": [
+        {
+          "category_name": "Beverages (Assuming 16oz)",
+          "items": [
+            {
+              "name": "Strawberry Blast",
+              "nutrition": {
+                "calories": "250 kcal",
+                "fat": "5g",
+                "carbs": "45g",
+                "sugar": "40g",
+                "protein": "6g",
+                "sodium": "100mg"
+              }
+            },
+            {
+              "name": "Spanish Latte",
+              "nutrition": {
+                "calories": "280 kcal",
+                "fat": "8g",
+                "carbs": "42g",
+                "sugar": "38g",
+                "protein": "9g",
+                "sodium": "130mg"
+              }
+            },
+            {
+              "name": "Caramel Macchiato",
+              "nutrition": {
+                "calories": "250 kcal",
+                "fat": "7g",
+                "carbs": "35g",
+                "sugar": "25g",
+                "protein": "8g",
+                "sodium": "120mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Burgers and Sandwiches",
+          "items": [
+            {
+              "name": "Bacon and Egg",
+              "nutrition": {
+                "calories": "400 kcal",
+                "fat": "20g",
+                "carbs": "35g",
+                "sugar": "4g",
+                "protein": "18g",
+                "sodium": "800mg"
+              }
+            },
+            {
+              "name": "Egg Sandwich",
+              "nutrition": {
+                "calories": "300 kcal",
+                "fat": "14g",
+                "carbs": "30g",
+                "sugar": "4g",
+                "protein": "10g",
+                "sodium": "450mg"
+              }
+            },
+            {
+              "name": "TJ Hotdog on Stick",
+              "nutrition": {
+                "calories": "140 kcal",
+                "fat": "12g",
+                "carbs": "3g",
+                "sugar": "1g",
+                "protein": "6g",
+                "sodium": "400mg"
+              }
+            },
+            {
+              "name": "TJ Hotdog Sandwich",
+              "nutrition": {
+                "calories": "260 kcal",
+                "fat": "14g",
+                "carbs": "25g",
+                "sugar": "4g",
+                "protein": "10g",
+                "sodium": "600mg"
+              }
+            },
+            {
+              "name": "Hamburger",
+              "nutrition": {
+                "calories": "350 kcal",
+                "fat": "15g",
+                "carbs": "32g",
+                "sugar": "5g",
+                "protein": "15g",
+                "sodium": "650mg"
+              }
+            },
+            {
+              "name": "Cheese Burger",
+              "nutrition": {
+                "calories": "400 kcal",
+                "fat": "19g",
+                "carbs": "33g",
+                "sugar": "5g",
+                "protein": "18g",
+                "sodium": "850mg"
+              }
+            },
+            {
+              "name": "Aloha Burger",
+              "nutrition": {
+                "calories": "500 kcal",
+                "fat": "22g",
+                "carbs": "45g",
+                "sugar": "15g",
+                "protein": "22g",
+                "sodium": "1000mg"
+              }
+            },
+            {
+              "name": "Ham and Egg",
+              "nutrition": {
+                "calories": "350 kcal",
+                "fat": "15g",
+                "carbs": "32g",
+                "sugar": "5g",
+                "protein": "16g",
+                "sodium": "800mg"
+              }
+            },
+            {
+              "name": "Ham and Cheese",
+              "nutrition": {
+                "calories": "320 kcal",
+                "fat": "12g",
+                "carbs": "33g",
+                "sugar": "5g",
+                "protein": "15g",
+                "sodium": "900mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "French Fries (BBQ, Sour Cream, Cheese, Honey Butter)",
+          "items": [
+            {
+              "name": "Small",
+              "nutrition": {
+                "calories": "220 kcal",
+                "fat": "10g",
+                "carbs": "30g",
+                "sugar": "1g",
+                "protein": "3g",
+                "sodium": "400mg"
+              }
+            },
+            {
+              "name": "Medium",
+              "nutrition": {
+                "calories": "310 kcal",
+                "fat": "14g",
+                "carbs": "42g",
+                "sugar": "1g",
+                "protein": "4g",
+                "sodium": "550mg"
+              }
+            },
+            {
+              "name": "Large",
+              "nutrition": {
+                "calories": "460 kcal",
+                "fat": "21g",
+                "carbs": "63g",
+                "sugar": "2g",
+                "protein": "6g",
+                "sodium": "820mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Noodles",
+          "items": [
+            {
+              "name": "Pancit Canton (All Flavors)",
+              "nutrition": {
+                "calories": "380 kcal",
+                "fat": "16g",
+                "carbs": "48g",
+                "sugar": "4g",
+                "protein": "8g",
+                "sodium": "900mg"
+              }
+            },
+            {
+              "name": "Cup Noodles (All Flavors)",
+              "nutrition": {
+                "calories": "200 kcal",
+                "fat": "8g",
+                "carbs": "25g",
+                "sugar": "2g",
+                "protein": "5g",
+                "sodium": "1000mg"
+              }
+            },
+            {
+              "name": "Buldak Cheese",
+              "nutrition": {
+                "calories": "550 kcal",
+                "fat": "18g",
+                "carbs": "84g",
+                "sugar": "7g",
+                "protein": "13g",
+                "sodium": "1400mg"
+              }
+            },
+            {
+              "name": "Buldak Carbonara",
+              "nutrition": {
+                "calories": "550 kcal",
+                "fat": "20g",
+                "carbs": "84g",
+                "sugar": "5g",
+                "protein": "8g",
+                "sodium": "1330mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Juices",
+          "items": [
+            {
+              "name": "Red Iced Tea (16 oz)",
+              "nutrition": {
+                "calories": "160 kcal",
+                "fat": "0g",
+                "carbs": "40g",
+                "sugar": "38g",
+                "protein": "0g",
+                "sodium": "40mg"
+              }
+            },
+            {
+              "name": "Red Iced Tea (22 oz)",
+              "nutrition": {
+                "calories": "220 kcal",
+                "fat": "0g",
+                "carbs": "55g",
+                "sugar": "53g",
+                "protein": "0g",
+                "sodium": "55mg"
+              }
+            },
+            {
+              "name": "Del Monte Pineapple Juice (16 oz)",
+              "nutrition": {
+                "calories": "200 kcal",
+                "fat": "0g",
+                "carbs": "48g",
+                "sugar": "42g",
+                "protein": "1g",
+                "sodium": "15mg"
+              }
+            },
+            {
+              "name": "Del Monte Pineapple Juice (22 oz)",
+              "nutrition": {
+                "calories": "270 kcal",
+                "fat": "0g",
+                "carbs": "66g",
+                "sugar": "58g",
+                "protein": "1g",
+                "sodium": "20mg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Cesilya Kitchenette x Barrio Alimentos",
+      "categories": [
+        {
+          "category_name": "Rice Bowls",
+          "items": [
+            {
+              "name": "Siomai Rice"
+            },
+            {
+              "name": "Longsilog",
+              "nutrition": {
+                "calories": "900 kcal",
+                "fat": "40 g",
+                "carbs": "100 g",
+                "protein": "35 g",
+                "sodium": "1,300 mg"
+              }
+            },
+            {
+              "name": "Hotsilog",
+              "nutrition": {
+                "calories": "900 kcal",
+                "fat": "40 g",
+                "carbs": "100 g",
+                "protein": "35 g",
+                "sodium": "1,300 mg"
+              }
+            },
+            {
+              "name": "Hamsilog",
+              "nutrition": {
+                "calories": "880 kcal",
+                "fat": "38 g",
+                "carbs": "98 g",
+                "protein": "34 g",
+                "sodium": "1,250 mg"
+              }
+            },
+            {
+              "name": "Burger Steak",
+              "nutrition": {
+                "calories": "650 kcal",
+                "fat": "35 g",
+                "carbs": "75 g",
+                "protein": "30 g",
+                "sodium": "1,050 mg"
+              }
+            },
+            {
+              "name": "Longgadog",
+              "nutrition": {
+                "calories": "880 kcal",
+                "fat": "38 g",
+                "carbs": "98 g",
+                "protein": "34 g",
+                "sodium": "1,250 mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Ulam with Rice",
+          "items": [
+            {
+              "name": "Pork Binagoongan",
+              "nutrition": {
+                "calories": "780 kcal",
+                "fat": "45 g",
+                "carbs": "65 g",
+                "protein": "38 g",
+                "sodium": "1,300 mg"
+              }
+            },
+            {
+              "name": "Pork Menudo",
+              "nutrition": {
+                "calories": "720 kcal",
+                "fat": "30 g",
+                "carbs": "80 g",
+                "protein": "35 g",
+                "sodium": "1,150 mg"
+              }
+            },
+            {
+              "name": "Chicken Adobo",
+              "nutrition": {
+                "calories": "700 kcal",
+                "fat": "28 g",
+                "carbs": "75 g",
+                "protein": "40 g",
+                "sodium": "1,100 mg"
+              }
+            },
+            {
+              "name": "Sinigang na Manok",
+              "nutrition": {
+                "calories": "650 kcal",
+                "fat": "22 g",
+                "carbs": "70 g",
+                "protein": "42 g",
+                "sodium": "1,000 mg"
+              }
+            },
+            {
+              "name": "Fried Chicken",
+              "nutrition": {
+                "calories": "600 kcal",
+                "fat": "35 g",
+                "carbs": "60 g",
+                "protein": "40 g",
+                "sodium": "1,100 mg"
+              }
+            },
+            {
+              "name": "Fried Tilapya",
+              "nutrition": {
+                "calories": "680 kcal",
+                "fat": "30 g",
+                "carbs": "70 g",
+                "protein": "38 g",
+                "sodium": "1,050 mg"
+              }
+            },
+            {
+              "name": "Tortang Talong",
+              "nutrition": {
+                "calories": "600 kcal",
+                "fat": "35 g",
+                "carbs": "55 g",
+                "protein": "18 g",
+                "sodium": "900 mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Golden Twists (Pastry Base)",
+          "items": [
+            {
+              "name": "Sesame",
+              "nutrition": {
+                "calories": "250 kcal",
+                "fat": "12g",
+                "carbs": "31g",
+                "sugar": "8g",
+                "protein": "4g",
+                "sodium": "210mg"
+              }
+            },
+            {
+              "name": "Cinnamon",
+              "nutrition": {
+                "calories": "260 kcal",
+                "fat": "12g",
+                "carbs": "34g",
+                "sugar": "12g",
+                "protein": "4g",
+                "sodium": "210mg"
+              }
+            },
+            {
+              "name": "Nutella",
+              "nutrition": {
+                "calories": "320 kcal",
+                "fat": "16g",
+                "carbs": "40g",
+                "sugar": "18g",
+                "protein": "5g",
+                "sodium": "230mg"
+              }
+            },
+            {
+              "name": "Biscoff",
+              "nutrition": {
+                "calories": "330 kcal",
+                "fat": "15g",
+                "carbs": "43g",
+                "sugar": "16g",
+                "protein": "4g",
+                "sodium": "250mg"
+              }
+            },
+            {
+              "name": "Matcha",
+              "nutrition": {
+                "calories": "280 kcal",
+                "fat": "12g",
+                "carbs": "38g",
+                "sugar": "15g",
+                "protein": "4g",
+                "sodium": "210mg"
+              }
+            },
+            {
+              "name": "Creamy Spinach",
+              "nutrition": {
+                "calories": "310 kcal",
+                "fat": "18g",
+                "carbs": "29g",
+                "sugar": "4g",
+                "protein": "7g",
+                "sodium": "380mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Espresso Based",
+          "items": [
+            {
+              "name": "Cebu (Americano) Small",
+              "nutrition": {
+                "calories": "5 kcal",
+                "fat": "0g",
+                "carbs": "1g",
+                "sugar": "0g",
+                "protein": "0g",
+                "sodium": "10mg"
+              }
+            },
+            {
+              "name": "Cebu (Americano) Medium",
+              "nutrition": {
+                "calories": "10 kcal",
+                "fat": "0g",
+                "carbs": "2g",
+                "sugar": "0g",
+                "protein": "1g",
+                "sodium": "15mg"
+              }
+            },
+            {
+              "name": "Cebu (Americano) Large",
+              "nutrition": {
+                "calories": "15 kcal",
+                "fat": "0g",
+                "carbs": "3g",
+                "sugar": "0g",
+                "protein": "1g",
+                "sodium": "20mg"
+              }
+            },
+            {
+              "name": "Meztizo (Latte) Small",
+              "nutrition": {
+                "calories": "120 kcal",
+                "fat": "4g",
+                "carbs": "13g",
+                "sugar": "12g",
+                "protein": "8g",
+                "sodium": "100mg"
+              }
+            },
+            {
+              "name": "Meztizo (Latte) Medium",
+              "nutrition": {
+                "calories": "160 kcal",
+                "fat": "5g",
+                "carbs": "18g",
+                "sugar": "16g",
+                "protein": "10g",
+                "sodium": "130mg"
+              }
+            },
+            {
+              "name": "Meztizo (Latte) Large",
+              "nutrition": {
+                "calories": "220 kcal",
+                "fat": "7g",
+                "carbs": "24g",
+                "sugar": "22g",
+                "protein": "14g",
+                "sodium": "180mg"
+              }
+            },
+            {
+              "name": "Meztiza (Spanish Latte) Small",
+              "nutrition": {
+                "calories": "180 kcal",
+                "fat": "6g",
+                "carbs": "25g",
+                "sugar": "24g",
+                "protein": "9g",
+                "sodium": "120mg"
+              }
+            },
+            {
+              "name": "Meztiza (Spanish Latte) Medium",
+              "nutrition": {
+                "calories": "240 kcal",
+                "fat": "8g",
+                "carbs": "34g",
+                "sugar": "32g",
+                "protein": "11g",
+                "sodium": "160mg"
+              }
+            },
+            {
+              "name": "Meztiza (Spanish Latte) Large",
+              "nutrition": {
+                "calories": "310 kcal",
+                "fat": "10g",
+                "carbs": "44g",
+                "sugar": "42g",
+                "protein": "15g",
+                "sodium": "210mg"
+              }
+            },
+            {
+              "name": "Kalinga (Caramel Latte) Small",
+              "nutrition": {
+                "calories": "200 kcal",
+                "fat": "4g",
+                "carbs": "33g",
+                "sugar": "30g",
+                "protein": "8g",
+                "sodium": "150mg"
+              }
+            },
+            {
+              "name": "Kalinga (Caramel Latte) Medium",
+              "nutrition": {
+                "calories": "260 kcal",
+                "fat": "5g",
+                "carbs": "43g",
+                "sugar": "40g",
+                "protein": "10g",
+                "sodium": "200mg"
+              }
+            },
+            {
+              "name": "Kalinga (Caramel Latte) Large",
+              "nutrition": {
+                "calories": "340 kcal",
+                "fat": "7g",
+                "carbs": "58g",
+                "sugar": "54g",
+                "protein": "14g",
+                "sodium": "260mg"
+              }
+            },
+            {
+              "name": "Agta (Mocha Latte) Small",
+              "nutrition": {
+                "calories": "210 kcal",
+                "fat": "6g",
+                "carbs": "32g",
+                "sugar": "28g",
+                "protein": "9g",
+                "sodium": "110mg"
+              }
+            },
+            {
+              "name": "Agta (Mocha Latte) Medium",
+              "nutrition": {
+                "calories": "270 kcal",
+                "fat": "8g",
+                "carbs": "41g",
+                "sugar": "36g",
+                "protein": "11g",
+                "sodium": "140mg"
+              }
+            },
+            {
+              "name": "Agta (Mocha Latte) Large",
+              "nutrition": {
+                "calories": "350 kcal",
+                "fat": "10g",
+                "carbs": "54g",
+                "sugar": "48g",
+                "protein": "15g",
+                "sodium": "190mg"
+              }
+            },
+            {
+              "name": "Takip Silim (Dirty Matcha Latte) Small",
+              "nutrition": {
+                "calories": "190 kcal",
+                "fat": "4g",
+                "carbs": "30g",
+                "sugar": "28g",
+                "protein": "9g",
+                "sodium": "110mg"
+              }
+            },
+            {
+              "name": "Takip Silim (Dirty Matcha Latte) Medium",
+              "nutrition": {
+                "calories": "250 kcal",
+                "fat": "5g",
+                "carbs": "40g",
+                "sugar": "37g",
+                "protein": "11g",
+                "sodium": "140mg"
+              }
+            },
+            {
+              "name": "Takip Silim (Dirty Matcha Latte) Large",
+              "nutrition": {
+                "calories": "320 kcal",
+                "fat": "7g",
+                "carbs": "52g",
+                "sugar": "48g",
+                "protein": "15g",
+                "sodium": "190mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Milk Based (Non-Coffee)",
+          "items": [
+            {
+              "name": "Tagalog (Chocolate) Small",
+              "nutrition": {
+                "calories": "200 kcal",
+                "fat": "6g",
+                "carbs": "30g",
+                "sugar": "28g",
+                "protein": "8g",
+                "sodium": "140mg"
+              }
+            },
+            {
+              "name": "Tagalog (Chocolate) Medium",
+              "nutrition": {
+                "calories": "260 kcal",
+                "fat": "8g",
+                "carbs": "39g",
+                "sugar": "36g",
+                "protein": "10g",
+                "sodium": "180mg"
+              }
+            },
+            {
+              "name": "Tagalog (Chocolate) Large",
+              "nutrition": {
+                "calories": "340 kcal",
+                "fat": "10g",
+                "carbs": "51g",
+                "sugar": "48g",
+                "protein": "14g",
+                "sodium": "240mg"
+              }
+            },
+            {
+              "name": "Bukang Liwayway (Matcha) Small",
+              "nutrition": {
+                "calories": "180 kcal",
+                "fat": "4g",
+                "carbs": "28g",
+                "sugar": "26g",
+                "protein": "8g",
+                "sodium": "110mg"
+              }
+            },
+            {
+              "name": "Bukang Liwayway (Matcha) Medium",
+              "nutrition": {
+                "calories": "240 kcal",
+                "fat": "5g",
+                "carbs": "38g",
+                "sugar": "35g",
+                "protein": "10g",
+                "sodium": "140mg"
+              }
+            },
+            {
+              "name": "Bukang Liwayway (Matcha) Large",
+              "nutrition": {
+                "calories": "310 kcal",
+                "fat": "7g",
+                "carbs": "49g",
+                "sugar": "45g",
+                "protein": "14g",
+                "sodium": "190mg"
+              }
+            },
+            {
+              "name": "Laguna (Taro) Small",
+              "nutrition": {
+                "calories": "220 kcal",
+                "fat": "5g",
+                "carbs": "38g",
+                "sugar": "30g",
+                "protein": "7g",
+                "sodium": "120mg"
+              }
+            },
+            {
+              "name": "Laguna (Taro) Medium",
+              "nutrition": {
+                "calories": "290 kcal",
+                "fat": "6g",
+                "carbs": "50g",
+                "sugar": "40g",
+                "protein": "9g",
+                "sodium": "160mg"
+              }
+            },
+            {
+              "name": "Laguna (Taro) Large",
+              "nutrition": {
+                "calories": "370 kcal",
+                "fat": "8g",
+                "carbs": "65g",
+                "sugar": "52g",
+                "protein": "12g",
+                "sodium": "210mg"
+              }
+            },
+            {
+              "name": "Baguio (Matcha Strawberry) Small",
+              "nutrition": {
+                "calories": "230 kcal",
+                "fat": "4g",
+                "carbs": "40g",
+                "sugar": "36g",
+                "protein": "8g",
+                "sodium": "115mg"
+              }
+            },
+            {
+              "name": "Baguio (Matcha Strawberry) Medium",
+              "nutrition": {
+                "calories": "300 kcal",
+                "fat": "5g",
+                "carbs": "52g",
+                "sugar": "48g",
+                "protein": "10g",
+                "sodium": "150mg"
+              }
+            },
+            {
+              "name": "Baguio (Matcha Strawberry) Large",
+              "nutrition": {
+                "calories": "380 kcal",
+                "fat": "7g",
+                "carbs": "68g",
+                "sugar": "62g",
+                "protein": "14g",
+                "sodium": "200mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Extras (Add-on Values)",
+          "items": [
+            {
+              "name": "Extra Shot",
+              "nutrition": {
+                "calories": "+5 kcal",
+                "fat": "0g",
+                "carbs": "1g",
+                "sugar": "0g",
+                "protein": "0g",
+                "sodium": "5mg"
+              }
+            },
+            {
+              "name": "Caramel/Choco/Strawberry/Taro Syrups",
+              "nutrition": {
+                "calories": "+50 kcal",
+                "fat": "0g",
+                "carbs": "13g",
+                "sugar": "12g",
+                "protein": "0g",
+                "sodium": "15mg"
+              }
+            },
+            {
+              "name": "Oatside (Oat Milk Swap)",
+              "nutrition": {
+                "calories": "+20 kcal",
+                "fat": "+1g",
+                "carbs": "+3g",
+                "sugar": "-2g",
+                "protein": "-1g",
+                "sodium": "+20mg"
+              }
+            },
+            {
+              "name": "Stevia",
+              "nutrition": {
+                "calories": "0 kcal"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Show Mai Luv",
+      "categories": [
+        {
+          "category_name": "Siomai & Budget Meals",
+          "items": [
+            {
+              "name": "Steamed Siomai (4 pieces) with Rice",
+              "nutrition": {
+                "calories": "380 kcal",
+                "fat": "11g",
+                "carbs": "57g",
+                "sugar": "1g",
+                "protein": "14g",
+                "sodium": "510mg"
+              }
+            },
+            {
+              "name": "Fried Siomai (4 pieces) with Rice",
+              "nutrition": {
+                "calories": "420 kcal",
+                "fat": "16g",
+                "carbs": "57g",
+                "sugar": "1g",
+                "protein": "14g",
+                "sodium": "520mg"
+              }
+            },
+            {
+              "name": "Fried Sharksfin Siomai (4 pieces) with Rice",
+              "nutrition": {
+                "calories": "440 kcal",
+                "fat": "16g",
+                "carbs": "59g",
+                "sugar": "2g",
+                "protein": "16g",
+                "sodium": "570mg"
+              }
+            },
+            {
+              "name": "Fried Siomai (3 pieces) with Egg and Rice",
+              "nutrition": {
+                "calories": "455 kcal",
+                "fat": "18g",
+                "carbs": "55g",
+                "sugar": "1g",
+                "protein": "17g",
+                "sodium": "470mg"
+              }
+            },
+            {
+              "name": "Fried Sharksfin Siomai (3 pieces) with Egg and Rice",
+              "nutrition": {
+                "calories": "470 kcal",
+                "fat": "18g",
+                "carbs": "57g",
+                "sugar": "1g",
+                "protein": "18g",
+                "sodium": "510mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Hotdogs, Longganisa & Shanghai",
+          "items": [
+            {
+              "name": "Chicken Hotdog with Rice",
+              "nutrition": {
+                "calories": "400 kcal",
+                "fat": "15g",
+                "carbs": "48g",
+                "sugar": "2g",
+                "protein": "12g",
+                "sodium": "440mg"
+              }
+            },
+            {
+              "name": "Chicken Hotdog with Egg and Rice",
+              "nutrition": {
+                "calories": "490 kcal",
+                "fat": "22g",
+                "carbs": "49g",
+                "sugar": "2g",
+                "protein": "18g",
+                "sodium": "510mg"
+              }
+            },
+            {
+              "name": "Pork Hotdog with Rice",
+              "nutrition": {
+                "calories": "420 kcal",
+                "fat": "19g",
+                "carbs": "48g",
+                "sugar": "2g",
+                "protein": "10g",
+                "sodium": "510mg"
+              }
+            },
+            {
+              "name": "Pork Hotdog with Egg and Rice",
+              "nutrition": {
+                "calories": "510 kcal",
+                "fat": "26g",
+                "carbs": "49g",
+                "sugar": "2g",
+                "protein": "16g",
+                "sodium": "580mg"
+              }
+            },
+            {
+              "name": "Skinless Longganisa (2 pieces) with Egg and Rice",
+              "nutrition": {
+                "calories": "610 kcal",
+                "fat": "31g",
+                "carbs": "60g",
+                "sugar": "10g",
+                "protein": "20g",
+                "sodium": "640mg"
+              }
+            },
+            {
+              "name": "Skinless Longganisa (3 pieces) with Rice",
+              "nutrition": {
+                "calories": "680 kcal",
+                "fat": "36g",
+                "carbs": "70g",
+                "sugar": "15g",
+                "protein": "22g",
+                "sodium": "850mg"
+              }
+            },
+            {
+              "name": "Longgadog (2 pieces) with Rice",
+              "nutrition": {
+                "calories": "560 kcal",
+                "fat": "26g",
+                "carbs": "52g",
+                "sugar": "6g",
+                "protein": "16g",
+                "sodium": "680mg"
+              }
+            },
+            {
+              "name": "Longgadog (1 piece) with Egg and Rice",
+              "nutrition": {
+                "calories": "470 kcal",
+                "fat": "20g",
+                "carbs": "50g",
+                "sugar": "3g",
+                "protein": "15g",
+                "sodium": "490mg"
+              }
+            },
+            {
+              "name": "Shanghai (4 pieces) with Rice",
+              "nutrition": {
+                "calories": "400 kcal",
+                "fat": "16g",
+                "carbs": "55g",
+                "sugar": "2g",
+                "protein": "12g",
+                "sodium": "500mg"
+              }
+            },
+            {
+              "name": "Shanghai (3 pieces) with Egg and Rice",
+              "nutrition": {
+                "calories": "440 kcal",
+                "fat": "19g",
+                "carbs": "53g",
+                "sugar": "1g",
+                "protein": "14g",
+                "sodium": "540mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Processed Meats & Mixed Combos",
+          "items": [
+            {
+              "name": "Embutido (1 piece) with Egg and Rice",
+              "nutrition": {
+                "calories": "440 kcal",
+                "fat": "18g",
+                "carbs": "52g",
+                "sugar": "4g",
+                "protein": "16g",
+                "sodium": "550mg"
+              }
+            },
+            {
+              "name": "Embutido (2 pieces) with Rice",
+              "nutrition": {
+                "calories": "500 kcal",
+                "fat": "18g",
+                "carbs": "57g",
+                "sugar": "8g",
+                "protein": "18g",
+                "sodium": "600mg"
+              }
+            },
+            {
+              "name": "Ulam Burger (2 pieces) with Rice",
+              "nutrition": {
+                "calories": "500 kcal",
+                "fat": "24g",
+                "carbs": "50g",
+                "sugar": "2g",
+                "protein": "20g",
+                "sodium": "750mg"
+              }
+            },
+            {
+              "name": "Ulam Burger (1 piece) with Egg and Rice",
+              "nutrition": {
+                "calories": "440 kcal",
+                "fat": "19g",
+                "carbs": "48g",
+                "sugar": "1g",
+                "protein": "18g",
+                "sodium": "520mg"
+              }
+            },
+            {
+              "name": "Ham (3 pieces) with Rice",
+              "nutrition": {
+                "calories": "320 kcal",
+                "fat": "8g",
+                "carbs": "49g",
+                "sugar": "2g",
+                "protein": "14g",
+                "sodium": "650mg"
+              }
+            },
+            {
+              "name": "Ham (2 pieces) with Egg and Rice",
+              "nutrition": {
+                "calories": "370 kcal",
+                "fat": "12g",
+                "carbs": "48g",
+                "sugar": "1g",
+                "protein": "16g",
+                "sodium": "550mg"
+              }
+            },
+            {
+              "name": "Luncheon Meat (2 pieces) with Rice",
+              "nutrition": {
+                "calories": "360 kcal",
+                "fat": "16g",
+                "carbs": "49g",
+                "sugar": "2g",
+                "protein": "12g",
+                "sodium": "700mg"
+              }
+            },
+            {
+              "name": "Luncheon Meat (1 piece) with Egg and Rice",
+              "nutrition": {
+                "calories": "370 kcal",
+                "fat": "18g",
+                "carbs": "48g",
+                "sugar": "1g",
+                "protein": "14g",
+                "sodium": "550mg"
+              }
+            },
+            {
+              "name": "Longgadog (1 piece) and Ulam Burger (1 piece) with Rice",
+              "nutrition": {
+                "calories": "530 kcal",
+                "fat": "22g",
+                "carbs": "50g",
+                "sugar": "4g",
+                "protein": "15g",
+                "sodium": "650mg"
+              }
+            },
+            {
+              "name": "Embutido (1 piece) and Longgadog (1 piece) with Rice",
+              "nutrition": {
+                "calories": "530 kcal",
+                "fat": "20g",
+                "carbs": "52g",
+                "sugar": "7g",
+                "protein": "14g",
+                "sodium": "630mg"
+              }
+            },
+            {
+              "name": "Embutido (1 piece) and Ham (1 piece) with Rice",
+              "nutrition": {
+                "calories": "390 kcal",
+                "fat": "11g",
+                "carbs": "51g",
+                "sugar": "5g",
+                "protein": "12g",
+                "sodium": "420mg"
+              }
+            },
+            {
+              "name": "Luncheon Meat (1 piece) and Longgadog (1 piece) with Rice",
+              "nutrition": {
+                "calories": "460 kcal",
+                "fat": "18g",
+                "carbs": "50g",
+                "sugar": "4g",
+                "protein": "12g",
+                "sodium": "640mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Instant Noodles (Canton / Yakisoba)",
+          "items": [
+            {
+              "name": "Yakisoba with Egg / Pancit Canton with Egg",
+              "nutrition": {
+                "calories": "470 kcal",
+                "fat": "23g",
+                "carbs": "49g",
+                "sugar": "4g",
+                "protein": "14g",
+                "sodium": "970mg"
+              }
+            },
+            {
+              "name": "Pancit Canton with Rice / Yakisoba Canton with Rice",
+              "nutrition": {
+                "calories": "580 kcal",
+                "fat": "16g",
+                "carbs": "93g",
+                "sugar": "4g",
+                "protein": "12g",
+                "sodium": "910mg"
+              }
+            },
+            {
+              "name": "Mi Goreng Canton with Egg",
+              "nutrition": {
+                "calories": "490 kcal",
+                "fat": "24g",
+                "carbs": "52g",
+                "sugar": "6g",
+                "protein": "14g",
+                "sodium": "850mg"
+              }
+            },
+            {
+              "name": "Xtra Big Canton with Rice",
+              "nutrition": {
+                "calories": "750 kcal",
+                "fat": "24g",
+                "carbs": "115g",
+                "sugar": "6g",
+                "protein": "16g",
+                "sodium": "1400mg"
+              }
+            },
+            {
+              "name": "Xtra Big Canton with Egg",
+              "nutrition": {
+                "calories": "640 kcal",
+                "fat": "31g",
+                "carbs": "71g",
+                "sugar": "6g",
+                "protein": "18g",
+                "sodium": "1460mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Heavy Rice Meals",
+          "items": [
+            {
+              "name": "Lechon Kawali with Rice",
+              "nutrition": {
+                "calories": "600 kcal",
+                "fat": "35g",
+                "carbs": "46g",
+                "sugar": "1g",
+                "protein": "22g",
+                "sodium": "450mg"
+              }
+            },
+            {
+              "name": "Pork Steak with Rice",
+              "nutrition": {
+                "calories": "500 kcal",
+                "fat": "18g",
+                "carbs": "50g",
+                "sugar": "3g",
+                "protein": "24g",
+                "sodium": "800mg"
+              }
+            },
+            {
+              "name": "Chicken Curry with Rice",
+              "nutrition": {
+                "calories": "550 kcal",
+                "fat": "22g",
+                "carbs": "52g",
+                "sugar": "4g",
+                "protein": "20g",
+                "sodium": "600mg"
+              }
+            },
+            {
+              "name": "Chicken BBQ sa Kawali with Rice",
+              "nutrition": {
+                "calories": "500 kcal",
+                "fat": "14g",
+                "carbs": "55g",
+                "sugar": "8g",
+                "protein": "26g",
+                "sodium": "750mg"
+              }
+            },
+            {
+              "name": "Tofu Sisig with Rice",
+              "nutrition": {
+                "calories": "450 kcal",
+                "fat": "22g",
+                "carbs": "52g",
+                "sugar": "4g",
+                "protein": "16g",
+                "sodium": "500mg"
+              }
+            },
+            {
+              "name": "Ginisang Pechay with Rice",
+              "nutrition": {
+                "calories": "350 kcal",
+                "fat": "10g",
+                "carbs": "48g",
+                "sugar": "2g",
+                "protein": "8g",
+                "sodium": "600mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Beverages",
+          "items": [
+            {
+              "name": "Nestea (Pitcher)",
+              "nutrition": {
+                "calories": "400 kcal",
+                "fat": "0g",
+                "carbs": "100g",
+                "sugar": "96g",
+                "protein": "0g",
+                "sodium": "60mg"
+              }
+            },
+            {
+              "name": "Coffee (Hot)",
+              "nutrition": {
+                "calories": "80 kcal",
+                "fat": "2g",
+                "carbs": "15g",
+                "sugar": "12g",
+                "protein": "1g",
+                "sodium": "40mg"
+              }
+            },
+            {
+              "name": "Iced Cold Coffee",
+              "nutrition": {
+                "calories": "120 kcal",
+                "fat": "3g",
+                "carbs": "22g",
+                "sugar": "18g",
+                "protein": "1g",
+                "sodium": "50mg"
+              }
+            },
+            {
+              "name": "Hot Milo",
+              "nutrition": {
+                "calories": "110 kcal",
+                "fat": "3g",
+                "carbs": "18g",
+                "sugar": "14g",
+                "protein": "3g",
+                "sodium": "50mg"
+              }
+            },
+            {
+              "name": "Iced Cold Milo",
+              "nutrition": {
+                "calories": "150 kcal",
+                "fat": "4g",
+                "carbs": "26g",
+                "sugar": "20g",
+                "protein": "4g",
+                "sodium": "70mg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Mig's Breadhouse",
+      "categories": [
+        {
+          "category_name": "Bakery Menu (Sweet & Savory Breads)",
+          "items": [
+            {
+              "name": "Choconada",
+              "nutrition": {
+                "calories": "150 kcal",
+                "fat": "6g",
+                "carbs": "22g",
+                "sugar": "8g",
+                "protein": "3g",
+                "sodium": "100mg"
+              }
+            },
+            {
+              "name": "Ube",
+              "nutrition": {
+                "calories": "140 kcal",
+                "fat": "4g",
+                "carbs": "24g",
+                "sugar": "8g",
+                "protein": "3g",
+                "sodium": "110mg"
+              }
+            },
+            {
+              "name": "Ham and Cheese",
+              "nutrition": {
+                "calories": "160 kcal",
+                "fat": "6g",
+                "carbs": "20g",
+                "sugar": "4g",
+                "protein": "5g",
+                "sodium": "200mg"
+              }
+            },
+            {
+              "name": "Mojacko",
+              "nutrition": {
+                "calories": "160 kcal",
+                "fat": "5g",
+                "carbs": "25g",
+                "sugar": "10g",
+                "protein": "3g",
+                "sodium": "120mg"
+              }
+            },
+            {
+              "name": "Pan de Coco",
+              "nutrition": {
+                "calories": "180 kcal",
+                "fat": "7g",
+                "carbs": "26g",
+                "sugar": "12g",
+                "protein": "3g",
+                "sodium": "110mg"
+              }
+            },
+            {
+              "name": "Melted Cheese",
+              "nutrition": {
+                "calories": "160 kcal",
+                "fat": "6g",
+                "carbs": "22g",
+                "sugar": "5g",
+                "protein": "4g",
+                "sodium": "180mg"
+              }
+            },
+            {
+              "name": "Crinkles",
+              "nutrition": {
+                "calories": "130 kcal",
+                "fat": "5g",
+                "carbs": "20g",
+                "sugar": "12g",
+                "protein": "2g",
+                "sodium": "80mg"
+              }
+            },
+            {
+              "name": "Pudding",
+              "nutrition": {
+                "calories": "180 kcal",
+                "fat": "6g",
+                "carbs": "28g",
+                "sugar": "14g",
+                "protein": "4g",
+                "sodium": "150mg"
+              }
+            },
+            {
+              "name": "Hopia",
+              "nutrition": {
+                "calories": "150 kcal",
+                "fat": "6g",
+                "carbs": "21g",
+                "sugar": "8g",
+                "protein": "3g",
+                "sodium": "90mg"
+              }
+            },
+            {
+              "name": "Cinnamon",
+              "nutrition": {
+                "calories": "170 kcal",
+                "fat": "6g",
+                "carbs": "26g",
+                "sugar": "12g",
+                "protein": "3g",
+                "sodium": "110mg"
+              }
+            },
+            {
+              "name": "Empanadas",
+              "nutrition": {
+                "calories": "220 kcal",
+                "fat": "11g",
+                "carbs": "22g",
+                "sugar": "3g",
+                "protein": "6g",
+                "sodium": "250mg"
+              }
+            },
+            {
+              "name": "Taiyaki",
+              "nutrition": {
+                "calories": "200 kcal",
+                "fat": "5g",
+                "carbs": "32g",
+                "sugar": "14g",
+                "protein": "5g",
+                "sodium": "120mg"
+              }
+            },
+            {
+              "name": "Banana Bread",
+              "nutrition": {
+                "calories": "210 kcal",
+                "fat": "8g",
+                "carbs": "32g",
+                "sugar": "16g",
+                "protein": "3g",
+                "sodium": "150mg"
+              }
+            },
+            {
+              "name": "Choco Muffins",
+              "nutrition": {
+                "calories": "280 kcal",
+                "fat": "12g",
+                "carbs": "38g",
+                "sugar": "20g",
+                "protein": "4g",
+                "sodium": "200mg"
+              }
+            },
+            {
+              "name": "Ensaymada",
+              "nutrition": {
+                "calories": "250 kcal",
+                "fat": "12g",
+                "carbs": "30g",
+                "sugar": "10g",
+                "protein": "5g",
+                "sodium": "220mg"
+              }
+            },
+            {
+              "name": "Red Velvet",
+              "nutrition": {
+                "calories": "140 kcal",
+                "fat": "6g",
+                "carbs": "20g",
+                "sugar": "12g",
+                "protein": "2g",
+                "sodium": "100mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Snacks (Noodles & Pasta)",
+          "items": [
+            {
+              "name": "Baked Mac",
+              "nutrition": {
+                "calories": "350 kcal",
+                "fat": "15g",
+                "carbs": "40g",
+                "sugar": "6g",
+                "protein": "14g",
+                "sodium": "650mg"
+              }
+            },
+            {
+              "name": "Palabok",
+              "nutrition": {
+                "calories": "320 kcal",
+                "fat": "12g",
+                "carbs": "45g",
+                "sugar": "2g",
+                "protein": "10g",
+                "sodium": "800mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Breaded (Sandwiches & Budget Meals)",
+          "items": [
+            {
+              "name": "Ham and Cheese Sandwich",
+              "nutrition": {
+                "calories": "280 kcal",
+                "fat": "12g",
+                "carbs": "28g",
+                "sugar": "4g",
+                "protein": "12g",
+                "sodium": "700mg"
+              }
+            },
+            {
+              "name": "Ham and Egg Sandwich",
+              "nutrition": {
+                "calories": "300 kcal",
+                "fat": "14g",
+                "carbs": "27g",
+                "sugar": "3g",
+                "protein": "14g",
+                "sodium": "650mg"
+              }
+            },
+            {
+              "name": "Chicken Croquettes Sandwich",
+              "nutrition": {
+                "calories": "350 kcal",
+                "fat": "16g",
+                "carbs": "38g",
+                "sugar": "4g",
+                "protein": "12g",
+                "sodium": "680mg"
+              }
+            },
+            {
+              "name": "Sisig with Rice",
+              "nutrition": {
+                "calories": "450 kcal",
+                "fat": "22g",
+                "carbs": "48g",
+                "sugar": "2g",
+                "protein": "16g",
+                "sodium": "750mg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "4GD Food House Flying Saucer",
+      "categories": [
+        {
+          "category_name": "Flying Saucer (Toasted Sandwiches)",
+          "items": [
+            {
+              "name": "Shawarma",
+              "nutrition": {
+                "calories": "250 kcal",
+                "fat": "10g",
+                "carbs": "30g",
+                "sugar": "3g",
+                "protein": "10g",
+                "sodium": "400mg"
+              }
+            },
+            {
+              "name": "Pizza",
+              "nutrition": {
+                "calories": "260 kcal",
+                "fat": "12g",
+                "carbs": "30g",
+                "sugar": "4g",
+                "protein": "9g",
+                "sodium": "450mg"
+              }
+            },
+            {
+              "name": "Cheesy Tuna",
+              "nutrition": {
+                "calories": "270 kcal",
+                "fat": "14g",
+                "carbs": "28g",
+                "sugar": "3g",
+                "protein": "10g",
+                "sodium": "350mg"
+              }
+            },
+            {
+              "name": "Egg and Cheese",
+              "nutrition": {
+                "calories": "260 kcal",
+                "fat": "12g",
+                "carbs": "28g",
+                "sugar": "3g",
+                "protein": "12g",
+                "sodium": "400mg"
+              }
+            },
+            {
+              "name": "Ham and Egg",
+              "nutrition": {
+                "calories": "250 kcal",
+                "fat": "10g",
+                "carbs": "28g",
+                "sugar": "3g",
+                "protein": "14g",
+                "sodium": "500mg"
+              }
+            },
+            {
+              "name": "Hotdog and Cheese",
+              "nutrition": {
+                "calories": "260 kcal",
+                "fat": "13g",
+                "carbs": "30g",
+                "sugar": "4g",
+                "protein": "9g",
+                "sodium": "550mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Heavy Rice Meals",
+          "items": [
+            {
+              "name": "Hungarian Sausage with Egg Rice",
+              "nutrition": {
+                "calories": "590 kcal",
+                "fat": "32g",
+                "carbs": "48g",
+                "sugar": "2g",
+                "protein": "18g",
+                "sodium": "1100mg"
+              }
+            },
+            {
+              "name": "Spam Egg Rice",
+              "nutrition": {
+                "calories": "440 kcal",
+                "fat": "24g",
+                "carbs": "47g",
+                "sugar": "1g",
+                "protein": "14g",
+                "sodium": "850mg"
+              }
+            },
+            {
+              "name": "Chicken Onion Ring Rice",
+              "nutrition": {
+                "calories": "450 kcal",
+                "fat": "18g",
+                "carbs": "55g",
+                "sugar": "2g",
+                "protein": "15g",
+                "sodium": "600mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Rice Toppings",
+          "items": [
+            {
+              "name": "Chicken Fillet Rice",
+              "nutrition": {
+                "calories": "450 kcal",
+                "fat": "18g",
+                "carbs": "52g",
+                "sugar": "1g",
+                "protein": "18g",
+                "sodium": "550mg"
+              }
+            },
+            {
+              "name": "Tapa Egg Rice",
+              "nutrition": {
+                "calories": "440 kcal",
+                "fat": "16g",
+                "carbs": "50g",
+                "sugar": "5g",
+                "protein": "22g",
+                "sodium": "700mg"
+              }
+            },
+            {
+              "name": "Chicken Teriyaki Rice",
+              "nutrition": {
+                "calories": "400 kcal",
+                "fat": "10g",
+                "carbs": "55g",
+                "sugar": "8g",
+                "protein": "20g",
+                "sodium": "800mg"
+              }
+            },
+            {
+              "name": "Litson Kawali Rice",
+              "nutrition": {
+                "calories": "550 kcal",
+                "fat": "35g",
+                "carbs": "45g",
+                "sugar": "0g",
+                "protein": "16g",
+                "sodium": "400mg"
+              }
+            },
+            {
+              "name": "Liempo Egg Rice",
+              "nutrition": {
+                "calories": "540 kcal",
+                "fat": "30g",
+                "carbs": "46g",
+                "sugar": "2g",
+                "protein": "24g",
+                "sodium": "550mg"
+              }
+            },
+            {
+              "name": "Breaded Porkchop Rice",
+              "nutrition": {
+                "calories": "500 kcal",
+                "fat": "22g",
+                "carbs": "52g",
+                "sugar": "1g",
+                "protein": "22g",
+                "sodium": "600mg"
+              }
+            },
+            {
+              "name": "Sisig Rice",
+              "nutrition": {
+                "calories": "500 kcal",
+                "fat": "32g",
+                "carbs": "46g",
+                "sugar": "2g",
+                "protein": "16g",
+                "sodium": "600mg"
+              }
+            },
+            {
+              "name": "Shawarma Rice",
+              "nutrition": {
+                "calories": "450 kcal",
+                "fat": "20g",
+                "carbs": "50g",
+                "sugar": "4g",
+                "protein": "18g",
+                "sodium": "650mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Korean Snacks",
+          "items": [
+            {
+              "name": "Kimchi Rice Egg with Seaweeds",
+              "nutrition": {
+                "calories": "340 kcal",
+                "fat": "14g",
+                "carbs": "45g",
+                "sugar": "3g",
+                "protein": "12g",
+                "sodium": "800mg"
+              }
+            },
+            {
+              "name": "Kimbap with Kimchi",
+              "nutrition": {
+                "calories": "370 kcal",
+                "fat": "8g",
+                "carbs": "65g",
+                "sugar": "5g",
+                "protein": "10g",
+                "sodium": "900mg"
+              }
+            },
+            {
+              "name": "Kimbap Bites",
+              "nutrition": {
+                "calories": "70 kcal",
+                "fat": "1.5g",
+                "carbs": "12g",
+                "sugar": "1g",
+                "protein": "2g",
+                "sodium": "150mg"
+              }
+            },
+            {
+              "name": "Musubi",
+              "nutrition": {
+                "calories": "250 kcal",
+                "fat": "12g",
+                "carbs": "28g",
+                "sugar": "2g",
+                "protein": "8g",
+                "sodium": "500mg"
+              }
+            },
+            {
+              "name": "Fish Cake",
+              "nutrition": {
+                "calories": "120 kcal",
+                "fat": "4g",
+                "carbs": "14g",
+                "sugar": "2g",
+                "protein": "8g",
+                "sodium": "450mg"
+              }
+            },
+            {
+              "name": "Rice Cake",
+              "nutrition": {
+                "calories": "200 kcal",
+                "fat": "2g",
+                "carbs": "42g",
+                "sugar": "6g",
+                "protein": "4g",
+                "sodium": "400mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Siomai",
+          "items": [
+            {
+              "name": "Pork Siomai (3 pieces)",
+              "nutrition": {
+                "calories": "135 kcal",
+                "fat": "7.5g",
+                "carbs": "9g",
+                "sugar": "1g",
+                "protein": "7.5g",
+                "sodium": "375mg"
+              }
+            },
+            {
+              "name": "Siomai Rice",
+              "nutrition": {
+                "calories": "350 kcal",
+                "fat": "10g",
+                "carbs": "54g",
+                "sugar": "1g",
+                "protein": "12g",
+                "sodium": "500mg"
+              }
+            },
+            {
+              "name": "Siomai (5 pieces)",
+              "nutrition": {
+                "calories": "225 kcal",
+                "fat": "12.5g",
+                "carbs": "15g",
+                "sugar": "1.5g",
+                "protein": "12.5g",
+                "sodium": "625mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Beverages (Melon, Mogu-Mogu style, Safari Cucumber, Iced Coffee)",
+          "items": [
+            {
+              "name": "Small (~12 oz)",
+              "nutrition": {
+                "calories": "110 kcal",
+                "fat": "0g",
+                "carbs": "28g",
+                "sugar": "26g",
+                "protein": "0g",
+                "sodium": "20mg"
+              }
+            },
+            {
+              "name": "Medium (~16 oz)",
+              "nutrition": {
+                "calories": "160 kcal",
+                "fat": "0g",
+                "carbs": "40g",
+                "sugar": "38g",
+                "protein": "0g",
+                "sodium": "30mg"
+              }
+            },
+            {
+              "name": "Large (~22 oz)",
+              "nutrition": {
+                "calories": "220 kcal",
+                "fat": "0g",
+                "carbs": "55g",
+                "sugar": "53g",
+                "protein": "0g",
+                "sodium": "40mg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Dean's Variety Store",
+      "categories": [
+        {
+          "category_name": "Breakfast (Standard Campus Bowls/Plates)",
+          "items": [
+            {
+              "name": "Sopas",
+              "nutrition": {
+                "calories": "250 kcal",
+                "fat": "8g",
+                "carbs": "30g",
+                "sugar": "4g",
+                "protein": "12g",
+                "sodium": "600mg"
+              }
+            },
+            {
+              "name": "Champorado",
+              "nutrition": {
+                "calories": "300 kcal",
+                "fat": "5g",
+                "carbs": "55g",
+                "sugar": "20g",
+                "protein": "5g",
+                "sodium": "100mg"
+              }
+            },
+            {
+              "name": "Spaghetti",
+              "nutrition": {
+                "calories": "350 kcal",
+                "fat": "12g",
+                "carbs": "50g",
+                "sugar": "15g",
+                "protein": "10g",
+                "sodium": "700mg"
+              }
+            },
+            {
+              "name": "Carbonara",
+              "nutrition": {
+                "calories": "400 kcal",
+                "fat": "20g",
+                "carbs": "45g",
+                "sugar": "4g",
+                "protein": "12g",
+                "sodium": "650mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Sandwiches",
+          "items": [
+            {
+              "name": "Egg Sandwich",
+              "nutrition": {
+                "calories": "250 kcal",
+                "fat": "12g",
+                "carbs": "25g",
+                "sugar": "3g",
+                "protein": "10g",
+                "sodium": "400mg"
+              }
+            },
+            {
+              "name": "Bacon Sandwich",
+              "nutrition": {
+                "calories": "300 kcal",
+                "fat": "15g",
+                "carbs": "26g",
+                "sugar": "3g",
+                "protein": "12g",
+                "sodium": "600mg"
+              }
+            },
+            {
+              "name": "Burger Sandwich",
+              "nutrition": {
+                "calories": "320 kcal",
+                "fat": "16g",
+                "carbs": "28g",
+                "sugar": "4g",
+                "protein": "12g",
+                "sodium": "550mg"
+              }
+            },
+            {
+              "name": "Ham Sandwich",
+              "nutrition": {
+                "calories": "240 kcal",
+                "fat": "8g",
+                "carbs": "27g",
+                "sugar": "4g",
+                "protein": "10g",
+                "sodium": "650mg"
+              }
+            },
+            {
+              "name": "Hotdog Sandwich",
+              "nutrition": {
+                "calories": "260 kcal",
+                "fat": "12g",
+                "carbs": "28g",
+                "sugar": "5g",
+                "protein": "8g",
+                "sodium": "500mg"
+              }
+            },
+            {
+              "name": "Cheese Mayo Sandwich",
+              "nutrition": {
+                "calories": "280 kcal",
+                "fat": "16g",
+                "carbs": "26g",
+                "sugar": "4g",
+                "protein": "6g",
+                "sodium": "450mg"
+              }
+            },
+            {
+              "name": "Tuna Sandwich",
+              "nutrition": {
+                "calories": "270 kcal",
+                "fat": "14g",
+                "carbs": "26g",
+                "sugar": "3g",
+                "protein": "10g",
+                "sodium": "400mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Beverages (Commercial / Packaged)",
+          "items": [
+            {
+              "name": "Zesto (Big 250)",
+              "nutrition": {
+                "calories": "100 kcal",
+                "fat": "0g",
+                "carbs": "25g",
+                "sugar": "23g",
+                "protein": "0g",
+                "sodium": "20mg"
+              }
+            },
+            {
+              "name": "Zesto Choco",
+              "nutrition": {
+                "calories": "140 kcal",
+                "fat": "3g",
+                "carbs": "25g",
+                "sugar": "20g",
+                "protein": "3g",
+                "sodium": "100mg"
+              }
+            },
+            {
+              "name": "Chuckie",
+              "nutrition": {
+                "calories": "170 kcal",
+                "fat": "4g",
+                "carbs": "28g",
+                "sugar": "24g",
+                "protein": "5g",
+                "sodium": "120mg"
+              }
+            },
+            {
+              "name": "Bearbrand (Sterilized Milk)",
+              "nutrition": {
+                "calories": "130 kcal",
+                "fat": "6g",
+                "carbs": "11g",
+                "sugar": "11g",
+                "protein": "7g",
+                "sodium": "100mg"
+              }
+            },
+            {
+              "name": "Pineapple Juice",
+              "nutrition": {
+                "calories": "120 kcal",
+                "fat": "0g",
+                "carbs": "29g",
+                "sugar": "25g",
+                "protein": "1g",
+                "sodium": "10mg"
+              }
+            },
+            {
+              "name": "Coffee (Standard 3-in-1)",
+              "nutrition": {
+                "calories": "80 kcal",
+                "fat": "2g",
+                "carbs": "16g",
+                "sugar": "12g",
+                "protein": "1g",
+                "sodium": "40mg"
+              }
+            },
+            {
+              "name": "Chocolate (Hot Cocoa)",
+              "nutrition": {
+                "calories": "110 kcal",
+                "fat": "3g",
+                "carbs": "20g",
+                "sugar": "15g",
+                "protein": "2g",
+                "sodium": "80mg"
+              }
+            },
+            {
+              "name": "Milk (Powdered)",
+              "nutrition": {
+                "calories": "140 kcal",
+                "fat": "6g",
+                "carbs": "14g",
+                "sugar": "14g",
+                "protein": "7g",
+                "sodium": "110mg"
+              }
+            },
+            {
+              "name": "Energen",
+              "nutrition": {
+                "calories": "130 kcal",
+                "fat": "3g",
+                "carbs": "24g",
+                "sugar": "14g",
+                "protein": "2g",
+                "sodium": "100mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Snacks",
+          "items": [
+            {
+              "name": "Turon",
+              "nutrition": {
+                "calories": "200 kcal",
+                "fat": "8g",
+                "carbs": "32g",
+                "sugar": "15g",
+                "protein": "2g",
+                "sodium": "10mg"
+              }
+            },
+            {
+              "name": "Cup Noodles",
+              "nutrition": {
+                "calories": "200 kcal",
+                "fat": "8g",
+                "carbs": "25g",
+                "sugar": "2g",
+                "protein": "5g",
+                "sodium": "1000mg"
+              }
+            },
+            {
+              "name": "Pancit Canton",
+              "nutrition": {
+                "calories": "380 kcal",
+                "fat": "16g",
+                "carbs": "48g",
+                "sugar": "4g",
+                "protein": "8g",
+                "sodium": "900mg"
+              }
+            },
+            {
+              "name": "Instant Mami",
+              "nutrition": {
+                "calories": "300 kcal",
+                "fat": "12g",
+                "carbs": "40g",
+                "sugar": "3g",
+                "protein": "7g",
+                "sodium": "1200mg"
+              }
+            },
+            {
+              "name": "Yakisoba",
+              "nutrition": {
+                "calories": "380 kcal",
+                "fat": "15g",
+                "carbs": "50g",
+                "sugar": "5g",
+                "protein": "8g",
+                "sodium": "950mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Add-ons",
+          "items": [
+            {
+              "name": "Rice",
+              "nutrition": {
+                "calories": "200 kcal",
+                "fat": "0.5g",
+                "carbs": "45g",
+                "sugar": "0g",
+                "protein": "4g",
+                "sodium": "10mg"
+              }
+            },
+            {
+              "name": "Boiled Egg",
+              "nutrition": {
+                "calories": "70 kcal",
+                "fat": "5g",
+                "carbs": "1g",
+                "sugar": "0g",
+                "protein": "6g",
+                "sodium": "60mg"
+              }
+            },
+            {
+              "name": "Fried Egg",
+              "nutrition": {
+                "calories": "90 kcal",
+                "fat": "7g",
+                "carbs": "1g",
+                "sugar": "0g",
+                "protein": "6g",
+                "sodium": "70mg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Potato Corner",
+      "categories": [
+        {
+          "category_name": "Flavored Fries",
+          "items": [
+            {
+              "name": "Regular",
+              "nutrition": {
+                "calories": "230 kcal",
+                "fat": "11g",
+                "carbs": "30g",
+                "sugar": "1g",
+                "protein": "3g",
+                "sodium": "450mg"
+              }
+            },
+            {
+              "name": "Large",
+              "nutrition": {
+                "calories": "340 kcal",
+                "fat": "16g",
+                "carbs": "45g",
+                "sugar": "2g",
+                "protein": "4g",
+                "sodium": "650mg"
+              }
+            },
+            {
+              "name": "Jumbo",
+              "nutrition": {
+                "calories": "460 kcal",
+                "fat": "22g",
+                "carbs": "60g",
+                "sugar": "3g",
+                "protein": "6g",
+                "sodium": "900mg"
+              }
+            },
+            {
+              "name": "Mega (2 Flavors)",
+              "nutrition": {
+                "calories": "680 kcal",
+                "fat": "32g",
+                "carbs": "90g",
+                "sugar": "4g",
+                "protein": "8g",
+                "sodium": "1300mg"
+              }
+            },
+            {
+              "name": "Giga (2 Flavors)",
+              "nutrition": {
+                "calories": "1080 kcal",
+                "fat": "51g",
+                "carbs": "140g",
+                "sugar": "6g",
+                "protein": "13g",
+                "sodium": "2100mg"
+              }
+            },
+            {
+              "name": "Tera (3 Flavors)",
+              "nutrition": {
+                "calories": "1380 kcal",
+                "fat": "65g",
+                "carbs": "180g",
+                "sugar": "8g",
+                "protein": "16g",
+                "sodium": "2700mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Crunchy Chicken Pops",
+          "items": [
+            {
+              "name": "Crunchy Chicken Pops - Solo",
+              "nutrition": {
+                "calories": "280 kcal",
+                "fat": "16g",
+                "carbs": "15g",
+                "sugar": "1g",
+                "protein": "18g",
+                "sodium": "600mg"
+              }
+            },
+            {
+              "name": "Crunchy Chicken Pops - Large Mix",
+              "nutrition": {
+                "calories": "420 kcal",
+                "fat": "24g",
+                "carbs": "22g",
+                "sugar": "2g",
+                "protein": "27g",
+                "sodium": "900mg"
+              }
+            },
+            {
+              "name": "Crunchy Chicken Pops with Rice",
+              "nutrition": {
+                "calories": "480 kcal",
+                "fat": "16g",
+                "carbs": "60g",
+                "sugar": "1g",
+                "protein": "22g",
+                "sodium": "610mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Mega Mix Combos",
+          "items": [
+            {
+              "name": "Mix A: 3 Pieces Pops and Flavored Fries",
+              "nutrition": {
+                "calories": "450 kcal",
+                "fat": "24g",
+                "carbs": "45g",
+                "sugar": "2g",
+                "protein": "14g",
+                "sodium": "950mg"
+              }
+            },
+            {
+              "name": "Mix B: 3 Pieces Pops and Loopys",
+              "nutrition": {
+                "calories": "470 kcal",
+                "fat": "26g",
+                "carbs": "45g",
+                "sugar": "2g",
+                "protein": "14g",
+                "sodium": "1000mg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Kiampong Bowl",
+      "categories": [
+        {
+          "category_name": "Famous Bowls (Includes Kiampong Rice + Meat)",
+          "items": [
+            {
+              "name": "Pork Siomai (4 pieces) with Kiampong Rice",
+              "nutrition": {
+                "calories": "460 kcal",
+                "fat": "18g",
+                "carbs": "57g",
+                "sugar": "3g",
+                "protein": "16g",
+                "sodium": "1100mg"
+              }
+            },
+            {
+              "name": "Japanese Siomai (4 pieces) with Kiampong Rice",
+              "nutrition": {
+                "calories": "500 kcal",
+                "fat": "20g",
+                "carbs": "59g",
+                "sugar": "4g",
+                "protein": "18g",
+                "sodium": "1200mg"
+              }
+            },
+            {
+              "name": "Sharksfin (4 pieces) with Kiampong Rice",
+              "nutrition": {
+                "calories": "480 kcal",
+                "fat": "18g",
+                "carbs": "59g",
+                "sugar": "4g",
+                "protein": "18g",
+                "sodium": "1150mg"
+              }
+            },
+            {
+              "name": "Gyoza (4 pieces) with Kiampong Rice",
+              "nutrition": {
+                "calories": "480 kcal",
+                "fat": "16g",
+                "carbs": "65g",
+                "sugar": "3g",
+                "protein": "14g",
+                "sodium": "1100mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Fusion Favorites",
+          "items": [
+            {
+              "name": "Pork Tonkatsu (1 piece) with Kiampong Rice",
+              "nutrition": {
+                "calories": "530 kcal",
+                "fat": "23g",
+                "carbs": "60g",
+                "sugar": "3g",
+                "protein": "20g",
+                "sodium": "1000mg"
+              }
+            },
+            {
+              "name": "Hungarian Sausage (1 piece) with Kiampong Rice",
+              "nutrition": {
+                "calories": "630 kcal",
+                "fat": "36g",
+                "carbs": "49g",
+                "sugar": "3g",
+                "protein": "20g",
+                "sodium": "1400mg"
+              }
+            },
+            {
+              "name": "Luncheon Meat (2 pieces) with Kiampong Rice",
+              "nutrition": {
+                "calories": "580 kcal",
+                "fat": "32g",
+                "carbs": "49g",
+                "sugar": "3g",
+                "protein": "16g",
+                "sodium": "1300mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Noodles",
+          "items": [
+            {
+              "name": "Creamy Shifudo Ramen",
+              "nutrition": {
+                "calories": "460 kcal",
+                "fat": "18g",
+                "carbs": "55g",
+                "sugar": "4g",
+                "protein": "14g",
+                "sodium": "1400mg"
+              }
+            },
+            {
+              "name": "Spicy Chizu Men",
+              "nutrition": {
+                "calories": "510 kcal",
+                "fat": "20g",
+                "carbs": "60g",
+                "sugar": "5g",
+                "protein": "16g",
+                "sodium": "1500mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Dimsums (A la Carte / No Rice)",
+          "items": [
+            {
+              "name": "Pork Siomai (4 pieces)",
+              "nutrition": {
+                "calories": "180 kcal",
+                "fat": "10g",
+                "carbs": "12g",
+                "sugar": "1g",
+                "protein": "10g",
+                "sodium": "500mg"
+              }
+            },
+            {
+              "name": "Japanese Siomai (4 pieces)",
+              "nutrition": {
+                "calories": "220 kcal",
+                "fat": "12g",
+                "carbs": "14g",
+                "sugar": "2g",
+                "protein": "12g",
+                "sodium": "600mg"
+              }
+            },
+            {
+              "name": "Gyoza (4 pieces)",
+              "nutrition": {
+                "calories": "200 kcal",
+                "fat": "8g",
+                "carbs": "20g",
+                "sugar": "1g",
+                "protein": "8g",
+                "sodium": "500mg"
+              }
+            },
+            {
+              "name": "Sharksfin (4 pieces)",
+              "nutrition": {
+                "calories": "200 kcal",
+                "fat": "10g",
+                "carbs": "14g",
+                "sugar": "2g",
+                "protein": "12g",
+                "sodium": "550mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Beverages",
+          "items": [
+            {
+              "name": "Black Gulaman (18 oz)",
+              "nutrition": {
+                "calories": "180 kcal",
+                "fat": "0g",
+                "carbs": "45g",
+                "sugar": "40g",
+                "protein": "0g",
+                "sodium": "30mg"
+              }
+            },
+            {
+              "name": "Red Tea (18 oz)",
+              "nutrition": {
+                "calories": "180 kcal",
+                "fat": "0g",
+                "carbs": "45g",
+                "sugar": "43g",
+                "protein": "0g",
+                "sodium": "45mg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Boss Kape",
+      "categories": [
+        {
+          "category_name": "Freshly Brewed Coffee (8 oz)",
+          "items": [
+            {
+              "name": "Americano",
+              "nutrition": {
+                "calories": "5 kcal",
+                "fat": "0g",
+                "carbs": "1g",
+                "sugar": "0g",
+                "protein": "0g",
+                "sodium": "5mg"
+              }
+            },
+            {
+              "name": "Cafe Latte / Hot Latte / Spanish Latte",
+              "nutrition": {
+                "calories": "110 kcal",
+                "fat": "4g",
+                "carbs": "14g",
+                "sugar": "12g",
+                "protein": "6g",
+                "sodium": "80mg"
+              }
+            },
+            {
+              "name": "Salted Caramel / Mocha / Matcha / Chocolate",
+              "nutrition": {
+                "calories": "140 kcal",
+                "fat": "5g",
+                "carbs": "20g",
+                "sugar": "18g",
+                "protein": "6g",
+                "sodium": "110mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Iced Coffee (Sweetened Milk Bases)",
+          "items": [
+            {
+              "name": "Kape Amerikano Bata (18 oz)",
+              "nutrition": {
+                "calories": "10 kcal",
+                "fat": "0g",
+                "carbs": "2g",
+                "sugar": "0g",
+                "protein": "0g",
+                "sodium": "10mg"
+              }
+            },
+            {
+              "name": "Kape Amerikano Boss (22 oz)",
+              "nutrition": {
+                "calories": "15 kcal",
+                "fat": "0g",
+                "carbs": "3g",
+                "sugar": "0g",
+                "protein": "1g",
+                "sodium": "15mg"
+              }
+            },
+            {
+              "name": "Signature Iced Coffees Bata (18 oz)",
+              "nutrition": {
+                "calories": "200 kcal",
+                "fat": "6g",
+                "carbs": "30g",
+                "sugar": "28g",
+                "protein": "7g",
+                "sodium": "120mg"
+              }
+            },
+            {
+              "name": "Signature Iced Coffees Boss (22 oz)",
+              "nutrition": {
+                "calories": "260 kcal",
+                "fat": "8g",
+                "carbs": "40g",
+                "sugar": "36g",
+                "protein": "9g",
+                "sodium": "160mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Frappe (Blended Coffee Based)",
+          "items": [
+            {
+              "name": "Bata (18 oz)",
+              "nutrition": {
+                "calories": "380 kcal",
+                "fat": "16g",
+                "carbs": "55g",
+                "sugar": "45g",
+                "protein": "6g",
+                "sodium": "220mg"
+              }
+            },
+            {
+              "name": "Boss (22 oz)",
+              "nutrition": {
+                "calories": "480 kcal",
+                "fat": "20g",
+                "carbs": "70g",
+                "sugar": "58g",
+                "protein": "8g",
+                "sodium": "280mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Cheesecake Series (Blended Milk Based)",
+          "items": [
+            {
+              "name": "Bata (18 oz)",
+              "nutrition": {
+                "calories": "450 kcal",
+                "fat": "22g",
+                "carbs": "58g",
+                "sugar": "48g",
+                "protein": "8g",
+                "sodium": "300mg"
+              }
+            },
+            {
+              "name": "Boss (22 oz)",
+              "nutrition": {
+                "calories": "560 kcal",
+                "fat": "28g",
+                "carbs": "72g",
+                "sugar": "60g",
+                "protein": "10g",
+                "sodium": "380mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Iced Latte / Non-Coffee",
+          "items": [
+            {
+              "name": "Bata (18 oz)",
+              "nutrition": {
+                "calories": "220 kcal",
+                "fat": "6g",
+                "carbs": "35g",
+                "sugar": "32g",
+                "protein": "7g",
+                "sodium": "110mg"
+              }
+            },
+            {
+              "name": "Boss (22 oz)",
+              "nutrition": {
+                "calories": "290 kcal",
+                "fat": "8g",
+                "carbs": "46g",
+                "sugar": "42g",
+                "protein": "9g",
+                "sodium": "140mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Sparkling Fruit Drink",
+          "items": [
+            {
+              "name": "Bata (18 oz)",
+              "nutrition": {
+                "calories": "160 kcal",
+                "fat": "0g",
+                "carbs": "40g",
+                "sugar": "38g",
+                "protein": "0g",
+                "sodium": "40mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Lemon Series",
+          "items": [
+            {
+              "name": "Boss (22 oz)",
+              "nutrition": {
+                "calories": "200 kcal",
+                "fat": "0g",
+                "carbs": "52g",
+                "sugar": "48g",
+                "protein": "0g",
+                "sodium": "50mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Add-ons",
+          "items": [
+            {
+              "name": "Extra Shot",
+              "nutrition": {
+                "calories": "5 kcal",
+                "fat": "0g",
+                "carbs": "1g",
+                "sugar": "0g",
+                "protein": "0g",
+                "sodium": "5mg"
+              }
+            },
+            {
+              "name": "Extra Milk",
+              "nutrition": {
+                "calories": "40 kcal",
+                "fat": "2g",
+                "carbs": "3g",
+                "sugar": "3g",
+                "protein": "2g",
+                "sodium": "30mg"
+              }
+            },
+            {
+              "name": "Extra Syrup",
+              "nutrition": {
+                "calories": "60 kcal",
+                "fat": "0g",
+                "carbs": "15g",
+                "sugar": "14g",
+                "protein": "0g",
+                "sodium": "10mg"
+              }
+            },
+            {
+              "name": "Extra Whip",
+              "nutrition": {
+                "calories": "80 kcal",
+                "fat": "8g",
+                "carbs": "2g",
+                "sugar": "1g",
+                "protein": "1g",
+                "sodium": "15mg"
+              }
+            },
+            {
+              "name": "Salted Cream Cheese",
+              "nutrition": {
+                "calories": "110 kcal",
+                "fat": "10g",
+                "carbs": "4g",
+                "sugar": "3g",
+                "protein": "2g",
+                "sodium": "180mg"
+              }
+            },
+            {
+              "name": "Coffee Jellies / Nata",
+              "nutrition": {
+                "calories": "50 kcal",
+                "fat": "0g",
+                "carbs": "12g",
+                "sugar": "10g",
+                "protein": "0g",
+                "sodium": "15mg"
+              }
+            },
+            {
+              "name": "Choco Kisses / Oreos",
+              "nutrition": {
+                "calories": "70 kcal",
+                "fat": "3g",
+                "carbs": "10g",
+                "sugar": "8g",
+                "protein": "1g",
+                "sodium": "40mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Special Pasta",
+          "items": [
+            {
+              "name": "Tomato-Based",
+              "nutrition": {
+                "calories": "350 kcal",
+                "fat": "12g",
+                "carbs": "45g",
+                "sugar": "6g",
+                "protein": "14g",
+                "sodium": "680mg"
+              }
+            },
+            {
+              "name": "Cream-Based",
+              "nutrition": {
+                "calories": "480 kcal",
+                "fat": "24g",
+                "carbs": "48g",
+                "sugar": "4g",
+                "protein": "16g",
+                "sodium": "750mg"
+              }
+            },
+            {
+              "name": "Oil-Based",
+              "nutrition": {
+                "calories": "420 kcal",
+                "fat": "22g",
+                "carbs": "42g",
+                "sugar": "2g",
+                "protein": "12g",
+                "sodium": "550mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Salad",
+          "items": [
+            {
+              "name": "Caesar Salad / Vegetable Salad",
+              "nutrition": {
+                "calories": "280 kcal",
+                "fat": "22g",
+                "carbs": "12g",
+                "sugar": "3g",
+                "protein": "8g",
+                "sodium": "450mg"
+              }
+            },
+            {
+              "name": "Potato Salad",
+              "nutrition": {
+                "calories": "350 kcal",
+                "fat": "24g",
+                "carbs": "30g",
+                "sugar": "4g",
+                "protein": "5g",
+                "sodium": "500mg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Munchies Take Out Eating Place",
+      "categories": [
+        {
+          "category_name": "Budget Rice Meals",
+          "items": [
+            {
+              "name": "Corned Beef with Rice",
+              "nutrition": {
+                "calories": "450 kcal",
+                "fat": "16g",
+                "carbs": "48g",
+                "sugar": "2g",
+                "protein": "19g",
+                "sodium": "850mg"
+              }
+            },
+            {
+              "name": "Chicken Pastil with Rice",
+              "nutrition": {
+                "calories": "420 kcal",
+                "fat": "14g",
+                "carbs": "47g",
+                "sugar": "2g",
+                "protein": "22g",
+                "sodium": "750mg"
+              }
+            },
+            {
+              "name": "Tofu with Rice",
+              "nutrition": {
+                "calories": "400 kcal",
+                "fat": "15g",
+                "carbs": "52g",
+                "sugar": "4g",
+                "protein": "14g",
+                "sodium": "600mg"
+              }
+            },
+            {
+              "name": "Chicken Adobo with Rice",
+              "nutrition": {
+                "calories": "480 kcal",
+                "fat": "18g",
+                "carbs": "50g",
+                "sugar": "3g",
+                "protein": "26g",
+                "sodium": "950mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Beverages",
+          "items": [
+            {
+              "name": "Iced Tea / Pineapple / Lemonade / Cucumber Juice",
+              "nutrition": {
+                "calories": "160 kcal",
+                "fat": "0g",
+                "carbs": "40g",
+                "sugar": "38g",
+                "protein": "0g",
+                "sodium": "30mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Add-ons",
+          "items": [
+            {
+              "name": "Siomai (Per Piece)",
+              "nutrition": {
+                "calories": "45 kcal",
+                "fat": "2.5g",
+                "carbs": "3g",
+                "sugar": "0.5g",
+                "protein": "2.5g",
+                "sodium": "125mg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Fed Store Katabi ng Boss Kape (Analyn Caraig)",
+      "categories": [
+        {
+          "category_name": "Hotdog and Burgers",
+          "items": [
+            {
+              "name": "Hotdog with Cheese",
+              "nutrition": {
+                "calories": "~440 kcal",
+                "fat": "38 g",
+                "carbs": "2 g",
+                "sugar": "0 g",
+                "protein": "16 g",
+                "sodium": "330 mg"
+              }
+            },
+            {
+              "name": "Cheese Burger",
+              "nutrition": {
+                "calories": "~295 kcal",
+                "fat": "14 g",
+                "carbs": "26 g",
+                "sugar": "0 g",
+                "protein": "16 g",
+                "sodium": "616 mg"
+              }
+            },
+            {
+              "name": "Classic Egg",
+              "nutrition": {
+                "calories": "~150 kcal",
+                "fat": "2 g",
+                "carbs": "27 g",
+                "sugar": "0 g",
+                "protein": "5 g",
+                "sodium": "340 mg"
+              }
+            },
+            {
+              "name": "Regular Burger",
+              "nutrition": {
+                "calories": "~240 kcal",
+                "fat": "17 g",
+                "carbs": "26 g",
+                "sugar": "0 g",
+                "protein": "21 g",
+                "sodium": "75 mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Rice Meals and Snacks",
+          "items": [
+            {
+              "name": "Shanghai Rice",
+              "nutrition": {
+                "calories": "~330 kcal",
+                "fat": "9 g",
+                "carbs": "550 g",
+                "sugar": "0 g",
+                "protein": "110 g",
+                "sodium": "560 mg"
+              }
+            },
+            {
+              "name": "Siomai Rice",
+              "nutrition": {
+                "calories": "~338 kcal",
+                "fat": "14 g",
+                "carbs": "39 g",
+                "sugar": "0 g",
+                "protein": "14 g",
+                "sodium": "898 mg"
+              }
+            },
+            {
+              "name": "Siomai (3 pieces)",
+              "nutrition": {
+                "calories": "~210 kcal",
+                "fat": "13 g",
+                "carbs": "12 g",
+                "sugar": "0 g",
+                "protein": "11 g",
+                "sodium": "560 mg"
+              }
+            },
+            {
+              "name": "Cheese Sticks (5 pieces)",
+              "nutrition": {
+                "calories": "~400 kcal",
+                "fat": "35 g",
+                "carbs": "0 g",
+                "sugar": "0 g",
+                "protein": "25 g",
+                "sodium": "625 mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "French Fries (BBQ, Cheese, Sour Cream)",
+          "items": [
+            {
+              "name": "Small",
+              "nutrition": {
+                "calories": "~265 kcal",
+                "fat": "12.5 g",
+                "carbs": "35 g",
+                "sugar": "0 g",
+                "protein": "3 g",
+                "sodium": "179 mg"
+              }
+            },
+            {
+              "name": "Medium",
+              "nutrition": {
+                "calories": "~418 kcal",
+                "fat": "19.7 g",
+                "carbs": "56 g",
+                "sugar": "0 g",
+                "protein": "5 g",
+                "sodium": "281 mg"
+              }
+            },
+            {
+              "name": "Large",
+              "nutrition": {
+                "calories": "~527 kcal",
+                "fat": "24.9 g",
+                "carbs": "70 g",
+                "sugar": "0 g",
+                "protein": "6 g",
+                "sodium": "355 mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Beverages",
+          "items": [
+            {
+              "name": "Gulaman",
+              "nutrition": {
+                "calories": "~92 kcal",
+                "fat": "0 g",
+                "carbs": "23 g",
+                "sugar": "0 g",
+                "protein": "0 g",
+                "sodium": "108 mg"
+              }
+            },
+            {
+              "name": "Blue Lemonade",
+              "nutrition": {
+                "calories": "~200 kcal",
+                "fat": "0 g",
+                "carbs": "51 g",
+                "sugar": "49 g",
+                "protein": "30 g",
+                "sodium": "0 mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Extras",
+          "items": [
+            {
+              "name": "Chicken Poppers",
+              "nutrition": {
+                "calories": "~52 kcal",
+                "fat": "3.2 g",
+                "carbs": "3 g",
+                "sugar": "0 g",
+                "protein": "3 g",
+                "sodium": "96 mg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Fed Store Katabi ng Potato Corner",
+      "categories": [
+        {
+          "category_name": "Beverages",
+          "items": [
+            {
+              "name": "Lemon (Medium)"
+            },
+            {
+              "name": "Red Tea (Medium)"
+            },
+            {
+              "name": "Four Season (Medium)"
+            }
+          ]
+        },
+        {
+          "category_name": "Fries (Cheese, BBQ, Sour Cream)",
+          "items": [
+            {
+              "name": "Small",
+              "nutrition": {
+                "calories": "~265 kcal",
+                "fat": "12.5 g",
+                "carbs": "35 g",
+                "sugar": "0 g",
+                "protein": "3 g",
+                "sodium": "179 mg"
+              }
+            },
+            {
+              "name": "Medium",
+              "nutrition": {
+                "calories": "~418 kcal",
+                "fat": "19.7 g",
+                "carbs": "56 g",
+                "sugar": "0 g",
+                "protein": "5 g",
+                "sodium": "281 mg"
+              }
+            },
+            {
+              "name": "Large",
+              "nutrition": {
+                "calories": "~527 kcal",
+                "fat": "24.9 g",
+                "carbs": "70 g",
+                "sugar": "0 g",
+                "protein": "6 g",
+                "sodium": "355 mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Streetfoods",
+          "items": [
+            {
+              "name": "Fishball (16 pieces)",
+              "nutrition": {
+                "calories": "~144 kcal",
+                "fat": "0 g",
+                "carbs": "10 g",
+                "sugar": "3 g",
+                "protein": "22 g",
+                "sodium": "32 mg"
+              }
+            },
+            {
+              "name": "Kikiam (8 pieces)",
+              "nutrition": {
+                "calories": "~149 kcal",
+                "fat": "8.6 g",
+                "carbs": "15 g",
+                "sugar": "0 g",
+                "protein": "3 g",
+                "sodium": "0 mg"
+              }
+            },
+            {
+              "name": "Squid Ball (4 pieces)",
+              "nutrition": {
+                "calories": "~160 kcal",
+                "fat": "8 g",
+                "carbs": "11 g",
+                "sugar": "1 g",
+                "protein": "11 g",
+                "sodium": "520 mg"
+              }
+            },
+            {
+              "name": "Cheesestick",
+              "nutrition": {
+                "calories": "~350 kcal",
+                "fat": "20 g",
+                "carbs": "5 g",
+                "sugar": "0 g",
+                "protein": "40 g",
+                "sodium": "900 mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Shake",
+          "items": [
+            {
+              "name": "Mango Shake",
+              "nutrition": {
+                "calories": "~210 kcal",
+                "fat": "6.3 g",
+                "carbs": "13 g",
+                "sugar": "4 g",
+                "protein": "27 g",
+                "sodium": "56 mg"
+              }
+            },
+            {
+              "name": "Banana Shake",
+              "nutrition": {
+                "calories": "~170 kcal",
+                "fat": "4.5 g",
+                "carbs": "7 g",
+                "sugar": "6 g",
+                "protein": "26 g",
+                "sodium": "280 mg"
+              }
+            },
+            {
+              "name": "Combined Mango-Banana Shake",
+              "nutrition": {
+                "calories": "~286 kcal",
+                "fat": "5.9 g",
+                "carbs": "56 g",
+                "sugar": "46 g",
+                "protein": "7 g",
+                "sodium": "70 mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Others",
+          "items": [
+            {
+              "name": "Chicharon"
+            },
+            {
+              "name": "Liza's Biscocho"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Noodle House",
+      "categories": [
+        {
+          "category_name": "Fried Noodles",
+          "items": [
+            {
+              "name": "Fried Noodles",
+              "nutrition": {
+                "calories": "~128 kcal",
+                "fat": "6.6 g",
+                "carbs": "15 g",
+                "sugar": "1 g",
+                "protein": "2 g",
+                "sodium": "238 mg"
+              }
+            },
+            {
+              "name": "Fried Noodles with Two Pieces Pork Siomai",
+              "nutrition": {
+                "calories": "~601 kcal",
+                "fat": "13 g",
+                "carbs": "81 g",
+                "sugar": "76 g",
+                "protein": "38 g",
+                "sodium": "505 mg"
+              }
+            },
+            {
+              "name": "Fried Noodles with Two Pieces Beef Siomai",
+              "nutrition": {
+                "calories": "~324 kcal",
+                "fat": "9.3 g",
+                "carbs": "35 g",
+                "sugar": "5 g",
+                "protein": "29 g",
+                "sodium": "700 mg"
+              }
+            },
+            {
+              "name": "Fried Noodles with Beef Teriyaki",
+              "nutrition": {
+                "calories": "~394 kcal",
+                "fat": "6.7 g",
+                "carbs": "59 g",
+                "sugar": "14 g",
+                "protein": "21 g",
+                "sodium": "1,520 mg"
+              }
+            },
+            {
+              "name": "Fried Noodles with Two Pieces Wanton Siomai",
+              "nutrition": {
+                "calories": "440 kcal",
+                "fat": "21g",
+                "carbs": "54g",
+                "sugar": "3.5g",
+                "protein": "14g",
+                "sodium": "1,000mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Add-ons",
+          "items": [
+            {
+              "name": "With Egg",
+              "nutrition": {
+                "calories": "70 kcal",
+                "fat": "5g",
+                "carbs": "0g",
+                "sugar": "0g",
+                "protein": "6g",
+                "sodium": "70mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Beverages",
+          "items": [
+            {
+              "name": "Black Gulaman",
+              "nutrition": {
+                "calories": "90 kcal",
+                "fat": "0g",
+                "carbs": "0g",
+                "sugar": "16g",
+                "protein": "0g",
+                "sodium": "60mg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Nono's Food Stall",
+      "categories": [
+        {
+          "category_name": "Rice Meals with Egg",
+          "items": [
+            {
+              "name": "Bacon with Cheese Sauce",
+              "nutrition": {
+                "calories": "470 kcal",
+                "fat": "22g",
+                "carbs": "50g",
+                "sugar": "2g",
+                "protein": "18g",
+                "sodium": "680mg"
+              }
+            },
+            {
+              "name": "Hungarian Sausage with Cheese Sauce",
+              "nutrition": {
+                "calories": "660 kcal",
+                "fat": "39g",
+                "carbs": "54g",
+                "sugar": "3g",
+                "protein": "24g",
+                "sodium": "1180mg"
+              }
+            },
+            {
+              "name": "Spam (2 pieces)",
+              "nutrition": {
+                "calories": "640 kcal",
+                "fat": "40g",
+                "carbs": "50g",
+                "sugar": "2g",
+                "protein": "24g",
+                "sodium": "1580mg"
+              }
+            },
+            {
+              "name": "TJ Hotdog: Jumbo with Cheese Sauce",
+              "nutrition": {
+                "calories": "520 kcal",
+                "fat": "26g",
+                "carbs": "53g",
+                "sugar": "3g",
+                "protein": "18g",
+                "sodium": "780mg"
+              }
+            },
+            {
+              "name": "Nuggets (Plain)",
+              "nutrition": {
+                "calories": "540 kcal",
+                "fat": "24g",
+                "carbs": "61g",
+                "sugar": "0g",
+                "protein": "22g",
+                "sodium": "530mg"
+              }
+            },
+            {
+              "name": "Flavored Nuggets (Cheesy / BBQ / Sour Cream)",
+              "nutrition": {
+                "calories": "560 kcal",
+                "fat": "24g",
+                "carbs": "65g",
+                "sugar": "2g",
+                "protein": "22g",
+                "sodium": "730mg"
+              }
+            },
+            {
+              "name": "Tocino",
+              "nutrition": {
+                "calories": "570 kcal",
+                "fat": "22g",
+                "carbs": "70g",
+                "sugar": "20g",
+                "protein": "24g",
+                "sodium": "580mg"
+              }
+            },
+            {
+              "name": "Single Burger Steak",
+              "nutrition": {
+                "calories": "490 kcal",
+                "fat": "22g",
+                "carbs": "54g",
+                "sugar": "1g",
+                "protein": "20g",
+                "sodium": "580mg"
+              }
+            },
+            {
+              "name": "Double Burger Steak",
+              "nutrition": {
+                "calories": "670 kcal",
+                "fat": "36g",
+                "carbs": "58g",
+                "sugar": "2g",
+                "protein": "28g",
+                "sodium": "1030mg"
+              }
+            },
+            {
+              "name": "Tapa",
+              "nutrition": {
+                "calories": "540 kcal",
+                "fat": "20g",
+                "carbs": "56g",
+                "sugar": "6g",
+                "protein": "34g",
+                "sodium": "730mg"
+              }
+            },
+            {
+              "name": "Longganisa",
+              "nutrition": {
+                "calories": "610 kcal",
+                "fat": "32g",
+                "carbs": "62g",
+                "sugar": "14g",
+                "protein": "22g",
+                "sodium": "680mg"
+              }
+            },
+            {
+              "name": "Jumbo Chicken Hotdog",
+              "nutrition": {
+                "calories": "410 kcal",
+                "fat": "17g",
+                "carbs": "50g",
+                "sugar": "2g",
+                "protein": "17g",
+                "sodium": "430mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Rice Meals (No Egg)",
+          "items": [
+            {
+              "name": "Pork Siomai (4 pieces)",
+              "nutrition": {
+                "calories": "380 kcal",
+                "fat": "11g",
+                "carbs": "57g",
+                "sugar": "1g",
+                "protein": "14g",
+                "sodium": "510mg"
+              }
+            },
+            {
+              "name": "Chicken Dumpling (3 pieces)",
+              "nutrition": {
+                "calories": "320 kcal",
+                "fat": "6g",
+                "carbs": "55g",
+                "sugar": "1g",
+                "protein": "12g",
+                "sodium": "360mg"
+              }
+            },
+            {
+              "name": "Japanese Siomai (4 pieces)",
+              "nutrition": {
+                "calories": "420 kcal",
+                "fat": "13g",
+                "carbs": "59g",
+                "sugar": "2g",
+                "protein": "16g",
+                "sodium": "610mg"
+              }
+            },
+            {
+              "name": "Tofu Sisig",
+              "nutrition": {
+                "calories": "550 kcal",
+                "fat": "29g",
+                "carbs": "57g",
+                "sugar": "4g",
+                "protein": "18g",
+                "sodium": "410mg"
+              }
+            },
+            {
+              "name": "Tonkatsu",
+              "nutrition": {
+                "calories": "600 kcal",
+                "fat": "23g",
+                "carbs": "65g",
+                "sugar": "2g",
+                "protein": "29g",
+                "sodium": "610mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Others (A la Carte / No Rice)",
+          "items": [
+            {
+              "name": "Chao Fan (Plain)",
+              "nutrition": {
+                "calories": "350 kcal",
+                "fat": "12g",
+                "carbs": "52g",
+                "sugar": "1g",
+                "protein": "8g",
+                "sodium": "650mg"
+              }
+            },
+            {
+              "name": "Siomai (4 pieces)",
+              "nutrition": {
+                "calories": "180 kcal",
+                "fat": "10g",
+                "carbs": "12g",
+                "sugar": "1g",
+                "protein": "10g",
+                "sodium": "500mg"
+              }
+            },
+            {
+              "name": "Sharksfin (4 pieces)",
+              "nutrition": {
+                "calories": "200 kcal",
+                "fat": "10g",
+                "carbs": "14g",
+                "sugar": "2g",
+                "protein": "12g",
+                "sodium": "550mg"
+              }
+            },
+            {
+              "name": "Japanese Siomai (4 pieces)",
+              "nutrition": {
+                "calories": "220 kcal",
+                "fat": "12g",
+                "carbs": "14g",
+                "sugar": "2g",
+                "protein": "12g",
+                "sodium": "600mg"
+              }
+            },
+            {
+              "name": "Hotdog on Stick",
+              "nutrition": {
+                "calories": "140 kcal",
+                "fat": "12g",
+                "carbs": "3g",
+                "sugar": "1g",
+                "protein": "6g",
+                "sodium": "400mg"
+              }
+            },
+            {
+              "name": "Sausage on Stick",
+              "nutrition": {
+                "calories": "280 kcal",
+                "fat": "24g",
+                "carbs": "4g",
+                "sugar": "1g",
+                "protein": "12g",
+                "sodium": "800mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Extras",
+          "items": [
+            {
+              "name": "One Cup of Rice",
+              "nutrition": {
+                "calories": "200 kcal",
+                "fat": "0.5g",
+                "carbs": "45g",
+                "sugar": "0g",
+                "protein": "4g",
+                "sodium": "10mg"
+              }
+            },
+            {
+              "name": "Egg",
+              "nutrition": {
+                "calories": "90 kcal",
+                "fat": "7g",
+                "carbs": "1g",
+                "sugar": "0g",
+                "protein": "6g",
+                "sodium": "70mg"
+              }
+            },
+            {
+              "name": "Cheese Sauce",
+              "nutrition": {
+                "calories": "90 kcal",
+                "fat": "7g",
+                "carbs": "4g",
+                "sugar": "2g",
+                "protein": "2g",
+                "sodium": "300mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "TJ Hotdog Menu",
+          "items": [
+            {
+              "name": "TJ Jumbo on Stick",
+              "nutrition": {
+                "calories": "140 kcal",
+                "fat": "12g",
+                "carbs": "3g",
+                "sugar": "1g",
+                "protein": "6g",
+                "sodium": "400mg"
+              }
+            },
+            {
+              "name": "TJ Kingsize on Stick",
+              "nutrition": {
+                "calories": "220 kcal",
+                "fat": "19g",
+                "carbs": "5g",
+                "sugar": "2g",
+                "protein": "9g",
+                "sodium": "650mg"
+              }
+            },
+            {
+              "name": "TJ Giant on Stick",
+              "nutrition": {
+                "calories": "330 kcal",
+                "fat": "28g",
+                "carbs": "7g",
+                "sugar": "2g",
+                "protein": "14g",
+                "sodium": "950mg"
+              }
+            },
+            {
+              "name": "TJ Jumbo Sandwich",
+              "nutrition": {
+                "calories": "260 kcal",
+                "fat": "14g",
+                "carbs": "25g",
+                "sugar": "4g",
+                "protein": "10g",
+                "sodium": "600mg"
+              }
+            },
+            {
+              "name": "TJ Kingsize Sandwich",
+              "nutrition": {
+                "calories": "340 kcal",
+                "fat": "21g",
+                "carbs": "27g",
+                "sugar": "5g",
+                "protein": "13g",
+                "sodium": "850mg"
+              }
+            },
+            {
+              "name": "TJ Giant Sandwich",
+              "nutrition": {
+                "calories": "450 kcal",
+                "fat": "30g",
+                "carbs": "29g",
+                "sugar": "5g",
+                "protein": "18g",
+                "sodium": "1150mg"
+              }
+            },
+            {
+              "name": "Add-On: Cheese",
+              "nutrition": {
+                "calories": "+50 kcal",
+                "fat": "+4g",
+                "carbs": "+1g",
+                "sugar": "0g",
+                "protein": "+3g",
+                "sodium": "+200mg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Leroy's Food Stall",
+      "categories": [
+        {
+          "category_name": "Iced Coffee",
+          "items": [
+            {
+              "name": "Iced Americano",
+              "nutrition": {
+                "calories": "10 kcal",
+                "fat": "0g",
+                "carbs": "2g",
+                "sugar": "0g",
+                "protein": "1g",
+                "sodium": "10mg"
+              }
+            },
+            {
+              "name": "Biscoff Latte",
+              "nutrition": {
+                "calories": "350 kcal",
+                "fat": "12g",
+                "carbs": "50g",
+                "sugar": "35g",
+                "protein": "8g",
+                "sodium": "150mg"
+              }
+            },
+            {
+              "name": "Caramel Macchiato",
+              "nutrition": {
+                "calories": "250 kcal",
+                "fat": "7g",
+                "carbs": "35g",
+                "sugar": "25g",
+                "protein": "8g",
+                "sodium": "120mg"
+              }
+            },
+            {
+              "name": "White Chocolate Mocha",
+              "nutrition": {
+                "calories": "300 kcal",
+                "fat": "11g",
+                "carbs": "40g",
+                "sugar": "35g",
+                "protein": "9g",
+                "sodium": "150mg"
+              }
+            },
+            {
+              "name": "French Vanilla",
+              "nutrition": {
+                "calories": "220 kcal",
+                "fat": "6g",
+                "carbs": "32g",
+                "sugar": "28g",
+                "protein": "8g",
+                "sodium": "100mg"
+              }
+            },
+            {
+              "name": "Salted Caramel Latte",
+              "nutrition": {
+                "calories": "240 kcal",
+                "fat": "7g",
+                "carbs": "34g",
+                "sugar": "30g",
+                "protein": "8g",
+                "sodium": "250mg"
+              }
+            },
+            {
+              "name": "Spanish Latte",
+              "nutrition": {
+                "calories": "280 kcal",
+                "fat": "8g",
+                "carbs": "42g",
+                "sugar": "38g",
+                "protein": "9g",
+                "sodium": "130mg"
+              }
+            },
+            {
+              "name": "Dirty Matcha",
+              "nutrition": {
+                "calories": "200 kcal",
+                "fat": "6g",
+                "carbs": "28g",
+                "sugar": "24g",
+                "protein": "9g",
+                "sodium": "110mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Add-ons",
+          "items": [
+            {
+              "name": "Sea Salt Cream",
+              "nutrition": {
+                "calories": "80 kcal",
+                "fat": "8g",
+                "carbs": "2g",
+                "sugar": "1g",
+                "protein": "1g",
+                "sodium": "150mg"
+              }
+            },
+            {
+              "name": "Coffee Shot",
+              "nutrition": {
+                "calories": "5 kcal",
+                "fat": "0g",
+                "carbs": "1g",
+                "sugar": "0g",
+                "protein": "0g",
+                "sodium": "5mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Refreshments (Fruity Juice with Fruit Jelly)",
+          "items": [
+            {
+              "name": "All Fruity Juice Flavors (Lychee, Peach, Kiwi, Green Apple, Passion Fruit, Honeydew, Lemonade)",
+              "nutrition": {
+                "calories": "180 kcal",
+                "fat": "0g",
+                "carbs": "45g",
+                "sugar": "40g",
+                "protein": "0g",
+                "sodium": "30mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Refreshments (Fruity Soda with Fruit Jelly)",
+          "items": [
+            {
+              "name": "All Fruity Soda Flavors (Lychee, Peach, Kiwi, Green Apple, Passion Fruit, Honeydew, Lemonade)",
+              "nutrition": {
+                "calories": "200 kcal",
+                "fat": "0g",
+                "carbs": "50g",
+                "sugar": "48g",
+                "protein": "0g",
+                "sodium": "45mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Non-Coffee (Milk-based)",
+          "items": [
+            {
+              "name": "Matcha Latte",
+              "nutrition": {
+                "calories": "220 kcal",
+                "fat": "6g",
+                "carbs": "32g",
+                "sugar": "28g",
+                "protein": "9g",
+                "sodium": "120mg"
+              }
+            },
+            {
+              "name": "Milky Strawberry / Milky Blueberry",
+              "nutrition": {
+                "calories": "240 kcal",
+                "fat": "6g",
+                "carbs": "38g",
+                "sugar": "35g",
+                "protein": "8g",
+                "sodium": "110mg"
+              }
+            },
+            {
+              "name": "Milo Dinosaur",
+              "nutrition": {
+                "calories": "320 kcal",
+                "fat": "9g",
+                "carbs": "50g",
+                "sugar": "40g",
+                "protein": "10g",
+                "sodium": "160mg"
+              }
+            },
+            {
+              "name": "Matcha Berry",
+              "nutrition": {
+                "calories": "260 kcal",
+                "fat": "6g",
+                "carbs": "42g",
+                "sugar": "38g",
+                "protein": "9g",
+                "sodium": "120mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Float Series",
+          "items": [
+            {
+              "name": "Upgrade to Float (Add-on)",
+              "nutrition": {
+                "calories": "+120 kcal",
+                "fat": "+6g",
+                "carbs": "+14g",
+                "sugar": "+12g",
+                "protein": "+2g",
+                "sodium": "+40mg"
+              }
+            },
+            {
+              "name": "Coffee Float",
+              "nutrition": {
+                "calories": "200 kcal",
+                "fat": "8g",
+                "carbs": "25g",
+                "sugar": "20g",
+                "protein": "5g",
+                "sodium": "80mg"
+              }
+            },
+            {
+              "name": "Soda Float",
+              "nutrition": {
+                "calories": "260 kcal",
+                "fat": "6g",
+                "carbs": "52g",
+                "sugar": "48g",
+                "protein": "2g",
+                "sodium": "60mg"
+              }
+            },
+            {
+              "name": "Chuckie Float",
+              "nutrition": {
+                "calories": "300 kcal",
+                "fat": "9g",
+                "carbs": "45g",
+                "sugar": "40g",
+                "protein": "8g",
+                "sodium": "180mg"
+              }
+            },
+            {
+              "name": "Dutch Mill Float",
+              "nutrition": {
+                "calories": "260 kcal",
+                "fat": "6g",
+                "carbs": "45g",
+                "sugar": "40g",
+                "protein": "6g",
+                "sodium": "110mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Flavored Fries",
+          "items": [
+            {
+              "name": "Medium",
+              "nutrition": {
+                "calories": "310 kcal",
+                "fat": "14g",
+                "carbs": "42g",
+                "sugar": "1g",
+                "protein": "4g",
+                "sodium": "550mg"
+              }
+            },
+            {
+              "name": "Large",
+              "nutrition": {
+                "calories": "460 kcal",
+                "fat": "21g",
+                "carbs": "63g",
+                "sugar": "2g",
+                "protein": "6g",
+                "sodium": "820mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Friescream",
+          "items": [
+            {
+              "name": "Medium",
+              "nutrition": {
+                "calories": "450 kcal",
+                "fat": "21g",
+                "carbs": "58g",
+                "sugar": "15g",
+                "protein": "7g",
+                "sodium": "610mg"
+              }
+            },
+            {
+              "name": "Large",
+              "nutrition": {
+                "calories": "600 kcal",
+                "fat": "28g",
+                "carbs": "79g",
+                "sugar": "16g",
+                "protein": "9g",
+                "sodium": "880mg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Bibimyummy by Wok-n-Run",
+      "categories": [
+        {
+          "category_name": "K-Rice Meal",
+          "items": [
+            {
+              "name": "Kim Chi Egg Bokkeumbap"
+            },
+            {
+              "name": "Samgyup on the Go (Pork/Beef)"
+            },
+            {
+              "name": "Meat Lover Bibimbap (Pork/Beef)"
+            },
+            {
+              "name": "Chicken Donkaseu"
+            }
+          ]
+        },
+        {
+          "category_name": "K-Drinks",
+          "items": [
+            {
+              "name": "Busan Blueberry"
+            },
+            {
+              "name": "Jeju Green Apple"
+            },
+            {
+              "name": "Seoul Strawberry"
+            }
+          ]
+        },
+        {
+          "category_name": "K-Street Foods / Korean Balls",
+          "items": [
+            {
+              "name": "Mandu"
+            },
+            {
+              "name": "Lobster"
+            },
+            {
+              "name": "Odeng"
+            },
+            {
+              "name": "Scallop"
+            },
+            {
+              "name": "Tteokbokki"
+            },
+            {
+              "name": "Crab Stick"
+            },
+            {
+              "name": "Shrimp"
+            },
+            {
+              "name": "Fish"
+            },
+            {
+              "name": "Pork Samgy"
+            },
+            {
+              "name": "Beef Samgy"
+            },
+            {
+              "name": "Tofu"
+            },
+            {
+              "name": "Squid"
+            },
+            {
+              "name": "Cheese"
+            },
+            {
+              "name": "Sajo Sausage"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Mommy Ali Snack Kiosk",
+      "categories": [
+        {
+          "category_name": "Sandwiches and Burgers",
+          "items": [
+            {
+              "name": "Burger Sandwich"
+            },
+            {
+              "name": "Ham Sandwich"
+            },
+            {
+              "name": "Bacon Sandwich"
+            },
+            {
+              "name": "Hotdog Sandwich (Small/Medium)"
+            },
+            {
+              "name": "Burger with Cheese"
+            },
+            {
+              "name": "Ham with Cheese"
+            },
+            {
+              "name": "Bacon with Cheese"
+            },
+            {
+              "name": "Halflong"
+            },
+            {
+              "name": "Burger with Egg"
+            },
+            {
+              "name": "Ham with Egg"
+            },
+            {
+              "name": "Bacon with Egg"
+            },
+            {
+              "name": "Burger with Cheese and Coleslaw"
+            },
+            {
+              "name": "Ham with Cheese and Coleslaw"
+            },
+            {
+              "name": "Bacon with Cheese and Coleslaw"
+            },
+            {
+              "name": "Footlong (With Cheese/Coleslaw)"
+            }
+          ]
+        },
+        {
+          "category_name": "Chowpan",
+          "items": [
+            {
+              "name": "Chowpan with 3 Pieces Chicken Fillet"
+            },
+            {
+              "name": "Chowpan with 3 Pieces Shanghai"
+            },
+            {
+              "name": "Chowpan with 2 Pieces Longgadog"
+            },
+            {
+              "name": "Chowpan with 2 Pieces Luncheon Meat"
+            },
+            {
+              "name": "Chowpan with 4 Pieces Pork Siomai"
+            },
+            {
+              "name": "Chowpan with 3 Pieces Japanese Siomai"
+            },
+            {
+              "name": "Chowpan with 1 Piece Chicken Fillet and 2 Pieces Shanghai"
+            },
+            {
+              "name": "Chowpan with 1 Piece Longgadog and 1 Piece Fried Egg"
+            },
+            {
+              "name": "Chowpan with 2 Pieces Shanghai and 1 Piece Pork Siomai"
+            },
+            {
+              "name": "Chowpan with 1 Piece Hotdog (Tender Juicy)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Neng's Food Stall",
+      "categories": [
+        {
+          "category_name": "Menus",
+          "items": [
+            {
+              "name": "1 Rice"
+            },
+            {
+              "name": "1 Ulam"
+            },
+            {
+              "name": "1 Veggie"
+            },
+            {
+              "name": "1 Veggie with 1 Rice"
+            },
+            {
+              "name": "1 Ulam with 1 Rice"
+            },
+            {
+              "name": "1 Ulam with 1 Veggie and 1 Rice"
+            },
+            {
+              "name": "2 Ulam with 1 Rice"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Sonny & Mila Cuisine",
+      "categories": [
+        {
+          "category_name": "Menus",
+          "items": [
+            {
+              "name": "1 Veggie"
+            },
+            {
+              "name": "1 Ulam with 1 Rice"
+            },
+            {
+              "name": "1 Ulam with 1 Veggie and 1 Rice"
+            },
+            {
+              "name": "1 Veggie with 1 Rice"
+            },
+            {
+              "name": "Lugaw & Toge"
+            },
+            {
+              "name": "Spag / Panat (Palabok)"
+            },
+            {
+              "name": "Carbonara"
+            },
+            {
+              "name": "Magnolia"
+            },
+            {
+              "name": "Lugaw"
+            },
+            {
+              "name": "Lugaw & Egg"
+            },
+            {
+              "name": "Lugaw & Tokwa"
+            },
+            {
+              "name": "Goto"
+            },
+            {
+              "name": "LTB"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Campus Chicken",
+      "categories": [
+        {
+          "category_name": "Menu",
+          "items": [
+            {
+              "name": "1-Piece Chicken with Java Rice and Gravy"
+            },
+            {
+              "name": "2-Piece Chicken with Java Rice and Gravy"
+            },
+            {
+              "name": "1-Piece Chicken BBQ with Java Rice"
+            },
+            {
+              "name": "1-Piece Chicken Shiracha with Java Rice"
+            },
+            {
+              "name": "1-Piece Chicken Teriyaki with Java Rice"
+            },
+            {
+              "name": "1-Piece Chicken Garlic Butter with Java Rice"
+            },
+            {
+              "name": "1-Piece Hungarian Sausage with Java Rice"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Maiba Con Yelo",
+      "categories": [
+        {
+          "category_name": "Halo-Halo",
+          "items": [
+            {
+              "name": "Halo-Halo (Regular)",
+              "nutrition": {
+                "calories": "320 kcal",
+                "fat": "6g",
+                "carbs": "62g",
+                "sugar": "45g",
+                "protein": "6g",
+                "sodium": "150mg"
+              }
+            },
+            {
+              "name": "Halo-Halo (Big)",
+              "nutrition": {
+                "calories": "450 kcal",
+                "fat": "8g",
+                "carbs": "88g",
+                "sugar": "65g",
+                "protein": "8g",
+                "sodium": "200mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Fruit Shakes",
+          "items": [
+            {
+              "name": "Regular (All Fruit Flavors: Guyabano, Grapes, Papaya, Banana, Buko, Mango, Melon)",
+              "nutrition": {
+                "calories": "260 kcal",
+                "fat": "4g",
+                "carbs": "54g",
+                "sugar": "45g",
+                "protein": "3g",
+                "sodium": "60mg"
+              }
+            },
+            {
+              "name": "Big (All Fruit Flavors)",
+              "nutrition": {
+                "calories": "360 kcal",
+                "fat": "6g",
+                "carbs": "75g",
+                "sugar": "65g",
+                "protein": "4g",
+                "sodium": "85mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Custom Shakes",
+          "items": [
+            {
+              "name": "Shake with Any Combination",
+              "nutrition": {
+                "calories": "280 kcal",
+                "fat": "5g",
+                "carbs": "55g",
+                "sugar": "46g",
+                "protein": "4g",
+                "sodium": "80mg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Jerelle's Food and Beverage House",
+      "categories": [
+        {
+          "category_name": "Special Shake",
+          "items": [
+            {
+              "name": "Vanilla"
+            },
+            {
+              "name": "Chocolate"
+            },
+            {
+              "name": "Cappuccino"
+            },
+            {
+              "name": "Leche Flan"
+            },
+            {
+              "name": "Buko Pandan"
+            },
+            {
+              "name": "Caramel"
+            },
+            {
+              "name": "Strawberry"
+            },
+            {
+              "name": "Mango"
+            }
+          ]
+        },
+        {
+          "category_name": "Premium Shake",
+          "items": [
+            {
+              "name": "Oreo Vanilla"
+            },
+            {
+              "name": "Oreo Chocolate"
+            },
+            {
+              "name": "Strawberry Oreo"
+            },
+            {
+              "name": "Chocolate Chips"
+            },
+            {
+              "name": "Grahams"
+            },
+            {
+              "name": "Mango Grahams"
+            },
+            {
+              "name": "Java Chips"
+            },
+            {
+              "name": "Blueberry Creamcheese"
+            },
+            {
+              "name": "Strawberry Creamcheese"
+            },
+            {
+              "name": "Mango Grahams Creamcheese"
+            }
+          ]
+        },
+        {
+          "category_name": "Fries (Salt, Cheese, Sour Cream, BBQ)",
+          "items": [
+            {
+              "name": "Small"
+            },
+            {
+              "name": "Medium"
+            },
+            {
+              "name": "Large"
+            }
+          ]
+        },
+        {
+          "category_name": "Hot & Iced Coffee",
+          "items": [
+            {
+              "name": "Cafe Americano (Hot/Iced)"
+            },
+            {
+              "name": "Cappucino (Hot/Iced)"
+            },
+            {
+              "name": "Mocha (Hot/Iced)"
+            },
+            {
+              "name": "Hot Chocolate"
+            }
+          ]
+        },
+        {
+          "category_name": "Milky Donuts",
+          "items": [
+            {
+              "name": "Milky Donuts"
+            },
+            {
+              "name": "Milky Donuts (Cheese)"
+            },
+            {
+              "name": "Milky Donuts (Chocolate)"
+            },
+            {
+              "name": "Milky Donuts (Strawberry)"
+            },
+            {
+              "name": "Milky Donuts (Bavarian)"
+            },
+            {
+              "name": "Milky Donuts (Caramel)"
+            }
+          ]
+        },
+        {
+          "category_name": "Fruit Tea",
+          "items": [
+            {
+              "name": "Lychee"
+            },
+            {
+              "name": "Strawberry"
+            },
+            {
+              "name": "Grapes"
+            },
+            {
+              "name": "Green Apple"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Takoyumyum",
+      "categories": [
+        {
+          "category_name": "Takoyaki",
+          "items": [
+            {
+              "name": "Octopus & Vegetables (4 pieces)"
+            },
+            {
+              "name": "Ham & Cheese (4 pieces)"
+            }
+          ]
+        },
+        {
+          "category_name": "Others",
+          "items": [
+            {
+              "name": "Tuna with Pasta"
+            },
+            {
+              "name": "Lemonade"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Shawtime",
+      "categories": [
+        {
+          "category_name": "Menus",
+          "items": [
+            {
+              "name": "Hungarian Rice"
+            },
+            {
+              "name": "Shawrice"
+            },
+            {
+              "name": "Siomai Rice"
+            },
+            {
+              "name": "Sisig Rice"
+            },
+            {
+              "name": "Beef Siomai (3 pieces)"
+            },
+            {
+              "name": "Pork Siomai (3 pieces)"
+            },
+            {
+              "name": "Japanese (3 pieces)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Waffle Time",
+      "categories": [
+        {
+          "category_name": "Menus",
+          "items": [
+            {
+              "name": "German Cheese Franks"
+            },
+            {
+              "name": "Bavarian Cream"
+            },
+            {
+              "name": "Ham n' Cheese"
+            },
+            {
+              "name": "American Hotdog"
+            },
+            {
+              "name": "Chicken Hotdog"
+            },
+            {
+              "name": "Tuna Salad"
+            },
+            {
+              "name": "Bacon & Cheese"
+            },
+            {
+              "name": "Cheesedog"
+            },
+            {
+              "name": "Belgian Chocolate"
+            },
+            {
+              "name": "Ultimate Ube"
+            },
+            {
+              "name": "Cream Cheese"
+            },
+            {
+              "name": "Cheese Delite"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "J-J's Siomai",
+      "categories": [
+        {
+          "category_name": "Menus",
+          "items": [
+            {
+              "name": "Pork Siomai (5 pieces)"
+            },
+            {
+              "name": "Beef Siomai (5 pieces)"
+            },
+            {
+              "name": "Shark's Fin (5 pieces)"
+            },
+            {
+              "name": "Japanese Siomai (3 pieces)"
+            },
+            {
+              "name": "Combo Siomai (5 pieces)"
+            },
+            {
+              "name": "Chicken Pastil with 2 Rice and 3 pieces of Siomai"
+            },
+            {
+              "name": "Chicken Pastil with 1 Rice and 4 pieces of Siomai"
+            }
+          ]
+        },
+        {
+          "category_name": "Beverages",
+          "items": [
+            {
+              "name": "Black Gulaman"
+            },
+            {
+              "name": "Lemonade"
+            },
+            {
+              "name": "Pineapple"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Dong's Sizzling Sizzler Foodhouse",
+      "categories": [
+        {
+          "category_name": "A La Carte & Extras",
+          "items": [
+            {
+              "name": "Egg (Fried)",
+              "nutrition": {
+                "calories": "90 kcal",
+                "fat": "7g",
+                "carbs": "1g",
+                "sugar": "0g",
+                "protein": "6g",
+                "sodium": "70mg"
+              }
+            },
+            {
+              "name": "Rice (1 Cup White Rice)",
+              "nutrition": {
+                "calories": "200 kcal",
+                "fat": "0.5g",
+                "carbs": "45g",
+                "sugar": "0g",
+                "protein": "4g",
+                "sodium": "10mg"
+              }
+            },
+            {
+              "name": "Hotdog (Standard Size)",
+              "nutrition": {
+                "calories": "140 kcal",
+                "fat": "12g",
+                "carbs": "3g",
+                "sugar": "1g",
+                "protein": "6g",
+                "sodium": "400mg"
+              }
+            },
+            {
+              "name": "Skinless (Standard Skinless Longganisa piece)",
+              "nutrition": {
+                "calories": "150 kcal",
+                "fat": "12g",
+                "carbs": "5g",
+                "sugar": "4g",
+                "protein": "6g",
+                "sodium": "300mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Silog Meals",
+          "items": [
+            {
+              "name": "Hotsilog",
+              "nutrition": {
+                "calories": "430 kcal",
+                "fat": "19g",
+                "carbs": "49g",
+                "sugar": "1g",
+                "protein": "16g",
+                "sodium": "480mg"
+              }
+            },
+            {
+              "name": "Longsilog",
+              "nutrition": {
+                "calories": "590 kcal",
+                "fat": "31g",
+                "carbs": "56g",
+                "sugar": "8g",
+                "protein": "22g",
+                "sodium": "680mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Pork Meals with Rice",
+          "items": [
+            {
+              "name": "Asado with Rice",
+              "nutrition": {
+                "calories": "550 kcal",
+                "fat": "24g",
+                "carbs": "58g",
+                "sugar": "8g",
+                "protein": "24g",
+                "sodium": "850mg"
+              }
+            },
+            {
+              "name": "Sisig Tofu with Rice",
+              "nutrition": {
+                "calories": "450 kcal",
+                "fat": "22g",
+                "carbs": "52g",
+                "sugar": "4g",
+                "protein": "16g",
+                "sodium": "500mg"
+              }
+            },
+            {
+              "name": "Bicol Express with Rice",
+              "nutrition": {
+                "calories": "600 kcal",
+                "fat": "35g",
+                "carbs": "50g",
+                "sugar": "3g",
+                "protein": "20g",
+                "sodium": "750mg"
+              }
+            },
+            {
+              "name": "Menudo with Rice",
+              "nutrition": {
+                "calories": "520 kcal",
+                "fat": "20g",
+                "carbs": "55g",
+                "sugar": "5g",
+                "protein": "22g",
+                "sodium": "700mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Chicken & Mixed Meals with Rice",
+          "items": [
+            {
+              "name": "Chicken Fillet with Rice",
+              "nutrition": {
+                "calories": "450 kcal",
+                "fat": "18g",
+                "carbs": "52g",
+                "sugar": "1g",
+                "protein": "18g",
+                "sodium": "550mg"
+              }
+            },
+            {
+              "name": "Nilaga with Rice",
+              "nutrition": {
+                "calories": "400 kcal",
+                "fat": "12g",
+                "carbs": "48g",
+                "sugar": "2g",
+                "protein": "22g",
+                "sodium": "800mg"
+              }
+            },
+            {
+              "name": "Sinigang with Rice",
+              "nutrition": {
+                "calories": "420 kcal",
+                "fat": "14g",
+                "carbs": "50g",
+                "sugar": "3g",
+                "protein": "22g",
+                "sodium": "900mg"
+              }
+            },
+            {
+              "name": "Kare-Kare with Rice",
+              "nutrition": {
+                "calories": "650 kcal",
+                "fat": "35g",
+                "carbs": "55g",
+                "sugar": "6g",
+                "protein": "24g",
+                "sodium": "700mg"
+              }
+            },
+            {
+              "name": "Liempo with Rice",
+              "nutrition": {
+                "calories": "580 kcal",
+                "fat": "32g",
+                "carbs": "45g",
+                "sugar": "0g",
+                "protein": "24g",
+                "sodium": "550mg"
+              }
+            }
+          ]
+        },
+        {
+          "category_name": "Vegetable Meals with Rice",
+          "items": [
+            {
+              "name": "Chop Seuy with Rice",
+              "nutrition": {
+                "calories": "350 kcal",
+                "fat": "8g",
+                "carbs": "55g",
+                "sugar": "4g",
+                "protein": "12g",
+                "sodium": "600mg"
+              }
+            },
+            {
+              "name": "Pork Brocolli with Rice",
+              "nutrition": {
+                "calories": "420 kcal",
+                "fat": "16g",
+                "carbs": "52g",
+                "sugar": "3g",
+                "protein": "18g",
+                "sodium": "650mg"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Bench Warmer Cafe",
+      "categories": [
+        {
+          "category_name": "Sandwiches",
+          "items": [
+            {
+              "name": "Egg Sandwich"
+            },
+            {
+              "name": "Egg with Cheese"
+            },
+            {
+              "name": "Ham Sandwich"
+            },
+            {
+              "name": "Ham with Egg"
+            },
+            {
+              "name": "Ham with Cheese"
+            },
+            {
+              "name": "Ham with Egg and Cheese"
+            },
+            {
+              "name": "Bacon Sandwich"
+            },
+            {
+              "name": "Bacon with Egg"
+            },
+            {
+              "name": "Bacon with Cheese"
+            },
+            {
+              "name": "Bacon with Egg and Cheese"
+            },
+            {
+              "name": "Footlong with Cheese and Coleslaw"
+            },
+            {
+              "name": "Halflong with Cheese and Coleslaw"
+            }
+          ]
+        },
+        {
+          "category_name": "Burgers",
+          "items": [
+            {
+              "name": "Regular Burger"
+            },
+            {
+              "name": "Burger with Egg"
+            },
+            {
+              "name": "Burger with Cheese"
+            },
+            {
+              "name": "Burger with Egg and Cheese"
+            }
+          ]
+        },
+        {
+          "category_name": "Instant Noodles",
+          "items": [
+            {
+              "name": "Lucky Me Pancit Canton"
+            },
+            {
+              "name": "Lucky Me Pancit Canton with Egg"
+            },
+            {
+              "name": "Lucky Me Pancit Canton with Monay"
+            },
+            {
+              "name": "Lucky Me Pancit Canton with Egg and Monay"
+            },
+            {
+              "name": "Payless Pancit Canton"
+            },
+            {
+              "name": "Payless Pancit Canton with Egg"
+            },
+            {
+              "name": "Payless Pancit Canton with Monay"
+            },
+            {
+              "name": "Payless Pancit Canton with Egg and Monay"
+            },
+            {
+              "name": "Kasalo Pancit Canton"
+            },
+            {
+              "name": "Kasalo Pancit Canton with Egg"
+            },
+            {
+              "name": "Kasalo Pancit Canton with Monay"
+            },
+            {
+              "name": "Kasalo Pancit Canton with Egg and Monay"
+            }
+          ]
+        },
+        {
+          "category_name": "Add-ons",
+          "items": [
+            {
+              "name": "Coleslaw"
+            },
+            {
+              "name": "Cheese"
+            },
+            {
+              "name": "Egg"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Mother & Son by Gado",
+      "categories": [
+        {
+          "category_name": "Meals (All with Free Beverages)",
+          "items": [
+            {
+              "name": "Biryani"
+            },
+            {
+              "name": "Sirloin Steak"
+            },
+            {
+              "name": "Chicsilog"
+            },
+            {
+              "name": "Hotsilog"
+            },
+            {
+              "name": "Chicken Tenders"
+            },
+            {
+              "name": "Chicken Poppers"
+            },
+            {
+              "name": "Fish Filler"
+            },
+            {
+              "name": "Chicken Katsu"
+            },
+            {
+              "name": "Chic Chao Fan"
+            },
+            {
+              "name": "Chicken (1 piece)"
+            },
+            {
+              "name": "Chicken (2 pieces)"
+            }
+          ]
+        },
+        {
+          "category_name": "Sauce Available",
+          "items": [
+            {
+              "name": "Teriyaki, Korean BBQ, Buffalo, Mango Habanero, Peri Peri, Honey Mustard, Ranch, Garlic Parmesan, Salted Egg"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Goto My Love",
+      "categories": [
+        {
+          "category_name": "Coffee",
+          "items": [
+            {
+              "name": "Amerikano"
+            },
+            {
+              "name": "Original Iced Coffee"
+            },
+            {
+              "name": "Caramel"
+            },
+            {
+              "name": "Vanilla"
+            },
+            {
+              "name": "Matcha"
+            },
+            {
+              "name": "Chocolate"
+            }
+          ]
+        },
+        {
+          "category_name": "Shakes",
+          "items": [
+            {
+              "name": "Chocolate"
+            },
+            {
+              "name": "Melon"
+            },
+            {
+              "name": "Avocado"
+            },
+            {
+              "name": "Mango"
+            },
+            {
+              "name": "Leche Flan"
+            },
+            {
+              "name": "Taro"
+            },
+            {
+              "name": "Strawberry"
+            },
+            {
+              "name": "Vanilla"
+            },
+            {
+              "name": "Caramel"
+            },
+            {
+              "name": "Cookies and Cream"
+            }
+          ]
+        },
+        {
+          "category_name": "Con Yelo",
+          "items": [
+            {
+              "name": "Melon Con Yelo"
+            },
+            {
+              "name": "Mais Con Yelo"
+            },
+            {
+              "name": "Choco Milo Overload"
+            },
+            {
+              "name": "Saba Con Yelo"
+            },
+            {
+              "name": "Cheezy Corn"
+            }
+          ]
+        },
+        {
+          "category_name": "Streetfoods",
+          "items": [
+            {
+              "name": "Fishball (10 pieces)"
+            },
+            {
+              "name": "Pugo (4 pieces)"
+            },
+            {
+              "name": "Squidball (10 pieces)"
+            },
+            {
+              "name": "Hotdog (4 pieces)"
+            },
+            {
+              "name": "Pork Siomai (4 pieces)"
+            },
+            {
+              "name": "Beef Siomai (3 pieces)"
+            },
+            {
+              "name": "Fries (Regular)"
+            },
+            {
+              "name": "Fries (Large)"
+            },
+            {
+              "name": "Siopao"
+            },
+            {
+              "name": "Hamburger with Egg"
+            },
+            {
+              "name": "Yummy Cheesy Hamburger"
+            },
+            {
+              "name": "Fries Cheesy Overload"
+            },
+            {
+              "name": "Nacho Sarap (Regular)"
+            },
+            {
+              "name": "Nacho Sarap (Large)"
+            },
+            {
+              "name": "Hungarian Overload"
+            },
+            {
+              "name": "Footlong Overload"
+            },
+            {
+              "name": "Corndog"
+            }
+          ]
+        },
+        {
+          "category_name": "Beverages",
+          "items": [
+            {
+              "name": "Fresh, Black Gulaman, Melon, Buko Pandan, Water (Small/Medium/Large/Extra Large)"
+            }
+          ]
+        },
+        {
+          "category_name": "Meals",
+          "items": [
+            {
+              "name": "Rice"
+            },
+            {
+              "name": "One Vegetable without Rice"
+            },
+            {
+              "name": "One Viand Meat without Rice"
+            },
+            {
+              "name": "One Vegetable with Rice"
+            },
+            {
+              "name": "One Viand Meat with Rice"
+            },
+            {
+              "name": "One Viand Meat and Vegetable with Rice"
+            },
+            {
+              "name": "Two Viand Meat with Rice"
+            }
+          ]
+        },
+        {
+          "category_name": "Viands",
+          "items": [
+            {
+              "name": "Kaldereta, Chop Suey, Lechon Paksiw, Bistek, Chicken BBQ, Pork Steak, Meatballs, Buttered Chicken, Chicken Curry, Crispy Chicken, Menudo, Fish Fillet, Beef Broccoli, Giniling"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Señora Carolina",
+      "categories": [
+        {
+          "category_name": "Menu",
+          "items": [
+            {
+              "name": "Rice"
+            },
+            {
+              "name": "One Vegetable without Rice"
+            },
+            {
+              "name": "One Viand Meat without Rice"
+            },
+            {
+              "name": "One Vegetable with Rice"
+            },
+            {
+              "name": "One Viand Meat with Rice"
+            },
+            {
+              "name": "One Viand Meat and Vegetable with Rice"
+            },
+            {
+              "name": "Two Viand Meat with Rice"
+            },
+            {
+              "name": "Viands: Mongo, Ginisang Sayote, Chicken Honey Garlic, Pork Bicol Express, Pork BBQ, Crispy Kare-Kare, Creamy Chicken Buffalo, Sisig, Calamares, Chicken Fillet, Tortang Talong"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "E.N.D Diner",
+      "categories": [
+        {
+          "category_name": "Menu",
+          "items": [
+            {
+              "name": "Rice"
+            },
+            {
+              "name": "One Vegetable without Rice"
+            },
+            {
+              "name": "One Viand Meat without Rice"
+            },
+            {
+              "name": "One Vegetable with Rice"
+            },
+            {
+              "name": "One Viand Meat with Rice"
+            },
+            {
+              "name": "One Viand Meat and Vegetable with Rice"
+            },
+            {
+              "name": "Two Viand Meat with Rice"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Kuya Rolly's \"BJ\" Buko Juice Stall",
+      "categories": [
+        {
+          "category_name": "Menu",
+          "items": [
+            {
+              "name": "Rice"
+            },
+            {
+              "name": "One Vegetable without Rice"
+            },
+            {
+              "name": "One Viand Meat without Rice"
+            },
+            {
+              "name": "One Vegetable with Rice"
+            },
+            {
+              "name": "One Viand Meat with Rice"
+            },
+            {
+              "name": "One Viand Meat and Vegetable with Rice"
+            },
+            {
+              "name": "Two Viand Meat with Rice"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Corita Food Hub",
+      "categories": [
+        {
+          "category_name": "Meals",
+          "items": [
+            {
+              "name": "Rice"
+            },
+            {
+              "name": "One Vegetable without Rice"
+            },
+            {
+              "name": "One Viand Meat without Rice"
+            },
+            {
+              "name": "One Vegetable with Rice"
+            },
+            {
+              "name": "One Viand Meat with Rice"
+            },
+            {
+              "name": "One Viand Meat and Vegetable with Rice"
+            },
+            {
+              "name": "Two Viand Meat with Rice"
+            },
+            {
+              "name": "Giniling with Rice"
+            },
+            {
+              "name": "Chop Suey with Rice"
+            },
+            {
+              "name": "Pork Sinigang with Rice"
+            },
+            {
+              "name": "Menudo with Rice"
+            },
+            {
+              "name": "Fried Chicken"
+            }
+          ]
+        },
+        {
+          "category_name": "Breakfast Meal",
+          "items": [
+            {
+              "name": "Hotdog with Rice"
+            },
+            {
+              "name": "Egg with Rice"
+            },
+            {
+              "name": "Ham with Rice"
+            },
+            {
+              "name": "Burger with Rice"
+            },
+            {
+              "name": "Longganisa with Rice"
+            },
+            {
+              "name": "Pancit Canton"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Alonbee's Chicken Wings",
+      "categories": [
+        {
+          "category_name": "Menu",
+          "items": [
+            {
+              "name": "Chicken Wings (4 pieces) with Rice"
+            },
+            {
+              "name": "Chicken Tenders (3 pieces) with Rice"
+            },
+            {
+              "name": "Calamares (6 pieces) with Rice"
+            },
+            {
+              "name": "Chicken Sausage (4 pieces) with Egg and Rice"
+            }
+          ]
+        },
+        {
+          "category_name": "Sauces",
+          "items": [
+            {
+              "name": "Cheese"
+            },
+            {
+              "name": "Garlic Mayo"
+            },
+            {
+              "name": "Garlic Butter"
+            },
+            {
+              "name": "Sweet Spicy"
+            },
+            {
+              "name": "Barbecue"
+            }
+          ]
+        },
+        {
+          "category_name": "Add-ons",
+          "items": [
+            {
+              "name": "Chicken Wing"
+            },
+            {
+              "name": "Tenders"
+            },
+            {
+              "name": "Rice"
+            },
+            {
+              "name": "Egg"
+            }
+          ]
+        },
+        {
+          "category_name": "Beverages",
+          "items": [
+            {
+              "name": "Lemonade (16 oz)"
+            },
+            {
+              "name": "Lychee (16 oz)"
+            },
+            {
+              "name": "Lemonade with Yakult (16 oz)"
+            },
+            {
+              "name": "Lychee with Yakult (16 oz)"
+            },
+            {
+              "name": "Yakult"
+            },
+            {
+              "name": "Lemonade (22 oz)"
+            },
+            {
+              "name": "Lychee (22 oz)"
+            },
+            {
+              "name": "Lemonade with Yakult (22 oz)"
+            },
+            {
+              "name": "Lychee with Yakult (22 oz)"
+            },
+            {
+              "name": "Wonton Fritters (5 pieces) with Rice"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Arabiya",
+      "categories": [
+        {
+          "category_name": "Meals",
+          "items": [
+            {
+              "name": "Burger Steak with Rice"
+            },
+            {
+              "name": "Sisig with Rice"
+            },
+            {
+              "name": "Bulalo"
+            },
+            {
+              "name": "Crispy Chicken with Rice"
+            },
+            {
+              "name": "Tapa with Rice"
+            },
+            {
+              "name": "Tonkatsu with Rice"
+            },
+            {
+              "name": "Yangchow and Pork Wanton Dumplings with Rice"
+            },
+            {
+              "name": "Jollysilog with Rice"
+            },
+            {
+              "name": "Shanghai (4 pieces) Rice"
+            },
+            {
+              "name": "Crispy Liempo with Rice"
+            },
+            {
+              "name": "Crispy Chicken Combo with Rice"
+            },
+            {
+              "name": "Chicken Shawarma with Rice"
+            },
+            {
+              "name": "Beef Shawarma with Rice"
+            },
+            {
+              "name": "Chicken Kebab Shawarma"
+            },
+            {
+              "name": "Mix Kebab"
+            },
+            {
+              "name": "Beef Kebab Rice"
+            },
+            {
+              "name": "Chicken Shawarma Rice"
+            },
+            {
+              "name": "Fresh Fries"
+            },
+            {
+              "name": "Chicken with Fries"
+            }
+          ]
+        },
+        {
+          "category_name": "Milktea",
+          "items": [
+            {
+              "name": "Okinawa (16 oz / 22 oz)"
+            },
+            {
+              "name": "Matcha (16 oz / 22 oz)"
+            },
+            {
+              "name": "Dark Choco (16 oz / 22 oz)"
+            },
+            {
+              "name": "Taro (16 oz / 22 oz)"
+            },
+            {
+              "name": "Wintermelon (16 oz / 22 oz)"
+            },
+            {
+              "name": "Cookies and Cream (16 oz / 22 oz)"
+            },
+            {
+              "name": "Red Velvet (16 oz / 22 oz)"
+            },
+            {
+              "name": "Black Forest (16 oz / 22 oz)"
+            }
+          ]
+        },
+        {
+          "category_name": "Lemonade",
+          "items": [
+            {
+              "name": "Blueberry Lemonade (16 oz / 22 oz)"
+            },
+            {
+              "name": "Strawberry Lemonade (16 oz / 22 oz)"
+            },
+            {
+              "name": "Lemonade (16 oz / 22 oz)"
+            }
+          ]
+        },
+        {
+          "category_name": "Snacks and Beef Kebab",
+          "items": [
+            {
+              "name": "Squidballs (6 pieces)"
+            },
+            {
+              "name": "Chickenballs (6 pieces)"
+            },
+            {
+              "name": "Kikiam Big (6 pieces)"
+            },
+            {
+              "name": "Kwek-Kwek (Big 1 piece / Small 4 pieces)"
+            },
+            {
+              "name": "Pork Shanghai (3 pieces)"
+            },
+            {
+              "name": "Cheesy Burger"
+            },
+            {
+              "name": "Cheesy Jolly Hotdog"
+            },
+            {
+              "name": "Shawarma Burger Beef"
+            },
+            {
+              "name": "Shawarma Burger Chic"
+            },
+            {
+              "name": "Crispy Katsu Cheesy Burger"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Breadhouse Sa Con",
+      "categories": [
+        {
+          "category_name": "Menu",
+          "items": [
+            {
+              "name": "Banana Bread"
+            },
+            {
+              "name": "Choco Cream"
+            },
+            {
+              "name": "Pan de Chicken Floss"
+            },
+            {
+              "name": "Coffee Bun"
+            },
+            {
+              "name": "Pan de Coco"
+            },
+            {
+              "name": "Ube"
+            },
+            {
+              "name": "Mojacko"
+            },
+            {
+              "name": "Melted Cheese"
+            },
+            {
+              "name": "Ham and Cheese"
+            }
+          ]
+        },
+        {
+          "category_name": "Beverages",
+          "items": [
+            {
+              "name": "Calamansi Juice (Medium)"
+            },
+            {
+              "name": "Calamansi Juice (Regular)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stall_name": "Alab Cafe",
+      "categories": [
+        {
+          "category_name": "Location",
+          "items": [
+            {
+              "name": "First Store Katabi ng Bench Warmer Cafe"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
