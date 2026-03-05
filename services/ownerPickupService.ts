@@ -1,5 +1,5 @@
-import { supabase } from "@/services/supabase";
 import { isOnline } from "@/services/networkDetector";
+import { supabase } from "@/services/supabase";
 import { logger } from "@/utils/logger";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { OWNER_PICKUP_CONFLICT_POLICY } from "./conflictPolicies";
@@ -165,7 +165,10 @@ async function performOwnerPickupOrderFallbackUpdate(params: {
 
   if (fallbackError) {
     logger.error("[OwnerPickup] Fallback update failed:", fallbackError);
-    return { success: false, message: fallbackError.message || "Update failed" };
+    return {
+      success: false,
+      message: fallbackError.message || "Update failed",
+    };
   }
 
   if (params.status === "completed") {
@@ -213,7 +216,9 @@ async function writeOwnerPickupCache(
   }
 }
 
-async function readPendingOwnerPickupUpdates(): Promise<PendingOwnerPickupUpdate[]> {
+async function readPendingOwnerPickupUpdates(): Promise<
+  PendingOwnerPickupUpdate[]
+> {
   try {
     const [outboxRaw, legacyRaw] = await Promise.all([
       AsyncStorage.getItem(OWNER_PICKUP_OUTBOX_KEY),
@@ -255,7 +260,10 @@ async function readPendingOwnerPickupUpdates(): Promise<PendingOwnerPickupUpdate
       conflictPolicy: OWNER_PICKUP_CONFLICT_POLICY,
     }));
 
-    await AsyncStorage.setItem(OWNER_PICKUP_OUTBOX_KEY, JSON.stringify(migrated));
+    await AsyncStorage.setItem(
+      OWNER_PICKUP_OUTBOX_KEY,
+      JSON.stringify(migrated),
+    );
     await AsyncStorage.removeItem(OWNER_PICKUP_PENDING_UPDATES_KEY);
     return migrated;
   } catch (error) {
@@ -268,9 +276,15 @@ async function writePendingOwnerPickupUpdates(
   updates: PendingOwnerPickupUpdate[],
 ): Promise<void> {
   try {
-    await AsyncStorage.setItem(OWNER_PICKUP_OUTBOX_KEY, JSON.stringify(updates));
+    await AsyncStorage.setItem(
+      OWNER_PICKUP_OUTBOX_KEY,
+      JSON.stringify(updates),
+    );
   } catch (error) {
-    logger.error("[OwnerPickup] Failed to write pending pickup updates:", error);
+    logger.error(
+      "[OwnerPickup] Failed to write pending pickup updates:",
+      error,
+    );
   }
 }
 
@@ -325,12 +339,17 @@ async function applyOrderUpdateToCachedOrders(
       await AsyncStorage.multiSet(updates);
     }
   } catch (error) {
-    logger.error("[OwnerPickup] Failed to apply cached pickup order update:", error);
+    logger.error(
+      "[OwnerPickup] Failed to apply cached pickup order update:",
+      error,
+    );
   }
 }
 
 function isTerminalPickupStatus(status: PickupOrderStatus): boolean {
-  return status === "completed" || status === "cancelled" || status === "denied";
+  return (
+    status === "completed" || status === "cancelled" || status === "denied"
+  );
 }
 
 function getRetryDelayMs(attempts: number): number {
@@ -374,12 +393,15 @@ async function performOwnerPickupOrderUpdateRemote(params: {
   ownerNotes?: string;
 }): Promise<{ success: boolean; message?: string }> {
   try {
-    const { data, error } = await supabase.rpc("update_pickup_order_owner_action", {
-      p_order_id: params.orderId,
-      p_owner_notes:
-        typeof params.ownerNotes === "string" ? params.ownerNotes : null,
-      p_status: params.status ?? null,
-    });
+    const { data, error } = await supabase.rpc(
+      "update_pickup_order_owner_action",
+      {
+        p_order_id: params.orderId,
+        p_owner_notes:
+          typeof params.ownerNotes === "string" ? params.ownerNotes : null,
+        p_status: params.status ?? null,
+      },
+    );
 
     if (error) {
       const message = error.message || "";
@@ -407,6 +429,18 @@ async function performOwnerPickupOrderUpdateRemote(params: {
           message: "Order completed but sales log write failed",
         };
       }
+    }
+
+    // Trigger push notification delivery so the customer gets an
+    // immediate notification about the status change. The DB
+    // trigger (pg_net) may silently fail if vault secrets aren't
+    // configured, so this client-side call is a reliable fallback.
+    if (params.status) {
+      void supabase.functions
+        .invoke("send-push-notifications", { body: {} })
+        .catch((err) =>
+          logger.warn("[OwnerPickup] Push dispatch hint failed:", err),
+        );
     }
 
     return { success: true };
@@ -442,7 +476,10 @@ export async function getOwnerPickupOrders(params: {
     const initialResult = await query;
     let data = initialResult.data as unknown[] | null;
     let error = initialResult.error;
-    if (error && isMissingPickupCustomerNameColumnMessage(error.message || "")) {
+    if (
+      error &&
+      isMissingPickupCustomerNameColumnMessage(error.message || "")
+    ) {
       let fallbackQuery = supabase
         .from("pickup_orders")
         .select(
@@ -463,7 +500,10 @@ export async function getOwnerPickupOrders(params: {
 
     if (error) {
       logger.error("[OwnerPickup] Failed to load pickup orders:", error);
-      const cached = await readOwnerPickupCache(params.diningSpotId, statusFilter);
+      const cached = await readOwnerPickupCache(
+        params.diningSpotId,
+        statusFilter,
+      );
       if (cached && cached.length > 0) {
         return cached;
       }
@@ -476,17 +516,22 @@ export async function getOwnerPickupOrders(params: {
       return normalized.filter((order) => order.status === statusFilter);
     }
 
-    const orders = ((data as Partial<OwnerPickupOrder>[]) ?? []).map((order) => ({
-      ...order,
-      customer_name: order.customer_name ?? null,
-      pickup_order_items: order.pickup_order_items ?? [],
-    })) as OwnerPickupOrder[];
+    const orders = ((data as Partial<OwnerPickupOrder>[]) ?? []).map(
+      (order) => ({
+        ...order,
+        customer_name: order.customer_name ?? null,
+        pickup_order_items: order.pickup_order_items ?? [],
+      }),
+    ) as OwnerPickupOrder[];
     await writeOwnerPickupCache(params.diningSpotId, statusFilter, orders);
     upsertNormalizedOwnerOrders(params.diningSpotId, orders);
     return orders;
   } catch (error) {
     logger.error("[OwnerPickup] Unexpected load pickup orders error:", error);
-    const cached = await readOwnerPickupCache(params.diningSpotId, statusFilter);
+    const cached = await readOwnerPickupCache(
+      params.diningSpotId,
+      statusFilter,
+    );
     if (cached && cached.length > 0) {
       return cached;
     }
@@ -548,7 +593,10 @@ async function logCompletedPickupOrderSale(orderId: string): Promise<boolean> {
       .single();
 
     if (orderError || !order) {
-      logger.error("[OwnerPickup] Failed to load pickup order for sales log:", orderError);
+      logger.error(
+        "[OwnerPickup] Failed to load pickup order for sales log:",
+        orderError,
+      );
       return false;
     }
 
@@ -575,7 +623,10 @@ async function logCompletedPickupOrderSale(orderId: string): Promise<boolean> {
 
     if (saleInsertError) {
       if (saleInsertError.code !== "23505") {
-        logger.error("[OwnerPickup] Failed to insert sales transaction:", saleInsertError);
+        logger.error(
+          "[OwnerPickup] Failed to insert sales transaction:",
+          saleInsertError,
+        );
         return false;
       }
 
@@ -600,13 +651,17 @@ async function logCompletedPickupOrderSale(orderId: string): Promise<boolean> {
       return false;
     }
 
-    const { count: existingItemsCount, error: existingItemsError } = await supabase
-      .from("transaction_items")
-      .select("id", { count: "exact", head: true })
-      .eq("transaction_id", transactionId);
+    const { count: existingItemsCount, error: existingItemsError } =
+      await supabase
+        .from("transaction_items")
+        .select("id", { count: "exact", head: true })
+        .eq("transaction_id", transactionId);
 
     if (existingItemsError) {
-      logger.error("[OwnerPickup] Failed to check existing transaction items:", existingItemsError);
+      logger.error(
+        "[OwnerPickup] Failed to check existing transaction items:",
+        existingItemsError,
+      );
       return false;
     }
 
@@ -614,8 +669,7 @@ async function logCompletedPickupOrderSale(orderId: string): Promise<boolean> {
       return true;
     }
 
-    const orderItems = (order.pickup_order_items ??
-      []) as {
+    const orderItems = (order.pickup_order_items ?? []) as {
       menu_item_id: string | null;
       item_name: string;
       variant_name: string | null;
@@ -644,7 +698,10 @@ async function logCompletedPickupOrderSale(orderId: string): Promise<boolean> {
       .insert(itemsToInsert);
 
     if (itemsInsertError) {
-      logger.error("[OwnerPickup] Failed to insert transaction items:", itemsInsertError);
+      logger.error(
+        "[OwnerPickup] Failed to insert transaction items:",
+        itemsInsertError,
+      );
       return false;
     }
 
@@ -662,7 +719,9 @@ async function enqueuePendingOwnerPickupUpdate(params: {
 }): Promise<void> {
   const pending = await readPendingOwnerPickupUpdates();
   const dedupeKey = `owner-pickup:${params.orderId}`;
-  const existingIndex = pending.findIndex((item) => item.dedupeKey === dedupeKey);
+  const existingIndex = pending.findIndex(
+    (item) => item.dedupeKey === dedupeKey,
+  );
   const nowIso = new Date().toISOString();
 
   if (existingIndex >= 0) {

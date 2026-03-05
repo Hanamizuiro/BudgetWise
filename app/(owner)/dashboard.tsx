@@ -238,20 +238,17 @@ export default function OwnerDashboardScreen() {
     } while (hasPendingPickupCountRefreshRef.current);
   }, [selectedRestaurant]);
 
-  const pickupRealtimeSubscriptions = useMemo(
-    () => {
-      const restaurantId = getRestaurantId(selectedRestaurant);
-      if (!restaurantId) return [];
-      return [
-        {
-          table: "pickup_orders",
-          channelName: "pickup_orders_changes",
-          filter: `dining_spot_id=eq.${restaurantId}`,
-        },
-      ];
-    },
-    [selectedRestaurant],
-  );
+  const pickupRealtimeSubscriptions = useMemo(() => {
+    const restaurantId = getRestaurantId(selectedRestaurant);
+    if (!restaurantId) return [];
+    return [
+      {
+        table: "pickup_orders",
+        channelName: "pickup_orders_changes",
+        filter: `dining_spot_id=eq.${restaurantId}`,
+      },
+    ];
+  }, [selectedRestaurant]);
 
   useDomainRealtime({
     domain: "orders",
@@ -262,20 +259,17 @@ export default function OwnerDashboardScreen() {
     reconcileIntervalMs: 5000,
   });
 
-  const salesRealtimeSubscriptions = useMemo(
-    () => {
-      const restaurantId = getRestaurantId(selectedRestaurant);
-      if (!restaurantId) return [];
-      return [
-        {
-          table: "sales_transactions",
-          channelName: "sales_transactions_changes",
-          filter: `dining_spot_id=eq.${restaurantId}`,
-        },
-      ];
-    },
-    [selectedRestaurant],
-  );
+  const salesRealtimeSubscriptions = useMemo(() => {
+    const restaurantId = getRestaurantId(selectedRestaurant);
+    if (!restaurantId) return [];
+    return [
+      {
+        table: "sales_transactions",
+        channelName: "sales_transactions_changes",
+        filter: `dining_spot_id=eq.${restaurantId}`,
+      },
+    ];
+  }, [selectedRestaurant]);
 
   const refreshSalesFromRealtime = useCallback(async () => {
     if (!selectedRestaurant) return;
@@ -337,8 +331,7 @@ export default function OwnerDashboardScreen() {
         const ownedFromCache =
           cachedSpots?.filter(
             (spot) =>
-              spot.owner_id === user.id ||
-              manageableSpotIds.has(spot.id),
+              spot.owner_id === user.id || manageableSpotIds.has(spot.id),
           ) || [];
 
         setRestaurants(ownedFromCache);
@@ -1521,11 +1514,11 @@ export default function OwnerDashboardScreen() {
             color={colors.textSecondary}
           />
           <ThemedText variant="h4" weight="bold" style={styles.emptyTitle}>
-            No Approved Eateries
+            No Approved Stalls
           </ThemedText>
           <ThemedText variant="body" color="secondary" style={styles.emptyText}>
             {isAdminMode
-              ? "No approved eateries are available yet. Approve submissions to populate this dashboard."
+              ? "No approved stalls are available yet. Approve submissions to populate this dashboard."
               : "You don't have any approved stall yet. Submit a stall to get started!"}
           </ThemedText>
           {!isAdminMode ? (
@@ -1539,10 +1532,7 @@ export default function OwnerDashboardScreen() {
                 color={colors.textInverse}
               />
               <Text
-                style={[
-                  styles.submitButtonText,
-                  { color: colors.textInverse },
-                ]}
+                style={[styles.submitButtonText, { color: colors.textInverse }]}
               >
                 Pop-Up Stall Application
               </Text>
@@ -1706,15 +1696,13 @@ export default function OwnerDashboardScreen() {
             onPress={() => {
               const restaurantId = getRestaurantId(selectedRestaurant);
               if (isAdminMode && restaurantId) {
-                safePush(
-                  {
-                    pathname: "/(owner)/sales-logger",
-                    params: {
-                      adminMode: "true",
-                      restaurantId,
-                    },
+                safePush({
+                  pathname: "/(owner)/sales-logger",
+                  params: {
+                    adminMode: "true",
+                    restaurantId,
                   },
-                );
+                });
               } else {
                 safePush("/(owner)/sales-logger");
               }
@@ -1749,15 +1737,13 @@ export default function OwnerDashboardScreen() {
             onPress={() => {
               const restaurantId = getRestaurantId(selectedRestaurant);
               if (isAdminMode && restaurantId) {
-                safePush(
-                  {
-                    pathname: "/(owner)/sales-history",
-                    params: {
-                      adminMode: "true",
-                      restaurantId,
-                    },
+                safePush({
+                  pathname: "/(owner)/sales-history",
+                  params: {
+                    adminMode: "true",
+                    restaurantId,
                   },
-                );
+                });
               } else {
                 safePush("/(owner)/sales-history");
               }
@@ -1788,10 +1774,7 @@ export default function OwnerDashboardScreen() {
           </SimplePressable>
 
           <SimplePressable
-            style={[
-              styles.actionCard,
-              { backgroundColor: colors.surface },
-            ]}
+            style={[styles.actionCard, { backgroundColor: colors.surface }]}
             onPress={() => {
               const restaurantId = getRestaurantId(selectedRestaurant);
               if (isAdminMode && restaurantId) {
@@ -1812,7 +1795,12 @@ export default function OwnerDashboardScreen() {
             >
               <Ionicons name="bag-check-outline" size={28} color="#2E7D32" />
               {pendingPickupCount > 0 ? (
-                <View style={[styles.actionBadge, { backgroundColor: colors.error }]}>
+                <View
+                  style={[
+                    styles.actionBadge,
+                    { backgroundColor: colors.error },
+                  ]}
+                >
                   <Text
                     style={[
                       styles.actionBadgeText,
@@ -1845,15 +1833,13 @@ export default function OwnerDashboardScreen() {
             onPress={() => {
               const restaurantId = getRestaurantId(selectedRestaurant);
               if (isAdminMode && restaurantId) {
-                safePush(
-                  {
-                    pathname: "/(owner)/visit-feedback",
-                    params: {
-                      adminMode: "true",
-                      restaurantId,
-                    },
+                safePush({
+                  pathname: "/(owner)/visit-feedback",
+                  params: {
+                    adminMode: "true",
+                    restaurantId,
                   },
-                );
+                });
               } else {
                 safePush("/(owner)/visit-feedback");
               }
@@ -2026,10 +2012,7 @@ export default function OwnerDashboardScreen() {
                 disabled={generatingCode}
               >
                 {generatingCode ? (
-                  <ActivityIndicator
-                    size="small"
-                    color={colors.textInverse}
-                  />
+                  <ActivityIndicator size="small" color={colors.textInverse} />
                 ) : (
                   <>
                     <Ionicons
@@ -2260,10 +2243,7 @@ export default function OwnerDashboardScreen() {
               color={colors.textInverse}
             />
             <Text
-              style={[
-                styles.exportButtonText,
-                { color: colors.textInverse },
-              ]}
+              style={[styles.exportButtonText, { color: colors.textInverse }]}
             >
               Export
             </Text>

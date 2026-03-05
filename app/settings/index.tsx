@@ -182,7 +182,10 @@ export default function SettingsScreen() {
 
   const handleSendSchoolCode = async (email: string) => {
     if (!user) return;
-    if (schoolEmailStatus.authEmailIsBulsu && schoolEmailStatus.authEmailConfirmed) {
+    if (
+      schoolEmailStatus.authEmailIsBulsu &&
+      schoolEmailStatus.authEmailConfirmed
+    ) {
       showToast({
         message: "Your account email is already verified for pickup access.",
         type: "success",
@@ -239,7 +242,7 @@ export default function SettingsScreen() {
   const handleAbout = () => {
     showAlert({
       title: "About BudgetWise",
-      message: `Version ${APP_INFO.VERSION}\n\nBudget Wise helps you discover and explore the best eateries within your budget.\n\n© 2025 All rights reserved.`,
+      message: `Version ${APP_INFO.VERSION}\n\nBudget Wise helps you discover and explore the best stalls within your budget.\n\n© 2025 All rights reserved.`,
       buttons: [{ text: "Got it" }],
     });
   };
@@ -616,7 +619,9 @@ export default function SettingsScreen() {
         canEditEmail={!schoolEmailStatus.authEmailIsBulsu}
         currentEmail={
           schoolEmailStatus.linkedSchoolEmail ||
-          (schoolEmailStatus.authEmailIsBulsu ? schoolEmailStatus.authEmail : null)
+          (schoolEmailStatus.authEmailIsBulsu
+            ? schoolEmailStatus.authEmail
+            : null)
         }
       />
     </SafeAreaView>

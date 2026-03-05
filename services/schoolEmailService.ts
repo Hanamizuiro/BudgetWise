@@ -105,16 +105,39 @@ export async function startSchoolEmailVerification(
       };
     }
 
+    // When the edge function returns a non-2xx status, supabase.functions.invoke
+    // sets data to null and wraps the response in `error`. Extract the actual
+    // error message from the response body so users see a meaningful message.
+    let edgeMessage =
+      data?.message ||
+      "Verification service is temporarily unavailable. Please try again.";
+    if (error && !data?.message) {
+      try {
+        // FunctionsHttpError stores the response; try extracting JSON body.
+        const errorBody =
+          typeof (error as any).context?.json === "function"
+            ? await (error as any).context.json()
+            : null;
+        if (errorBody?.message) {
+          edgeMessage = errorBody.message;
+        }
+      } catch {
+        // Could not parse error body — keep the generic message.
+      }
+      logger.warn("[SchoolEmail] Edge function error:", edgeMessage);
+    }
+
     if (!__DEV__) {
       return {
         success: false,
-        message:
-          data?.message ||
-          "Verification service is temporarily unavailable. Please try again.",
+        message: edgeMessage,
       };
     }
   } catch (edgeError) {
-    logger.warn("[SchoolEmail] Edge verification email unavailable:", edgeError);
+    logger.warn(
+      "[SchoolEmail] Edge verification email unavailable:",
+      edgeError,
+    );
 
     if (!__DEV__) {
       return {
@@ -127,9 +150,12 @@ export async function startSchoolEmailVerification(
 
   // Fallback path for local/dev where edge function is not deployed.
   try {
-    const { data, error } = await supabase.rpc("start_school_email_verification", {
-      p_school_email: normalizedEmail,
-    });
+    const { data, error } = await supabase.rpc(
+      "start_school_email_verification",
+      {
+        p_school_email: normalizedEmail,
+      },
+    );
 
     if (error) {
       logger.error("[SchoolEmail] Failed to start verification:", error);
@@ -160,9 +186,12 @@ export async function confirmSchoolEmailVerification(
   code: string,
 ): Promise<{ success: boolean; message: string; verifiedAt?: string }> {
   try {
-    const { data, error } = await supabase.rpc("confirm_school_email_verification", {
-      p_code: code.trim(),
-    });
+    const { data, error } = await supabase.rpc(
+      "confirm_school_email_verification",
+      {
+        p_code: code.trim(),
+      },
+    );
 
     if (error) {
       logger.error("[SchoolEmail] Failed to confirm verification:", error);

@@ -166,11 +166,26 @@ serve(async (req: Request) => {
 
     if (!resendResponse.ok) {
       const resendBody = await resendResponse.text();
-      console.error("[send-school-email-verification] Resend failure:", resendBody);
+      console.error(
+        "[send-school-email-verification] Resend failure:",
+        resendBody,
+      );
+
+      // Surface actionable detail so the client can show a meaningful error.
+      let detail = "Failed to send verification email";
+      try {
+        const parsed = JSON.parse(resendBody);
+        if (parsed?.message) {
+          detail = parsed.message;
+        }
+      } catch {
+        /* non-JSON body, keep default */
+      }
+
       return new Response(
         JSON.stringify({
           success: false,
-          message: "Failed to send verification email",
+          message: detail,
         }),
         {
           status: 500,
@@ -179,10 +194,18 @@ serve(async (req: Request) => {
       );
     }
 
+    // Read the Resend response to confirm the email was queued.
+    const resendBody = await resendResponse.json();
+    console.log(
+      "[send-school-email-verification] Resend accepted:",
+      resendBody?.id,
+    );
+
     return new Response(
       JSON.stringify({
         success: true,
-        message: "Verification code sent",
+        message:
+          "Verification code sent — check your inbox (and spam/junk folder).",
         expiresAt: row.expires_at,
       }),
       {

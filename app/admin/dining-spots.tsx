@@ -1009,7 +1009,7 @@ export default function DiningSpotsScreen() {
           <EmptyStateView
             variant="empty"
             icon="storefront-outline"
-            title={searchQuery.trim() ? "No matches found" : "No eateries yet"}
+            title={searchQuery.trim() ? "No matches found" : "No stalls yet"}
             description={
               searchQuery.trim()
                 ? "Try a different name or category."

@@ -113,7 +113,7 @@ async function fetchDirectionsOnce(
   const response = await withTimeout(
     client
       .getDirections({
-        profile: "mapbox/walking",
+        profile: "walking",
         waypoints: [
           { coordinates: [origin.longitude, origin.latitude] },
           { coordinates: [destination.longitude, destination.latitude] },

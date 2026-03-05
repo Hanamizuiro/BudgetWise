@@ -1,10 +1,7 @@
 import { supabase } from "@/services/supabase";
 import { logger } from "@/utils/logger";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import {
-  getNormalizedMyOrders,
-  upsertNormalizedMyOrders,
-} from "./entityCache";
+import { getNormalizedMyOrders, upsertNormalizedMyOrders } from "./entityCache";
 import { isOnline } from "./networkDetector";
 import { syncQueue } from "./offlineCache";
 import { trackPersonalizationEvent } from "./personalizationEventsService";
@@ -165,7 +162,10 @@ function buildPickupOrderDedupeKey(params: {
     .sort((a, b) =>
       `${a.itemId}:${a.variantId}`.localeCompare(`${b.itemId}:${b.variantId}`),
     )
-    .map((item) => `${item.itemId}:${item.variantId}:${item.quantity}:${item.unitPrice}`)
+    .map(
+      (item) =>
+        `${item.itemId}:${item.variantId}:${item.quantity}:${item.unitPrice}`,
+    )
     .join("|");
 
   return [
@@ -181,7 +181,9 @@ function buildPickupOrderDedupeKey(params: {
 function normalizePickupStatus(
   status: PickupOrderStatus | string | null | undefined,
 ): PickupOrderStatus {
-  const normalized = String(status ?? "").trim().toLowerCase();
+  const normalized = String(status ?? "")
+    .trim()
+    .toLowerCase();
   if (normalized === "pending") return "pending";
   if (normalized === "accepted") return "accepted";
   if (normalized === "ready") return "ready";
@@ -285,13 +287,16 @@ async function enqueuePickupOrderCreate(params: {
 
   return {
     success: true,
-    message: "Saved offline. Your order will submit when connection is restored.",
+    message:
+      "Saved offline. Your order will submit when connection is restored.",
   };
 }
 
-async function enqueuePickupOrderCancel(
-  orderId: string,
-): Promise<{ success: boolean; message: string; updatedStatus: PickupOrderStatus }> {
+async function enqueuePickupOrderCancel(orderId: string): Promise<{
+  success: boolean;
+  message: string;
+  updatedStatus: PickupOrderStatus;
+}> {
   await syncQueue.enqueue(
     "CANCEL_PICKUP_ORDER",
     { orderId },
@@ -313,13 +318,16 @@ async function enqueuePickupOrderCancel(
   };
 }
 
-export async function createPickupOrder(params: {
-  diningSpotId: string;
-  pickupDate: string;
-  pickupTime: string;
-  notes?: string;
-  items: PickupOrderItemInput[];
-}, options: { fromSync?: boolean } = {}): Promise<{ success: boolean; message: string; orderId?: string }> {
+export async function createPickupOrder(
+  params: {
+    diningSpotId: string;
+    pickupDate: string;
+    pickupTime: string;
+    notes?: string;
+    items: PickupOrderItemInput[];
+  },
+  options: { fromSync?: boolean } = {},
+): Promise<{ success: boolean; message: string; orderId?: string }> {
   if (!options.fromSync && !isOnline()) {
     return enqueuePickupOrderCreate(params);
   }
@@ -335,7 +343,10 @@ export async function createPickupOrder(params: {
 
     if (error) {
       logger.error("[PickupOrder] create_pickup_order RPC failed:", error);
-      if (!options.fromSync && isLikelyNetworkErrorMessage(error.message || "")) {
+      if (
+        !options.fromSync &&
+        isLikelyNetworkErrorMessage(error.message || "")
+      ) {
         return enqueuePickupOrderCreate(params);
       }
       return {
@@ -369,6 +380,16 @@ export async function createPickupOrder(params: {
           },
         });
       }
+
+      // Trigger push notification delivery so the vendor gets an
+      // immediate notification. The DB trigger (pg_net) may fail
+      // silently if vault secrets aren't configured, so this
+      // client-side call acts as a reliable fallback.
+      void supabase.functions
+        .invoke("send-push-notifications", { body: {} })
+        .catch((err) =>
+          logger.warn("[PickupOrder] Push dispatch hint failed:", err),
+        );
     }
 
     return {
@@ -494,7 +515,10 @@ async function cancelMyPickupOrderInternal(
       .maybeSingle();
 
     if (existingOrderError) {
-      logger.error("[PickupOrder] Failed to load order before cancellation:", existingOrderError);
+      logger.error(
+        "[PickupOrder] Failed to load order before cancellation:",
+        existingOrderError,
+      );
       return {
         success: false,
         message: existingOrderError.message || "Failed to load order",
@@ -572,9 +596,9 @@ async function cancelMyPickupOrderInternal(
       };
     }
 
-    const row = (Array.isArray(data) ? data[0] : data) as
-      | CancelPickupOrderRow
-      | null;
+    const row = (
+      Array.isArray(data) ? data[0] : data
+    ) as CancelPickupOrderRow | null;
 
     if (!row) {
       return {
@@ -584,7 +608,10 @@ async function cancelMyPickupOrderInternal(
     }
 
     if (row.success && row.updated_status) {
-      await persistLocalPickupStatus(orderId, normalizePickupStatus(row.updated_status));
+      await persistLocalPickupStatus(
+        orderId,
+        normalizePickupStatus(row.updated_status),
+      );
     }
 
     return {

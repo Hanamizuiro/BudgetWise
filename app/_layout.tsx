@@ -388,6 +388,8 @@ function RootLayoutNav() {
     // Preferences are handled by modal in for-you tab, not routing
     // Exclude settings, admin, owner, change-password, submit-spot,
     // notifications, and privacy-terms screens
+    // Also skip if user is on reset-password screen (password recovery deep link)
+    const inResetPassword = inAuth && segments[1] === "reset-password";
     if (
       session &&
       onboardingComplete &&
@@ -400,7 +402,8 @@ function RootLayoutNav() {
       !inNotifications &&
       !inPickupOrders &&
       !inPickupKiosk &&
-      !inPrivacyTerms
+      !inPrivacyTerms &&
+      !inResetPassword
     ) {
       logger.log("[Navigation] Route 3: User logged in, navigating to tabs");
       performNavigation("/(tabs)");
