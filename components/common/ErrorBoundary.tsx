@@ -1,6 +1,7 @@
 import { Colors } from "@/constants/theme.config";
 import { handleBoundaryError } from "@/services/errorTrackingService";
 import { logger } from "@/utils/logger";
+import * as SplashScreen from "expo-splash-screen";
 import React, { Component, ErrorInfo, ReactNode } from "react";
 import {
     Appearance,
@@ -53,6 +54,10 @@ class ErrorBoundary extends Component<Props, State> {
     logger.error("[ErrorBoundary] Stack:", error.stack);
     logger.error("[ErrorBoundary] Component stack:", errorInfo.componentStack);
     logger.groupEnd();
+
+    // Force-hide the native splash screen so the error UI is visible.
+    // Without this, the splash screen stays on top and the user sees nothing.
+    SplashScreen.hideAsync().catch(() => {});
 
     // Report to error tracking service (Sentry + Supabase)
     // This reports to Sentry (free tier) and stores in Supabase (unlimited)

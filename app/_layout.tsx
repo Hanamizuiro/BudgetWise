@@ -637,6 +637,21 @@ function RootLayout() {
     };
   }, []);
 
+  // Safety timeout: force-hide splash screen after 10 seconds no matter what.
+  // Prevents the app from being stuck on the splash screen forever if fonts
+  // fail to load, a provider throws, or any other initialization issue occurs.
+  useEffect(() => {
+    const timer = setTimeout(async () => {
+      try {
+        logger.warn('[Layout] Splash screen safety timeout reached (10s) — force hiding');
+        await SplashScreen.hideAsync();
+      } catch {
+        // Already hidden or not preventable — ignore
+      }
+    }, 10_000);
+    return () => clearTimeout(timer);
+  }, []);
+
   // Hide the native splash screen once fonts finish loading.
   // This prevents the white flash between native splash and RN render.
   const onLayoutRootView = useCallback(async () => {
