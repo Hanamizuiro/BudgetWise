@@ -81,7 +81,7 @@ const MenuRecommendationCard = memo(function MenuRecommendationCard({
   return (
     <Animated.View
       entering={FadeInDown.delay(cardIndex * 35).duration(280)}
-      style={styles.cardWrapper}
+      style={[styles.cardWrapper, cardIndex === 0 && styles.firstCard]}
     >
       <SimplePressable
         style={[
@@ -330,7 +330,6 @@ function MenuRecommendationComponent({
         style={styles.horizontalList}
         decelerationRate="fast"
         snapToInterval={172}
-        ListHeaderComponent={<View style={styles.listLeftSpacer} />}
         ListFooterComponent={
           <>
             {/* Loading Indicator if expanding */}
@@ -436,8 +435,8 @@ const styles = StyleSheet.create({
   scrollContentVertical: {
     paddingVertical: 8,
   },
-  listLeftSpacer: {
-    width: 24,
+  firstCard: {
+    marginLeft: 24,
   },
   horizontalList: {
     height: 188, // card height (172) + paddingVertical (8+8)

@@ -159,6 +159,15 @@ serve(async (req: Request) => {
       </div>
     `;
 
+    console.log(
+      "[send-school-email-verification] Sending email from:",
+      fromEmail,
+      "to:",
+      normalizedEmail,
+      "key-prefix:",
+      resendApiKey?.substring(0, 8) + "...",
+    );
+
     const resendResponse = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
@@ -176,7 +185,9 @@ serve(async (req: Request) => {
     if (!resendResponse.ok) {
       const resendBody = await resendResponse.text();
       console.error(
-        "[send-school-email-verification] Resend failure:",
+        "[send-school-email-verification] Resend failure (HTTP",
+        resendResponse.status,
+        "):",
         resendBody,
       );
 

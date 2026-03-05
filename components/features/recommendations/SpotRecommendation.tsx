@@ -181,7 +181,7 @@ const SpotRecommendationCard = memo(function SpotRecommendationCard({
   return (
     <Animated.View
       entering={FadeInDown.delay(cardIndex * 35).duration(280)}
-      style={styles.cardWrapper}
+      style={[styles.cardWrapper, cardIndex === 0 && styles.firstCard]}
     >
       <SimplePressable
         style={[
@@ -472,7 +472,6 @@ function SpotRecommendationComponent({
         style={styles.horizontalList}
         decelerationRate="fast"
         snapToInterval={186}
-        ListHeaderComponent={<View style={styles.listLeftSpacer} />}
         ListFooterComponent={
           <>
             {/* Loading Indicator if expanding */}
@@ -578,8 +577,8 @@ const styles = StyleSheet.create({
   scrollContentVertical: {
     paddingVertical: 8,
   },
-  listLeftSpacer: {
-    width: 24,
+  firstCard: {
+    marginLeft: 24,
   },
   horizontalList: {
     height: 260, // card height (244) + paddingVertical (8+8)
