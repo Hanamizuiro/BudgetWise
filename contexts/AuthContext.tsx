@@ -1,6 +1,5 @@
 import {
   getCurrentSession,
-  getCurrentUser,
   getUserProfile,
   UserProfile,
 } from "@/services/authService";
