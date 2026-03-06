@@ -30,9 +30,12 @@ serve(async (req: Request) => {
     const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY");
     const supabaseServiceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     const resendApiKey = Deno.env.get("RESEND_API_KEY");
-    const fromEmail =
+    const configuredFromEmail =
       Deno.env.get("SCHOOL_VERIFICATION_FROM_EMAIL") ??
-      "BudgetWise <noreply@budgetwise.app>";
+      Deno.env.get("RESEND_FROM_EMAIL") ??
+      Deno.env.get("FROM_EMAIL");
+    const fromEmail =
+      configuredFromEmail ?? "BudgetWise <onboarding@resend.dev>";
 
     if (!supabaseUrl || !supabaseAnonKey || !supabaseServiceRoleKey) {
       return new Response(
@@ -152,7 +155,7 @@ serve(async (req: Request) => {
     const html = `
       <div style="font-family:Arial,sans-serif;line-height:1.6;color:#222;">
         <h2 style="margin-bottom:12px;">Verify your school email</h2>
-        <p>Use the code below to verify your <strong>${normalizedEmail}</strong> for pickup ordering.</p>
+        <p>Use the code below to verify <strong>${normalizedEmail}</strong> for BulSU verification in Budget Wise.</p>
         <p style="font-size:28px;font-weight:700;letter-spacing:4px;margin:18px 0;">${row.verification_code}</p>
         <p>This code expires in 10 minutes.</p>
         <p>If you did not request this, you can ignore this email.</p>
@@ -195,11 +198,19 @@ serve(async (req: Request) => {
       let detail = "Failed to send verification email";
       try {
         const parsed = JSON.parse(resendBody);
-        if (parsed?.message) {
-          detail = parsed.message;
+        if (parsed?.message || parsed?.error) {
+          detail = parsed.message || parsed.error;
         }
       } catch {
-        /* non-JSON body, keep default */
+        if (resendBody) {
+          detail = resendBody;
+        }
+      }
+
+      if (!configuredFromEmail) {
+        detail =
+          `${detail} Configure SCHOOL_VERIFICATION_FROM_EMAIL ` +
+          "(or RESEND_FROM_EMAIL) in Supabase Edge Function secrets.";
       }
 
       return new Response(
@@ -233,11 +244,15 @@ serve(async (req: Request) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       },
     );
-  } catch (_error) {
+  } catch (error) {
+    console.error("[send-school-email-verification] Unexpected error:", error);
     return new Response(
       JSON.stringify({
         success: false,
-        message: "Unexpected error sending verification email",
+        message:
+          error instanceof Error
+            ? error.message
+            : "Unexpected error sending verification email",
       }),
       {
         status: 500,

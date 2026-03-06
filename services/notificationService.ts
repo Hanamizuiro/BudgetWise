@@ -420,20 +420,40 @@ export async function savePushToken(
     });
 
     if (rpcError) {
-      const { error: fallbackError } = await supabase
+      const timestamp = new Date().toISOString();
+
+      const { data: existingToken, error: lookupError } = await supabase
         .from("user_push_tokens")
-        .upsert(
-          {
+        .select("id")
+        .eq("user_id", userId)
+        .eq("push_token", pushToken.token)
+        .limit(1)
+        .maybeSingle();
+
+      let fallbackError = lookupError;
+
+      if (!fallbackError) {
+        if (existingToken?.id) {
+          const { error } = await supabase
+            .from("user_push_tokens")
+            .update({
+              platform: pushToken.platform,
+              is_active: true,
+              updated_at: timestamp,
+            })
+            .eq("id", existingToken.id);
+          fallbackError = error;
+        } else {
+          const { error } = await supabase.from("user_push_tokens").insert({
             user_id: userId,
             push_token: pushToken.token,
             platform: pushToken.platform,
             is_active: true,
-            updated_at: new Date().toISOString(),
-          },
-          {
-            onConflict: "user_id,push_token",
-          },
-        );
+            updated_at: timestamp,
+          });
+          fallbackError = error;
+        }
+      }
 
       if (fallbackError) {
         logger.error(

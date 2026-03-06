@@ -144,6 +144,9 @@ export function NotificationProvider({
   const latestNotificationCreatedAtRef = useRef<string | null>(null);
   const isCatchupInProgressRef = useRef(false);
   const hasPendingCatchupRef = useRef(false);
+  const pushTokenChangeInFlightRef = useRef(false);
+  const lastNativePushTokenRef = useRef<string | null>(null);
+  const lastExpoPushTokenRef = useRef<string | null>(null);
 
   const extractOrderIdFromNotification = useCallback(
     (
@@ -678,6 +681,7 @@ export function NotificationProvider({
         if (pushToken) {
           setPushSupported(true);
           setNotificationsEnabled(true);
+          lastExpoPushTokenRef.current = pushToken.token;
 
           // Save token to database
           const saved = await savePushToken(user.id, pushToken);
@@ -735,6 +739,7 @@ export function NotificationProvider({
           if (refreshedToken) {
             setPushSupported(true);
             setNotificationsEnabled(true);
+            lastExpoPushTokenRef.current = refreshedToken.token;
             // Trigger delivery of any notifications missed while app was backgrounded
             void triggerUnsentPushDelivery(user.id);
           }
@@ -761,19 +766,44 @@ export function NotificationProvider({
     if (!user || !session) return;
 
     const tokenSubscription = addPushTokenListener(async (deviceToken) => {
+      const nativeTokenKey =
+        typeof deviceToken.data === "string"
+          ? deviceToken.data
+          : JSON.stringify(deviceToken.data);
+
+      if (pushTokenChangeInFlightRef.current) {
+        return;
+      }
+
+      if (nativeTokenKey && nativeTokenKey === lastNativePushTokenRef.current) {
+        return;
+      }
+
+      pushTokenChangeInFlightRef.current = true;
+      lastNativePushTokenRef.current = nativeTokenKey;
+
       logger.log(
         "[NotificationContext] OS push token changed, re-registering...",
       );
       try {
         const pushToken = await registerForPushNotifications();
         if (pushToken) {
-          await savePushToken(user.id, pushToken);
+          if (pushToken.token === lastExpoPushTokenRef.current) {
+            return;
+          }
+
+          const saved = await savePushToken(user.id, pushToken);
+          if (saved) {
+            lastExpoPushTokenRef.current = pushToken.token;
+          }
         }
       } catch (error) {
         logger.warn(
           "[NotificationContext] Failed to re-register changed token:",
           error,
         );
+      } finally {
+        pushTokenChangeInFlightRef.current = false;
       }
     });
 

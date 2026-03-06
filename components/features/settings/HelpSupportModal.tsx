@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/ui/PageHeader";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { ThemedInput, ThemedText } from "@/components/ui/ThemedComponents";
 import { SupportTicketFormData, supportTicketSchema } from "@/lib/validations";
@@ -64,14 +65,16 @@ export default function HelpSupportModal({
         <SafeAreaView
           style={[styles.modalContainer, { backgroundColor: colors.background }]}
         >
-          <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
-            <ThemedText variant="h3" weight="bold">
-              Help & Support
-            </ThemedText>
-            <SimplePressable onPress={handleClose}>
-              <Ionicons name="close" size={28} color={colors.text} />
-            </SimplePressable>
-          </View>
+          <PageHeader
+            title="Help & Support"
+            showBackButton={false}
+            align="center"
+            rightElement={
+              <SimplePressable onPress={handleClose}>
+                <Ionicons name="close" size={28} color={colors.text} />
+              </SimplePressable>
+            }
+          />
 
           <ScrollView
             style={styles.modalContent}
@@ -308,14 +311,6 @@ export default function HelpSupportModal({
 const styles = StyleSheet.create({
   modalContainer: {
     flex: 1,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
   },
   modalContent: {
     flex: 1,

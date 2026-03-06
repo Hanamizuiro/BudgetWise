@@ -586,7 +586,7 @@ export default function ProfileScreen() {
                     <ThemedInput
                       value={program}
                       onChangeText={setProgram}
-                      placeholder="Program (e.g. BSIT)"
+                      placeholder="Program (e.g. BSM CS)"
                       editable={!isUpdatingAcademic}
                     />
                     <ThemedInput
@@ -835,7 +835,7 @@ export default function ProfileScreen() {
             </SimplePressable>
 
             {/* Admin Dashboard Button - Only for admins */}
-            {isAdmin && (
+            {isAdmin ? (
               <SimplePressable
                 style={styles.actionRow}
                 onPress={() => safePush("/admin")}
@@ -866,7 +866,7 @@ export default function ProfileScreen() {
                   color={colors.textSecondary}
                 />
               </SimplePressable>
-            )}
+            ) : null}
 
             {/* Pop-up Stall Application - Only if user doesn't have an approved spot */}
             {!hasApprovedSpot && (

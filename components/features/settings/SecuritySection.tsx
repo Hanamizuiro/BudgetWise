@@ -8,7 +8,11 @@ import Animated, { FadeInDown } from "react-native-reanimated";
 
 interface SecuritySectionProps {
   onChangePassword: () => void;
-  schoolVerificationStatus: "verified" | "pending" | "not_linked";
+  schoolVerificationStatus:
+    | "verified_linked"
+    | "verified_auth"
+    | "pending"
+    | "not_linked";
   onSchoolEmailPress: () => void;
 }
 
@@ -20,10 +24,15 @@ export default function SecuritySection({
   const { theme } = useTheme();
   const colors = theme.colors;
   const statusConfig = {
-    verified: {
+    verified_linked: {
       label: "Verified",
       color: colors.success,
       bg: colors.successBackground,
+    },
+    verified_auth: {
+      label: "Account Email",
+      color: colors.info,
+      bg: colors.infoBackground,
     },
     pending: {
       label: "Pending",

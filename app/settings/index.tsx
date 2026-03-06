@@ -38,6 +38,7 @@ import {
   getSchoolEmailStatus,
   type SchoolEmailStatus,
   startSchoolEmailVerification,
+  unlinkSchoolEmailVerification,
 } from "@/services/schoolEmailService";
 import { getOwnerStatus } from "@/services/spotSubmissionService";
 import { submitSupportMessage } from "@/services/supportService";
@@ -194,48 +195,122 @@ export default function SettingsScreen() {
     }
 
     setSchoolEmailBusy(true);
-    const result = await startSchoolEmailVerification(email);
-    setSchoolEmailBusy(false);
+    try {
+      const result = await startSchoolEmailVerification(email);
 
-    if (!result.success) {
+      if (!result.success) {
+        showToast({
+          message: result.message || "Failed to send verification code",
+          type: "error",
+        });
+        return;
+      }
+
+      setShowVerificationCodeStep(true);
+      await refreshSchoolStatus();
+
+      // Dev fallback only; production email flow should not expose code in-app.
+      const devCode = result.devCode ? ` (dev code: ${result.devCode})` : "";
       showToast({
-        message: result.message || "Failed to send verification code",
+        message: `${result.message}${devCode}`,
+        type: "success",
+      });
+    } catch (error) {
+      logger.error("[Settings] Failed to send school verification code:", error);
+      showToast({
+        message: "Verification service is temporarily unavailable.",
         type: "error",
       });
-      return;
+    } finally {
+      setSchoolEmailBusy(false);
     }
-
-    setShowVerificationCodeStep(true);
-    await refreshSchoolStatus();
-
-    // Dev fallback only; production email flow should not expose code in-app.
-    const devCode = result.devCode ? ` (dev code: ${result.devCode})` : "";
-    showToast({
-      message: `${result.message}${devCode}`,
-      type: "success",
-    });
   };
 
   const handleVerifySchoolCode = async (code: string) => {
     if (!user) return;
     setSchoolEmailBusy(true);
-    const result = await confirmSchoolEmailVerification(code);
-    setSchoolEmailBusy(false);
+    try {
+      const result = await confirmSchoolEmailVerification(code);
 
-    if (!result.success) {
+      if (!result.success) {
+        showToast({
+          message: result.message || "Verification failed",
+          type: "error",
+        });
+        return;
+      }
+
+      await refreshSchoolStatus();
+      setShowVerificationCodeStep(false);
+      setSchoolEmailModalVisible(false);
       showToast({
-        message: result.message || "Verification failed",
+        message: "School email verified. Pickup ordering is now unlocked.",
+        type: "success",
+      });
+    } catch (error) {
+      logger.error("[Settings] Failed to confirm school verification code:", error);
+      showToast({
+        message: "Verification failed. Please try again.",
         type: "error",
       });
-      return;
+    } finally {
+      setSchoolEmailBusy(false);
     }
+  };
 
-    await refreshSchoolStatus();
-    setShowVerificationCodeStep(false);
-    setSchoolEmailModalVisible(false);
-    showToast({
-      message: "School email verified. Pickup ordering is now unlocked.",
-      type: "success",
+  const handleUnlinkSchoolEmail = () => {
+    const linkedEmail = schoolEmailStatus.linkedSchoolEmail;
+    if (!linkedEmail || !schoolEmailStatus.linkedSchoolEmailVerifiedAt) return;
+
+    showAlert({
+      title: "Unlink School Email?",
+      message:
+        "This will remove your linked BulSU email and disable secure pickup ordering until you verify again.",
+      buttons: [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Unlink",
+          style: "destructive",
+          onPress: async () => {
+            setSchoolEmailBusy(true);
+            try {
+              const result = await unlinkSchoolEmailVerification();
+
+              if (!result.success) {
+                showToast({
+                  message: result.message || "Failed to unlink school email",
+                  type: "error",
+                });
+                return;
+              }
+
+              setSchoolEmailStatus((prev) => ({
+                ...prev,
+                linkedSchoolEmail: null,
+                linkedSchoolEmailVerifiedAt: null,
+                schoolEmailPending: false,
+                canPlacePickupOrder:
+                  prev.authEmailIsBulsu && prev.authEmailConfirmed,
+              }));
+              void refreshSchoolStatus();
+              setShowVerificationCodeStep(false);
+              setSchoolEmailModalVisible(false);
+              showToast({
+                message: result.message || "School email unlinked",
+                type: "success",
+              });
+            } catch (error) {
+              logger.error("[Settings] Failed to unlink school email:", error);
+              showToast({
+                message: "Failed to unlink school email. Please try again.",
+                type: "error",
+              });
+            } finally {
+              setSchoolEmailBusy(false);
+            }
+          },
+        },
+      ],
     });
   };
 
@@ -427,12 +502,19 @@ export default function SettingsScreen() {
     }
   };
 
-  const schoolVerificationStatus: "verified" | "pending" | "not_linked" =
-    schoolEmailStatus.canPlacePickupOrder
-      ? "verified"
-      : schoolEmailStatus.schoolEmailPending
-        ? "pending"
-        : "not_linked";
+  const schoolVerificationStatus:
+    | "verified_linked"
+    | "verified_auth"
+    | "pending"
+    | "not_linked" =
+    schoolEmailStatus.linkedSchoolEmailVerifiedAt
+      ? "verified_linked"
+      : schoolEmailStatus.authEmailIsBulsu &&
+          schoolEmailStatus.authEmailConfirmed
+        ? "verified_auth"
+        : schoolEmailStatus.schoolEmailPending
+          ? "pending"
+          : "not_linked";
 
   return (
     <SafeAreaView
@@ -440,7 +522,7 @@ export default function SettingsScreen() {
     >
       {AlertComponent}
 
-      <PageHeader title="Settings" />
+      <PageHeader title="Settings" align="center" />
 
       <ScrollView
         style={styles.scrollView}
@@ -570,19 +652,19 @@ export default function SettingsScreen() {
             { backgroundColor: colors.background },
           ]}
         >
-          <View
-            style={[styles.modalHeader, { borderBottomColor: colors.border }]}
-          >
-            <ThemedText variant="h3" weight="bold">
-              Offline Maps
-            </ThemedText>
-            <SimplePressable
-              onPress={() => setShowOfflineMapsModal(false)}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            >
-              <Ionicons name="close" size={24} color={colors.text} />
-            </SimplePressable>
-          </View>
+          <PageHeader
+            title="Offline Maps"
+            showBackButton={false}
+            align="center"
+            rightElement={
+              <SimplePressable
+                onPress={() => setShowOfflineMapsModal(false)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Ionicons name="close" size={24} color={colors.text} />
+              </SimplePressable>
+            }
+          />
           <View style={{ flex: 1, padding: 16 }}>
             <OfflineMapSettings />
           </View>
@@ -615,8 +697,13 @@ export default function SettingsScreen() {
         onClose={() => setSchoolEmailModalVisible(false)}
         onSendCode={handleSendSchoolCode}
         onVerifyCode={handleVerifySchoolCode}
+        onUnlinkEmail={handleUnlinkSchoolEmail}
         showCodeStep={showVerificationCodeStep}
         canEditEmail={!schoolEmailStatus.authEmailIsBulsu}
+        canUnlinkEmail={
+          !!schoolEmailStatus.linkedSchoolEmail &&
+          !!schoolEmailStatus.linkedSchoolEmailVerifiedAt
+        }
         currentEmail={
           schoolEmailStatus.linkedSchoolEmail ||
           (schoolEmailStatus.authEmailIsBulsu
@@ -682,13 +769,5 @@ const styles = StyleSheet.create({
   },
   modalContainer: {
     flex: 1,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
   },
 });

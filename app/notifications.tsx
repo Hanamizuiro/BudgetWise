@@ -5,7 +5,9 @@
  */
 
 import { NotificationItemSkeleton } from "@/components/common/SkeletonLoader";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { ThemedText } from "@/components/ui/ThemedText";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
@@ -36,7 +38,6 @@ import {
   ActivityIndicator,
   RefreshControl,
   StyleSheet,
-  Text,
   View,
 } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
@@ -557,7 +558,9 @@ export default function NotificationsScreen() {
             {/* Content */}
             <View style={styles.contentContainer}>
               <View style={styles.headerRow}>
-                <Text
+                <ThemedText
+                  variant="body"
+                  weight={!item.isRead ? "semiBold" : "medium"}
                   style={[
                     styles.title,
                     { color: theme.colors.text },
@@ -566,7 +569,7 @@ export default function NotificationsScreen() {
                   numberOfLines={1}
                 >
                   {title}
-                </Text>
+                </ThemedText>
                 {!item.isRead && (
                   <View
                     style={[
@@ -577,29 +580,28 @@ export default function NotificationsScreen() {
                 )}
               </View>
 
-              <Text
-                style={[styles.subtitle, { color: theme.colors.textSecondary }]}
+              <ThemedText
+                variant="small"
+                color="secondary"
+                style={styles.subtitle}
                 numberOfLines={1}
               >
                 {description}
-              </Text>
+              </ThemedText>
 
               {canRenderPriceRow ? (
                 <View style={styles.priceRow}>
-                  <Text
-                    style={[
-                      styles.oldPrice,
-                      { color: theme.colors.textSecondary },
-                    ]}
-                  >
+                  <ThemedText variant="small" color="secondary" style={styles.oldPrice}>
                     ₱{oldPriceValue.toFixed(0)}
-                  </Text>
+                  </ThemedText>
                   <Ionicons
                     name="arrow-forward"
                     size={14}
                     color={theme.colors.textSecondary}
                   />
-                  <Text
+                  <ThemedText
+                    variant="small"
+                    weight="semiBold"
                     style={[
                       styles.newPrice,
                       {
@@ -610,7 +612,7 @@ export default function NotificationsScreen() {
                     ]}
                   >
                     ₱{newPriceValue.toFixed(0)}
-                  </Text>
+                  </ThemedText>
                   <View
                     style={[
                       styles.changeBadge,
@@ -621,7 +623,9 @@ export default function NotificationsScreen() {
                       },
                     ]}
                   >
-                    <Text
+                    <ThemedText
+                      variant="small"
+                      weight="semiBold"
                       style={[
                         styles.changeText,
                         {
@@ -635,19 +639,14 @@ export default function NotificationsScreen() {
                       {changePercentValue !== null
                         ? `${changePercentValue.toFixed(0)}%`
                         : ""}
-                    </Text>
+                    </ThemedText>
                   </View>
                 </View>
               ) : null}
 
-              <Text
-                style={[
-                  styles.timestamp,
-                  { color: theme.colors.textSecondary },
-                ]}
-              >
+              <ThemedText variant="small" color="secondary" style={styles.timestamp}>
                 {formatTimeAgo(item.createdAt)}
-              </Text>
+              </ThemedText>
             </View>
           </SimplePressable>
         </Animated.View>
@@ -664,21 +663,23 @@ export default function NotificationsScreen() {
           size={64}
           color={theme.colors.textSecondary}
         />
-        <Text style={[styles.emptyTitle, { color: theme.colors.text }]}>
+        <ThemedText variant="h4" weight="bold" style={styles.emptyTitle}>
           {activeFilter === "unread"
             ? "No Unread Notifications"
             : "No Notifications"}
-        </Text>
-        <Text
-          style={[styles.emptySubtitle, { color: theme.colors.textSecondary }]}
+        </ThemedText>
+        <ThemedText
+          variant="body"
+          color="secondary"
+          style={styles.emptySubtitle}
         >
           {activeFilter === "unread"
             ? "You're all caught up."
             : "You'll be notified when menu prices change or new stall open!"}
-        </Text>
+        </ThemedText>
       </Animated.View>
     ),
-    [activeFilter, theme.colors.text, theme.colors.textSecondary],
+    [activeFilter, theme.colors.textSecondary],
   );
 
   const renderLoading = useCallback(
@@ -702,63 +703,68 @@ export default function NotificationsScreen() {
       style={[styles.container, { backgroundColor: theme.colors.background }]}
       edges={["top"]}
     >
-      {/* Header */}
-      <View style={[styles.header, { borderBottomColor: theme.colors.border }]}>
-        <SimplePressable
-          style={styles.backButton}
-          onPress={() => router.back()}
-          accessibilityLabel="Go back"
-          accessibilityRole="button"
-        >
-          <Ionicons name="arrow-back" size={24} color={theme.colors.text} />
-        </SimplePressable>
+      <PageHeader title="Notifications" align="center" />
 
-        <Text style={[styles.headerTitle, { color: theme.colors.text }]}>
-          Notifications
-        </Text>
+      <View
+        style={[
+          styles.summaryBar,
+          {
+            backgroundColor: theme.colors.surface,
+            borderColor: theme.colors.border,
+          },
+        ]}
+      >
+        <View style={styles.summaryCopy}>
+          <View style={styles.summaryTitleRow}>
+            <ThemedText
+              variant="body"
+              weight="semiBold"
+              style={styles.summaryTitle}
+            >
+              {unreadCount > 0
+                ? `${unreadCount} unread notification${unreadCount !== 1 ? "s" : ""}`
+                : "No unread notifications"}
+            </ThemedText>
+          </View>
+          <ThemedText
+            variant="small"
+            color="secondary"
+            style={styles.summarySubtitle}
+          >
+            {unreadCount > 0
+              ? "Latest activity from your notifications."
+              : "New activity will appear here."}
+          </ThemedText>
+        </View>
 
         {unreadCount > 0 ? (
           <SimplePressable
-            style={styles.markAllButton}
+            style={[
+              styles.markAllPill,
+              {
+                backgroundColor: theme.colors.primary + "10",
+                borderColor: theme.colors.primary + "28",
+              },
+            ]}
             onPress={handleMarkAllRead}
             disabled={isMarkAllReadInProgress}
             accessibilityLabel="Mark all notifications as read"
             accessibilityRole="button"
           >
-            <Text
-              style={[
-                styles.markAllText,
-                {
-                  color: isMarkAllReadInProgress
-                    ? theme.colors.textSecondary
-                    : theme.colors.primary,
-                },
-              ]}
+            {isMarkAllReadInProgress ? (
+              <ActivityIndicator size="small" color={theme.colors.primary} />
+            ) : null}
+            <ThemedText
+              variant="small"
+              weight="semiBold"
+              style={[styles.markAllPillText, { color: theme.colors.primary }]}
             >
-              Mark all read
-            </Text>
+              {isMarkAllReadInProgress ? "Updating..." : "Mark all read"}
+            </ThemedText>
           </SimplePressable>
-        ) : (
-          <View style={styles.markAllButton} />
-        )}
+        ) : null}
       </View>
 
-      {/* Unread count badge */}
-      {unreadCount > 0 && (
-        <View
-          style={[
-            styles.unreadBanner,
-            { backgroundColor: theme.colors.primary + "15" },
-          ]}
-        >
-          <Ionicons name="mail-unread" size={18} color={theme.colors.primary} />
-          <Text
-            style={[styles.unreadBannerText, { color: theme.colors.primary }]}
-          >
-            {unreadCount} unread notification{unreadCount !== 1 ? "s" : ""}
-          </Text>
-        </View>
-      )}
       <View style={styles.filterRow}>
         <SimplePressable
           style={[
@@ -775,7 +781,9 @@ export default function NotificationsScreen() {
           accessibilityRole="button"
           accessibilityLabel="Show all notifications"
         >
-          <Text
+          <ThemedText
+            variant="small"
+            weight="semiBold"
             style={[
               styles.filterChipText,
               {
@@ -787,7 +795,7 @@ export default function NotificationsScreen() {
             ]}
           >
             All ({notifications.length})
-          </Text>
+          </ThemedText>
         </SimplePressable>
         <SimplePressable
           style={[
@@ -804,7 +812,9 @@ export default function NotificationsScreen() {
           accessibilityRole="button"
           accessibilityLabel="Show unread notifications"
         >
-          <Text
+          <ThemedText
+            variant="small"
+            weight="semiBold"
             style={[
               styles.filterChipText,
               {
@@ -816,7 +826,7 @@ export default function NotificationsScreen() {
             ]}
           >
             Unread ({unreadCount})
-          </Text>
+          </ThemedText>
         </SimplePressable>
       </View>
 
@@ -843,11 +853,6 @@ export default function NotificationsScreen() {
           {...FLASHLIST_CONFIG}
         />
       )}
-      {isMarkAllReadInProgress ? (
-        <View style={styles.markAllLoadingOverlay} pointerEvents="none">
-          <ActivityIndicator size="small" color={theme.colors.primary} />
-        </View>
-      ) : null}
     </SafeAreaView>
   );
 }
@@ -856,50 +861,51 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  header: {
+  summaryBar: {
+    marginHorizontal: 16,
+    marginTop: 8,
+    marginBottom: 10,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 16,
+    borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
+    gap: 12,
   },
-  backButton: {
-    width: 80,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    textAlign: "center",
+  summaryCopy: {
     flex: 1,
+    gap: 4,
   },
-  markAllButton: {
-    width: 80,
-    alignItems: "flex-end",
-  },
-  markAllText: {
-    fontSize: 14,
-    fontWeight: "600",
-  },
-  unreadBanner: {
+  summaryTitleRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 10,
-    marginHorizontal: 16,
-    marginTop: 8,
-    borderRadius: 8,
   },
-  unreadBannerText: {
-    fontSize: 14,
-    fontWeight: "600",
+  summaryTitle: {
+    fontSize: 17,
+    lineHeight: 22,
+  },
+  summarySubtitle: {
+    lineHeight: 18,
+  },
+  markAllPill: {
+    minHeight: 38,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  markAllPillText: {
+    fontSize: 13,
   },
   filterRow: {
     flexDirection: "row",
     gap: 8,
     marginHorizontal: 16,
-    marginTop: 10,
+    marginTop: 0,
     marginBottom: 6,
   },
   filterChip: {
@@ -916,11 +922,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 24,
-  },
-  markAllLoadingOverlay: {
-    position: "absolute",
-    top: 70,
-    right: 16,
   },
   loadingContainer: {
     padding: 16,

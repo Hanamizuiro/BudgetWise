@@ -185,6 +185,7 @@ export default function NotificationSettingsScreen() {
       <PageHeader
         title="Notification Settings"
         subtitle="Manage all notification controls in one place"
+        align="center"
       />
       <ScrollView
         style={styles.scrollView}

@@ -1,13 +1,17 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { ThemedButton } from "@/components/ui/ThemedButton";
 import { ThemedText } from "@/components/ui/ThemedComponents";
+import { ThemedInput } from "@/components/ui/ThemedInput";
+import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useAuth } from "@/contexts/AuthContext";
 import {
-    changePasswordSchema,
-    type ChangePasswordFormData,
+  changePasswordSchema,
+  type ChangePasswordFormData,
 } from "@/lib/validations";
 import {
-    reauthenticateWithPassword,
-    updatePassword,
+  reauthenticateWithPassword,
+  updatePassword,
 } from "@/services/authService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
@@ -18,15 +22,12 @@ import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
-    ActivityIndicator,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    TextInput,
-        View,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  View,
 } from "react-native";
-import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function ChangePasswordScreen() {
@@ -150,24 +151,11 @@ export default function ChangePasswordScreen() {
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={styles.flex}
       >
+        <PageHeader title="Change Password" />
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Header */}
-          <View style={[styles.header, { borderBottomColor: colors.border }]}>
-            <SimplePressable
-              onPress={() => router.back()}
-              style={styles.backButton}
-            >
-              <Ionicons name="arrow-back" size={24} color={colors.text} />
-            </SimplePressable>
-            <ThemedText variant="h3" weight="bold">
-              Change Password
-            </ThemedText>
-            <View style={styles.backButton} />
-          </View>
-
           <View style={styles.content}>
             <View
               style={[styles.infoCard, { backgroundColor: colors.primary }]}
@@ -188,36 +176,21 @@ export default function ChangePasswordScreen() {
 
             {/* Current Password */}
             <View style={styles.inputGroup}>
-              <ThemedText variant="body" weight="medium" style={styles.label}>
-                Current Password
-              </ThemedText>
               <Controller
                 control={control}
                 name="currentPassword"
                 render={({ field: { onChange, onBlur, value } }) => (
-                  <View>
-                    <View
-                      style={[
-                        styles.inputContainer,
-                        {
-                          backgroundColor: colors.surface,
-                          borderColor: errors.currentPassword
-                            ? colors.error
-                            : colors.border,
-                        },
-                      ]}
-                    >
-                      <TextInput
-                        style={[styles.input, { color: colors.text }]}
-                        placeholder="Enter current password"
-                        placeholderTextColor={colors.textSecondary}
-                        value={value}
-                        onChangeText={onChange}
-                        onBlur={onBlur}
-                        secureTextEntry={!showCurrentPassword}
-                        autoCapitalize="none"
-                        editable={!isLoading}
-                      />
+                  <ThemedInput
+                    label="Current Password"
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    placeholder="Enter current password"
+                    secureTextEntry={!showCurrentPassword}
+                    autoCapitalize="none"
+                    editable={!isLoading}
+                    error={errors.currentPassword?.message}
+                    rightIcon={
                       <SimplePressable
                         onPress={() =>
                           setShowCurrentPassword(!showCurrentPassword)
@@ -230,52 +203,29 @@ export default function ChangePasswordScreen() {
                           color={colors.textSecondary}
                         />
                       </SimplePressable>
-                    </View>
-                    {errors.currentPassword ? (
-                      <ThemedText
-                        variant="small"
-                        style={{ color: colors.error, marginTop: 4 }}
-                      >
-                        {errors.currentPassword.message}
-                      </ThemedText>
-                    ) : null}
-                  </View>
+                    }
+                  />
                 )}
               />
             </View>
 
             {/* New Password */}
             <View style={styles.inputGroup}>
-              <ThemedText variant="body" weight="medium" style={styles.label}>
-                New Password
-              </ThemedText>
               <Controller
                 control={control}
                 name="newPassword"
                 render={({ field: { onChange, onBlur, value } }) => (
-                  <View>
-                    <View
-                      style={[
-                        styles.inputContainer,
-                        {
-                          backgroundColor: colors.surface,
-                          borderColor: errors.newPassword
-                            ? colors.error
-                            : colors.border,
-                        },
-                      ]}
-                    >
-                      <TextInput
-                        style={[styles.input, { color: colors.text }]}
-                        placeholder="Enter new password"
-                        placeholderTextColor={colors.textSecondary}
-                        value={value}
-                        onChangeText={onChange}
-                        onBlur={onBlur}
-                        secureTextEntry={!showNewPassword}
-                        autoCapitalize="none"
-                        editable={!isLoading}
-                      />
+                  <ThemedInput
+                    label="New Password"
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    placeholder="Enter new password"
+                    secureTextEntry={!showNewPassword}
+                    autoCapitalize="none"
+                    editable={!isLoading}
+                    error={errors.newPassword?.message}
+                    rightIcon={
                       <SimplePressable
                         onPress={() => setShowNewPassword(!showNewPassword)}
                         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -286,52 +236,29 @@ export default function ChangePasswordScreen() {
                           color={colors.textSecondary}
                         />
                       </SimplePressable>
-                    </View>
-                    {errors.newPassword ? (
-                      <ThemedText
-                        variant="small"
-                        style={{ color: colors.error, marginTop: 4 }}
-                      >
-                        {errors.newPassword.message}
-                      </ThemedText>
-                    ) : null}
-                  </View>
+                    }
+                  />
                 )}
               />
             </View>
 
             {/* Confirm Password */}
             <View style={styles.inputGroup}>
-              <ThemedText variant="body" weight="medium" style={styles.label}>
-                Confirm New Password
-              </ThemedText>
               <Controller
                 control={control}
                 name="confirmPassword"
                 render={({ field: { onChange, onBlur, value } }) => (
-                  <View>
-                    <View
-                      style={[
-                        styles.inputContainer,
-                        {
-                          backgroundColor: colors.surface,
-                          borderColor: errors.confirmPassword
-                            ? colors.error
-                            : colors.border,
-                        },
-                      ]}
-                    >
-                      <TextInput
-                        style={[styles.input, { color: colors.text }]}
-                        placeholder="Re-enter new password"
-                        placeholderTextColor={colors.textSecondary}
-                        value={value}
-                        onChangeText={onChange}
-                        onBlur={onBlur}
-                        secureTextEntry={!showConfirmPassword}
-                        autoCapitalize="none"
-                        editable={!isLoading}
-                      />
+                  <ThemedInput
+                    label="Confirm New Password"
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    placeholder="Re-enter new password"
+                    secureTextEntry={!showConfirmPassword}
+                    autoCapitalize="none"
+                    editable={!isLoading}
+                    error={errors.confirmPassword?.message}
+                    rightIcon={
                       <SimplePressable
                         onPress={() =>
                           setShowConfirmPassword(!showConfirmPassword)
@@ -344,16 +271,8 @@ export default function ChangePasswordScreen() {
                           color={colors.textSecondary}
                         />
                       </SimplePressable>
-                    </View>
-                    {errors.confirmPassword ? (
-                      <ThemedText
-                        variant="small"
-                        style={{ color: colors.error, marginTop: 4 }}
-                      >
-                        {errors.confirmPassword.message}
-                      </ThemedText>
-                    ) : null}
-                  </View>
+                    }
+                  />
                 )}
               />
             </View>
@@ -405,34 +324,16 @@ export default function ChangePasswordScreen() {
             </View>
 
             {/* Change Password Button */}
-            <SimplePressable
-              style={[
-                styles.changeButton,
-                { backgroundColor: colors.primary },
-                isLoading && styles.disabledButton,
-              ]}
+            <ThemedButton
+              variant="primary"
+              fullWidth
+              loading={isLoading}
+              icon="lock-closed"
               onPress={handleSubmit(onSubmit)}
-              disabled={isLoading}
+              style={styles.changeButton}
             >
-              {isLoading ? (
-                <ActivityIndicator color={colors.textInverse} />
-              ) : (
-                <>
-                  <Ionicons
-                    name="lock-closed"
-                    size={20}
-                    color={colors.textInverse}
-                  />
-                  <ThemedText
-                    variant="body"
-                    weight="semiBold"
-                    style={[styles.changeButtonText, { color: colors.textInverse }]}
-                  >
-                    Change Password
-                  </ThemedText>
-                </>
-              )}
-            </SimplePressable>
+              Change Password
+            </ThemedButton>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -450,18 +351,6 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
   },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingTop: 60,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-  },
-  backButton: {
-    padding: 8,
-  },
   content: {
     padding: 20,
   },
@@ -477,23 +366,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   inputGroup: {
-    marginBottom: 20,
-  },
-  label: {
     marginBottom: 8,
-  },
-  inputContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  input: {
-    flex: 1,
-    fontSize: 16,
-    paddingVertical: 0,
   },
   requirementsCard: {
     padding: 16,
@@ -510,18 +383,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   changeButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 16,
-    borderRadius: 12,
-    gap: 8,
-  },
-  changeButtonText: {
-    color: "transparent",
-  },
-  disabledButton: {
-    opacity: 0.6,
+    marginTop: 8,
   },
 });
 

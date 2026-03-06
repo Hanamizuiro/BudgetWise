@@ -26,7 +26,6 @@ import "react-native-reanimated";
 import ErrorBoundary from "@/components/common/ErrorBoundary";
 import LoadingScreen from "@/components/common/LoadingScreen";
 import OfflineBanner from "@/components/common/OfflineBanner";
-import { LiveOrderBannerProvider } from "@/components/features/owner/LiveOrderBanner";
 import OwnerOrderAlertGlobal from "@/components/features/owner/OwnerOrderAlertGlobal";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { ToastProvider } from "@/components/ui/Toast";
@@ -682,9 +681,7 @@ function RootLayout() {
                   <FavoritesProvider>
                     <MapFocusProvider>
                       <ToastProvider>
-                        <LiveOrderBannerProvider>
-                          <RootLayoutNav />
-                        </LiveOrderBannerProvider>
+                        <RootLayoutNav />
                       </ToastProvider>
                     </MapFocusProvider>
                   </FavoritesProvider>

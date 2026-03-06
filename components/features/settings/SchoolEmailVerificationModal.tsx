@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/ui/PageHeader";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { ThemedInput, ThemedText } from "@/components/ui/ThemedComponents";
 import {
@@ -10,9 +11,11 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import React from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -25,9 +28,11 @@ interface SchoolEmailVerificationModalProps {
   isBusy: boolean;
   canEditEmail: boolean;
   showCodeStep: boolean;
+  canUnlinkEmail?: boolean;
   onClose: () => void;
   onSendCode: (email: string) => Promise<void>;
   onVerifyCode: (code: string) => Promise<void>;
+  onUnlinkEmail: () => Promise<void>;
 }
 
 type SchoolEmailFormData = {
@@ -44,14 +49,23 @@ export default function SchoolEmailVerificationModal({
   isBusy,
   canEditEmail,
   showCodeStep,
+  canUnlinkEmail = false,
   onClose,
   onSendCode,
   onVerifyCode,
+  onUnlinkEmail,
 }: SchoolEmailVerificationModalProps) {
   const { theme } = useTheme();
   const colors = theme.colors;
+  const scrollViewRef = React.useRef<ScrollView>(null);
+  const [keyboardHeight, setKeyboardHeight] = React.useState(0);
   const disabledButtonBg = theme.isDark ? colors.surfaceVariant : "#BDBDBD";
-  const verifyButtonBg = theme.isDark ? colors.primaryDark : "#2E7D32";
+  const primaryButtonBg = colors.primary;
+  const secondaryActionBg = colors.surface;
+  const verificationCardBg = colors.surface;
+  const verificationCardBorder = colors.border;
+  const verificationAccentBg = `${colors.primary}14`;
+  const verificationAccentBorder = `${colors.primary}26`;
 
   const {
     control: emailControl,
@@ -80,6 +94,30 @@ export default function SchoolEmailVerificationModal({
     }
   }, [currentEmail, visible, resetCodeForm, resetEmailForm]);
 
+  React.useEffect(() => {
+    if (!visible) {
+      setKeyboardHeight(0);
+      return;
+    }
+
+    const showEvent =
+      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent =
+      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+
+    const showSubscription = Keyboard.addListener(showEvent, (event) => {
+      setKeyboardHeight(event.endCoordinates.height);
+    });
+    const hideSubscription = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+
+    return () => {
+      showSubscription.remove();
+      hideSubscription.remove();
+    };
+  }, [visible]);
+
   const handleClose = () => {
     if (!isBusy) onClose();
   };
@@ -96,209 +134,328 @@ export default function SchoolEmailVerificationModal({
     <Modal
       visible={visible}
       animationType="slide"
-      presentationStyle="pageSheet"
+      presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
       onRequestClose={handleClose}
+      statusBarTranslucent
+      navigationBarTranslucent
     >
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-      >
-        <SafeAreaView
-          style={[
-            styles.modalContainer,
-            { backgroundColor: colors.background },
-          ]}
+      <View style={[styles.modalRoot, { backgroundColor: colors.background }]}>
+        <KeyboardAvoidingView
+          style={styles.keyboardRoot}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
-          <View
-            style={[styles.modalHeader, { borderBottomColor: colors.border }]}
+          <SafeAreaView
+            style={[
+              styles.modalContainer,
+              { backgroundColor: colors.background },
+            ]}
+            edges={["top", "left", "right", "bottom"]}
           >
-            <ThemedText variant="h3" weight="bold">
-              Verify School Email
-            </ThemedText>
-            <SimplePressable onPress={handleClose} disabled={isBusy}>
-              <Ionicons name="close" size={28} color={colors.text} />
-            </SimplePressable>
-          </View>
-
-          <View style={styles.modalContent}>
-            <View style={[styles.infoBox, { backgroundColor: colors.primary }]}>
-              <Ionicons
-                name="school-outline"
-                size={30}
-                color={colors.textInverse}
-              />
-              <Text
-                style={[styles.infoTitle, { color: colors.textInverse }]}
-              >
-                BulSU Verification Required
-              </Text>
-              <ThemedText
-                variant="small"
-                color="inverse"
-                style={styles.infoText}
-              >
-                Use your @ms.bulsu.edu.ph email to unlock secure pickup
-                ordering.
-              </ThemedText>
-            </View>
-
-            {Boolean(canEditEmail) && (
-              <View style={styles.inputGroup}>
-                <ThemedText
-                  variant="body"
-                  weight="medium"
-                  style={styles.inputLabel}
+            <PageHeader
+              title="Verify School Email"
+              showBackButton={false}
+              align="center"
+              rightElement={
+                <SimplePressable
+                  onPress={handleClose}
+                  disabled={isBusy}
+                  style={styles.closeButton}
                 >
-                  School Email
-                </ThemedText>
-                <Controller
-                  control={emailControl}
-                  name="schoolEmail"
-                  render={({ field: { onChange, value } }) => (
-                    <ThemedInput
-                      value={value}
-                      onChangeText={onChange}
-                      placeholder="id@ms.bulsu.edu.ph"
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      keyboardType="email-address"
-                      editable={!isBusy}
-                      error={emailErrors.schoolEmail?.message}
-                    />
-                  )}
-                />
-              </View>
-            )}
+                  <Ionicons name="close" size={28} color={colors.text} />
+                </SimplePressable>
+              }
+            />
 
-            {!canEditEmail ? (
-              <View style={styles.lockedEmailContainer}>
-                <ThemedText variant="small" color="secondary">
-                  Linked school email
-                </ThemedText>
-                <ThemedText variant="body" weight="semiBold">
-                  {currentEmail ?? "Not linked"}
-                </ThemedText>
-              </View>
-            ) : null}
-
-            <SimplePressable
-              style={[
-                styles.primaryButton,
-                { backgroundColor: isBusy ? disabledButtonBg : colors.primary },
-              ]}
-              onPress={handleEmailSubmit(submitEmail)}
-              disabled={isBusy}
+            <ScrollView
+              ref={scrollViewRef}
+              contentContainerStyle={styles.modalContent}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="interactive"
+              bounces={false}
+              automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
+              contentInset={{
+                bottom: keyboardHeight > 0 ? keyboardHeight + 24 : 0,
+              }}
+              scrollIndicatorInsets={{
+                bottom: keyboardHeight > 0 ? keyboardHeight : 0,
+              }}
             >
-              <Text
-                style={[styles.buttonText, { color: colors.textInverse }]}
+              <View
+                style={[
+                  styles.infoBox,
+                  {
+                    backgroundColor: verificationCardBg,
+                    borderColor: verificationCardBorder,
+                  },
+                ]}
               >
-                {isBusy
-                  ? "Sending..."
-                  : showCodeStep
-                    ? "Resend Code"
-                    : "Send Code"}
-              </Text>
-            </SimplePressable>
+                <View
+                  style={[
+                    styles.infoBadge,
+                    {
+                      backgroundColor: verificationAccentBg,
+                      borderColor: verificationAccentBorder,
+                    },
+                  ]}
+                >
+                  <ThemedText
+                    variant="small"
+                    weight="semiBold"
+                    style={[styles.infoBadgeText, { color: colors.primary }]}
+                  >
+                    Secure pickup access
+                  </ThemedText>
+                </View>
 
-            {Boolean(showCodeStep) ? (
-              <>
+                <View
+                  style={[
+                    styles.infoIconShell,
+                    { backgroundColor: verificationAccentBg },
+                  ]}
+                >
+                  <Ionicons name="school-outline" size={28} color={colors.primary} />
+                </View>
+
+                <Text style={[styles.infoTitle, { color: colors.text }]}>
+                  School Verification
+                </Text>
+                <ThemedText variant="small" color="secondary" style={styles.infoText}>
+                  Link your BulSU email to unlock secure pickup ordering and
+                  protected owner handoff.
+                </ThemedText>
+              </View>
+
+              {Boolean(canEditEmail) && (
                 <View style={styles.inputGroup}>
                   <ThemedText
                     variant="body"
                     weight="medium"
                     style={styles.inputLabel}
                   >
-                    Verification Code
+                    School Email
                   </ThemedText>
                   <Controller
-                    control={codeControl}
-                    name="code"
+                    control={emailControl}
+                    name="schoolEmail"
                     render={({ field: { onChange, value } }) => (
                       <ThemedInput
                         value={value}
-                        onChangeText={(text) =>
-                          onChange(text.replace(/[^0-9]/g, "").slice(0, 6))
-                        }
-                        placeholder="Enter 6-digit code"
-                        keyboardType="numeric"
+                        onChangeText={onChange}
+                        placeholder="id@ms.bulsu.edu.ph"
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        keyboardType="email-address"
                         editable={!isBusy}
-                        maxLength={6}
-                        style={{
-                          letterSpacing: 4,
-                          textAlign: "center",
-                          fontSize: 18,
-                        }}
-                        error={codeErrors.code?.message}
+                        error={emailErrors.schoolEmail?.message}
                       />
                     )}
                   />
                 </View>
+              )}
 
+              {!canEditEmail ? (
+                <View style={styles.lockedEmailContainer}>
+                  <ThemedText variant="small" color="secondary">
+                    Linked school email
+                  </ThemedText>
+                  <ThemedText variant="body" weight="semiBold">
+                    {currentEmail ?? "Not linked"}
+                  </ThemedText>
+                </View>
+              ) : null}
+
+              {Boolean(canUnlinkEmail && currentEmail) ? (
                 <SimplePressable
                   style={[
-                    styles.verifyButton,
-                    { backgroundColor: isBusy ? disabledButtonBg : verifyButtonBg },
+                    styles.unlinkButton,
+                    {
+                      backgroundColor: colors.errorBackground,
+                      borderColor: colors.error + "40",
+                    },
                   ]}
-                  onPress={handleCodeSubmit(submitCode)}
+                  onPress={onUnlinkEmail}
                   disabled={isBusy}
                 >
-                  <Text
-                    style={[styles.buttonText, { color: colors.textInverse }]}
+                  <Ionicons
+                    name="unlink-outline"
+                    size={18}
+                    color={colors.error}
+                  />
+                  <ThemedText
+                    variant="body"
+                    weight="semiBold"
+                    style={{ color: colors.error }}
                   >
-                    {isBusy ? "Verifying..." : "Verify Code"}
-                  </Text>
+                    Unlink Email
+                  </ThemedText>
                 </SimplePressable>
-              </>
-            ) : null}
+              ) : null}
 
-            <SimplePressable
-              style={[styles.cancelButton, { borderColor: colors.border }]}
-              onPress={handleClose}
-              disabled={isBusy}
-            >
-              <ThemedText variant="body" weight="medium" color="secondary">
-                Close
-              </ThemedText>
-            </SimplePressable>
-          </View>
-        </SafeAreaView>
-      </KeyboardAvoidingView>
+              <SimplePressable
+                style={[
+                  styles.primaryButton,
+                  {
+                    backgroundColor: isBusy
+                      ? disabledButtonBg
+                      : showCodeStep
+                        ? secondaryActionBg
+                        : primaryButtonBg,
+                    borderWidth: showCodeStep ? 1 : 0,
+                    borderColor: showCodeStep ? colors.border : "transparent",
+                  },
+                ]}
+                onPress={handleEmailSubmit(submitEmail)}
+                disabled={isBusy}
+              >
+                <Text
+                  style={[
+                    styles.buttonText,
+                    {
+                      color:
+                        showCodeStep && !isBusy ? colors.text : colors.textInverse,
+                    },
+                  ]}
+                >
+                  {isBusy
+                    ? "Sending..."
+                    : showCodeStep
+                      ? "Resend Code"
+                      : "Send Code"}
+                </Text>
+              </SimplePressable>
+
+              {Boolean(showCodeStep) ? (
+                <>
+                  <View style={styles.inputGroup}>
+                    <ThemedText
+                      variant="body"
+                      weight="medium"
+                      style={styles.inputLabel}
+                    >
+                      Verification Code
+                    </ThemedText>
+                    <Controller
+                      control={codeControl}
+                      name="code"
+                      render={({ field: { onChange, value } }) => (
+                        <ThemedInput
+                          value={value}
+                          onChangeText={(text) =>
+                            onChange(text.replace(/[^0-9]/g, "").slice(0, 6))
+                          }
+                          onFocus={() => {
+                            requestAnimationFrame(() => {
+                              scrollViewRef.current?.scrollToEnd({
+                                animated: true,
+                              });
+                            });
+                          }}
+                          placeholder="Enter 6-digit code"
+                          keyboardType="numeric"
+                          editable={!isBusy}
+                          maxLength={6}
+                          style={{
+                            letterSpacing: 4,
+                            textAlign: "center",
+                            fontSize: 18,
+                          }}
+                          error={codeErrors.code?.message}
+                        />
+                      )}
+                    />
+                  </View>
+
+                  <SimplePressable
+                    style={[
+                      styles.verifyButton,
+                      {
+                        backgroundColor: isBusy
+                          ? disabledButtonBg
+                          : primaryButtonBg,
+                      },
+                    ]}
+                    onPress={handleCodeSubmit(submitCode)}
+                    disabled={isBusy}
+                  >
+                    <Text
+                      style={[styles.buttonText, { color: colors.textInverse }]}
+                    >
+                      {isBusy ? "Verifying..." : "Verify Code"}
+                    </Text>
+                  </SimplePressable>
+                </>
+              ) : null}
+
+              <SimplePressable
+                style={[styles.cancelButton, { borderColor: colors.border }]}
+                onPress={handleClose}
+                disabled={isBusy}
+              >
+                <ThemedText variant="body" weight="medium" color="secondary">
+                  Close
+                </ThemedText>
+              </SimplePressable>
+            </ScrollView>
+          </SafeAreaView>
+        </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  modalRoot: {
+    flex: 1,
+  },
+  keyboardRoot: {
+    flex: 1,
+  },
   modalContainer: {
     flex: 1,
   },
-  modalHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
+  closeButton: {
+    padding: 4,
   },
   modalContent: {
-    flex: 1,
     padding: 20,
+    paddingBottom: 28,
   },
   infoBox: {
+    borderWidth: 1,
     padding: 20,
-    borderRadius: 12,
+    borderRadius: 20,
     alignItems: "center",
     marginBottom: 24,
   },
+  infoBadge: {
+    alignSelf: "center",
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    marginBottom: 18,
+  },
+  infoBadgeText: {
+    letterSpacing: 0.2,
+  },
+  infoIconShell: {
+    width: 64,
+    height: 64,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 14,
+  },
   infoTitle: {
-    marginTop: 10,
     marginBottom: 8,
     textAlign: "center",
-    color: "#FFFFFF",
-    fontSize: 16,
+    fontSize: 22,
     fontWeight: "700",
   },
   infoText: {
     textAlign: "center",
+    lineHeight: 21,
+    maxWidth: 300,
   },
   inputGroup: {
     marginBottom: 8,
@@ -310,23 +467,33 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     gap: 4,
   },
+  unlinkButton: {
+    height: 48,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
+    gap: 8,
+    marginBottom: 16,
+  },
   primaryButton: {
     height: 52,
-    borderRadius: 12,
+    borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 12,
   },
   verifyButton: {
     height: 52,
-    borderRadius: 12,
+    borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 12,
   },
   cancelButton: {
     height: 52,
-    borderRadius: 12,
+    borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,

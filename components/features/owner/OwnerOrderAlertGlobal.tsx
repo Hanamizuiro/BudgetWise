@@ -2,15 +2,14 @@
  * OwnerOrderAlertGlobal
  *
  * Global component that listens for new pickup orders via Supabase Realtime
- * and shows a premium animated banner to the restaurant owner regardless of
- * which screen they are on. Uses claimLiveEventBatch for deduplication so
- * the (owner)/_layout.tsx inline-alert / toast logic never double-fires.
+ * and shows a shared toast to the restaurant owner when they are outside the
+ * owner route group. Inside `(owner)`, the route layout handles its own
+ * inline-alert / toast path.
  *
- * Mount once inside RootLayoutNav (which sits inside LiveOrderBannerProvider
- * + ToastProvider + AuthProvider).
+ * Mount once inside RootLayoutNav (which sits inside ToastProvider + AuthProvider).
  */
 
-import { useLiveOrderBanner } from "@/components/features/owner/LiveOrderBanner";
+import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { claimLiveEventBatch } from "@/services/liveEventDedupe";
 import { playInAppNotificationCue } from "@/services/notificationService";
@@ -43,7 +42,7 @@ type PendingOrderAlert = {
  */
 export default function OwnerOrderAlertGlobal() {
   const { user } = useAuth();
-  const { showLiveOrderBanner } = useLiveOrderBanner();
+  const { showToast } = useToast();
   const router = useRouter();
   const segments = useSegments();
 
@@ -53,14 +52,11 @@ export default function OwnerOrderAlertGlobal() {
   const batchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Track whether the user is currently inside the (owner) route group.
-  // When they are, the (owner)/_layout.tsx handles its own alerts — but
-  // because both paths go through claimLiveEventBatch, the first one to
-  // claim the event wins and the other silently skips it.
+  // When they are, `(owner)/_layout.tsx` handles the alert so this global
+  // listener must not claim the event first.
   const isOnOwnerScreenRef = useRef(false);
   useEffect(() => {
-    isOnOwnerScreenRef.current = segments.some(
-      (seg) => seg === "(owner)" || seg === "pickup-orders",
-    );
+    isOnOwnerScreenRef.current = segments[0] === "(owner)";
   }, [segments]);
 
   // ── load owned dining spot IDs ──────────────────────────────────────────
@@ -75,7 +71,7 @@ export default function OwnerOrderAlertGlobal() {
     const load = async () => {
       try {
         const spots = await getOwnedRestaurants(true, true, {
-          forceRefresh: false,
+          forceRefresh: true,
         });
         if (cancelled) return;
         const ids = Array.from(
@@ -118,6 +114,18 @@ export default function OwnerOrderAlertGlobal() {
     }
   }, []);
 
+  const formatOrderToastMessage = useCallback((alert: PendingOrderAlert) => {
+    const totalAmount =
+      typeof alert.totalAmount === "number"
+        ? `₱${alert.totalAmount.toFixed(2)}`
+        : "new";
+    const itemsCount =
+      typeof alert.itemsCount === "number"
+        ? `${alert.itemsCount} item${alert.itemsCount === 1 ? "" : "s"}`
+        : "new order";
+    return `${alert.customerName} placed ${itemsCount} totaling ${totalAmount}.`;
+  }, []);
+
   // ── flush (de-batching) ─────────────────────────────────────────────────
   const flush = useCallback(() => {
     if (batchTimerRef.current) {
@@ -141,7 +149,6 @@ export default function OwnerOrderAlertGlobal() {
 
     const latestOrderId = alerts[0].orderId;
 
-    // Sound / haptic cue (haptic also fires inside LiveOrderBanner)
     void playInAppNotificationCue("owner_new_order");
 
     const navigateToOrders = (focusId: string) =>
@@ -150,38 +157,31 @@ export default function OwnerOrderAlertGlobal() {
         params: { focusOrderId: focusId },
       });
 
-    // Grouped banner for many orders
     if (alerts.length >= ALERT_GROUP_THRESHOLD) {
-      showLiveOrderBanner({
-        data: {
-          id: `group_${Date.now()}`,
-          customerName: "",
-          itemsCount: null,
-          totalAmount: null,
-          orderId: latestOrderId,
-          groupedCount: alerts.length,
+      showToast({
+        type: "info",
+        message: `${alerts.length} new orders received.`,
+        action: {
+          label: "View",
+          onPress: () => navigateToOrders(latestOrderId),
         },
-        duration: 5500,
-        onPress: () => navigateToOrders(latestOrderId),
+        duration: 4200,
       });
       return;
     }
 
-    // Individual banners for a small batch (shown sequentially via queue)
     [...alerts].reverse().forEach((alert) => {
-      showLiveOrderBanner({
-        data: {
-          id: alert.orderId,
-          customerName: alert.customerName,
-          itemsCount: alert.itemsCount,
-          totalAmount: alert.totalAmount,
-          orderId: alert.orderId,
+      showToast({
+        type: "info",
+        message: formatOrderToastMessage(alert),
+        action: {
+          label: "View",
+          onPress: () => navigateToOrders(alert.orderId),
         },
-        duration: 5000,
-        onPress: () => navigateToOrders(alert.orderId),
+        duration: 4200,
       });
     });
-  }, [router, showLiveOrderBanner]);
+  }, [formatOrderToastMessage, router, showToast]);
 
   // ── realtime subscription ───────────────────────────────────────────────
   useEffect(() => {
@@ -199,6 +199,10 @@ export default function OwnerOrderAlertGlobal() {
       callback: (payload) => {
         if (payload.eventType !== "INSERT") return;
 
+        if (isOnOwnerScreenRef.current) {
+          return;
+        }
+
         const row = payload.new as {
           id?: string;
           status?: string;
@@ -209,8 +213,6 @@ export default function OwnerOrderAlertGlobal() {
 
         if (!row?.id || row.status !== "pending") return;
 
-        // Global deduplication — if (owner)/_layout.tsx already claimed this
-        // event, claimLiveEventBatch returns false and we silently skip.
         const eventKeys = [
           `owner-order:${row.id}`,
           `event-key:pickup-owner:${user.id}:${row.id}:created`,

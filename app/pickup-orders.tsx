@@ -1,4 +1,6 @@
+import { PageHeader } from "@/components/ui/PageHeader";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
+import { ThemedText } from "@/components/ui/ThemedText";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useDomainRealtime } from "@/hooks/useDomainRealtime";
@@ -12,7 +14,6 @@ import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { formatPickupSchedule } from "@/utils/pickupDateTime";
 import { Ionicons } from "@expo/vector-icons";
 import { format } from "date-fns";
-import { useRouter } from "expo-router";
 import React, {
   useCallback,
   useEffect,
@@ -25,7 +26,6 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from "react-native";
 import {
@@ -71,7 +71,6 @@ export default function PickupOrdersScreen() {
   const insets = useSafeAreaInsets();
   const colors = theme.colors;
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const router = useRouter();
   const { showToast } = useToast();
 
   const [isLoading, setIsLoading] = useState(true);
@@ -194,9 +193,13 @@ export default function PickupOrdersScreen() {
       >
         <View style={styles.loadingWrap}>
           <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
+          <ThemedText
+            variant="body"
+            color="secondary"
+            style={styles.loadingText}
+          >
             Loading your pickup orders...
-          </Text>
+          </ThemedText>
         </View>
       </SafeAreaView>
     );
@@ -206,15 +209,7 @@ export default function PickupOrdersScreen() {
     <SafeAreaView
       style={[styles.container, { backgroundColor: colors.background }]}
     >
-      <View style={[styles.header, { borderBottomColor: colors.border }]}>
-        <SimplePressable onPress={() => router.back()}>
-          <Ionicons name="arrow-back" size={24} color={colors.text} />
-        </SimplePressable>
-        <Text style={[styles.headerTitle, { color: colors.text }]}>
-          My Pickup Orders
-        </Text>
-        <View style={{ width: 24 }} />
-      </View>
+      <PageHeader title="My Pickup Orders" />
 
       <ScrollView
         contentContainerStyle={[
@@ -256,10 +251,10 @@ export default function PickupOrdersScreen() {
                     ]}
                     onPress={() => setStatusFilter(filter)}
                   >
-                    <Text
+                    <ThemedText
+                      variant="small"
+                      weight="semiBold"
                       numberOfLines={1}
-                      adjustsFontSizeToFit
-                      minimumFontScale={0.86}
                       style={[
                         styles.filterChipText,
                         {
@@ -270,7 +265,7 @@ export default function PickupOrdersScreen() {
                       ]}
                     >
                       {filter === "all" ? "All" : filter}
-                    </Text>
+                    </ThemedText>
                   </SimplePressable>
                 );
               })}
@@ -285,14 +280,16 @@ export default function PickupOrdersScreen() {
               size={36}
               color={colors.textSecondary}
             />
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>
+            <ThemedText variant="h4" weight="bold" style={styles.emptyTitle}>
               No pickup orders
-            </Text>
-            <Text
-              style={[styles.emptySubtitle, { color: colors.textSecondary }]}
+            </ThemedText>
+            <ThemedText
+              variant="body"
+              color="secondary"
+              style={styles.emptySubtitle}
             >
               Your pickup history will appear here.
-            </Text>
+            </ThemedText>
           </View>
         ) : (
           orders.map((order) => {
@@ -313,21 +310,24 @@ export default function PickupOrdersScreen() {
                     shadowColor: colors.shadow || "#000",
                   },
                 ]}
-              >
-                <View style={styles.orderTopRow}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.orderId, { color: colors.text }]}>
-                      Order #{order.id.slice(0, 8)}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.orderMeta,
-                        { color: colors.textSecondary },
-                      ]}
-                    >
-                      Submitted {createdAt}
-                    </Text>
-                  </View>
+                >
+                  <View style={styles.orderTopRow}>
+                    <View style={{ flex: 1 }}>
+                      <ThemedText
+                        variant="body"
+                        weight="bold"
+                        style={styles.orderId}
+                      >
+                        Order #{order.id.slice(0, 8)}
+                      </ThemedText>
+                      <ThemedText
+                        variant="small"
+                        color="secondary"
+                        style={styles.orderMeta}
+                      >
+                        Submitted {createdAt}
+                      </ThemedText>
+                    </View>
                   <View
                     testID={`customer-pickup-status-${normalizedStatus}`}
                     style={[
@@ -343,29 +343,33 @@ export default function PickupOrdersScreen() {
                       size={12}
                       color={statusColor}
                     />
-                    <Text style={[styles.statusText, { color: statusColor }]}>
+                    <ThemedText style={[styles.statusText, { color: statusColor }]}>
                       {normalizedStatus.toUpperCase()}
-                    </Text>
+                    </ThemedText>
                   </View>
                 </View>
 
-                <Text
-                  style={[styles.orderMeta, { color: colors.textSecondary }]}
+                <ThemedText
+                  variant="small"
+                  color="secondary"
+                  style={styles.orderMeta}
                 >
                   Pickup:{" "}
                   {formatPickupSchedule(order.pickup_date, order.pickup_time)}
-                </Text>
-                <Text
-                  style={[styles.orderMeta, { color: colors.textSecondary }]}
+                </ThemedText>
+                <ThemedText
+                  variant="small"
+                  color="secondary"
+                  style={styles.orderMeta}
                 >
                   {order.items_count} items • ₱
                   {Number(order.total_amount).toFixed(2)}
-                </Text>
+                </ThemedText>
 
                 {order.notes ? (
-                  <Text style={[styles.notesText, { color: colors.text }]}>
+                  <ThemedText variant="body" style={styles.notesText}>
                     Your note: {order.notes}
-                  </Text>
+                  </ThemedText>
                 ) : null}
 
                 {order.owner_notes ? (
@@ -375,37 +379,35 @@ export default function PickupOrdersScreen() {
                       { borderColor: colors.border },
                     ]}
                   >
-                    <Text
+                    <ThemedText
+                      variant="small"
+                      color="secondary"
                       style={[
                         styles.ownerNoteLabel,
-                        { color: colors.textSecondary },
                       ]}
                     >
                       Owner note
-                    </Text>
-                    <Text
-                      style={[styles.ownerNoteText, { color: colors.text }]}
-                    >
+                    </ThemedText>
+                    <ThemedText variant="body" style={styles.ownerNoteText}>
                       {order.owner_notes}
-                    </Text>
+                    </ThemedText>
                   </View>
                 ) : null}
 
                 <View style={styles.itemsWrap}>
                   {order.pickup_order_items.map((item) => (
                     <View key={item.id} style={styles.itemRow}>
-                      <Text style={[styles.itemText, { color: colors.text }]}>
+                      <ThemedText variant="body" style={styles.itemText}>
                         {item.quantity}x {item.item_name}
                         {item.variant_name ? ` (${item.variant_name})` : ""}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.itemText,
-                          { color: colors.textSecondary },
-                        ]}
+                      </ThemedText>
+                      <ThemedText
+                        variant="body"
+                        color="secondary"
+                        style={styles.itemText}
                       >
                         ₱{Number(item.subtotal).toFixed(2)}
-                      </Text>
+                      </ThemedText>
                     </View>
                   ))}
                 </View>
@@ -431,13 +433,15 @@ export default function PickupOrdersScreen() {
                       size={16}
                       color={colors.error}
                     />
-                    <Text
+                    <ThemedText
+                      variant="body"
+                      weight="semiBold"
                       style={[styles.cancelButtonText, { color: colors.error }]}
                     >
                       {activeCancelOrderId === order.id
                         ? "Cancelling..."
                         : "Cancel Order"}
-                    </Text>
+                    </ThemedText>
                   </SimplePressable>
                 ) : null}
               </View>

@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/ui/PageHeader";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { ThemedInput, ThemedText } from "@/components/ui/ThemedComponents";
 import { DeleteAccountFormData, deleteAccountSchema } from "@/lib/validations";
@@ -67,14 +68,16 @@ export default function DeleteAccountModal({
         <SafeAreaView
           style={[styles.modalContainer, { backgroundColor: colors.background }]}
         >
-          <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
-            <ThemedText variant="h3" weight="bold">
-              Confirm Deletion
-            </ThemedText>
-            <SimplePressable onPress={handleClose} disabled={isDeleting}>
-              <Ionicons name="close" size={28} color={colors.text} />
-            </SimplePressable>
-          </View>
+          <PageHeader
+            title="Confirm Deletion"
+            showBackButton={false}
+            align="center"
+            rightElement={
+              <SimplePressable onPress={handleClose} disabled={isDeleting}>
+                <Ionicons name="close" size={28} color={colors.text} />
+              </SimplePressable>
+            }
+          />
 
           <View style={styles.modalContent}>
             <View style={[styles.warningBox, { backgroundColor: warningSoftBg }]}>
@@ -149,14 +152,6 @@ export default function DeleteAccountModal({
 const styles = StyleSheet.create({
   modalContainer: {
     flex: 1,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
   },
   modalContent: {
     flex: 1,

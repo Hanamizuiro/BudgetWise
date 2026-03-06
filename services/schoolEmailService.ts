@@ -36,6 +36,11 @@ type ConfirmSchoolVerificationRow = {
   verified_at: string | null;
 };
 
+type UnlinkSchoolVerificationRow = {
+  success: boolean | null;
+  message: string | null;
+};
+
 const emptyStatus: SchoolEmailStatus = {
   authEmail: null,
   authEmailConfirmed: false,
@@ -45,6 +50,8 @@ const emptyStatus: SchoolEmailStatus = {
   schoolEmailPending: false,
   canPlacePickupOrder: false,
 };
+
+const SCHOOL_EMAIL_FUNCTION_TIMEOUT_MS = 12000;
 
 export function isBulsuEmail(email?: string | null): boolean {
   if (!email) return false;
@@ -90,12 +97,20 @@ export async function startSchoolEmailVerification(
 
   // Primary path: edge function sends real email.
   try {
-    const { data, error } = await supabase.functions.invoke(
-      "send-school-email-verification",
-      {
+    const invokeResult = await Promise.race([
+      supabase.functions.invoke("send-school-email-verification", {
         body: { schoolEmail: normalizedEmail },
-      },
-    );
+      }),
+      new Promise<never>((_, reject) => {
+        setTimeout(() => {
+          reject(
+            new Error("Verification request timed out before the server replied"),
+          );
+        }, SCHOOL_EMAIL_FUNCTION_TIMEOUT_MS);
+      }),
+    ]);
+
+    const { data, error } = invokeResult;
 
     if (!error && data?.success) {
       return {
@@ -220,5 +235,37 @@ export async function confirmSchoolEmailVerification(
   } catch (error) {
     logger.error("[SchoolEmail] Unexpected confirm verification error:", error);
     return { success: false, message: "Unexpected verification error" };
+  }
+}
+
+export async function unlinkSchoolEmailVerification(): Promise<{
+  success: boolean;
+  message: string;
+}> {
+  try {
+    const { data, error } = await supabase.rpc(
+      "unlink_school_email_verification",
+    );
+
+    if (error) {
+      logger.error("[SchoolEmail] Failed to unlink school email:", error);
+      return {
+        success: false,
+        message: error.message || "Failed to unlink school email",
+      };
+    }
+
+    const row = (data?.[0] ?? null) as UnlinkSchoolVerificationRow | null;
+    if (!row) {
+      return { success: false, message: "No unlink response returned" };
+    }
+
+    return {
+      success: !!row.success,
+      message: row.message || "School email unlinked",
+    };
+  } catch (error) {
+    logger.error("[SchoolEmail] Unexpected unlink verification error:", error);
+    return { success: false, message: "Unexpected unlink error" };
   }
 }
