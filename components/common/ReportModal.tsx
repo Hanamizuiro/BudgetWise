@@ -32,7 +32,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
-    View,
+  View,
 } from "react-native";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -43,6 +43,14 @@ interface ReportModalProps {
   targetType: ReportTargetType;
   targetId: string;
   targetName?: string;
+  metadata?: Record<string, unknown>;
+  allowedCategories?: ReportCategory[];
+  titleOverride?: string;
+  promptOverride?: string;
+  submitButtonLabel?: string;
+  successTitle?: string;
+  successMessage?: string;
+  onSubmitted?: () => void;
 }
 
 type ModalState = "select" | "submitting" | "success" | "error";
@@ -67,6 +75,14 @@ export const ReportModal: React.FC<ReportModalProps> = ({
   targetType,
   targetId,
   targetName,
+  metadata,
+  allowedCategories,
+  titleOverride,
+  promptOverride,
+  submitButtonLabel,
+  successTitle,
+  successMessage,
+  onSubmitted,
 }) => {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
@@ -76,7 +92,10 @@ export const ReportModal: React.FC<ReportModalProps> = ({
   const [modalState, setModalState] = useState<ModalState>("select");
   const [errorMessage, setErrorMessage] = useState("");
 
-  const categories = getReportCategoriesForType(targetType);
+  const categories =
+    allowedCategories && allowedCategories.length > 0
+      ? allowedCategories
+      : getReportCategoriesForType(targetType);
 
   const handleCategorySelect = async (category: ReportCategory) => {
     await haptics.light();
@@ -94,10 +113,12 @@ export const ReportModal: React.FC<ReportModalProps> = ({
       targetId,
       selectedCategory,
       description,
+      { metadata },
     );
 
     if (result.success) {
       await haptics.success();
+      onSubmitted?.();
       setModalState("success");
     } else {
       await haptics.error();
@@ -137,7 +158,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
           <Ionicons name="close" size={24} color={theme.colors.text} />
         </SimplePressable>
         <Text style={[styles.title, { color: theme.colors.text }]}>
-          Report {getTargetTypeLabel()}
+          {titleOverride || `Report ${getTargetTypeLabel()}`}
         </Text>
         <View style={styles.closeButton} />
       </View>
@@ -152,7 +173,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>
-          Why are you reporting this?
+          {promptOverride || "Why are you reporting this?"}
         </Text>
 
         {categories.map((category) => {
@@ -174,11 +195,8 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                 },
               ]}
               onPress={() => handleCategorySelect(category)}
-              {...buttonA11yProps(
-                config.label,
-                config.description,
-              )}
-              >
+              {...buttonA11yProps(config.label, config.description)}
+            >
               <View style={styles.categoryContent}>
                 <Text
                   style={[
@@ -251,9 +269,14 @@ export const ReportModal: React.FC<ReportModalProps> = ({
               { backgroundColor: theme.colors.primary },
             ]}
             onPress={handleSubmit}
-            {...buttonA11yProps("Submit report", "Sends this report for moderation review")}
-            >
-            <Text style={styles.submitButtonText}>Submit Report</Text>
+            {...buttonA11yProps(
+              "Submit report",
+              "Sends this report for moderation review",
+            )}
+          >
+            <Text style={styles.submitButtonText}>
+              {submitButtonLabel || "Submit Report"}
+            </Text>
           </SimplePressable>
         </View>
       )}
@@ -275,17 +298,17 @@ export const ReportModal: React.FC<ReportModalProps> = ({
         <Ionicons name="checkmark" size={48} color="#FFFFFF" />
       </View>
       <Text style={[styles.stateTitle, { color: theme.colors.text }]}>
-        Report Submitted
+        {successTitle || "Report Submitted"}
       </Text>
       <Text style={[styles.stateText, { color: theme.colors.textSecondary }]}>
-        Thank you for helping keep our community safe. Our team will review this
-        report.
+        {successMessage ||
+          "Thank you for helping keep our community safe. Our team will review this report."}
       </Text>
       <SimplePressable
         style={[styles.doneButton, { backgroundColor: theme.colors.primary }]}
         onPress={handleClose}
         {...buttonA11yProps("Done", "Close report dialog")}
-        >
+      >
         <Text style={styles.doneButtonText}>Done</Text>
       </SimplePressable>
     </View>
@@ -307,7 +330,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
           style={[styles.retryButton, { borderColor: theme.colors.primary }]}
           onPress={() => setModalState("select")}
           {...buttonA11yProps("Try again", "Return to report options")}
-          >
+        >
           <Text
             style={[styles.retryButtonText, { color: theme.colors.primary }]}
           >
@@ -318,7 +341,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
           style={[styles.doneButton, { backgroundColor: theme.colors.primary }]}
           onPress={handleClose}
           {...buttonA11yProps("Close", "Dismiss report dialog")}
-          >
+        >
           <Text style={styles.doneButtonText}>Close</Text>
         </SimplePressable>
       </View>
@@ -490,4 +513,3 @@ const styles = StyleSheet.create({
 });
 
 export default ReportModal;
-

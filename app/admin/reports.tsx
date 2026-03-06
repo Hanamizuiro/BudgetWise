@@ -11,16 +11,17 @@ import { useAuth } from "@/contexts/AuthContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { checkIsAdmin } from "@/services/adminService";
 import {
-    getPendingReports,
-    getReportStats,
-    Report,
-    REPORT_CATEGORIES,
-    ReportStatus,
-    ReportTargetType,
-    updateReportStatus,
+  getPendingReports,
+  getReportStats,
+  Report,
+  REPORT_CATEGORIES,
+  ReportStatus,
+  ReportTargetType,
+  updateReportStatus,
 } from "@/services/reportService";
 import { getDiningSpotById } from "@/services/restaurantService";
 import { adminDeleteReview, hideReview } from "@/services/reviewsService";
+import { supabase } from "@/services/supabase";
 import { useRealtimeTableVersion } from "@/stores/realtimeStore";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
@@ -28,21 +29,19 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
-import {
-    SafeAreaView,
-} from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 type FilterType = "all" | ReportTargetType;
 
@@ -66,6 +65,10 @@ export default function ReportsScreen() {
   const [resolutionNotes, setResolutionNotes] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
   const [targetStoreName, setTargetStoreName] = useState<string | null>(null);
+  const [targetUserProfile, setTargetUserProfile] = useState<{
+    full_name?: string | null;
+    email?: string | null;
+  } | null>(null);
 
   const reportsRealtimeVersion = useRealtimeTableVersion("reports");
 
@@ -161,6 +164,49 @@ export default function ReportsScreen() {
     };
 
     loadTargetStoreName();
+
+    return () => {
+      isActive = false;
+    };
+  }, [selectedReport]);
+
+  useEffect(() => {
+    let isActive = true;
+
+    const loadTargetUserProfile = async () => {
+      if (selectedReport?.target_type !== "user") {
+        setTargetUserProfile(null);
+        return;
+      }
+
+      try {
+        const { data, error } = await supabase
+          .from("users_profiles")
+          .select("full_name,email")
+          .eq("id", selectedReport.target_id)
+          .maybeSingle();
+
+        if (!isActive) return;
+
+        if (error) {
+          setTargetUserProfile({ full_name: null, email: null });
+          return;
+        }
+
+        setTargetUserProfile(
+          (data as {
+            full_name?: string | null;
+            email?: string | null;
+          } | null) ?? { full_name: null, email: null },
+        );
+      } catch {
+        if (isActive) {
+          setTargetUserProfile({ full_name: null, email: null });
+        }
+      }
+    };
+
+    loadTargetUserProfile();
 
     return () => {
       isActive = false;
@@ -321,7 +367,10 @@ export default function ReportsScreen() {
 
   if (!isAdmin || isLoading) {
     return (
-      <ScreenLayout noPadding style={{ backgroundColor: theme.colors.background }}>
+      <ScreenLayout
+        noPadding
+        style={{ backgroundColor: theme.colors.background }}
+      >
         {AlertComponent}
         <AdminListSkeleton />
       </ScreenLayout>
@@ -356,233 +405,237 @@ export default function ReportsScreen() {
         }
       >
         <AnimatedTabTransition>
-        {/* Stats Overview */}
-        {stats && (
-          <View style={styles.statsRow}>
-            <View
-              style={[
-                styles.statCard,
-                { backgroundColor: theme.colors.surface },
-              ]}
-            >
-              <Text style={[styles.statValue, { color: theme.colors.warning }]}>
-                {stats.pending}
-              </Text>
-              <Text
+          {/* Stats Overview */}
+          {stats && (
+            <View style={styles.statsRow}>
+              <View
                 style={[
-                  styles.statLabel,
-                  { color: theme.colors.textSecondary },
+                  styles.statCard,
+                  { backgroundColor: theme.colors.surface },
                 ]}
-              >
-                Pending
-              </Text>
-            </View>
-            <View
-              style={[
-                styles.statCard,
-                { backgroundColor: theme.colors.surface },
-              ]}
-            >
-              <Text style={[styles.statValue, { color: theme.colors.info }]}>
-                {stats.underReview}
-              </Text>
-              <Text
-                style={[
-                  styles.statLabel,
-                  { color: theme.colors.textSecondary },
-                ]}
-              >
-                In Review
-              </Text>
-            </View>
-            <View
-              style={[
-                styles.statCard,
-                { backgroundColor: theme.colors.surface },
-              ]}
-            >
-              <Text style={[styles.statValue, { color: theme.colors.success }]}>
-                {stats.resolvedThisWeek}
-              </Text>
-              <Text
-                style={[
-                  styles.statLabel,
-                  { color: theme.colors.textSecondary },
-                ]}
-              >
-                Resolved (7d)
-              </Text>
-            </View>
-          </View>
-        )}
-
-        {/* Filter Tabs */}
-        <View style={styles.filterContainer}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            {(
-              [
-                "all",
-                "review",
-                "restaurant",
-                "user",
-                "menu_item",
-              ] as FilterType[]
-            ).map((filterOption) => (
-              <SimplePressable
-                key={filterOption}
-                style={[
-                  styles.filterChip,
-                  {
-                    backgroundColor:
-                      filter === filterOption
-                        ? theme.colors.primary
-                        : theme.colors.surface,
-                  },
-                ]}
-                onPress={() => setFilter(filterOption)}
               >
                 <Text
-                  style={[
-                    styles.filterChipText,
-                    {
-                      color:
-                        filter === filterOption
-                          ? theme.colors.textInverse
-                          : theme.colors.textSecondary,
-                    },
-                  ]}
+                  style={[styles.statValue, { color: theme.colors.warning }]}
                 >
-                  {filterOption === "all"
-                    ? "All"
-                    : filterOption === "menu_item"
-                      ? "Menu Items"
-                      : filterOption.charAt(0).toUpperCase() +
-                        filterOption.slice(1) +
-                        "s"}
+                  {stats.pending}
                 </Text>
-              </SimplePressable>
-            ))}
-          </ScrollView>
-        </View>
-
-        {/* Reports List */}
-        <View style={styles.section}>
-          <ThemedText variant="h3" style={styles.sectionTitle}>
-            {filter === "all"
-              ? "All Reports"
-              : `${filter.charAt(0).toUpperCase() + filter.slice(1)} Reports`}{" "}
-            ({totalReports})
-          </ThemedText>
-
-          {reports.length === 0 ? (
-            <EmptyState
-              variant="empty"
-              icon="checkmark-circle"
-              title="No pending reports"
-              description="You're all caught up for this filter."
-              compact
-            />
-          ) : (
-            reports.map((report, index) => (
-              <AnimatedCard key={report.id} delayIndex={index % 8}>
-                <SimplePressable
-                  style={[
-                    styles.reportCard,
-                    {
-                      backgroundColor: theme.colors.surface,
-                      ...theme.shadows.sm,
-                    },
-                  ]}
-                  onPress={() => setSelectedReport(report)}
-                >
-                <View style={styles.reportHeader}>
-                  <View
-                    style={[
-                      styles.typeIcon,
-                      {
-                        backgroundColor:
-                          getTargetTypeColor(report.target_type) + "20",
-                      },
-                    ]}
-                  >
-                    <Ionicons
-                      name={getTargetTypeIcon(report.target_type)}
-                      size={20}
-                      color={getTargetTypeColor(report.target_type)}
-                    />
-                  </View>
-                  <View style={styles.reportInfo}>
-                    <Text
-                      style={[
-                        styles.reportCategory,
-                        { color: theme.colors.text },
-                      ]}
-                    >
-                      {REPORT_CATEGORIES[report.category].label}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.reportType,
-                        { color: theme.colors.textSecondary },
-                      ]}
-                    >
-                      {report.target_type.replace("_", " ")} report
-                    </Text>
-                  </View>
-                  <View
-                    style={[
-                      styles.statusBadge,
-                      {
-                        backgroundColor:
-                          report.status === "pending"
-                            ? theme.colors.warningBackground
-                            : theme.colors.infoBackground,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.statusText,
-                        {
-                          color:
-                            report.status === "pending"
-                              ? theme.colors.warning
-                              : theme.colors.info,
-                        },
-                      ]}
-                    >
-                      {report.status === "under_review"
-                        ? "In Review"
-                        : "Pending"}
-                    </Text>
-                  </View>
-                </View>
-
-                {report.description && (
-                  <Text
-                    style={[
-                      styles.reportDescription,
-                      { color: theme.colors.text },
-                    ]}
-                    numberOfLines={2}
-                  >
-                    {report.description}
-                  </Text>
-                )}
-
                 <Text
                   style={[
-                    styles.reportDate,
+                    styles.statLabel,
                     { color: theme.colors.textSecondary },
                   ]}
                 >
-                  Reported {formatDate(report.created_at)}
+                  Pending
                 </Text>
-                </SimplePressable>
-              </AnimatedCard>
-            ))
+              </View>
+              <View
+                style={[
+                  styles.statCard,
+                  { backgroundColor: theme.colors.surface },
+                ]}
+              >
+                <Text style={[styles.statValue, { color: theme.colors.info }]}>
+                  {stats.underReview}
+                </Text>
+                <Text
+                  style={[
+                    styles.statLabel,
+                    { color: theme.colors.textSecondary },
+                  ]}
+                >
+                  In Review
+                </Text>
+              </View>
+              <View
+                style={[
+                  styles.statCard,
+                  { backgroundColor: theme.colors.surface },
+                ]}
+              >
+                <Text
+                  style={[styles.statValue, { color: theme.colors.success }]}
+                >
+                  {stats.resolvedThisWeek}
+                </Text>
+                <Text
+                  style={[
+                    styles.statLabel,
+                    { color: theme.colors.textSecondary },
+                  ]}
+                >
+                  Resolved (7d)
+                </Text>
+              </View>
+            </View>
           )}
-        </View>
+
+          {/* Filter Tabs */}
+          <View style={styles.filterContainer}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              {(
+                [
+                  "all",
+                  "review",
+                  "restaurant",
+                  "user",
+                  "menu_item",
+                ] as FilterType[]
+              ).map((filterOption) => (
+                <SimplePressable
+                  key={filterOption}
+                  style={[
+                    styles.filterChip,
+                    {
+                      backgroundColor:
+                        filter === filterOption
+                          ? theme.colors.primary
+                          : theme.colors.surface,
+                    },
+                  ]}
+                  onPress={() => setFilter(filterOption)}
+                >
+                  <Text
+                    style={[
+                      styles.filterChipText,
+                      {
+                        color:
+                          filter === filterOption
+                            ? theme.colors.textInverse
+                            : theme.colors.textSecondary,
+                      },
+                    ]}
+                  >
+                    {filterOption === "all"
+                      ? "All"
+                      : filterOption === "menu_item"
+                        ? "Menu Items"
+                        : filterOption.charAt(0).toUpperCase() +
+                          filterOption.slice(1) +
+                          "s"}
+                  </Text>
+                </SimplePressable>
+              ))}
+            </ScrollView>
+          </View>
+
+          {/* Reports List */}
+          <View style={styles.section}>
+            <ThemedText variant="h3" style={styles.sectionTitle}>
+              {filter === "all"
+                ? "All Reports"
+                : `${filter.charAt(0).toUpperCase() + filter.slice(1)} Reports`}{" "}
+              ({totalReports})
+            </ThemedText>
+
+            {reports.length === 0 ? (
+              <EmptyState
+                variant="empty"
+                icon="checkmark-circle"
+                title="No pending reports"
+                description="You're all caught up for this filter."
+                compact
+              />
+            ) : (
+              reports.map((report, index) => (
+                <AnimatedCard key={report.id} delayIndex={index % 8}>
+                  <SimplePressable
+                    style={[
+                      styles.reportCard,
+                      {
+                        backgroundColor: theme.colors.surface,
+                        ...theme.shadows.sm,
+                      },
+                    ]}
+                    onPress={() => setSelectedReport(report)}
+                  >
+                    <View style={styles.reportHeader}>
+                      <View
+                        style={[
+                          styles.typeIcon,
+                          {
+                            backgroundColor:
+                              getTargetTypeColor(report.target_type) + "20",
+                          },
+                        ]}
+                      >
+                        <Ionicons
+                          name={getTargetTypeIcon(report.target_type)}
+                          size={20}
+                          color={getTargetTypeColor(report.target_type)}
+                        />
+                      </View>
+                      <View style={styles.reportInfo}>
+                        <Text
+                          style={[
+                            styles.reportCategory,
+                            { color: theme.colors.text },
+                          ]}
+                        >
+                          {REPORT_CATEGORIES[report.category].label}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.reportType,
+                            { color: theme.colors.textSecondary },
+                          ]}
+                        >
+                          {report.target_type.replace("_", " ")} report
+                        </Text>
+                      </View>
+                      <View
+                        style={[
+                          styles.statusBadge,
+                          {
+                            backgroundColor:
+                              report.status === "pending"
+                                ? theme.colors.warningBackground
+                                : theme.colors.infoBackground,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.statusText,
+                            {
+                              color:
+                                report.status === "pending"
+                                  ? theme.colors.warning
+                                  : theme.colors.info,
+                            },
+                          ]}
+                        >
+                          {report.status === "under_review"
+                            ? "In Review"
+                            : "Pending"}
+                        </Text>
+                      </View>
+                    </View>
+
+                    {report.description && (
+                      <Text
+                        style={[
+                          styles.reportDescription,
+                          { color: theme.colors.text },
+                        ]}
+                        numberOfLines={2}
+                      >
+                        {report.description}
+                      </Text>
+                    )}
+
+                    <Text
+                      style={[
+                        styles.reportDate,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Reported {formatDate(report.created_at)}
+                    </Text>
+                  </SimplePressable>
+                </AnimatedCard>
+              ))
+            )}
+          </View>
         </AnimatedTabTransition>
       </ScrollView>
 
@@ -688,6 +741,51 @@ export default function ReportsScreen() {
                       </Text>
                     </View>
                   )}
+                  {selectedReport.target_type === "user" && (
+                    <>
+                      <View style={styles.detailRow}>
+                        <Text
+                          style={[
+                            styles.detailLabel,
+                            { color: theme.colors.textSecondary },
+                          ]}
+                        >
+                          Reported User
+                        </Text>
+                        <Text
+                          style={[
+                            styles.detailValue,
+                            { color: theme.colors.text },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {targetUserProfile?.full_name?.trim() ||
+                            "Unknown user"}
+                        </Text>
+                      </View>
+                      {targetUserProfile?.email ? (
+                        <View style={styles.detailRow}>
+                          <Text
+                            style={[
+                              styles.detailLabel,
+                              { color: theme.colors.textSecondary },
+                            ]}
+                          >
+                            Email
+                          </Text>
+                          <Text
+                            style={[
+                              styles.detailValue,
+                              { color: theme.colors.text },
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {targetUserProfile.email}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </>
+                  )}
                   <View style={styles.detailRow}>
                     <Text
                       style={[
@@ -731,6 +829,106 @@ export default function ReportsScreen() {
                     </Text>
                   </View>
                 )}
+
+                {selectedReport.target_type === "user" &&
+                selectedReport.metadata &&
+                typeof selectedReport.metadata === "object" ? (
+                  <View
+                    style={[
+                      styles.detailCard,
+                      { backgroundColor: theme.colors.surface },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.detailLabel,
+                        { color: theme.colors.textSecondary },
+                      ]}
+                    >
+                      Pickup Context
+                    </Text>
+
+                    {(selectedReport.metadata as Record<string, unknown>)
+                      .restaurantName ? (
+                      <Text
+                        style={[
+                          styles.contextText,
+                          { color: theme.colors.text },
+                        ]}
+                      >
+                        Stall:{" "}
+                        {String(
+                          (selectedReport.metadata as Record<string, unknown>)
+                            .restaurantName,
+                        )}
+                      </Text>
+                    ) : null}
+                    {(selectedReport.metadata as Record<string, unknown>)
+                      .pickupOrderId ? (
+                      <Text
+                        style={[
+                          styles.contextText,
+                          { color: theme.colors.text },
+                        ]}
+                      >
+                        Pickup Order: #
+                        {String(
+                          (selectedReport.metadata as Record<string, unknown>)
+                            .pickupOrderId,
+                        ).slice(0, 8)}
+                      </Text>
+                    ) : null}
+                    {(selectedReport.metadata as Record<string, unknown>)
+                      .pickupDate ? (
+                      <Text
+                        style={[
+                          styles.contextText,
+                          { color: theme.colors.text },
+                        ]}
+                      >
+                        Schedule:{" "}
+                        {String(
+                          (selectedReport.metadata as Record<string, unknown>)
+                            .pickupDate,
+                        )}{" "}
+                        {String(
+                          (selectedReport.metadata as Record<string, unknown>)
+                            .pickupTime || "",
+                        )}
+                      </Text>
+                    ) : null}
+                    {(selectedReport.metadata as Record<string, unknown>)
+                      .pickupOrderStatus ? (
+                      <Text
+                        style={[
+                          styles.contextText,
+                          { color: theme.colors.text },
+                        ]}
+                      >
+                        Order Status:{" "}
+                        {String(
+                          (selectedReport.metadata as Record<string, unknown>)
+                            .pickupOrderStatus,
+                        )}
+                      </Text>
+                    ) : null}
+                    {(selectedReport.metadata as Record<string, unknown>)
+                      .customerName ? (
+                      <Text
+                        style={[
+                          styles.contextText,
+                          { color: theme.colors.text },
+                        ]}
+                      >
+                        Customer Name:{" "}
+                        {String(
+                          (selectedReport.metadata as Record<string, unknown>)
+                            .customerName,
+                        )}
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : null}
 
                 {/* Resolution Notes */}
                 <View
@@ -1065,6 +1263,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 22,
     marginTop: 8,
+  },
+  contextText: {
+    fontSize: 13.5,
+    lineHeight: 20,
+    marginTop: 6,
   },
   notesInput: {
     marginTop: 8,

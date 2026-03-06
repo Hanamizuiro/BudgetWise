@@ -24,11 +24,11 @@ export default function PickupKioskScreen() {
   const isMountedRef = useRef(true);
   const kioskPalette = {
     canvas: theme.isDark ? "#0F1115" : colors.background,
-    card: theme.isDark ? "#171A20" : colors.surface,
-    cardBorder: theme.isDark ? "#232831" : colors.border,
-    subtle: theme.isDark ? "#1C2027" : colors.primary + "10",
+    card: theme.isDark ? "#121723" : colors.surface,
+    cardBorder: theme.isDark ? "rgba(148,163,184,0.18)" : colors.border,
+    subtle: theme.isDark ? "#161D2A" : colors.primary + "10",
     subtleText: theme.isDark ? colors.textSecondary : colors.primary,
-    activeStepBg: theme.isDark ? colors.primary + "22" : colors.primary + "12",
+    activeStepBg: theme.isDark ? colors.primary + "18" : colors.primary + "12",
   };
 
   useEffect(() => {
@@ -173,6 +173,84 @@ export default function PickupKioskScreen() {
     );
   }
 
+  const pickupIntro = (
+    <View
+      style={[
+        styles.kioskIntroCard,
+        {
+          backgroundColor: kioskPalette.card,
+          borderColor: kioskPalette.cardBorder,
+        },
+      ]}
+    >
+      <View style={styles.kioskIntroTop}>
+        <Ionicons name="fast-food-outline" size={18} color={colors.primary} />
+        <Text style={[styles.kioskIntroTitle, { color: colors.text }]}>
+          Self-Service Pickup
+        </Text>
+      </View>
+
+      <Text
+        numberOfLines={1}
+        style={[styles.kioskIntroSubtitle, { color: colors.textSecondary }]}
+      >
+        Build your order, then confirm pickup.
+      </Text>
+
+      <View style={styles.stepRow}>
+        <View
+          style={[
+            styles.stepPill,
+            {
+              backgroundColor: kioskPalette.activeStepBg,
+              borderColor: colors.primary + "44",
+            },
+          ]}
+        >
+          <Text style={[styles.stepText, { color: colors.primary }]}>
+            1. Select
+          </Text>
+        </View>
+        <Ionicons
+          name="chevron-forward"
+          size={14}
+          color={colors.textSecondary}
+        />
+        <View
+          style={[
+            styles.stepPill,
+            {
+              backgroundColor: kioskPalette.subtle,
+              borderColor: kioskPalette.cardBorder,
+            },
+          ]}
+        >
+          <Text style={[styles.stepText, { color: kioskPalette.subtleText }]}>
+            2. Review
+          </Text>
+        </View>
+        <Ionicons
+          name="chevron-forward"
+          size={14}
+          color={colors.textSecondary}
+        />
+        <View
+          style={[
+            styles.stepPill,
+            {
+              backgroundColor: kioskPalette.subtle,
+              borderColor: kioskPalette.cardBorder,
+            },
+          ]}
+        >
+          <Text style={[styles.stepText, { color: kioskPalette.subtleText }]}>
+            3. Place
+          </Text>
+        </View>
+      </View>
+    </View>
+  );
+
   return (
     <SafeAreaView
       style={[styles.container, { backgroundColor: kioskPalette.canvas }]}
@@ -192,84 +270,12 @@ export default function PickupKioskScreen() {
         <View style={{ width: 24 }} />
       </View>
 
-      <View
-        style={[
-          styles.kioskIntroCard,
-          {
-            backgroundColor: kioskPalette.card,
-            borderColor: kioskPalette.cardBorder,
-          },
-        ]}
-      >
-        <View style={styles.kioskIntroTop}>
-          <Ionicons name="fast-food-outline" size={18} color={colors.primary} />
-          <Text style={[styles.kioskIntroTitle, { color: colors.text }]}>
-            Self-Service Pickup
-          </Text>
-        </View>
-        <Text
-          style={[styles.kioskIntroSubtitle, { color: colors.textSecondary }]}
-        >
-          Build your order first, then confirm your pickup schedule.
-        </Text>
-        <View style={styles.stepRow}>
-          <View
-            style={[
-              styles.stepPill,
-              {
-                backgroundColor: kioskPalette.activeStepBg,
-                borderColor: colors.primary + "44",
-              },
-            ]}
-          >
-            <Text style={[styles.stepText, { color: colors.primary }]}>
-              1. Select
-            </Text>
-          </View>
-          <Ionicons
-            name="chevron-forward"
-            size={14}
-            color={colors.textSecondary}
-          />
-          <View
-            style={[
-              styles.stepPill,
-              {
-                backgroundColor: kioskPalette.subtle,
-                borderColor: kioskPalette.cardBorder,
-              },
-            ]}
-          >
-            <Text style={[styles.stepText, { color: kioskPalette.subtleText }]}>
-              2. Review
-            </Text>
-          </View>
-          <Ionicons
-            name="chevron-forward"
-            size={14}
-            color={colors.textSecondary}
-          />
-          <View
-            style={[
-              styles.stepPill,
-              {
-                backgroundColor: kioskPalette.subtle,
-                borderColor: kioskPalette.cardBorder,
-              },
-            ]}
-          >
-            <Text style={[styles.stepText, { color: kioskPalette.subtleText }]}>
-              3. Place
-            </Text>
-          </View>
-        </View>
-      </View>
-
       <MenuTab
         restaurantId={spotId}
         useBottomSheet={false}
         scrollEnabled
         showPickupActions
+        headerContent={pickupIntro}
       />
     </SafeAreaView>
   );
@@ -296,11 +302,11 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginTop: 10,
     marginBottom: 8,
-    borderRadius: 20,
+    borderRadius: 22,
     borderWidth: 1,
     paddingHorizontal: 16,
-    paddingVertical: 14,
-    gap: 8,
+    paddingVertical: 15,
+    gap: 10,
   },
   kioskIntroTop: {
     flexDirection: "row",
@@ -312,18 +318,19 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   kioskIntroSubtitle: {
-    fontSize: 13,
-    lineHeight: 20,
+    fontSize: 13.5,
+    lineHeight: 21,
   },
   stepRow: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
     gap: 6,
-    flexWrap: "wrap",
+    flexWrap: "nowrap",
   },
   stepPill: {
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 7,
     borderRadius: 999,
     borderWidth: 1,
   },

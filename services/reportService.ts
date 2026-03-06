@@ -31,6 +31,10 @@ export type ReportCategory =
   | "closed_permanently"
   | "offensive_content"
   | "harassment"
+  | "pickup_no_show"
+  | "pickup_abusive_behavior"
+  | "pickup_fraudulent_order"
+  | "pickup_other_misconduct"
   | "other";
 
 /**
@@ -52,6 +56,7 @@ export interface Report {
   target_id: string;
   category: ReportCategory;
   description?: string;
+  metadata?: Record<string, unknown> | null;
   status: ReportStatus;
   created_at: string;
   updated_at: string;
@@ -95,11 +100,53 @@ export const REPORT_CATEGORIES: Record<
     label: "Harassment",
     description: "Targeting or bullying a specific person or business",
   },
+  pickup_no_show: {
+    label: "No-show for Pickup",
+    description: "Customer placed an order but did not arrive for pickup",
+  },
+  pickup_abusive_behavior: {
+    label: "Abusive Behavior",
+    description:
+      "Customer was hostile, threatening, or inappropriate during pickup",
+  },
+  pickup_fraudulent_order: {
+    label: "Fraudulent Pickup Order",
+    description:
+      "Customer appears to be abusing pickup orders or using false identity",
+  },
+  pickup_other_misconduct: {
+    label: "Other Pickup Misconduct",
+    description: "Another pickup-related issue that should be reviewed",
+  },
   other: {
     label: "Other",
     description: "Something else not listed above",
   },
 };
+
+type SubmitReportOptions = {
+  metadata?: Record<string, unknown> | null;
+};
+
+function getPickupOrderContextKey(
+  metadata?: Record<string, unknown> | null,
+): string | null {
+  const pickupOrderId = metadata?.pickupOrderId;
+  if (typeof pickupOrderId !== "string") {
+    return null;
+  }
+  const normalized = pickupOrderId.trim();
+  return normalized.length > 0 ? normalized : null;
+}
+
+function isMissingReportMetadataColumnMessage(message: string): boolean {
+  const normalized = message.toLowerCase();
+  return (
+    normalized.includes("metadata") &&
+    normalized.includes("reports") &&
+    normalized.includes("does not exist")
+  );
+}
 
 /**
  * Get report categories for a specific target type
@@ -131,6 +178,10 @@ export function getReportCategoriesForType(
         "inappropriate",
         "harassment",
         "offensive_content",
+        "pickup_no_show",
+        "pickup_abusive_behavior",
+        "pickup_fraudulent_order",
+        "pickup_other_misconduct",
         "other",
       ];
     case "menu_item":
@@ -164,6 +215,7 @@ export async function submitReport(
   targetId: string,
   category: ReportCategory,
   description?: string,
+  options?: SubmitReportOptions,
 ): Promise<{ success: boolean; error?: string; reportId?: string }> {
   try {
     // Get current user
@@ -190,36 +242,88 @@ export async function submitReport(
       };
     }
 
-    // Check if user has already reported this item
-    const { data: existingReport } = await supabase
-      .from("reports")
-      .select("id")
-      .eq("reporter_id", user.id)
-      .eq("target_type", targetType)
-      .eq("target_id", targetId)
-      .eq("status", "pending")
-      .maybeSingle();
+    const pickupOrderContextKey = getPickupOrderContextKey(options?.metadata);
 
-    if (existingReport) {
-      return {
-        success: false,
-        error: "You have already reported this item. Our team is reviewing it.",
-      };
+    if (pickupOrderContextKey) {
+      const { data: existingReports, error: existingReportsError } =
+        await supabase
+          .from("reports")
+          .select("id,metadata")
+          .eq("reporter_id", user.id)
+          .eq("target_type", targetType)
+          .eq("target_id", targetId)
+          .eq("status", "pending");
+
+      if (!existingReportsError) {
+        const duplicatePickupReport = (
+          (existingReports as
+            | { id: string; metadata?: Record<string, unknown> | null }[]
+            | null) ?? []
+        ).some(
+          (report) =>
+            getPickupOrderContextKey(report.metadata) === pickupOrderContextKey,
+        );
+
+        if (duplicatePickupReport) {
+          return {
+            success: false,
+            error:
+              "You have already reported this pickup order. Our team is reviewing it.",
+          };
+        }
+      }
+    } else {
+      const { data: existingReport } = await supabase
+        .from("reports")
+        .select("id")
+        .eq("reporter_id", user.id)
+        .eq("target_type", targetType)
+        .eq("target_id", targetId)
+        .eq("status", "pending")
+        .maybeSingle();
+
+      if (existingReport) {
+        return {
+          success: false,
+          error:
+            "You have already reported this item. Our team is reviewing it.",
+        };
+      }
     }
 
     // Insert report
-    const { data, error } = await supabase
+    const insertPayload = {
+      reporter_id: user.id,
+      target_type: targetType,
+      target_id: targetId,
+      category,
+      description: description?.trim() || null,
+      metadata: options?.metadata ?? null,
+      status: "pending",
+    };
+
+    let { data, error } = await supabase
       .from("reports")
-      .insert({
-        reporter_id: user.id,
-        target_type: targetType,
-        target_id: targetId,
-        category,
-        description: description?.trim() || null,
-        status: "pending",
-      })
+      .insert(insertPayload)
       .select("id")
       .single();
+
+    if (error && isMissingReportMetadataColumnMessage(error.message || "")) {
+      const fallbackResult = await supabase
+        .from("reports")
+        .insert({
+          reporter_id: user.id,
+          target_type: targetType,
+          target_id: targetId,
+          category,
+          description: description?.trim() || null,
+          status: "pending",
+        })
+        .select("id")
+        .single();
+      data = fallbackResult.data;
+      error = fallbackResult.error;
+    }
 
     if (error) {
       logger.error("[Reports] Error submitting report:", error);
@@ -232,6 +336,13 @@ export async function submitReport(
         };
       }
 
+      return {
+        success: false,
+        error: "Failed to submit report. Please try again.",
+      };
+    }
+
+    if (!data?.id) {
       return {
         success: false,
         error: "Failed to submit report. Please try again.",

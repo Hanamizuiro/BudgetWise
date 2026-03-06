@@ -1,6 +1,8 @@
 import EmptyState from "@/components/common/EmptyState";
+import ReportModal from "@/components/common/ReportModal";
 import { OwnerPickupOrdersSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
 import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { AnimatedCard } from "@/components/ui/motion";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
@@ -16,9 +18,12 @@ import {
 } from "@/services/ownerLiveAlertService";
 import {
   getOwnerPickupOrders,
+  hasOwnerPickupMisconductReport,
   getPendingOwnerPickupUpdatesCount,
+  type OwnerPickupMisconductCategory,
   OwnerPickupOrder,
   PickupOrderStatus,
+  submitOwnerPickupMisconductReport,
   syncPendingOwnerPickupUpdates,
   updateOwnerPickupOrder,
 } from "@/services/ownerPickupService";
@@ -61,15 +66,40 @@ import { SafeAreaView } from "react-native-safe-area-context";
 type RestaurantData = SpotSubmission | DiningSpot;
 type StatusFilter = PickupOrderStatus | "all";
 type ActionTone = "success" | "danger" | "primary";
+type PickupReportPreset = {
+  category: OwnerPickupMisconductCategory;
+  title: string;
+  description: string;
+};
 
-const STATUS_FILTERS: StatusFilter[] = [
-  "all",
-  "pending",
-  "accepted",
-  "ready",
-  "completed",
-  "denied",
-  "cancelled",
+const PICKUP_REPORT_PRESETS: PickupReportPreset[] = [
+  {
+    category: "pickup_no_show",
+    title: "Report No-show",
+    description: "Customer ordered but did not arrive for pickup.",
+  },
+  {
+    category: "pickup_abusive_behavior",
+    title: "Report Abusive Behavior",
+    description:
+      "Customer was hostile, threatening, or inappropriate during pickup.",
+  },
+  {
+    category: "pickup_fraudulent_order",
+    title: "Report Fraudulent Order",
+    description: "Order seems fake, abusive, or made in bad faith.",
+  },
+  {
+    category: "pickup_other_misconduct",
+    title: "Other Misconduct",
+    description:
+      "Another pickup-related issue that should be reviewed by admins.",
+  },
+];
+
+const STATUS_FILTER_ROWS: StatusFilter[][] = [
+  ["all", "pending", "accepted", "ready"],
+  ["completed", "denied", "cancelled"],
 ];
 
 function formatProgramSection(order: OwnerPickupOrder): string[] {
@@ -111,7 +141,6 @@ export default function OwnerPickupOrdersScreen() {
   const { theme } = useTheme();
   const { width } = useWindowDimensions();
   const isCompact = width <= DesignTokens.density.compactWidth;
-  const filterChipMinWidth = isCompact ? 96 : 112;
   const colors = theme.colors;
   const styles = useMemo(
     () => createStyles(theme, isCompact),
@@ -137,6 +166,12 @@ export default function OwnerPickupOrdersScreen() {
   const [ownerNotesDrafts, setOwnerNotesDrafts] = useState<
     Record<string, string>
   >({});
+  const [reportingOrderId, setReportingOrderId] = useState<string | null>(null);
+  const [reportedOrderIds, setReportedOrderIds] = useState<
+    Record<string, boolean>
+  >({});
+  const [selectedReportOrder, setSelectedReportOrder] =
+    useState<OwnerPickupOrder | null>(null);
   const [pendingOfflineUpdatesCount, setPendingOfflineUpdatesCount] =
     useState(0);
   const scrollViewRef = useRef<ScrollView>(null);
@@ -191,6 +226,23 @@ export default function OwnerPickupOrdersScreen() {
         status: filter,
       });
       setOrders(data);
+      const reportChecks = await Promise.all(
+        data.map(
+          async (order) =>
+            [order.id, await hasOwnerPickupMisconductReport(order.id)] as const,
+        ),
+      );
+      setReportedOrderIds(
+        reportChecks.reduce<Record<string, boolean>>(
+          (acc, [orderId, hasReport]) => {
+            if (hasReport) {
+              acc[orderId] = true;
+            }
+            return acc;
+          },
+          {},
+        ),
+      );
       setOwnerNotesDrafts(
         data.reduce<Record<string, string>>((acc, order) => {
           acc[order.id] = order.owner_notes || "";
@@ -552,11 +604,60 @@ export default function OwnerPickupOrdersScreen() {
     void loadOrders(restaurant, statusFilter);
   };
 
+  const handleReportMisconduct = useCallback(
+    async (order: OwnerPickupOrder, preset: PickupReportPreset) => {
+      if (!order.user_id) {
+        showToast({
+          message: "This customer account cannot be reported from this order.",
+          type: "error",
+        });
+        return;
+      }
+
+      setReportingOrderId(order.id);
+      const result = await submitOwnerPickupMisconductReport({
+        order,
+        restaurantName: restaurant?.name ?? null,
+        category: preset.category,
+        description: `${preset.title}: ${preset.description}`,
+      });
+      setReportingOrderId(null);
+
+      if (!result.success) {
+        showToast({
+          message: result.message || "Could not submit misconduct report.",
+          type: "error",
+        });
+        return;
+      }
+
+      setReportedOrderIds((prev) => ({ ...prev, [order.id]: true }));
+      showToast({
+        message: result.message || "Report submitted for admin review.",
+        type: "success",
+      });
+    },
+    [restaurant, showToast],
+  );
+
+  const reportModalAllowedCategories = useMemo(
+    () => PICKUP_REPORT_PRESETS.map((preset) => preset.category),
+    [],
+  );
+
   const renderActionButtons = (order: OwnerPickupOrder, noteDraft: string) => {
     const accepting = isActionLoading(order.id, "accept");
     const denying = isActionLoading(order.id, "deny");
     const markingReady = isActionLoading(order.id, "ready");
     const markingCompleted = isActionLoading(order.id, "completed");
+    const isReporting = reportingOrderId === order.id;
+    const canReportCustomer =
+      !!order.user_id &&
+      (order.status === "denied" ||
+        order.status === "cancelled" ||
+        order.status === "completed" ||
+        order.status === "ready");
+    const hasReported = !!reportedOrderIds[order.id];
 
     const getActionTone = (tone: ActionTone) => {
       if (tone === "success") {
@@ -581,140 +682,218 @@ export default function OwnerPickupOrdersScreen() {
       const acceptTone = getActionTone("success");
       const denyTone = getActionTone("danger");
       return (
-        <View style={styles.actionsRow}>
-          <SimplePressable
-            testID="owner-pickup-action-accept"
-            style={[
-              styles.actionBtnPremium,
-              {
-                backgroundColor: acceptTone.background,
-                borderColor: acceptTone.border,
-                opacity: accepting ? 0.7 : 1,
-              },
-            ]}
-            onPress={() =>
-              applyOrderUpdate(order.id, {
-                status: "accepted",
-                ownerNotes: noteDraft,
-                actionKey: "accept",
-              })
-            }
-            disabled={accepting}
-          >
-            <Ionicons
-              name="checkmark-circle-outline"
-              size={16}
-              color={theme.colors.textInverse}
-            />
-            <Text style={styles.actionBtnText}>
-              {accepting ? "Accepting..." : "Accept"}
-            </Text>
-          </SimplePressable>
-          <SimplePressable
-            testID="owner-pickup-action-deny"
-            style={[
-              styles.actionBtnPremium,
-              {
-                backgroundColor: denyTone.background,
-                borderColor: denyTone.border,
-                opacity: denying ? 0.7 : 1,
-              },
-            ]}
-            onPress={() =>
-              applyOrderUpdate(order.id, {
-                status: "denied",
-                ownerNotes: noteDraft,
-                actionKey: "deny",
-              })
-            }
-            disabled={denying}
-          >
-            <Ionicons
-              name="close-circle-outline"
-              size={16}
-              color={theme.colors.textInverse}
-            />
-            <Text style={styles.actionBtnText}>
-              {denying ? "Denying..." : "Deny"}
-            </Text>
-          </SimplePressable>
-        </View>
+        <>
+          <View style={styles.actionsRow}>
+            <SimplePressable
+              testID="owner-pickup-action-accept"
+              style={[
+                styles.actionBtnPremium,
+                {
+                  backgroundColor: acceptTone.background,
+                  borderColor: acceptTone.border,
+                  opacity: accepting ? 0.7 : 1,
+                },
+              ]}
+              onPress={() =>
+                applyOrderUpdate(order.id, {
+                  status: "accepted",
+                  ownerNotes: noteDraft,
+                  actionKey: "accept",
+                })
+              }
+              disabled={accepting}
+            >
+              <Ionicons
+                name="checkmark-circle-outline"
+                size={16}
+                color={theme.colors.textInverse}
+              />
+              <Text style={styles.actionBtnText}>
+                {accepting ? "Accepting..." : "Accept"}
+              </Text>
+            </SimplePressable>
+            <SimplePressable
+              testID="owner-pickup-action-deny"
+              style={[
+                styles.actionBtnPremium,
+                {
+                  backgroundColor: denyTone.background,
+                  borderColor: denyTone.border,
+                  opacity: denying ? 0.7 : 1,
+                },
+              ]}
+              onPress={() =>
+                applyOrderUpdate(order.id, {
+                  status: "denied",
+                  ownerNotes: noteDraft,
+                  actionKey: "deny",
+                })
+              }
+              disabled={denying}
+            >
+              <Ionicons
+                name="close-circle-outline"
+                size={16}
+                color={theme.colors.textInverse}
+              />
+              <Text style={styles.actionBtnText}>
+                {denying ? "Denying..." : "Deny"}
+              </Text>
+            </SimplePressable>
+          </View>
+          {renderReportActions()}
+        </>
       );
     }
 
     if (order.status === "accepted") {
       const readyTone = getActionTone("primary");
       return (
-        <View style={styles.actionsRow}>
-          <SimplePressable
-            testID="owner-pickup-action-ready"
-            style={[
-              styles.actionBtnPremiumWide,
-              {
-                backgroundColor: readyTone.background,
-                borderColor: readyTone.border,
-                opacity: markingReady ? 0.7 : 1,
-              },
-            ]}
-            onPress={() =>
-              applyOrderUpdate(order.id, {
-                status: "ready",
-                ownerNotes: noteDraft,
-                actionKey: "ready",
-              })
-            }
-            disabled={markingReady}
-          >
-            <Ionicons
-              name="time-outline"
-              size={16}
-              color={theme.colors.textInverse}
-            />
-            <Text style={styles.actionBtnText}>
-              {markingReady ? "Updating..." : "Mark Ready"}
-            </Text>
-          </SimplePressable>
-        </View>
+        <>
+          <View style={styles.actionsRow}>
+            <SimplePressable
+              testID="owner-pickup-action-ready"
+              style={[
+                styles.actionBtnPremiumWide,
+                {
+                  backgroundColor: readyTone.background,
+                  borderColor: readyTone.border,
+                  opacity: markingReady ? 0.7 : 1,
+                },
+              ]}
+              onPress={() =>
+                applyOrderUpdate(order.id, {
+                  status: "ready",
+                  ownerNotes: noteDraft,
+                  actionKey: "ready",
+                })
+              }
+              disabled={markingReady}
+            >
+              <Ionicons
+                name="time-outline"
+                size={16}
+                color={theme.colors.textInverse}
+              />
+              <Text style={styles.actionBtnText}>
+                {markingReady ? "Updating..." : "Mark Ready"}
+              </Text>
+            </SimplePressable>
+          </View>
+          {renderReportActions()}
+        </>
       );
     }
 
     if (order.status === "ready") {
       const completeTone = getActionTone("success");
       return (
-        <View style={styles.actionsRow}>
-          <SimplePressable
-            testID="owner-pickup-action-completed"
-            style={[
-              styles.actionBtnPremiumWide,
-              {
-                backgroundColor: completeTone.background,
-                borderColor: completeTone.border,
-                opacity: markingCompleted ? 0.7 : 1,
-              },
-            ]}
-            onPress={() =>
-              applyOrderUpdate(order.id, {
-                status: "completed",
-                ownerNotes: noteDraft,
-                actionKey: "completed",
-              })
-            }
-            disabled={markingCompleted}
-          >
-            <Ionicons
-              name="checkmark-done-outline"
-              size={16}
-              color={theme.colors.textInverse}
-            />
-            <Text style={styles.actionBtnText}>
-              {markingCompleted ? "Updating..." : "Mark Completed"}
-            </Text>
-          </SimplePressable>
-        </View>
+        <>
+          <View style={styles.actionsRow}>
+            <SimplePressable
+              testID="owner-pickup-action-completed"
+              style={[
+                styles.actionBtnPremiumWide,
+                {
+                  backgroundColor: completeTone.background,
+                  borderColor: completeTone.border,
+                  opacity: markingCompleted ? 0.7 : 1,
+                },
+              ]}
+              onPress={() =>
+                applyOrderUpdate(order.id, {
+                  status: "completed",
+                  ownerNotes: noteDraft,
+                  actionKey: "completed",
+                })
+              }
+              disabled={markingCompleted}
+            >
+              <Ionicons
+                name="checkmark-done-outline"
+                size={16}
+                color={theme.colors.textInverse}
+              />
+              <Text style={styles.actionBtnText}>
+                {markingCompleted ? "Updating..." : "Mark Completed"}
+              </Text>
+            </SimplePressable>
+          </View>
+          {renderReportActions()}
+        </>
       );
     }
 
-    return null;
+    return renderReportActions();
+
+    function renderReportActions() {
+      if (!canReportCustomer) {
+        return null;
+      }
+
+      return (
+        <View style={styles.reportActionsWrap}>
+          <Text
+            style={[styles.reportActionsLabel, { color: colors.textSecondary }]}
+          >
+            Report customer misconduct
+          </Text>
+          <View style={styles.reportActionsGrid}>
+            <SimplePressable
+              style={[
+                styles.reportPrimaryButton,
+                {
+                  borderColor: hasReported
+                    ? colors.success || colors.primary
+                    : colors.error,
+                  backgroundColor: hasReported
+                    ? theme.isDark
+                      ? "rgba(76,175,80,0.12)"
+                      : "rgba(76,175,80,0.08)"
+                    : theme.isDark
+                      ? "rgba(244,67,54,0.12)"
+                      : "rgba(244,67,54,0.08)",
+                  opacity: isReporting || hasReported ? 0.75 : 1,
+                },
+              ]}
+              onPress={() => setSelectedReportOrder(order)}
+              disabled={isReporting || hasReported}
+            >
+              <Ionicons
+                name={hasReported ? "checkmark-circle" : "flag-outline"}
+                size={15}
+                color={
+                  hasReported ? colors.success || colors.primary : colors.error
+                }
+              />
+              <Text
+                style={[
+                  styles.reportPrimaryButtonText,
+                  {
+                    color: hasReported
+                      ? colors.success || colors.primary
+                      : colors.error,
+                  },
+                ]}
+                numberOfLines={1}
+              >
+                {hasReported
+                  ? "Misconduct Report Submitted"
+                  : isReporting
+                    ? "Submitting..."
+                    : "Report customer misconduct"}
+              </Text>
+            </SimplePressable>
+          </View>
+          <Text
+            style={[styles.reportActionsHint, { color: colors.textSecondary }]}
+          >
+            Use this for pickup no-shows, abusive behavior, or fraudulent
+            orders.
+          </Text>
+        </View>
+      );
+    }
   };
 
   if (isLoading) {
@@ -731,23 +910,7 @@ export default function OwnerPickupOrdersScreen() {
     <SafeAreaView
       style={[styles.container, { backgroundColor: colors.background }]}
     >
-      <View style={[styles.header, { borderBottomColor: colors.border }]}>
-        <SimplePressable
-          onPress={() => router.back()}
-          style={styles.headerSideButton}
-        >
-          <Ionicons name="arrow-back" size={24} color={colors.text} />
-        </SimplePressable>
-        <View style={styles.headerTitleWrap} pointerEvents="none">
-          <Text
-            style={[styles.headerTitle, { color: colors.text }]}
-            numberOfLines={1}
-          >
-            Pickup Orders
-          </Text>
-        </View>
-        <View style={styles.headerSideSpacer} />
-      </View>
+      <PageHeader title="Pickup Orders" align="center" />
       <View style={styles.syncStatusRow}>
         <DomainSyncStatus domain="orders" />
       </View>
@@ -784,58 +947,50 @@ export default function OwnerPickupOrdersScreen() {
           </View>
         ) : null}
 
-        <View
-          style={[
-            styles.filtersSection,
-            {
-              borderColor: colors.border,
-              backgroundColor: colors.surface,
-            },
-          ]}
-        >
-          <Text style={[styles.filtersLabel, { color: colors.textSecondary }]}>
-            Filter by status
-          </Text>
-          <View style={styles.filtersRow}>
-            {STATUS_FILTERS.map((filter) => {
-              const isActive = statusFilter === filter;
-              return (
-                <SimplePressable
-                  key={filter}
-                  testID={`owner-pickup-filter-${filter}`}
-                  style={[
-                    styles.filterChip,
-                    {
-                      minWidth: filterChipMinWidth,
-                      borderColor: isActive ? colors.primary : colors.border,
-                      backgroundColor: isActive
-                        ? colors.primary
-                        : theme.isDark
-                          ? "rgba(255,255,255,0.04)"
-                          : "rgba(0,0,0,0.015)",
-                    },
-                  ]}
-                  onPress={() => setStatusFilter(filter)}
-                >
-                  <Text
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.86}
+        <View style={styles.filtersWrap}>
+          {STATUS_FILTER_ROWS.map((row, rowIndex) => (
+            <View
+              key={`owner-pickup-filter-row-${rowIndex}`}
+              style={styles.filtersRow}
+            >
+              {row.map((filter, filterIndex) => {
+                const isActive = statusFilter === filter;
+                const isLastInRow = filterIndex === row.length - 1;
+
+                return (
+                  <SimplePressable
+                    key={filter}
+                    testID={`owner-pickup-filter-${filter}`}
                     style={[
-                      styles.filterChipText,
+                      styles.filterChip,
+                      !isLastInRow && styles.filterChipSpacing,
                       {
-                        color: isActive
-                          ? colors.textInverse
-                          : colors.textSecondary,
+                        borderColor: isActive ? colors.primary : colors.border,
+                        backgroundColor: isActive
+                          ? colors.primary
+                          : colors.surface,
                       },
                     ]}
+                    onPress={() => setStatusFilter(filter)}
                   >
-                    {filter === "all" ? "All" : filter}
-                  </Text>
-                </SimplePressable>
-              );
-            })}
-          </View>
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.filterChipText,
+                        {
+                          color: isActive
+                            ? colors.textInverse
+                            : colors.textSecondary,
+                        },
+                      ]}
+                    >
+                      {filter === "all" ? "All" : filter}
+                    </Text>
+                  </SimplePressable>
+                );
+              })}
+            </View>
+          ))}
         </View>
 
         <View
@@ -948,9 +1103,13 @@ export default function OwnerPickupOrdersScreen() {
                   style={[
                     styles.orderCard,
                     {
-                      backgroundColor: colors.surface,
-                      borderColor: colors.border,
-                      ...theme.shadows.md,
+                      backgroundColor: theme.isDark
+                        ? "rgba(17,24,39,0.94)"
+                        : colors.surface,
+                      borderColor: theme.isDark
+                        ? "rgba(255,255,255,0.06)"
+                        : colors.border,
+                      ...theme.shadows.sm,
                     },
                     focusedOrderId === order.id && styles.focusedOrderCard,
                   ]}
@@ -1011,7 +1170,10 @@ export default function OwnerPickupOrdersScreen() {
                       testID={`owner-pickup-status-${order.status}`}
                       style={[
                         styles.statusPill,
-                        { backgroundColor: statusColor + "22" },
+                        {
+                          backgroundColor: statusColor + "16",
+                          borderColor: statusColor + "2E",
+                        },
                       ]}
                     >
                       <Text style={[styles.statusText, { color: statusColor }]}>
@@ -1100,6 +1262,48 @@ export default function OwnerPickupOrdersScreen() {
           })
         )}
       </ScrollView>
+
+      <ReportModal
+        visible={!!selectedReportOrder}
+        onClose={() => setSelectedReportOrder(null)}
+        targetType="user"
+        targetId={selectedReportOrder?.user_id || ""}
+        targetName={
+          selectedReportOrder?.customer_name?.trim()
+            ? `Customer: ${selectedReportOrder.customer_name}`
+            : "Pickup customer"
+        }
+        metadata={
+          selectedReportOrder
+            ? {
+                source: "pickup_owner_report",
+                pickupOrderId: selectedReportOrder.id,
+                pickupOrderStatus: selectedReportOrder.status,
+                diningSpotId: selectedReportOrder.dining_spot_id,
+                restaurantName: restaurant?.name ?? null,
+                customerName: selectedReportOrder.customer_name?.trim() || null,
+                pickupDate: selectedReportOrder.pickup_date,
+                pickupTime: selectedReportOrder.pickup_time,
+                totalAmount: Number(selectedReportOrder.total_amount) || 0,
+                itemsCount: Number(selectedReportOrder.items_count) || 0,
+              }
+            : undefined
+        }
+        allowedCategories={reportModalAllowedCategories}
+        titleOverride="Report Pickup Misconduct"
+        promptOverride="What happened during this pickup order?"
+        submitButtonLabel="Submit Misconduct Report"
+        successTitle="Report Submitted"
+        successMessage="Thanks. Admins will review this pickup misconduct report."
+        onSubmitted={() => {
+          if (!selectedReportOrder) return;
+          setReportedOrderIds((prev) => ({
+            ...prev,
+            [selectedReportOrder.id]: true,
+          }));
+          setSelectedReportOrder(null);
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -1110,37 +1314,6 @@ const createStyles = (
 ) =>
   StyleSheet.create({
     container: { flex: 1 },
-    header: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      paddingHorizontal: DesignTokens.spacing.base,
-      paddingVertical: DesignTokens.spacing.sm + 6,
-      borderBottomWidth: 1,
-    },
-    headerTitle: {
-      fontSize: DesignTokens.typography.fontSize.lg,
-      fontWeight: "800",
-      textAlign: "center",
-    },
-    headerSideButton: {
-      width: 40,
-      height: 40,
-      borderRadius: DesignTokens.radius.full,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    headerSideSpacer: {
-      width: 40,
-      height: 40,
-    },
-    headerTitleWrap: {
-      position: "absolute",
-      left: DesignTokens.spacing.base + 40,
-      right: DesignTokens.spacing.base + 40,
-      alignItems: "center",
-      justifyContent: "center",
-    },
     content: {
       padding: DesignTokens.spacing.base,
       paddingBottom: DesignTokens.spacing.xl + DesignTokens.spacing.xs,
@@ -1149,25 +1322,16 @@ const createStyles = (
       paddingHorizontal: DesignTokens.spacing.base,
       paddingTop: DesignTokens.spacing.xs,
     },
-    filtersSection: {
-      borderWidth: 1,
-      borderRadius: DesignTokens.radius.xl,
-      paddingHorizontal: DesignTokens.spacing.md,
-      paddingVertical: DesignTokens.spacing.sm + 2,
+    filtersWrap: {
       marginBottom: DesignTokens.spacing.base,
       gap: DesignTokens.spacing.sm,
-      ...theme.shadows.sm,
-    },
-    filtersLabel: {
-      fontSize: 12,
-      fontWeight: "700",
-      letterSpacing: 0.2,
-      textTransform: "uppercase",
     },
     filtersRow: {
       flexDirection: "row",
-      flexWrap: "wrap",
-      gap: DesignTokens.spacing.sm,
+      alignItems: "stretch",
+    },
+    filterChipSpacing: {
+      marginRight: DesignTokens.spacing.sm,
     },
     offlineSyncBanner: {
       borderWidth: 1,
@@ -1187,22 +1351,19 @@ const createStyles = (
       fontWeight: "600",
     },
     filterChip: {
-      flexGrow: 1,
-      flexBasis: isCompact ? 96 : 112,
-      minHeight: 44,
+      flex: 1,
+      minHeight: isCompact ? 42 : 44,
       borderWidth: 1,
       borderRadius: DesignTokens.radius.full,
-      paddingHorizontal: DesignTokens.spacing.sm + 6,
-      paddingVertical: DesignTokens.spacing.sm,
+      paddingHorizontal: DesignTokens.spacing.sm + 4,
+      paddingVertical: DesignTokens.spacing.sm - 1,
       alignItems: "center",
       justifyContent: "center",
-      ...theme.shadows.sm,
     },
     filterChipText: {
       fontSize: 12,
       fontWeight: "700",
       textTransform: "capitalize",
-      letterSpacing: 0,
       textAlign: "center",
       includeFontPadding: false,
     },
@@ -1267,14 +1428,12 @@ const createStyles = (
       opacity: 0.85,
     },
     orderCard: {
-      borderRadius: DesignTokens.radius.xl,
-      padding: DesignTokens.spacing.base,
-      marginBottom: DesignTokens.spacing.sm + 6,
+      borderRadius: DesignTokens.radius.xl + 2,
+      padding: isCompact ? 14 : 16,
+      marginBottom: DesignTokens.spacing.sm + 2,
       borderWidth: 1,
       borderColor: "transparent",
-      minHeight: isCompact
-        ? DesignTokens.density.compactCardMinHeight
-        : DesignTokens.density.comfyCardMinHeight,
+      minHeight: isCompact ? 0 : undefined,
     },
     focusedOrderCard: {
       borderColor: theme.colors.primary,
@@ -1282,24 +1441,24 @@ const createStyles = (
     },
     orderTopRow: {
       flexDirection: "row",
-      alignItems: "center",
+      alignItems: "flex-start",
       justifyContent: "space-between",
-      marginBottom: DesignTokens.spacing.sm + 2,
-      gap: DesignTokens.spacing.sm + 2,
+      marginBottom: DesignTokens.spacing.sm,
+      gap: DesignTokens.spacing.sm,
     },
     orderId: {
-      fontSize: 15,
+      fontSize: 14,
       fontWeight: "800",
     },
     orderMeta: {
-      fontSize: DesignTokens.typography.fontSize.sm,
-      marginBottom: DesignTokens.spacing.xs,
+      fontSize: 12,
+      marginBottom: 4,
     },
     orderCustomerName: {
-      fontSize: DesignTokens.typography.fontSize.sm,
+      fontSize: 12.5,
       fontWeight: "700",
-      marginTop: -2,
-      marginBottom: DesignTokens.spacing.xs,
+      marginTop: 0,
+      marginBottom: 6,
     },
     customerDetailsRow: {
       flexDirection: "row",
@@ -1310,32 +1469,33 @@ const createStyles = (
     customerDetailPill: {
       borderWidth: 1,
       borderRadius: DesignTokens.radius.full,
-      paddingHorizontal: DesignTokens.spacing.sm,
-      paddingVertical: 5,
+      paddingHorizontal: DesignTokens.spacing.sm - 1,
+      paddingVertical: 4,
     },
     customerDetailPillText: {
-      fontSize: 11,
+      fontSize: 10.5,
       fontWeight: "700",
     },
     statusPill: {
       borderRadius: 999,
-      paddingHorizontal: 10,
-      paddingVertical: 5,
+      borderWidth: 1,
+      paddingHorizontal: 9,
+      paddingVertical: 4,
     },
     statusText: {
-      fontSize: 11,
+      fontSize: 10.5,
       fontWeight: "800",
-      letterSpacing: 0.5,
+      letterSpacing: 0.35,
     },
     customerNotes: {
-      marginTop: 6,
-      fontSize: 13,
+      marginTop: 4,
+      fontSize: 12.5,
       fontWeight: "500",
     },
     itemsWrap: {
-      marginTop: DesignTokens.spacing.sm + 2,
-      marginBottom: DesignTokens.spacing.sm + 2,
-      gap: DesignTokens.spacing.xs + 2,
+      marginTop: DesignTokens.spacing.sm,
+      marginBottom: DesignTokens.spacing.sm,
+      gap: DesignTokens.spacing.xs + 1,
     },
     itemRow: {
       flexDirection: "row",
@@ -1344,18 +1504,18 @@ const createStyles = (
       gap: DesignTokens.spacing.sm + 2,
     },
     itemText: {
-      fontSize: DesignTokens.typography.fontSize.sm,
+      fontSize: 12.5,
       flex: 1,
     },
     ownerNotesInput: {
-      marginTop: DesignTokens.spacing.sm,
+      marginTop: DesignTokens.spacing.xs + 2,
       borderWidth: 1,
       borderRadius: DesignTokens.radius.lg,
-      paddingHorizontal: DesignTokens.spacing.md,
-      paddingVertical: DesignTokens.spacing.sm + 2,
-      minHeight: isCompact ? 56 : 64,
+      paddingHorizontal: DesignTokens.spacing.sm + 6,
+      paddingVertical: DesignTokens.spacing.sm,
+      minHeight: isCompact ? 50 : 56,
       textAlignVertical: "top",
-      fontSize: DesignTokens.typography.fontSize.sm,
+      fontSize: 12.5,
       backgroundColor: theme.isDark
         ? "rgba(255,255,255,0.05)"
         : "rgba(0,0,0,0.02)",
@@ -1374,26 +1534,26 @@ const createStyles = (
     actionsRow: {
       flexDirection: "row",
       gap: DesignTokens.spacing.sm + 2,
-      marginTop: DesignTokens.spacing.sm + 2,
+      marginTop: DesignTokens.spacing.sm,
     },
     actionBtnPremium: {
       flex: 1,
       borderRadius: DesignTokens.radius.lg,
       borderWidth: 1,
-      paddingVertical: DesignTokens.spacing.md,
-      paddingHorizontal: DesignTokens.spacing.md,
+      paddingVertical: DesignTokens.spacing.sm + 3,
+      paddingHorizontal: DesignTokens.spacing.sm + 6,
       alignItems: "center",
       justifyContent: "center",
       flexDirection: "row",
       gap: DesignTokens.spacing.xs + 2,
-      ...theme.shadows.md,
+      ...theme.shadows.sm,
     },
     actionBtnPremiumWide: {
       flex: 1,
       borderRadius: DesignTokens.radius.lg,
       borderWidth: 1,
-      paddingVertical: DesignTokens.spacing.md,
-      paddingHorizontal: DesignTokens.spacing.md,
+      paddingVertical: DesignTokens.spacing.sm + 3,
+      paddingHorizontal: DesignTokens.spacing.sm + 6,
       alignItems: "center",
       justifyContent: "center",
       flexDirection: "row",
@@ -1403,7 +1563,64 @@ const createStyles = (
     actionBtnText: {
       color: theme.colors.textInverse,
       fontWeight: "800",
-      fontSize: 12,
-      letterSpacing: 0.4,
+      fontSize: 11.5,
+      letterSpacing: 0.2,
+    },
+    reportActionsWrap: {
+      marginTop: DesignTokens.spacing.sm,
+      borderWidth: 1,
+      borderRadius: DesignTokens.radius.lg,
+      borderColor: theme.colors.border,
+      padding: DesignTokens.spacing.sm,
+      gap: DesignTokens.spacing.xs + 2,
+      backgroundColor: theme.isDark
+        ? "rgba(255,255,255,0.03)"
+        : "rgba(0,0,0,0.015)",
+    },
+    reportActionsLabel: {
+      fontSize: 11.5,
+      fontWeight: "700",
+      textTransform: "uppercase",
+      letterSpacing: 0.3,
+    },
+    reportActionsGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: DesignTokens.spacing.xs + 2,
+    },
+    reportActionChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      borderWidth: 1,
+      borderRadius: DesignTokens.radius.full,
+      paddingHorizontal: DesignTokens.spacing.sm,
+      paddingVertical: 7,
+      minHeight: 34,
+    },
+    reportActionChipText: {
+      fontSize: 11,
+      fontWeight: "700",
+    },
+    reportPrimaryButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 8,
+      borderWidth: 1,
+      borderRadius: DesignTokens.radius.lg,
+      paddingHorizontal: DesignTokens.spacing.md,
+      paddingVertical: DesignTokens.spacing.sm + 2,
+      minHeight: 42,
+      flex: 1,
+    },
+    reportPrimaryButtonText: {
+      fontSize: 11.5,
+      fontWeight: "800",
+      textAlign: "center",
+    },
+    reportActionsHint: {
+      fontSize: 11,
+      lineHeight: 16,
     },
   });

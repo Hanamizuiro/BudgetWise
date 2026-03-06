@@ -61,6 +61,10 @@ describe("Report Service", () => {
       expect(REPORT_CATEGORIES).toHaveProperty("closed_permanently");
       expect(REPORT_CATEGORIES).toHaveProperty("offensive_content");
       expect(REPORT_CATEGORIES).toHaveProperty("harassment");
+      expect(REPORT_CATEGORIES).toHaveProperty("pickup_no_show");
+      expect(REPORT_CATEGORIES).toHaveProperty("pickup_abusive_behavior");
+      expect(REPORT_CATEGORIES).toHaveProperty("pickup_fraudulent_order");
+      expect(REPORT_CATEGORIES).toHaveProperty("pickup_other_misconduct");
       expect(REPORT_CATEGORIES).toHaveProperty("other");
     });
 
@@ -100,6 +104,10 @@ describe("Report Service", () => {
       expect(categories).toContain("inappropriate");
       expect(categories).toContain("harassment");
       expect(categories).toContain("offensive_content");
+      expect(categories).toContain("pickup_no_show");
+      expect(categories).toContain("pickup_abusive_behavior");
+      expect(categories).toContain("pickup_fraudulent_order");
+      expect(categories).toContain("pickup_other_misconduct");
       expect(categories).toContain("other");
     });
 
@@ -151,6 +159,55 @@ describe("Report Service", () => {
 
       expect(result.success).toBe(true);
       expect(result.reportId).toBe("report-123");
+    });
+
+    it("should include metadata when submitting a report", async () => {
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnValue({
+          eq: jest.fn().mockReturnValue({
+            eq: jest.fn().mockReturnValue({
+              eq: jest.fn().mockReturnValue({
+                eq: jest.fn().mockReturnValue({
+                  maybeSingle: jest
+                    .fn()
+                    .mockResolvedValue({ data: null, error: null }),
+                }),
+              }),
+            }),
+          }),
+        }),
+      });
+
+      const insert = jest.fn().mockReturnValue({
+        select: jest.fn().mockReturnValue({
+          single: jest
+            .fn()
+            .mockResolvedValue({ data: { id: "report-456" }, error: null }),
+        }),
+      });
+      mockFrom.mockReturnValueOnce({ insert });
+
+      await submitReport(
+        "user",
+        "user-456",
+        "pickup_no_show",
+        "Customer did not arrive.",
+        {
+          metadata: {
+            pickupOrderId: "pickup-1",
+            source: "pickup_owner_report",
+          },
+        },
+      );
+
+      expect(insert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({
+            pickupOrderId: "pickup-1",
+            source: "pickup_owner_report",
+          }),
+        }),
+      );
     });
 
     it("should return error when user is not logged in", async () => {

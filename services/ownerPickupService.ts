@@ -1,4 +1,5 @@
 import { isOnline } from "@/services/networkDetector";
+import { submitReport } from "@/services/reportService";
 import { supabase } from "@/services/supabase";
 import { logger } from "@/utils/logger";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -43,6 +44,12 @@ export type OwnerPickupOrder = {
   created_at: string;
   pickup_order_items: OwnerPickupOrderItem[];
 };
+
+export type OwnerPickupMisconductCategory =
+  | "pickup_no_show"
+  | "pickup_abusive_behavior"
+  | "pickup_fraudulent_order"
+  | "pickup_other_misconduct";
 
 type PendingOwnerPickupUpdate = {
   id: string;
@@ -630,6 +637,110 @@ export async function updateOwnerPickupOrder(params: {
   }
 
   return result;
+}
+
+export async function submitOwnerPickupMisconductReport(params: {
+  order: Pick<
+    OwnerPickupOrder,
+    | "id"
+    | "user_id"
+    | "customer_name"
+    | "dining_spot_id"
+    | "pickup_date"
+    | "pickup_time"
+    | "status"
+    | "total_amount"
+    | "items_count"
+  >;
+  restaurantName?: string | null;
+  category: OwnerPickupMisconductCategory;
+  description?: string;
+}): Promise<{ success: boolean; message?: string }> {
+  try {
+    if (!params.order.user_id) {
+      return {
+        success: false,
+        message: "This order has no linked customer account to report.",
+      };
+    }
+
+    const description = params.description?.trim();
+    const result = await submitReport(
+      "user",
+      params.order.user_id,
+      params.category,
+      description,
+      {
+        metadata: {
+          source: "pickup_owner_report",
+          pickupOrderId: params.order.id,
+          pickupOrderStatus: params.order.status,
+          diningSpotId: params.order.dining_spot_id,
+          restaurantName: params.restaurantName?.trim() || null,
+          customerName: params.order.customer_name?.trim() || null,
+          pickupDate: params.order.pickup_date,
+          pickupTime: params.order.pickup_time,
+          totalAmount: Number(params.order.total_amount) || 0,
+          itemsCount: Number(params.order.items_count) || 0,
+        },
+      },
+    );
+
+    if (!result.success) {
+      return {
+        success: false,
+        message: result.error || "Could not submit misconduct report.",
+      };
+    }
+
+    return {
+      success: true,
+      message: "Report submitted for admin review.",
+    };
+  } catch (error) {
+    logger.error("[OwnerPickup] Failed to submit misconduct report:", error);
+    return {
+      success: false,
+      message: "Unexpected misconduct report error.",
+    };
+  }
+}
+
+export async function hasOwnerPickupMisconductReport(
+  orderId: string,
+): Promise<boolean> {
+  try {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) return false;
+
+    const { data, error } = await supabase
+      .from("reports")
+      .select("id,metadata")
+      .eq("reporter_id", user.id)
+      .eq("target_type", "user")
+      .eq("status", "pending");
+
+    if (error || !Array.isArray(data)) {
+      return false;
+    }
+
+    return data.some((report) => {
+      const metadata = report.metadata as Record<string, unknown> | null;
+      return (
+        metadata?.source === "pickup_owner_report" &&
+        metadata?.pickupOrderId === orderId
+      );
+    });
+  } catch (error) {
+    logger.warn(
+      "[OwnerPickup] Failed to check misconduct report state:",
+      error,
+    );
+    return false;
+  }
 }
 
 async function logCompletedPickupOrderSale(orderId: string): Promise<boolean> {

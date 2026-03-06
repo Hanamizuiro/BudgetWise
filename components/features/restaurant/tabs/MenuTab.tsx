@@ -51,6 +51,7 @@ interface MenuTabProps {
   scrollEnabled?: boolean;
   onScrollTo?: (y: number) => void;
   showPickupActions?: boolean;
+  headerContent?: React.ReactNode;
 }
 
 type CartLine = {
@@ -98,6 +99,7 @@ export default function MenuTab({
   scrollEnabled = true,
   onScrollTo,
   showPickupActions = false,
+  headerContent,
 }: MenuTabProps) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
@@ -107,10 +109,13 @@ export default function MenuTab({
   const kioskPalette = useMemo(
     () => ({
       canvas: theme.isDark ? "#0F1115" : theme.colors.surface,
-      card: theme.isDark ? "#171A20" : theme.colors.surface,
-      cardBorder: theme.isDark ? "#232831" : theme.colors.border,
-      subtle: theme.isDark ? "#1C2027" : theme.colors.background,
-      subtleBorder: theme.isDark ? "#2B313B" : theme.colors.border,
+      card: theme.isDark ? "#121723" : theme.colors.surface,
+      cardBorder: theme.isDark ? "rgba(148,163,184,0.18)" : theme.colors.border,
+      cardElevated: theme.isDark ? "#191F2D" : theme.colors.background,
+      subtle: theme.isDark ? "#161D2A" : theme.colors.background,
+      subtleBorder: theme.isDark
+        ? "rgba(148,163,184,0.14)"
+        : theme.colors.border,
       footer: theme.isDark ? "#14181E" : theme.colors.surface,
     }),
     [
@@ -593,6 +598,7 @@ export default function MenuTab({
 
   const renderHeader = () => (
     <>
+      {headerContent}
       <View style={styles.syncStatusRow}>
         <DomainSyncStatus domain="menu" />
       </View>
@@ -619,7 +625,14 @@ export default function MenuTab({
               onPress={() => jumpToCategory(category.id)}
             >
               <Text
-                style={[styles.categoryChipText, { color: theme.colors.text }]}
+                style={[
+                  styles.categoryChipText,
+                  {
+                    color: showPickupActions
+                      ? theme.colors.textSecondary
+                      : theme.colors.text,
+                  },
+                ]}
               >
                 {category.name}
               </Text>
@@ -673,6 +686,30 @@ export default function MenuTab({
         const currentPrice = hasVariants
           ? getCurrentPrice(item.id, item.base_price || item.price)
           : item.price;
+        const dietaryTags = item.dietary_tags ?? [];
+        const pickupDietaryTags = dietaryTags.filter(
+          (tag) => !(item.is_popular && tag.trim().toLowerCase() === "popular"),
+        );
+        const spiceLabel =
+          item.spice_level != null && item.spice_level > 0
+            ? item.spice_level >= 3
+              ? "Hot"
+              : item.spice_level === 2
+                ? "Medium spice"
+                : "Mild spice"
+            : null;
+        const pickupMetaTokens = [
+          item.calories != null && item.calories > 0
+            ? `${item.calories} kcal`
+            : null,
+          spiceLabel,
+          ...pickupDietaryTags.slice(0, 2),
+        ].filter((token): token is string => Boolean(token));
+        const selectedVariant = hasVariants
+          ? variants.find((variant) => variant.id === selectedVariants[item.id])
+          : undefined;
+        const lineId = buildLineId(item.id, selectedVariant?.id);
+        const quantity = cart[lineId]?.quantity ?? 0;
         const hasNutritionData =
           item.nutrition_source != null ||
           item.nutrition_fetched_at != null ||
@@ -688,7 +725,6 @@ export default function MenuTab({
             item.cholesterol_mg,
             item.serving_size_g,
           ].some((value) => value != null);
-
         const isHighlighted = highlightedItem === item.id;
 
         return (
@@ -713,24 +749,27 @@ export default function MenuTab({
               delayIndex={itemIndex}
               style={[
                 styles.menuItem,
+                showPickupActions && styles.menuItemPickup,
                 hasVariants && styles.menuItemWithVariants,
                 {
                   backgroundColor: showPickupActions
                     ? kioskPalette.card
                     : theme.colors.surface,
                   borderColor: showPickupActions
-                    ? kioskPalette.cardBorder
+                    ? theme.isDark
+                      ? "rgba(255,255,255,0.06)"
+                      : "rgba(15,23,42,0.06)"
                     : theme.isDark
                       ? "rgba(255,255,255,0.08)"
                       : "rgba(15,23,42,0.08)",
                   shadowOpacity: showPickupActions
                     ? theme.isDark
-                      ? 0.12
-                      : 0.09
+                      ? 0.08
+                      : 0.05
                     : theme.isDark
                       ? 0.14
                       : 0.08,
-                  elevation: showPickupActions ? 6 : 5,
+                  elevation: showPickupActions ? 2 : 5,
                 },
                 isHighlighted && {
                   borderColor: theme.colors.primary,
@@ -742,306 +781,591 @@ export default function MenuTab({
                 ],
               ]}
             >
-              <View style={styles.itemHeader}>
-                <View style={styles.itemTitleRow}>
-                  <Text style={[styles.itemName, { color: theme.colors.text }]}>
-                    {item.name}
-                  </Text>
+              <View>
+                {showPickupActions ? (
+                  <>
+                    <View style={styles.pickupCardTopRow}>
+                      <View style={styles.pickupCardMainColumn}>
+                        <View style={styles.pickupCardBadgeRow}>
+                          {item.is_popular ? (
+                            <View
+                              style={[
+                                styles.pickupBadgeHero,
+                                {
+                                  backgroundColor: theme.colors.primary + "1A",
+                                },
+                              ]}
+                            >
+                              <Ionicons
+                                name="star"
+                                size={9}
+                                color={theme.colors.primary}
+                              />
+                              <Text
+                                style={[
+                                  styles.pickupBadgeHeroText,
+                                  { color: theme.colors.primary },
+                                ]}
+                              >
+                                Popular choice
+                              </Text>
+                            </View>
+                          ) : null}
 
-                  <View style={styles.statusRow}>
-                    {item.is_popular ? (
-                      <View
-                        style={[
-                          styles.popularBadge,
-                          { backgroundColor: theme.colors.primary + "15" },
-                        ]}
-                      >
-                        <Ionicons
-                          name="star"
-                          size={10}
-                          color={theme.colors.primary}
-                        />
+                          {item.is_available === false ? (
+                            <View
+                              style={[
+                                styles.pickupSoldOutPill,
+                                {
+                                  backgroundColor: theme.isDark
+                                    ? "rgba(255,255,255,0.06)"
+                                    : "rgba(0,0,0,0.05)",
+                                },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.pickupSoldOutText,
+                                  { color: theme.colors.textSecondary },
+                                ]}
+                              >
+                                Sold out
+                              </Text>
+                            </View>
+                          ) : null}
+                        </View>
+
                         <Text
                           style={[
-                            styles.popularText,
+                            styles.itemName,
+                            styles.itemNamePickup,
+                            { color: theme.colors.text },
+                          ]}
+                        >
+                          {item.name}
+                        </Text>
+
+                        {item.description ? (
+                          <Text
+                            style={[
+                              styles.pickupDescription,
+                              { color: theme.colors.textSecondary },
+                            ]}
+                            numberOfLines={2}
+                          >
+                            {item.description}
+                          </Text>
+                        ) : null}
+
+                        {pickupMetaTokens.length > 0 ? (
+                          <View style={styles.pickupMetaList}>
+                            {pickupMetaTokens.map((token, tokenIndex) => (
+                              <View
+                                key={`${item.id}-meta-${token}-${tokenIndex}`}
+                                style={styles.pickupMetaListItem}
+                              >
+                                <View
+                                  style={[
+                                    styles.pickupMetaDot,
+                                    {
+                                      backgroundColor:
+                                        tokenIndex === 0
+                                          ? theme.colors.primary
+                                          : theme.colors.textSecondary,
+                                    },
+                                  ]}
+                                />
+                                <Text
+                                  style={[
+                                    styles.pickupMetaListText,
+                                    { color: theme.colors.textSecondary },
+                                  ]}
+                                >
+                                  {token}
+                                </Text>
+                              </View>
+                            ))}
+                          </View>
+                        ) : null}
+                      </View>
+
+                      <View
+                        style={[
+                          styles.pickupPriceCard,
+                          {
+                            backgroundColor: theme.isDark
+                              ? "rgba(255,255,255,0.04)"
+                              : "rgba(0,0,0,0.025)",
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.pickupPriceEyebrow,
+                            { color: theme.colors.textSecondary },
+                          ]}
+                        >
+                          {hasVariants ? "Starts at" : "Price"}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.pickupPriceValue,
                             { color: theme.colors.primary },
                           ]}
                         >
-                          Popular
+                          ₱{currentPrice.toFixed(0)}
                         </Text>
                       </View>
-                    ) : null}
-                    {item.is_available === false && (
+                    </View>
+
+                    {hasVariants ? (
                       <View
                         style={[
-                          styles.unavailableBadge,
-                          {
-                            borderColor: theme.colors.border,
-                            backgroundColor: theme.colors.background,
-                          },
+                          styles.variantSelector,
+                          styles.variantSelectorPickup,
                         ]}
                       >
                         <Text
                           style={[
-                            styles.unavailableText,
+                            styles.variantLabel,
+                            styles.variantLabelPickup,
                             { color: theme.colors.textSecondary },
                           ]}
                         >
-                          Sold Out
+                          Choose an option
                         </Text>
+                        <View style={styles.variantOptionsGrid}>
+                          {variants.map((variant) => {
+                            const isSelected =
+                              selectedVariants[item.id] === variant.id;
+                            const variantLabel = variant.size_value
+                              ? `${variant.name} (${variant.size_value})`
+                              : variant.name;
+                            return (
+                              <SimplePressable
+                                key={variant.id}
+                                style={[
+                                  styles.variantOption,
+                                  isCompactScreen &&
+                                    styles.variantOptionCompact,
+                                  styles.variantOptionPickup,
+                                  {
+                                    backgroundColor: isSelected
+                                      ? theme.colors.primary + "14"
+                                      : theme.isDark
+                                        ? "rgba(255,255,255,0.04)"
+                                        : "rgba(0,0,0,0.03)",
+                                    borderColor: isSelected
+                                      ? theme.colors.primary
+                                      : theme.isDark
+                                        ? "rgba(255,255,255,0.06)"
+                                        : "rgba(0,0,0,0.06)",
+                                  },
+                                ]}
+                                onPress={() =>
+                                  setSelectedVariants((prev) => ({
+                                    ...prev,
+                                    [item.id]: variant.id,
+                                  }))
+                                }
+                              >
+                                <Text
+                                  style={[
+                                    styles.variantOptionText,
+                                    isCompactScreen &&
+                                      styles.variantOptionTextCompact,
+                                    {
+                                      color: isSelected
+                                        ? theme.colors.primary
+                                        : theme.colors.text,
+                                    },
+                                  ]}
+                                  numberOfLines={1}
+                                  ellipsizeMode="tail"
+                                >
+                                  {variantLabel}
+                                </Text>
+                                <Text
+                                  style={[
+                                    styles.variantPrice,
+                                    {
+                                      color: isSelected
+                                        ? theme.colors.primary
+                                        : theme.colors.textSecondary,
+                                    },
+                                  ]}
+                                >
+                                  ₱{variant.price.toFixed(0)}
+                                </Text>
+                              </SimplePressable>
+                            );
+                          })}
+                        </View>
                       </View>
-                    )}
-                  </View>
-                </View>
-                <View style={styles.priceContainer}>
-                  <Text
-                    style={[styles.itemPrice, { color: theme.colors.primary }]}
-                  >
-                    {hasVariants ? "from " : ""}₱{currentPrice.toFixed(0)}
-                  </Text>
-                  <PriceSparkline
-                    menuItemId={item.id}
-                    currentPrice={currentPrice}
-                    basePrice={item.base_price}
-                    width={40}
-                    height={16}
-                  />
-                </View>
-              </View>
-
-              {/* Description */}
-              {item.description ? (
-                <SmartFoodDescription
-                  description={item.description}
-                  allergens={item.allergens}
-                  maxLines={2}
-                />
-              ) : null}
-
-              {/* Details Row (Calories, Spice, Dietary) */}
-              <View style={styles.detailRow}>
-                {item.calories != null && item.calories > 0 && (
-                  <>
-                    <Text
-                      style={[
-                        styles.detailText,
-                        { color: theme.colors.textSecondary },
-                      ]}
-                    >
-                      {item.calories} kcal
-                    </Text>
-                    {item.spice_level != null ||
-                    (item.dietary_tags && item.dietary_tags.length > 0) ? (
-                      <Text
-                        style={[
-                          styles.detailSeparator,
-                          { color: theme.colors.border },
-                        ]}
-                      >
-                        •
-                      </Text>
                     ) : null}
-                  </>
-                )}
 
-                {item.spice_level != null && item.spice_level > 0 && (
-                  <>
-                    <Text
-                      style={[
-                        styles.detailText,
-                        { color: theme.colors.textSecondary },
-                      ]}
-                    >
-                      {"🌶️".repeat(item.spice_level)}
-                    </Text>
-                    {item.dietary_tags && item.dietary_tags.length > 0 ? (
-                      <Text
-                        style={[
-                          styles.detailSeparator,
-                          { color: theme.colors.border },
-                        ]}
-                      >
-                        •
-                      </Text>
-                    ) : null}
-                  </>
-                )}
-
-                {item.dietary_tags && item.dietary_tags.length > 0
-                  ? item.dietary_tags.map((tag, i) => (
-                      <View
-                        key={i}
-                        style={[
-                          styles.dietaryTag,
-                          { backgroundColor: theme.colors.background },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.dietaryTagText,
-                            { color: theme.colors.textSecondary },
-                          ]}
-                        >
-                          {tag}
-                        </Text>
-                      </View>
-                    ))
-                  : null}
-              </View>
-
-              {/* Variants */}
-              {hasVariants ? (
-                <View style={styles.variantSelector}>
-                  <Text style={styles.variantLabel}>Options</Text>
-                  <View style={styles.variantOptionsGrid}>
-                    {variants.map((variant) => {
-                      const isSelected =
-                        selectedVariants[item.id] === variant.id;
-                      const variantLabel = variant.size_value
-                        ? `${variant.name} (${variant.size_value})`
-                        : variant.name;
-                      return (
+                    <View style={styles.pickupActionStrip}>
+                      {hasNutritionData ? (
                         <SimplePressable
-                          key={variant.id}
                           style={[
-                            styles.variantOption,
-                            isCompactScreen && styles.variantOptionCompact,
+                            styles.pickupNutritionInline,
                             {
-                              backgroundColor: isSelected
-                                ? theme.colors.primary
-                                : "transparent",
-                              borderColor: isSelected
-                                ? theme.colors.primary
-                                : theme.colors.border,
+                              backgroundColor: theme.isDark
+                                ? "rgba(255,255,255,0.04)"
+                                : "rgba(0,0,0,0.03)",
                             },
                           ]}
-                          onPress={() =>
-                            setSelectedVariants((prev) => ({
-                              ...prev,
-                              [item.id]: variant.id,
-                            }))
-                          }
-                        >
-                          <Text
-                            style={[
-                              styles.variantOptionText,
-                              isCompactScreen &&
-                                styles.variantOptionTextCompact,
-                              {
-                                color: isSelected
-                                  ? theme.colors.textInverse
-                                  : theme.colors.text,
-                              },
-                            ]}
-                            numberOfLines={1}
-                            ellipsizeMode="tail"
-                          >
-                            {variantLabel}
-                          </Text>
-                          <Text
-                            style={[
-                              styles.variantPrice,
-                              {
-                                color: isSelected
-                                  ? theme.colors.textInverse
-                                  : theme.colors.primary,
-                              },
-                            ]}
-                          >
-                            ₱{variant.price.toFixed(0)}
-                          </Text>
-                        </SimplePressable>
-                      );
-                    })}
-                  </View>
-                </View>
-              ) : null}
-
-              {/* Footer Link */}
-              {hasNutritionData ? (
-                <SimplePressable
-                  style={styles.viewDetailsLink}
-                  onPress={() => {
-                    setSelectedMenuItem(item);
-                    setIsNutritionalModalVisible(true);
-                  }}
-                >
-                  <Text
-                    style={[
-                      styles.viewDetailsLinkText,
-                      { color: theme.colors.primary },
-                    ]}
-                  >
-                    View Nutrition Info
-                  </Text>
-                  <Ionicons
-                    name="chevron-forward"
-                    size={12}
-                    color={theme.colors.primary}
-                  />
-                </SimplePressable>
-              ) : null}
-
-              {showPickupActions && item.is_available !== false ? (
-                <View style={styles.cartRow}>
-                  {(() => {
-                    const selectedVariant = hasVariants
-                      ? variants.find((v) => v.id === selectedVariants[item.id])
-                      : undefined;
-                    const lineId = buildLineId(item.id, selectedVariant?.id);
-                    const quantity = cart[lineId]?.quantity ?? 0;
-
-                    return (
-                      <View
-                        style={[
-                          styles.cartQtyControls,
-                          {
-                            borderColor: showPickupActions
-                              ? kioskPalette.subtleBorder
-                              : theme.colors.border,
-                            backgroundColor: showPickupActions
-                              ? kioskPalette.subtle
-                              : theme.colors.background,
-                          },
-                        ]}
-                      >
-                        <SimplePressable
-                          style={styles.qtyControlButton}
-                          onPress={() => removeFromCart(lineId)}
-                          disabled={quantity <= 0}
+                          onPress={() => {
+                            setSelectedMenuItem(item);
+                            setIsNutritionalModalVisible(true);
+                          }}
                         >
                           <Ionicons
-                            name="remove"
-                            size={16}
-                            color={
-                              quantity <= 0
-                                ? theme.colors.border
-                                : theme.colors.textSecondary
+                            name="nutrition-outline"
+                            size={14}
+                            color={theme.colors.primary}
+                          />
+                          <Text
+                            style={[
+                              styles.pickupNutritionInlineText,
+                              { color: theme.colors.primary },
+                            ]}
+                          >
+                            Nutrition
+                          </Text>
+                        </SimplePressable>
+                      ) : (
+                        <View style={styles.pickupActionSpacer} />
+                      )}
+
+                      {item.is_available !== false ? (
+                        <View
+                          style={[
+                            styles.pickupStepper,
+                            {
+                              backgroundColor: theme.isDark
+                                ? "rgba(255,255,255,0.04)"
+                                : "rgba(0,0,0,0.03)",
+                            },
+                          ]}
+                        >
+                          <SimplePressable
+                            style={[
+                              styles.pickupStepperButton,
+                              {
+                                backgroundColor: theme.isDark
+                                  ? "rgba(255,255,255,0.06)"
+                                  : "rgba(0,0,0,0.05)",
+                                opacity: quantity <= 0 ? 0.4 : 1,
+                              },
+                            ]}
+                            onPress={() => removeFromCart(lineId)}
+                            disabled={quantity <= 0}
+                          >
+                            <Ionicons
+                              name="remove"
+                              size={15}
+                              color={
+                                quantity <= 0
+                                  ? theme.colors.border
+                                  : theme.colors.textSecondary
+                              }
+                            />
+                          </SimplePressable>
+
+                          <View style={styles.pickupStepperCenter}>
+                            <Text
+                              style={[
+                                styles.pickupStepperQty,
+                                { color: theme.colors.text },
+                              ]}
+                            >
+                              {quantity}
+                            </Text>
+                            <Text
+                              style={[
+                                styles.pickupStepperCaption,
+                                { color: theme.colors.textSecondary },
+                              ]}
+                            >
+                              in cart
+                            </Text>
+                          </View>
+
+                          <SimplePressable
+                            style={[
+                              styles.pickupStepperButton,
+                              {
+                                backgroundColor: theme.colors.primary,
+                              },
+                            ]}
+                            onPress={() =>
+                              addToCart(item, currentPrice, selectedVariant)
                             }
-                          />
-                        </SimplePressable>
+                          >
+                            <Ionicons
+                              name="add"
+                              size={15}
+                              color={theme.colors.textInverse}
+                            />
+                          </SimplePressable>
+                        </View>
+                      ) : null}
+                    </View>
+                  </>
+                ) : (
+                  <>
+                    <View style={styles.itemHeader}>
+                      <View style={styles.itemTitleRow}>
                         <Text
-                          style={[styles.qtyText, { color: theme.colors.text }]}
+                          style={[
+                            styles.itemName,
+                            { color: theme.colors.text },
+                          ]}
                         >
-                          {quantity}
+                          {item.name}
                         </Text>
-                        <SimplePressable
-                          style={styles.qtyControlButton}
-                          onPress={() =>
-                            addToCart(item, currentPrice, selectedVariant)
-                          }
-                        >
-                          <Ionicons
-                            name="add"
-                            size={16}
-                            color={theme.colors.text}
-                          />
-                        </SimplePressable>
+
+                        <View style={styles.statusRow}>
+                          {item.is_popular ? (
+                            <View
+                              style={[
+                                styles.popularBadge,
+                                {
+                                  backgroundColor: theme.colors.primary + "15",
+                                },
+                              ]}
+                            >
+                              <Ionicons
+                                name="star"
+                                size={10}
+                                color={theme.colors.primary}
+                              />
+                              <Text
+                                style={[
+                                  styles.popularText,
+                                  { color: theme.colors.primary },
+                                ]}
+                              >
+                                Popular
+                              </Text>
+                            </View>
+                          ) : null}
+                          {item.is_available === false && (
+                            <View
+                              style={[
+                                styles.unavailableBadge,
+                                {
+                                  borderColor: theme.colors.border,
+                                  backgroundColor: theme.colors.background,
+                                },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.unavailableText,
+                                  { color: theme.colors.textSecondary },
+                                ]}
+                              >
+                                Sold Out
+                              </Text>
+                            </View>
+                          )}
+                        </View>
                       </View>
-                    );
-                  })()}
-                </View>
-              ) : null}
+
+                      <View style={styles.priceContainer}>
+                        <Text
+                          style={[
+                            styles.itemPrice,
+                            { color: theme.colors.primary },
+                          ]}
+                        >
+                          {hasVariants ? "from " : ""}₱{currentPrice.toFixed(0)}
+                        </Text>
+                        <PriceSparkline
+                          menuItemId={item.id}
+                          currentPrice={currentPrice}
+                          basePrice={item.base_price}
+                          width={40}
+                          height={16}
+                          showTrendIcon={false}
+                        />
+                      </View>
+                    </View>
+
+                    {item.description ? (
+                      <SmartFoodDescription
+                        description={item.description}
+                        allergens={item.allergens}
+                        maxLines={2}
+                      />
+                    ) : null}
+
+                    <View style={styles.detailRow}>
+                      {item.calories != null && item.calories > 0 && (
+                        <>
+                          <Text
+                            style={[
+                              styles.detailText,
+                              { color: theme.colors.textSecondary },
+                            ]}
+                          >
+                            {item.calories} kcal
+                          </Text>
+                          {item.spice_level != null ||
+                          dietaryTags.length > 0 ? (
+                            <Text
+                              style={[
+                                styles.detailSeparator,
+                                { color: theme.colors.border },
+                              ]}
+                            >
+                              •
+                            </Text>
+                          ) : null}
+                        </>
+                      )}
+
+                      {item.spice_level != null && item.spice_level > 0 && (
+                        <>
+                          <Text
+                            style={[
+                              styles.detailText,
+                              { color: theme.colors.textSecondary },
+                            ]}
+                          >
+                            {"🌶️".repeat(item.spice_level)}
+                          </Text>
+                          {dietaryTags.length > 0 ? (
+                            <Text
+                              style={[
+                                styles.detailSeparator,
+                                { color: theme.colors.border },
+                              ]}
+                            >
+                              •
+                            </Text>
+                          ) : null}
+                        </>
+                      )}
+
+                      {dietaryTags.length > 0
+                        ? dietaryTags.map((tag, i) => (
+                            <View
+                              key={i}
+                              style={[
+                                styles.dietaryTag,
+                                { backgroundColor: theme.colors.background },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.dietaryTagText,
+                                  { color: theme.colors.textSecondary },
+                                ]}
+                              >
+                                {tag}
+                              </Text>
+                            </View>
+                          ))
+                        : null}
+                    </View>
+
+                    {hasVariants ? (
+                      <View style={styles.variantSelector}>
+                        <Text style={styles.variantLabel}>Options</Text>
+                        <View style={styles.variantOptionsGrid}>
+                          {variants.map((variant) => {
+                            const isSelected =
+                              selectedVariants[item.id] === variant.id;
+                            const variantLabel = variant.size_value
+                              ? `${variant.name} (${variant.size_value})`
+                              : variant.name;
+                            return (
+                              <SimplePressable
+                                key={variant.id}
+                                style={[
+                                  styles.variantOption,
+                                  isCompactScreen &&
+                                    styles.variantOptionCompact,
+                                  {
+                                    backgroundColor: isSelected
+                                      ? theme.colors.primary
+                                      : "transparent",
+                                    borderColor: isSelected
+                                      ? theme.colors.primary
+                                      : theme.colors.border,
+                                  },
+                                ]}
+                                onPress={() =>
+                                  setSelectedVariants((prev) => ({
+                                    ...prev,
+                                    [item.id]: variant.id,
+                                  }))
+                                }
+                              >
+                                <Text
+                                  style={[
+                                    styles.variantOptionText,
+                                    isCompactScreen &&
+                                      styles.variantOptionTextCompact,
+                                    {
+                                      color: isSelected
+                                        ? theme.colors.textInverse
+                                        : theme.colors.text,
+                                    },
+                                  ]}
+                                  numberOfLines={1}
+                                  ellipsizeMode="tail"
+                                >
+                                  {variantLabel}
+                                </Text>
+                                <Text
+                                  style={[
+                                    styles.variantPrice,
+                                    {
+                                      color: isSelected
+                                        ? theme.colors.textInverse
+                                        : theme.colors.primary,
+                                    },
+                                  ]}
+                                >
+                                  ₱{variant.price.toFixed(0)}
+                                </Text>
+                              </SimplePressable>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    ) : null}
+
+                    {hasNutritionData ? (
+                      <SimplePressable
+                        style={styles.viewDetailsLink}
+                        onPress={() => {
+                          setSelectedMenuItem(item);
+                          setIsNutritionalModalVisible(true);
+                        }}
+                      >
+                        <Text
+                          style={[
+                            styles.viewDetailsLinkText,
+                            { color: theme.colors.primary },
+                          ]}
+                        >
+                          View Nutrition Info
+                        </Text>
+                        <Ionicons
+                          name="chevron-forward"
+                          size={12}
+                          color={theme.colors.primary}
+                        />
+                      </SimplePressable>
+                    ) : null}
+                  </>
+                )}
+              </View>
             </AnimatedCard>
           </View>
         );
@@ -1189,7 +1513,6 @@ export default function MenuTab({
               ListHeaderComponent={renderHeader}
               contentContainerStyle={styles.scrollContent}
               showsVerticalScrollIndicator={false}
-              estimatedItemSize={300}
               {...FLASHLIST_CONFIG}
             />
           )}
@@ -1632,11 +1955,11 @@ const styles = StyleSheet.create({
   categoryChip: {
     borderRadius: 999,
     borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
   },
   categoryChipText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: "700",
   },
   categoryHeader: {
@@ -1672,6 +1995,19 @@ const styles = StyleSheet.create({
     elevation: 5,
     borderWidth: 1,
     borderColor: "rgba(15,23,42,0.08)",
+    overflow: "hidden",
+  },
+  menuItemPickup: {
+    paddingHorizontal: 20,
+    paddingVertical: 20,
+    borderRadius: 20,
+    marginBottom: 14,
+    marginHorizontal: 16,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 16,
+    elevation: 3,
+    borderWidth: 1.2,
   },
   menuItemWithVariants: {
     paddingVertical: 11,
@@ -1693,10 +2029,23 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     marginBottom: 4,
   },
+  itemNamePickup: {
+    fontSize: 18,
+    fontWeight: "800",
+    lineHeight: 23,
+    marginBottom: 4,
+    letterSpacing: -0.3,
+  },
   priceContainer: {
     alignItems: "flex-end",
     gap: 2,
     minWidth: 84,
+  },
+  priceLabel: {
+    fontSize: 9.5,
+    fontWeight: "700",
+    textTransform: "uppercase",
+    letterSpacing: 0.35,
   },
   itemPrice: {
     fontSize: 16,
@@ -1708,6 +2057,13 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 22,
     marginBottom: 12,
+  },
+  pickupDescription: {
+    fontSize: 13,
+    lineHeight: 19,
+    marginBottom: 8,
+    maxWidth: "100%",
+    opacity: 0.7,
   },
   statusRow: {
     flexDirection: "row",
@@ -1760,6 +2116,103 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "500",
   },
+  pickupCardTopRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 16,
+  },
+  pickupCardMainColumn: {
+    flex: 1,
+    gap: 4,
+  },
+  pickupCardBadgeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 8,
+  },
+  pickupBadgeHero: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderWidth: 0,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  pickupBadgeHeroText: {
+    fontSize: 10,
+    fontWeight: "800",
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
+  },
+  pickupMetaList: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 12,
+    marginTop: 2,
+  },
+  pickupMetaListItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  pickupMetaDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 999,
+  },
+  pickupMetaListText: {
+    fontSize: 11,
+    fontWeight: "600",
+    letterSpacing: 0.1,
+  },
+  pickupPriceCard: {
+    minWidth: 100,
+    borderWidth: 0,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    alignItems: "flex-end",
+    gap: 3,
+  },
+  pickupPriceEyebrow: {
+    fontSize: 9.5,
+    fontWeight: "700",
+    textTransform: "uppercase",
+    letterSpacing: 0.8,
+    opacity: 0.7,
+  },
+  pickupPriceValue: {
+    fontSize: 22,
+    fontWeight: "900",
+    letterSpacing: -0.5,
+    fontVariant: ["tabular-nums"],
+  },
+  pickupPriceCaption: {
+    fontSize: 10,
+    fontWeight: "600",
+    opacity: 0.6,
+  },
+  pickupSoldOutPill: {
+    borderWidth: 0,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  pickupSoldOutText: {
+    fontSize: 10,
+    fontWeight: "800",
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+  },
+  pickupTagsRow: {
+    marginTop: 10,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
   dietaryTag: {
     paddingHorizontal: 8,
     paddingVertical: 2,
@@ -1782,23 +2235,32 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   variantSelector: {
-    marginTop: 8,
+    marginTop: 7,
     paddingTop: 8,
     borderTopWidth: 1,
     borderTopColor: "rgba(0,0,0,0.05)",
   },
+  variantSelectorPickup: {
+    marginTop: 14,
+    paddingTop: 14,
+    borderTopColor: "rgba(128,128,128,0.08)",
+  },
   variantLabel: {
     fontSize: 10.5,
     fontWeight: "600",
-    marginBottom: 5,
+    marginBottom: 4,
     textTransform: "uppercase",
     letterSpacing: 0.4,
+  },
+  variantLabelPickup: {
+    fontSize: 11,
+    marginBottom: 8,
   },
   variantOptionsGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "stretch",
-    gap: 5,
+    gap: 4,
   },
   variantOption: {
     flexBasis: "48%",
@@ -1814,6 +2276,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
+  },
+  variantOptionPickup: {
+    borderRadius: 12,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
   },
   variantOptionCompact: {
     flexBasis: "100%",
@@ -1843,6 +2311,64 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "flex-end",
     gap: 10,
+  },
+  pickupActionStrip: {
+    marginTop: 16,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(128,128,128,0.08)",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  pickupNutritionInline: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderWidth: 0,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  pickupNutritionInlineText: {
+    fontSize: 11.5,
+    fontWeight: "700",
+    letterSpacing: 0.1,
+  },
+  pickupActionSpacer: {
+    flex: 1,
+  },
+  pickupStepper: {
+    minWidth: 148,
+    borderWidth: 0,
+    borderRadius: 14,
+    paddingHorizontal: 6,
+    paddingVertical: 6,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  pickupStepperButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pickupStepperCenter: {
+    flex: 1,
+    alignItems: "center",
+  },
+  pickupStepperQty: {
+    fontSize: 15,
+    fontWeight: "800",
+    fontVariant: ["tabular-nums"],
+  },
+  pickupStepperCaption: {
+    fontSize: 9.5,
+    fontWeight: "600",
+    letterSpacing: 0.2,
   },
   cartQtyControls: {
     flexDirection: "row",

@@ -209,7 +209,7 @@ export default function PickupOrdersScreen() {
     <SafeAreaView
       style={[styles.container, { backgroundColor: colors.background }]}
     >
-      <PageHeader title="My Pickup Orders" />
+      <PageHeader title="My Pickup Orders" align="center" />
 
       <ScrollView
         contentContainerStyle={[
@@ -310,24 +310,24 @@ export default function PickupOrdersScreen() {
                     shadowColor: colors.shadow || "#000",
                   },
                 ]}
-                >
-                  <View style={styles.orderTopRow}>
-                    <View style={{ flex: 1 }}>
-                      <ThemedText
-                        variant="body"
-                        weight="bold"
-                        style={styles.orderId}
-                      >
-                        Order #{order.id.slice(0, 8)}
-                      </ThemedText>
-                      <ThemedText
-                        variant="small"
-                        color="secondary"
-                        style={styles.orderMeta}
-                      >
-                        Submitted {createdAt}
-                      </ThemedText>
-                    </View>
+              >
+                <View style={styles.orderTopRow}>
+                  <View style={{ flex: 1 }}>
+                    <ThemedText
+                      variant="body"
+                      weight="bold"
+                      style={styles.orderId}
+                    >
+                      Order #{order.id.slice(0, 8)}
+                    </ThemedText>
+                    <ThemedText
+                      variant="small"
+                      color="secondary"
+                      style={styles.orderMeta}
+                    >
+                      Submitted {createdAt}
+                    </ThemedText>
+                  </View>
                   <View
                     testID={`customer-pickup-status-${normalizedStatus}`}
                     style={[
@@ -343,7 +343,9 @@ export default function PickupOrdersScreen() {
                       size={12}
                       color={statusColor}
                     />
-                    <ThemedText style={[styles.statusText, { color: statusColor }]}>
+                    <ThemedText
+                      style={[styles.statusText, { color: statusColor }]}
+                    >
                       {normalizedStatus.toUpperCase()}
                     </ThemedText>
                   </View>
@@ -382,9 +384,7 @@ export default function PickupOrdersScreen() {
                     <ThemedText
                       variant="small"
                       color="secondary"
-                      style={[
-                        styles.ownerNoteLabel,
-                      ]}
+                      style={styles.ownerNoteLabel}
                     >
                       Owner note
                     </ThemedText>

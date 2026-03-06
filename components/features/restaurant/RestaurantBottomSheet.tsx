@@ -753,14 +753,34 @@ function RestaurantBottomSheet({
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.headerTitleContainer}>
-            <Text
-              style={[styles.name, { color: theme.colors.text }]}
-              numberOfLines={3}
-              adjustsFontSizeToFit
-              minimumFontScale={0.7}
-            >
-              {spot.name}
-            </Text>
+            <View style={styles.headerTopRow}>
+              <View style={styles.headerTitleTextWrap}>
+                <Text
+                  style={[styles.name, { color: theme.colors.text }]}
+                  numberOfLines={3}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.7}
+                >
+                  {spot.name}
+                </Text>
+              </View>
+
+              <SimplePressable
+                style={[
+                  styles.headerIconButton,
+                  { backgroundColor: theme.colors.surface },
+                  elevatedCardStyle,
+                ]}
+                onPress={() => setReportModalVisible(true)}
+              >
+                <Ionicons
+                  name="flag-outline"
+                  size={18}
+                  color={theme.colors.textSecondary}
+                />
+              </SimplePressable>
+            </View>
+
             {/* Verification Badge */}
             <View
               style={[
@@ -922,36 +942,20 @@ function RestaurantBottomSheet({
               <SimplePressable
                 style={[
                   styles.actionCard,
-                  {
-                    backgroundColor: canPlacePickupOrder
-                      ? theme.colors.primary
-                      : theme.colors.surface,
-                    borderColor: canPlacePickupOrder
-                      ? theme.colors.primary
-                      : theme.colors.border,
-                    borderWidth: 1.5,
-                  },
-                  !canPlacePickupOrder && elevatedCardStyle,
+                  { backgroundColor: theme.colors.surface },
+                  elevatedCardStyle,
                 ]}
                 onPress={handlePickupPress}
               >
                 <Ionicons
                   name="bag-handle-outline"
                   size={20}
-                  color={
-                    canPlacePickupOrder
-                      ? theme.colors.textInverse
-                      : theme.colors.textSecondary
-                  }
+                  color={theme.colors.textSecondary}
                 />
                 <Text
                   style={[
                     styles.actionLabel,
-                    {
-                      color: canPlacePickupOrder
-                        ? theme.colors.textInverse
-                        : theme.colors.textSecondary,
-                    },
+                    { color: theme.colors.textSecondary },
                   ]}
                   numberOfLines={1}
                 >
@@ -959,31 +963,6 @@ function RestaurantBottomSheet({
                 </Text>
               </SimplePressable>
             )}
-
-            {/* Report Button */}
-            <SimplePressable
-              style={[
-                styles.actionCard,
-                { backgroundColor: theme.colors.surface },
-                elevatedCardStyle,
-              ]}
-              onPress={() => setReportModalVisible(true)}
-            >
-              <Ionicons
-                name="flag-outline"
-                size={20}
-                color={theme.colors.textSecondary}
-              />
-              <Text
-                style={[
-                  styles.actionLabel,
-                  { color: theme.colors.textSecondary },
-                ]}
-                numberOfLines={1}
-              >
-                Report
-              </Text>
-            </SimplePressable>
 
             {/* Foodpanda Button */}
             {"foodpanda_url" in spot && spot.foodpanda_url ? (
@@ -1155,6 +1134,15 @@ const styles = StyleSheet.create({
     width: "100%",
     marginBottom: 0,
   },
+  headerTopRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  headerTitleTextWrap: {
+    flex: 1,
+  },
   syncStatusRow: {
     marginTop: 4,
   },
@@ -1164,6 +1152,16 @@ const styles = StyleSheet.create({
     lineHeight: 38,
     letterSpacing: -1,
     marginBottom: 8,
+  },
+  headerIconButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "transparent",
+    marginTop: 4,
   },
   verificationBadge: {
     flexDirection: "row",

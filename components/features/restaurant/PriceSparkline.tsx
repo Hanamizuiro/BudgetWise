@@ -31,6 +31,8 @@ interface PriceSparklineProps {
   /** Callback when user taps for more details */
   onPress?: () => void;
   period?: "24h" | "7d" | "30d" | "all";
+  showTrendText?: boolean;
+  showTrendIcon?: boolean;
 }
 
 /**
@@ -76,6 +78,8 @@ const PriceSparkline: React.FC<PriceSparklineProps> = ({
   width = 60,
   height = 24,
   onPress,
+  showTrendText = true,
+  showTrendIcon = true,
 }) => {
   const { theme } = useTheme();
   const [priceHistory, setPriceHistory] = useState<PriceHistoryRecord[]>([]);
@@ -112,17 +116,19 @@ const PriceSparkline: React.FC<PriceSparklineProps> = ({
 
   // Calculate overall trend
   const oldestRecord = priceHistory[priceHistory.length - 1]; // Assuming history is Newest -> Oldest
-  const baselinePrice = oldestRecord 
-    ? oldestRecord.old_price 
+  const baselinePrice = oldestRecord
+    ? oldestRecord.old_price
     : (initialBasePrice ?? currentPrice);
 
   const totalChange = currentPrice - baselinePrice;
   const changePercent =
-    baselinePrice > 0 ? ((currentPrice - baselinePrice) / baselinePrice) * 100 : 0;
-    
+    baselinePrice > 0
+      ? ((currentPrice - baselinePrice) / baselinePrice) * 100
+      : 0;
+
   // Don't show if no change (0%) unless we explicitly have history
   if (!isLoading && changePercent === 0 && priceHistory.length === 0) {
-     return null;
+    return null;
   }
 
   const isUp = totalChange > 0;
@@ -173,20 +179,23 @@ const PriceSparkline: React.FC<PriceSparklineProps> = ({
         </Svg>
       </View>
 
-      {/* Trend indicator */}
-      <View style={styles.trendContainer}>
-        {(isUp || isDown) && (
-          <Ionicons
-            name={isDown ? "trending-down" : "trending-up"}
-            size={12}
-            color={trendColor}
-          />
-        )}
-        <Text style={[styles.changeText, { color: trendColor }]}>
-          {isDown ? "" : isUp ? "+" : ""}
-          {changePercent.toFixed(0)}%
-        </Text>
-      </View>
+      {(showTrendIcon || showTrendText) && (
+        <View style={styles.trendContainer}>
+          {showTrendIcon && (isUp || isDown) && (
+            <Ionicons
+              name={isDown ? "trending-down" : "trending-up"}
+              size={12}
+              color={trendColor}
+            />
+          )}
+          {showTrendText && (
+            <Text style={[styles.changeText, { color: trendColor }]}>
+              {isDown ? "" : isUp ? "+" : ""}
+              {changePercent.toFixed(0)}%
+            </Text>
+          )}
+        </View>
+      )}
     </Container>
   );
 };

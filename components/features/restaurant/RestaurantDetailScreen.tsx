@@ -755,6 +755,21 @@ export default function RestaurantDetailScreen({
                 <DomainSyncStatus domain="menu" />
               </View>
             </View>
+
+            <SimplePressable
+              style={[
+                styles.headerIconButton,
+                { backgroundColor: theme.colors.surface },
+                elevatedCardStyle,
+              ]}
+              onPress={() => setReportModalVisible(true)}
+            >
+              <Ionicons
+                name="flag-outline"
+                size={18}
+                color={theme.colors.textSecondary}
+              />
+            </SimplePressable>
           </View>
 
           <View style={styles.actionRow}>
@@ -855,13 +870,7 @@ export default function RestaurantDetailScreen({
               <SimplePressable
                 style={[
                   styles.actionCard,
-                  {
-                    backgroundColor: theme.colors.surface,
-                    borderColor: canPlacePickupOrder
-                      ? theme.colors.primary
-                      : theme.colors.border,
-                    borderWidth: 1.5,
-                  },
+                  { backgroundColor: theme.colors.surface },
                   elevatedCardStyle,
                 ]}
                 onPress={handlePickupPress}
@@ -869,20 +878,12 @@ export default function RestaurantDetailScreen({
                 <Ionicons
                   name="bag-handle-outline"
                   size={20}
-                  color={
-                    canPlacePickupOrder
-                      ? theme.colors.primary
-                      : theme.colors.textSecondary
-                  }
+                  color={theme.colors.textSecondary}
                 />
                 <Text
                   style={[
                     styles.actionLabel,
-                    {
-                      color: canPlacePickupOrder
-                        ? theme.colors.primary
-                        : theme.colors.textSecondary,
-                    },
+                    { color: theme.colors.textSecondary },
                   ]}
                   numberOfLines={1}
                 >
@@ -890,30 +891,6 @@ export default function RestaurantDetailScreen({
                 </Text>
               </SimplePressable>
             )}
-
-            <SimplePressable
-              style={[
-                styles.actionCard,
-                { backgroundColor: theme.colors.surface },
-                elevatedCardStyle,
-              ]}
-              onPress={() => setReportModalVisible(true)}
-            >
-              <Ionicons
-                name="flag-outline"
-                size={20}
-                color={theme.colors.textSecondary}
-              />
-              <Text
-                style={[
-                  styles.actionLabel,
-                  { color: theme.colors.textSecondary },
-                ]}
-                numberOfLines={1}
-              >
-                Report
-              </Text>
-            </SimplePressable>
 
             {spot.foodpanda_url ? (
               <SimplePressable
@@ -1220,6 +1197,15 @@ const styles = StyleSheet.create({
   titleContainer: {
     flex: 1,
     marginRight: 16,
+  },
+  headerIconButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "transparent",
   },
   detailTitle: {
     fontSize: 32, // Large Editorial Title
