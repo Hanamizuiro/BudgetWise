@@ -922,7 +922,7 @@ export default function ProfileScreen() {
                 </View>
                 <View style={styles.infoContent}>
                   <ThemedText variant="body" weight="medium">
-                    Join Managing a Stall
+                    Join a Stall
                   </ThemedText>
                   <ThemedText variant="small" color="secondary">
                     Collaborate with others
