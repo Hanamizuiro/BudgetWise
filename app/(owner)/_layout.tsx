@@ -22,9 +22,11 @@ const ORDER_ALERT_GROUP_THRESHOLD = 3;
 
 type PendingOrderAlert = {
   orderId: string;
+  focusOrderId?: string;
   customerName: string;
   itemsCount: number | null;
   totalAmount: number | null;
+  message?: string;
   arrivedAt: number;
 };
 
@@ -122,6 +124,9 @@ export default function OwnerLayout() {
   }, [isOnPickupOrdersScreen]);
 
   const formatOrderToastMessage = useCallback((alert: PendingOrderAlert) => {
+    if (alert.message && alert.message.trim().length > 0) {
+      return alert.message.trim();
+    }
     const totalAmount =
       typeof alert.totalAmount === "number"
         ? `₱${alert.totalAmount.toFixed(2)}`
@@ -132,6 +137,38 @@ export default function OwnerLayout() {
         : "new order";
     return `${alert.customerName} placed ${itemsCount} totaling ${totalAmount}.`;
   }, []);
+
+  const extractFocusOrderId = useCallback((deepLink?: string | null) => {
+    if (!deepLink) return null;
+    const match = /[?&]focusOrderId=([^&]+)/.exec(deepLink);
+    if (!match || !match[1]) return null;
+
+    try {
+      const decoded = decodeURIComponent(match[1]).trim();
+      return decoded.length > 0 ? decoded : null;
+    } catch {
+      const raw = match[1].trim();
+      return raw.length > 0 ? raw : null;
+    }
+  }, []);
+
+  const enqueueOwnerAlert = useCallback(
+    (alert: PendingOrderAlert, eventKeys: string[]) => {
+      if (!claimLiveEventBatch(eventKeys, LIVE_EVENT_DEDUPE_TTL_MS)) return;
+      if (alertedPickupOrderIdsRef.current.has(alert.orderId)) return;
+
+      alertedPickupOrderIdsRef.current.add(alert.orderId);
+      trimAlertedOrderIds();
+      pendingOrderAlertsRef.current.push(alert);
+
+      if (!alertBatchTimerRef.current) {
+        alertBatchTimerRef.current = setTimeout(() => {
+          flushPendingOrderAlerts();
+        }, ORDER_ALERT_BATCH_WINDOW_MS);
+      }
+    },
+    [flushPendingOrderAlerts, trimAlertedOrderIds],
+  );
 
   const trimAlertedOrderIds = useCallback(() => {
     const maxEntries = 3000;
@@ -168,7 +205,7 @@ export default function OwnerLayout() {
     );
     if (alerts.length === 0) return;
 
-    const latestOrderId = alerts[0].orderId;
+    const latestOrderId = alerts[0].focusOrderId || alerts[0].orderId;
     const totalNewOrders = alerts.length;
     const isGroupedAlert = totalNewOrders >= ORDER_ALERT_GROUP_THRESHOLD;
     const groupedMessage =
@@ -181,7 +218,7 @@ export default function OwnerLayout() {
     if (isOnPickupOrdersScreenRef.current) {
       emitOwnerInlineOrderAlert({
         count: totalNewOrders,
-        orderIds: alerts.map((alert) => alert.orderId),
+        orderIds: alerts.map((alert) => alert.focusOrderId || alert.orderId),
         focusOrderId: latestOrderId,
         message: groupedMessage,
         timestamp: Date.now(),
@@ -251,57 +288,121 @@ export default function OwnerLayout() {
   }, []);
 
   useEffect(() => {
-    if (!user?.id || pickupSubscriptionSpecs.length === 0) return;
+    if (!user?.id) return;
+
+    const specs = [
+      ...pickupSubscriptionSpecs,
+      {
+        table: "user_notifications",
+        channelName: `owner_notification_alerts_${user.id}`,
+        filter: `user_id=eq.${user.id}`,
+      },
+    ];
+
+    if (specs.length === 0) return;
 
     const managed = subscribeToManagedTableSet({
       id: `owner_pickup_alerts_${user.id}`,
-      specs: pickupSubscriptionSpecs,
+      specs,
       callback: (payload) => {
         if (payload.eventType !== "INSERT") return;
-        const nextOrder = payload.new as {
+        if (payload.table === "pickup_orders") {
+          const nextOrder = payload.new as {
+            id?: string;
+            status?: string;
+            items_count?: number;
+            total_amount?: number;
+            customer_name?: string | null;
+          } | null;
+
+          if (!nextOrder?.id || nextOrder.status !== "pending") return;
+
+          const customerName =
+            typeof nextOrder.customer_name === "string" &&
+            nextOrder.customer_name.trim().length > 0
+              ? nextOrder.customer_name.trim()
+              : "Customer";
+
+          enqueueOwnerAlert(
+            {
+              orderId: nextOrder.id,
+              focusOrderId: nextOrder.id,
+              customerName,
+              itemsCount:
+                typeof nextOrder.items_count === "number"
+                  ? nextOrder.items_count
+                  : null,
+              totalAmount:
+                typeof nextOrder.total_amount === "number"
+                  ? nextOrder.total_amount
+                  : null,
+              arrivedAt: Date.now(),
+            },
+            [
+              `owner-order:${nextOrder.id}`,
+              `event-key:pickup-owner:${user.id}:${nextOrder.id}:created`,
+            ],
+          );
+          return;
+        }
+
+        if (payload.table !== "user_notifications") return;
+
+        const notification = payload.new as {
           id?: string;
-          status?: string;
-          items_count?: number;
-          total_amount?: number;
-          customer_name?: string | null;
+          notification_type?: string | null;
+          deep_link?: string | null;
+          metadata?: Record<string, unknown> | null;
         } | null;
 
-        if (!nextOrder?.id || nextOrder.status !== "pending") return;
-        const eventKeys = [
-          `owner-order:${nextOrder.id}`,
-          `event-key:pickup-owner:${user.id}:${nextOrder.id}:created`,
-        ];
-        if (!claimLiveEventBatch(eventKeys, LIVE_EVENT_DEDUPE_TTL_MS)) return;
-
-        if (alertedPickupOrderIdsRef.current.has(nextOrder.id)) return;
-        alertedPickupOrderIdsRef.current.add(nextOrder.id);
-        trimAlertedOrderIds();
-
-        const customerName =
-          typeof nextOrder.customer_name === "string" &&
-          nextOrder.customer_name.trim().length > 0
-            ? nextOrder.customer_name.trim()
-            : "Customer";
-
-        pendingOrderAlertsRef.current.push({
-          orderId: nextOrder.id,
-          customerName,
-          itemsCount:
-            typeof nextOrder.items_count === "number"
-              ? nextOrder.items_count
-              : null,
-          totalAmount:
-            typeof nextOrder.total_amount === "number"
-              ? nextOrder.total_amount
-              : null,
-          arrivedAt: Date.now(),
-        });
-
-        if (!alertBatchTimerRef.current) {
-          alertBatchTimerRef.current = setTimeout(() => {
-            flushPendingOrderAlerts();
-          }, ORDER_ALERT_BATCH_WINDOW_MS);
+        if (
+          !notification?.id ||
+          notification.notification_type?.toLowerCase() !== "owner_new_order"
+        ) {
+          return;
         }
+
+        const metadata =
+          notification.metadata && typeof notification.metadata === "object"
+            ? notification.metadata
+            : null;
+        const focusOrderId =
+          (typeof metadata?.orderId === "string" && metadata.orderId.trim()) ||
+          extractFocusOrderId(notification.deep_link) ||
+          null;
+        const dedupeOrderId = focusOrderId || `notification:${notification.id}`;
+        const customerName =
+          (typeof metadata?.customerName === "string" &&
+            metadata.customerName.trim()) ||
+          (typeof metadata?.customer_name === "string" &&
+            metadata.customer_name.trim()) ||
+          "Customer";
+        const message =
+          (typeof metadata?.description === "string" &&
+            metadata.description.trim()) ||
+          (typeof metadata?.message === "string" && metadata.message.trim()) ||
+          undefined;
+
+        enqueueOwnerAlert(
+          {
+            orderId: dedupeOrderId,
+            focusOrderId: focusOrderId || undefined,
+            customerName,
+            itemsCount: null,
+            totalAmount: null,
+            message,
+            arrivedAt: Date.now(),
+          },
+          [
+            `notification-id:${notification.id}`,
+            focusOrderId
+              ? `owner-order:${focusOrderId}`
+              : `notification-owner-order:${notification.id}`,
+            focusOrderId
+              ? `event-key:pickup-owner:${user.id}:${focusOrderId}:created`
+              : `notification-event-key:${notification.id}`,
+          ],
+        );
       },
       bufferMs: 300,
     });
@@ -310,9 +411,10 @@ export default function OwnerLayout() {
       void managed.cleanup();
     };
   }, [
+    enqueueOwnerAlert,
+    extractFocusOrderId,
     flushPendingOrderAlerts,
     pickupSubscriptionSpecs,
-    trimAlertedOrderIds,
     user?.id,
   ]);
 

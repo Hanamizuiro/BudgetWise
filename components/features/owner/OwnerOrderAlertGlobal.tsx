@@ -28,9 +28,11 @@ const OWNERSHIP_REFRESH_INTERVAL_MS = 5 * 60 * 1000; // 5 min polling ceiling
 // ── types ────────────────────────────────────────────────────────────────────
 type PendingOrderAlert = {
   orderId: string;
+  focusOrderId?: string;
   customerName: string;
   itemsCount: number | null;
   totalAmount: number | null;
+  message?: string;
   arrivedAt: number;
 };
 
@@ -115,6 +117,9 @@ export default function OwnerOrderAlertGlobal() {
   }, []);
 
   const formatOrderToastMessage = useCallback((alert: PendingOrderAlert) => {
+    if (alert.message && alert.message.trim().length > 0) {
+      return alert.message.trim();
+    }
     const totalAmount =
       typeof alert.totalAmount === "number"
         ? `₱${alert.totalAmount.toFixed(2)}`
@@ -125,6 +130,36 @@ export default function OwnerOrderAlertGlobal() {
         : "new order";
     return `${alert.customerName} placed ${itemsCount} totaling ${totalAmount}.`;
   }, []);
+
+  const extractFocusOrderId = useCallback((deepLink?: string | null) => {
+    if (!deepLink) return null;
+    const match = /[?&]focusOrderId=([^&]+)/.exec(deepLink);
+    if (!match || !match[1]) return null;
+
+    try {
+      const decoded = decodeURIComponent(match[1]).trim();
+      return decoded.length > 0 ? decoded : null;
+    } catch {
+      const raw = match[1].trim();
+      return raw.length > 0 ? raw : null;
+    }
+  }, []);
+
+  const enqueueAlert = useCallback(
+    (alert: PendingOrderAlert, eventKeys: string[]) => {
+      if (!claimLiveEventBatch(eventKeys, LIVE_EVENT_DEDUPE_TTL_MS)) return;
+      if (alertedIdsRef.current.has(alert.orderId)) return;
+
+      alertedIdsRef.current.add(alert.orderId);
+      trimAlertedIds();
+      pendingAlertsRef.current.push(alert);
+
+      if (!batchTimerRef.current) {
+        batchTimerRef.current = setTimeout(flush, ALERT_BATCH_WINDOW_MS);
+      }
+    },
+    [flush, trimAlertedIds],
+  );
 
   // ── flush (de-batching) ─────────────────────────────────────────────────
   const flush = useCallback(() => {
@@ -147,7 +182,7 @@ export default function OwnerOrderAlertGlobal() {
     );
     if (alerts.length === 0) return;
 
-    const latestOrderId = alerts[0].orderId;
+    const latestOrderId = alerts[0].focusOrderId || alerts[0].orderId;
 
     void playInAppNotificationCue("owner_new_order");
 
@@ -176,7 +211,7 @@ export default function OwnerOrderAlertGlobal() {
         message: formatOrderToastMessage(alert),
         action: {
           label: "View",
-          onPress: () => navigateToOrders(alert.orderId),
+          onPress: () => navigateToOrders(alert.focusOrderId || alert.orderId),
         },
         duration: 4200,
       });
@@ -185,13 +220,20 @@ export default function OwnerOrderAlertGlobal() {
 
   // ── realtime subscription ───────────────────────────────────────────────
   useEffect(() => {
-    if (!user?.id || ownedSpotIds.length === 0) return;
+    if (!user?.id) return;
 
-    const specs = ownedSpotIds.map((spotId) => ({
-      table: "pickup_orders",
-      channelName: `global_owner_pickup_${spotId}`,
-      filter: `dining_spot_id=eq.${spotId}`,
-    }));
+    const specs = [
+      ...ownedSpotIds.map((spotId) => ({
+        table: "pickup_orders",
+        channelName: `global_owner_pickup_${spotId}`,
+        filter: `dining_spot_id=eq.${spotId}`,
+      })),
+      {
+        table: "user_notifications",
+        channelName: `global_owner_notifications_${user.id}`,
+        filter: `user_id=eq.${user.id}`,
+      },
+    ];
 
     const managed = subscribeToManagedTableSet({
       id: `global_owner_alerts_${user.id}`,
@@ -203,45 +245,98 @@ export default function OwnerOrderAlertGlobal() {
           return;
         }
 
-        const row = payload.new as {
+        if (payload.table === "pickup_orders") {
+          const row = payload.new as {
+            id?: string;
+            status?: string;
+            items_count?: number;
+            total_amount?: number;
+            customer_name?: string | null;
+          } | null;
+
+          if (!row?.id || row.status !== "pending") return;
+
+          const customerName =
+            typeof row.customer_name === "string" && row.customer_name.trim()
+              ? row.customer_name.trim()
+              : "Customer";
+
+          enqueueAlert(
+            {
+              orderId: row.id,
+              focusOrderId: row.id,
+              customerName,
+              itemsCount:
+                typeof row.items_count === "number" ? row.items_count : null,
+              totalAmount:
+                typeof row.total_amount === "number" ? row.total_amount : null,
+              arrivedAt: Date.now(),
+            },
+            [
+              `owner-order:${row.id}`,
+              `event-key:pickup-owner:${user.id}:${row.id}:created`,
+            ],
+          );
+          return;
+        }
+
+        if (payload.table !== "user_notifications") return;
+
+        const notification = payload.new as {
           id?: string;
-          status?: string;
-          items_count?: number;
-          total_amount?: number;
-          customer_name?: string | null;
+          notification_type?: string | null;
+          deep_link?: string | null;
+          metadata?: Record<string, unknown> | null;
         } | null;
 
-        if (!row?.id || row.status !== "pending") return;
-
-        const eventKeys = [
-          `owner-order:${row.id}`,
-          `event-key:pickup-owner:${user.id}:${row.id}:created`,
-        ];
-        if (!claimLiveEventBatch(eventKeys, LIVE_EVENT_DEDUPE_TTL_MS)) return;
-
-        if (alertedIdsRef.current.has(row.id)) return;
-        alertedIdsRef.current.add(row.id);
-        trimAlertedIds();
-
-        const customerName =
-          typeof row.customer_name === "string" && row.customer_name.trim()
-            ? row.customer_name.trim()
-            : "Customer";
-
-        pendingAlertsRef.current.push({
-          orderId: row.id,
-          customerName,
-          itemsCount:
-            typeof row.items_count === "number" ? row.items_count : null,
-          totalAmount:
-            typeof row.total_amount === "number" ? row.total_amount : null,
-          arrivedAt: Date.now(),
-        });
-
-        // Start batch window if not already running
-        if (!batchTimerRef.current) {
-          batchTimerRef.current = setTimeout(flush, ALERT_BATCH_WINDOW_MS);
+        if (
+          !notification?.id ||
+          notification.notification_type?.toLowerCase() !== "owner_new_order"
+        ) {
+          return;
         }
+
+        const metadata =
+          notification.metadata && typeof notification.metadata === "object"
+            ? notification.metadata
+            : null;
+        const focusOrderId =
+          (typeof metadata?.orderId === "string" && metadata.orderId.trim()) ||
+          extractFocusOrderId(notification.deep_link) ||
+          null;
+        const dedupeOrderId = focusOrderId || `notification:${notification.id}`;
+        const customerName =
+          (typeof metadata?.customerName === "string" &&
+            metadata.customerName.trim()) ||
+          (typeof metadata?.customer_name === "string" &&
+            metadata.customer_name.trim()) ||
+          "Customer";
+        const message =
+          (typeof metadata?.description === "string" &&
+            metadata.description.trim()) ||
+          (typeof metadata?.message === "string" && metadata.message.trim()) ||
+          undefined;
+
+        enqueueAlert(
+          {
+            orderId: dedupeOrderId,
+            focusOrderId: focusOrderId || undefined,
+            customerName,
+            itemsCount: null,
+            totalAmount: null,
+            message,
+            arrivedAt: Date.now(),
+          },
+          [
+            `notification-id:${notification.id}`,
+            focusOrderId
+              ? `owner-order:${focusOrderId}`
+              : `notification-owner-order:${notification.id}`,
+            focusOrderId
+              ? `event-key:pickup-owner:${user.id}:${focusOrderId}:created`
+              : `notification-event-key:${notification.id}`,
+          ],
+        );
       },
       bufferMs: 300,
     });
@@ -254,7 +349,7 @@ export default function OwnerOrderAlertGlobal() {
       }
       pendingAlertsRef.current = [];
     };
-  }, [flush, ownedSpotIds, trimAlertedIds, user?.id]);
+  }, [enqueueAlert, extractFocusOrderId, flush, ownedSpotIds, user?.id]);
 
   // Cleanup on unmount
   useEffect(() => {
