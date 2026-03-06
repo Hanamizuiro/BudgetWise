@@ -311,9 +311,10 @@ export const getDiningSpots = async (
   maxBudget?: number,
   sortBy: SortOption = "none",
   userLocation?: { latitude: number; longitude: number },
-  options?: { limit?: number },
+  options?: { limit?: number; bypassCache?: boolean },
 ): Promise<DiningSpot[]> => {
   const queryLimit = options?.limit ?? 200; // Default cap to prevent unbounded queries
+  const bypassCache = options?.bypassCache === true;
   const cacheKey = JSON.stringify({
     maxBudget: maxBudget ?? null,
     sortBy,
@@ -323,12 +324,12 @@ export const getDiningSpots = async (
   });
 
   const cached = diningSpotsListCache.get(cacheKey);
-  if (cached && isCacheFresh(cached.timestamp, MEMORY_CACHE_TTL_MS)) {
+  if (!bypassCache && cached && isCacheFresh(cached.timestamp, MEMORY_CACHE_TTL_MS)) {
     return cached.data;
   }
 
   const inflight = diningSpotsListInflight.get(cacheKey);
-  if (inflight) {
+  if (!bypassCache && inflight) {
     return inflight;
   }
 
@@ -678,7 +679,9 @@ export const getDiningSpotsOffline = async (
     logger.log("[Offline] Fetching fresh data from database");
     // CRITICAL FIX: Always fetch ALL spots without filters for caching
     // Apply filters client-side after caching
-    const allSpots = await getDiningSpots(undefined, "none", userLocation);
+    const allSpots = await getDiningSpots(undefined, "none", userLocation, {
+      bypassCache: true,
+    });
 
     logger.log("[Offline] Fetched fresh spots:", allSpots.length);
 
@@ -722,7 +725,9 @@ async function refreshDiningSpotsInBackground(
   try {
     // CRITICAL FIX: Always fetch ALL spots without filters for caching
     // Filters should only be applied client-side, not cached
-    const freshSpots = await getDiningSpots(undefined, "none", userLocation);
+    const freshSpots = await getDiningSpots(undefined, "none", userLocation, {
+      bypassCache: true,
+    });
 
     if (freshSpots && freshSpots.length > 0) {
       await cacheDiningSpots(freshSpots);

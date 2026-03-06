@@ -325,6 +325,7 @@ const MapScreen: React.FC = () => {
   const fetchSpotsRef = useRef<(forceFresh?: boolean) => Promise<void>>(() =>
     Promise.resolve(),
   );
+  const fetchSpotsRequestIdRef = useRef(0);
   const isFetchSpotsInProgressRef = useRef(false);
   const hasPendingFetchSpotsRef = useRef(false);
   const pendingForceFreshRef = useRef(false);
@@ -369,6 +370,10 @@ const MapScreen: React.FC = () => {
   const smoothedHeadingRef = useRef<number | null>(null); // Smoothed heading for camera rotation
   const filterSheetRef = useRef<FilterSheetRef>(null); // Filter bottom sheet ref
   const compassRotation = useRef(new RNAnimated.Value(0)).current; // Compass icon rotation
+  const selectedMarkerPulse = useRef(new RNAnimated.Value(0)).current;
+  const selectedMarkerGlow = useRef(new RNAnimated.Value(0)).current;
+  const markerEntranceTimeoutsRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const previousVisibleMarkerCountRef = useRef(0);
   const REROUTE_COOLDOWN = 5000; // 5 seconds between reroutes
   const REROUTE_THRESHOLD = 30; // 30 meters deviation triggers reroute (tighter than before)
   const ARRIVAL_THRESHOLD = 9; // Remaining route distance threshold (meters)
@@ -397,6 +402,67 @@ const MapScreen: React.FC = () => {
     () => ({ backgroundColor: theme.colors.border }),
     [theme.colors.border],
   );
+  const [markerEntranceScale, setMarkerEntranceScale] = useState(1);
+
+  const clearMarkerEntranceAnimation = useCallback(() => {
+    markerEntranceTimeoutsRef.current.forEach(clearTimeout);
+    markerEntranceTimeoutsRef.current = [];
+  }, []);
+
+  useEffect(() => {
+    if (!selectedSpot || isNavigating) {
+      selectedMarkerPulse.stopAnimation();
+      selectedMarkerGlow.stopAnimation();
+      selectedMarkerPulse.setValue(0);
+      selectedMarkerGlow.setValue(0);
+      return;
+    }
+
+    const pulseLoop = RNAnimated.loop(
+      RNAnimated.sequence([
+        RNAnimated.timing(selectedMarkerPulse, {
+          toValue: 1,
+          duration: 760,
+          useNativeDriver: true,
+        }),
+        RNAnimated.timing(selectedMarkerPulse, {
+          toValue: 0,
+          duration: 760,
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+
+    const glowLoop = RNAnimated.loop(
+      RNAnimated.sequence([
+        RNAnimated.timing(selectedMarkerGlow, {
+          toValue: 1,
+          duration: 480,
+          useNativeDriver: true,
+        }),
+        RNAnimated.timing(selectedMarkerGlow, {
+          toValue: 0,
+          duration: 480,
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+
+    pulseLoop.start();
+    glowLoop.start();
+
+    return () => {
+      pulseLoop.stop();
+      glowLoop.stop();
+    };
+  }, [isNavigating, selectedMarkerGlow, selectedMarkerPulse, selectedSpot]);
+
+  useEffect(() => {
+    return () => {
+      clearMarkerEntranceAnimation();
+    };
+  }, [clearMarkerEntranceAnimation]);
+
   const searchUserLocation = useMemo(
     () => ({
       latitude: Number(userLocation.latitude.toFixed(4)),
@@ -592,6 +658,33 @@ const MapScreen: React.FC = () => {
     selectedDietaryFilters,
     dietaryTagsByDiningSpot,
   ]);
+
+  useEffect(() => {
+    const visibleMarkerCount = filteredSpots.length;
+    const shouldAnimateEntrance =
+      isMapReady &&
+      visibleMarkerCount > 0 &&
+      previousVisibleMarkerCountRef.current === 0;
+
+    previousVisibleMarkerCountRef.current = visibleMarkerCount;
+
+    if (!shouldAnimateEntrance) {
+      if (visibleMarkerCount === 0) {
+        clearMarkerEntranceAnimation();
+        setMarkerEntranceScale(1);
+      }
+      return;
+    }
+
+    clearMarkerEntranceAnimation();
+    setMarkerEntranceScale(0.84);
+
+    markerEntranceTimeoutsRef.current = [
+      setTimeout(() => setMarkerEntranceScale(1.1), 80),
+      setTimeout(() => setMarkerEntranceScale(0.96), 170),
+      setTimeout(() => setMarkerEntranceScale(1), 250),
+    ];
+  }, [clearMarkerEntranceAnimation, filteredSpots.length, isMapReady]);
 
   const hasActiveMapFilters = useMemo(
     () =>
@@ -1841,6 +1934,32 @@ const MapScreen: React.FC = () => {
   const fetchSpots = useCallback(
     async (forceFresh: boolean = false) => {
       const userId = user?.id;
+      const requestId = ++fetchSpotsRequestIdRef.current;
+      const currentLocation = userLocationRef.current;
+      const applyDiningSpots = (spots: DiningSpot[]) => {
+        if (
+          !isMountedRef.current ||
+          requestId !== fetchSpotsRequestIdRef.current
+        ) {
+          return;
+        }
+
+        React.startTransition(() => {
+          setDiningSpots(spots);
+        });
+      };
+      const applyCampusServices = (services: CampusService[]) => {
+        if (
+          !isMountedRef.current ||
+          requestId !== fetchSpotsRequestIdRef.current
+        ) {
+          return;
+        }
+
+        React.startTransition(() => {
+          setCampusServices(services);
+        });
+      };
 
       logger.log("[Map] Fetching spots with filters:", {
         maxBudget,
@@ -1852,22 +1971,55 @@ const MapScreen: React.FC = () => {
         // Update offline mode indicator
         setIsOfflineMode(!isOnline());
 
-        // Fetch both dining spots and campus services in parallel
-        const [diningData, servicesData] = await Promise.all([
+        const diningPromise =
           forceFresh && isOnline()
-            ? getDiningSpots(maxBudget, "none", userLocationRef.current)
-            : getDiningSpotsOffline(maxBudget, "none", userLocationRef.current),
-          getCampusServicesForMap(),
-        ]);
+            ? getDiningSpots(maxBudget, "none", currentLocation, {
+                bypassCache: true,
+              })
+            : getDiningSpotsOffline(maxBudget, "none", currentLocation);
+        const servicesPromise = getCampusServicesForMap();
 
-        logger.log("[Map] Loaded filtered spots:", {
-          diningCount: diningData.length,
-          servicesCount: servicesData.length,
-          maxBudget,
-        });
+        diningPromise
+          .then((diningData) => {
+            logger.log("[Map] Dining spots ready:", {
+              count: diningData.length,
+              maxBudget,
+              source: forceFresh && isOnline() ? "fresh" : "cache/offline",
+            });
+            applyDiningSpots(diningData);
+          })
+          .catch((error) => {
+            logger.error("[Map] Dining spots load failed:", error);
+          });
 
-        setDiningSpots(diningData);
-        setCampusServices(servicesData);
+        servicesPromise
+          .then((servicesData) => {
+            logger.log("[Map] Campus services ready:", {
+              count: servicesData.length,
+            });
+            applyCampusServices(servicesData);
+          })
+          .catch((error) => {
+            logger.error("[Map] Campus services load failed:", error);
+          });
+
+        await Promise.allSettled([diningPromise, servicesPromise]);
+
+        if (!forceFresh && isOnline()) {
+          void getDiningSpots(maxBudget, "none", currentLocation, {
+            bypassCache: true,
+          })
+            .then((freshDiningData) => {
+              logger.log("[Map] Fresh dining refresh complete:", {
+                count: freshDiningData.length,
+                maxBudget,
+              });
+              applyDiningSpots(freshDiningData);
+            })
+            .catch((error) => {
+              logger.warn("[Map] Fresh dining refresh failed:", error);
+            });
+        }
       } catch (error) {
         logger.error("[Map] Error fetching spots:", error);
         // On error, try to get cached data without filter
@@ -1875,10 +2027,10 @@ const MapScreen: React.FC = () => {
           const spots = await getDiningSpotsOffline(
             undefined,
             "none",
-            userLocationRef.current,
+            currentLocation,
           );
           logger.log("[Map] Fallback spots loaded:", spots.length);
-          setDiningSpots(spots);
+          applyDiningSpots(spots);
         } catch (fallbackError) {
           logger.error("[Map] Fallback also failed:", fallbackError);
         }
@@ -3637,6 +3789,86 @@ const MapScreen: React.FC = () => {
             </MarkerView>
           ) : null}
 
+          {isMapReady && selectedSpot && !isNavigating && MarkerView ? (
+            <MarkerView
+              id="selectedSpotPulse"
+              coordinate={[selectedSpot.longitude, selectedSpot.latitude]}
+              anchor={{ x: 0.5, y: 0.5 }}
+              allowOverlap={true}
+            >
+              <View pointerEvents="none" style={styles.selectedMarkerPulseContainer}>
+                <RNAnimated.View
+                  style={[
+                    styles.selectedMarkerPulseHalo,
+                    {
+                      backgroundColor:
+                        selectedSpot.spot_type === "campus_service"
+                          ? "rgba(66, 165, 245, 0.16)"
+                          : "rgba(76, 175, 80, 0.18)",
+                      borderColor:
+                        selectedSpot.spot_type === "campus_service"
+                          ? "rgba(66, 165, 245, 0.32)"
+                          : "rgba(76, 175, 80, 0.34)",
+                      opacity: selectedMarkerPulse.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0.28, 0],
+                      }),
+                      transform: [
+                        {
+                          scale: selectedMarkerPulse.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [0.9, 1.75],
+                          }),
+                        },
+                      ],
+                    },
+                  ]}
+                />
+                <RNAnimated.View
+                  style={[
+                    styles.selectedMarkerCore,
+                    {
+                      borderColor:
+                        selectedSpot.spot_type === "campus_service"
+                          ? "#42A5F5"
+                          : "#4CAF50",
+                      transform: [
+                        {
+                          scale: selectedMarkerGlow.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [1, 1.08],
+                          }),
+                        },
+                      ],
+                    },
+                  ]}
+                >
+                  <RNAnimated.Image
+                    source={
+                      selectedSpot.spot_type === "campus_service"
+                        ? require("@/assets/images/mapIcons/utilitySpot.png")
+                        : require("@/assets/images/mapIcons/foodSpot.png")
+                    }
+                    style={[
+                      styles.selectedMarkerIcon,
+                      {
+                        transform: [
+                          {
+                            scale: selectedMarkerGlow.interpolate({
+                              inputRange: [0, 1],
+                              outputRange: [1, 1.1],
+                            }),
+                          },
+                        ],
+                      },
+                    ]}
+                    resizeMode="contain"
+                  />
+                </RNAnimated.View>
+              </View>
+            </MarkerView>
+          ) : null}
+
           {/* Clustered dining spot markers using Mapbox built-in clustering */}
           {isMapReady && spotsGeoJSON.features.length > 0 && ShapeSource ? (
             <ShapeSource
@@ -3662,7 +3894,7 @@ const MapScreen: React.FC = () => {
                 filter={["has", "point_count"]}
                 style={{
                   circleColor: clusterCircleColor,
-                  circleRadius: clusterCircleRadius,
+                  circleRadius: ["*", markerEntranceScale, clusterCircleRadius],
                   circleStrokeWidth: 2,
                   circleStrokeColor: "#FFFFFF",
                   circlePitchAlignment: "map",
@@ -3675,7 +3907,7 @@ const MapScreen: React.FC = () => {
                 filter={["has", "point_count"]}
                 style={{
                   textField: ["get", "point_count_abbreviated"],
-                  textSize: 14,
+                  textSize: 14 * markerEntranceScale,
                   textColor: "#FFFFFF",
                   textFont: ["DIN Pro Bold", "Arial Unicode MS Bold"],
                   textAllowOverlap: true,
@@ -3700,7 +3932,7 @@ const MapScreen: React.FC = () => {
                     "rgba(63, 81, 181, 0.25)",
                     "rgba(76, 175, 80, 0.25)",
                   ],
-                  circleRadius: 22,
+                  circleRadius: 24,
                   circleBlur: 0.4,
                   circlePitchAlignment: "map",
                 }}
@@ -3712,7 +3944,16 @@ const MapScreen: React.FC = () => {
                 filter={["!", ["has", "point_count"]]}
                 style={{
                   circleColor: "#FFFFFF",
-                  circleRadius: 8,
+                  circleRadius: [
+                    "*",
+                    markerEntranceScale,
+                    [
+                      "case",
+                      ["==", ["get", "id"], selectedSpot?.id || ""],
+                      10,
+                      8,
+                    ],
+                  ],
                   circleStrokeWidth: 2.5,
                   circleStrokeColor: [
                     "case",
@@ -3735,14 +3976,27 @@ const MapScreen: React.FC = () => {
                     "utility-icon",
                     "food-icon",
                   ],
-                  // Slightly larger so icons remain visible inside the marker circle
-                  iconSize: 0.032,
+                  iconSize: [
+                    "*",
+                    markerEntranceScale,
+                    [
+                      "case",
+                      ["==", ["get", "id"], selectedSpot?.id || ""],
+                      0.04,
+                      0.032,
+                    ],
+                  ],
                   // Allow overlapping so all markers are always visible
                   iconAllowOverlap: true,
                   iconIgnorePlacement: false,
                   iconOptional: false,
                   iconPadding: 2,
-                  symbolSortKey: ["-", 5, ["get", "averageRating"]],
+                  symbolSortKey: [
+                    "case",
+                    ["==", ["get", "id"], selectedSpot?.id || ""],
+                    1000,
+                    ["-", 5, ["get", "averageRating"]],
+                  ],
                 }}
               />
             </ShapeSource>
@@ -4133,6 +4387,37 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.25,
     shadowRadius: 4,
     elevation: 5,
+  },
+  selectedMarkerPulseContainer: {
+    width: 54,
+    height: 54,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  selectedMarkerPulseHalo: {
+    position: "absolute",
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 1.5,
+  },
+  selectedMarkerCore: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 2.5,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.18,
+    shadowRadius: 6,
+    elevation: 6,
+  },
+  selectedMarkerIcon: {
+    width: 13,
+    height: 13,
   },
   // Empty state overlay when no layers enabled
   emptyStateOverlay: {
