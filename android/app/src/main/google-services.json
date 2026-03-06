@@ -1,0 +1,46 @@
+{
+  "project_info": {
+    "project_number": "1031486348087",
+    "project_id": "budget-wise-475608",
+    "storage_bucket": "budget-wise-475608.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1031486348087:android:a3c17abdc5e38664d898b2",
+        "android_client_info": {
+          "package_name": "com.budgetwise.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1031486348087-0dcb9927kkvd8vgvnv0ild6p070beno7.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDZcRzfjOnZ84M_8E7Cwehu8RCu_ebxOXQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1031486348087-0dcb9927kkvd8vgvnv0ild6p070beno7.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1031486348087-8id2i7c03lokfqjo3a5gu02lrl87e3h0.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.hanamizuiro.budgetwise"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

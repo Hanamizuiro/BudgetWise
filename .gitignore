@@ -37,6 +37,9 @@ ios/build/
 google-services.json
 google-services*.json
 GoogleService-Info.plist
+!android/app/google-services.json
+!android/app/src/main/google-services.json
+!android/app/src/release/google-services.json
 
 # Metro
 .metro-health-check*
