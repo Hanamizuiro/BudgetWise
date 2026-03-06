@@ -72,6 +72,21 @@ const STATUS_FILTERS: StatusFilter[] = [
   "cancelled",
 ];
 
+function formatProgramSection(order: OwnerPickupOrder): string[] {
+  const detailTokens: string[] = [];
+  const program = order.program?.trim();
+  const section = order.section?.trim();
+
+  if (program) {
+    detailTokens.push(`Program: ${program}`);
+  }
+  if (section) {
+    detailTokens.push(`Section: ${section}`);
+  }
+
+  return detailTokens;
+}
+
 function getRestaurantId(rest: RestaurantData | null): string | null {
   if (!rest) return null;
   if ("dining_spot_id" in rest && rest.dining_spot_id)
@@ -96,6 +111,7 @@ export default function OwnerPickupOrdersScreen() {
   const { theme } = useTheme();
   const { width } = useWindowDimensions();
   const isCompact = width <= DesignTokens.density.compactWidth;
+  const filterChipMinWidth = isCompact ? 96 : 112;
   const colors = theme.colors;
   const styles = useMemo(
     () => createStyles(theme, isCompact),
@@ -768,40 +784,58 @@ export default function OwnerPickupOrdersScreen() {
           </View>
         ) : null}
 
-        <View style={styles.filtersRow}>
-          {STATUS_FILTERS.map((filter) => {
-            const isActive = statusFilter === filter;
-            return (
-              <SimplePressable
-                key={filter}
-                testID={`owner-pickup-filter-${filter}`}
-                style={[
-                  styles.filterChip,
-                  {
-                    borderColor: isActive ? colors.primary : colors.border,
-                    backgroundColor: isActive ? colors.primary : colors.surface,
-                  },
-                ]}
-                onPress={() => setStatusFilter(filter)}
-              >
-                <Text
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.86}
+        <View
+          style={[
+            styles.filtersSection,
+            {
+              borderColor: colors.border,
+              backgroundColor: colors.surface,
+            },
+          ]}
+        >
+          <Text style={[styles.filtersLabel, { color: colors.textSecondary }]}>
+            Filter by status
+          </Text>
+          <View style={styles.filtersRow}>
+            {STATUS_FILTERS.map((filter) => {
+              const isActive = statusFilter === filter;
+              return (
+                <SimplePressable
+                  key={filter}
+                  testID={`owner-pickup-filter-${filter}`}
                   style={[
-                    styles.filterChipText,
+                    styles.filterChip,
                     {
-                      color: isActive
-                        ? colors.textInverse
-                        : colors.textSecondary,
+                      minWidth: filterChipMinWidth,
+                      borderColor: isActive ? colors.primary : colors.border,
+                      backgroundColor: isActive
+                        ? colors.primary
+                        : theme.isDark
+                          ? "rgba(255,255,255,0.04)"
+                          : "rgba(0,0,0,0.015)",
                     },
                   ]}
+                  onPress={() => setStatusFilter(filter)}
                 >
-                  {filter === "all" ? "All" : filter}
-                </Text>
-              </SimplePressable>
-            );
-          })}
+                  <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.86}
+                    style={[
+                      styles.filterChipText,
+                      {
+                        color: isActive
+                          ? colors.textInverse
+                          : colors.textSecondary,
+                      },
+                    ]}
+                  >
+                    {filter === "all" ? "All" : filter}
+                  </Text>
+                </SimplePressable>
+              );
+            })}
+          </View>
         </View>
 
         <View
@@ -895,6 +929,7 @@ export default function OwnerPickupOrdersScreen() {
             const statusColor = statusColors[order.status];
             const noteDraft = ownerNotesDrafts[order.id] || "";
             const typingNames = typingByTarget[order.id] || [];
+            const programSectionTokens = formatProgramSection(order);
             const createdAt = format(
               new Date(order.created_at),
               "MMM d, h:mm a",
@@ -944,6 +979,33 @@ export default function OwnerPickupOrdersScreen() {
                           ? order.customer_name
                           : "Customer"}
                       </Text>
+                      {programSectionTokens.length > 0 ? (
+                        <View style={styles.customerDetailsRow}>
+                          {programSectionTokens.map((token) => (
+                            <View
+                              key={`${order.id}-${token}`}
+                              style={[
+                                styles.customerDetailPill,
+                                {
+                                  backgroundColor: theme.isDark
+                                    ? "rgba(255,255,255,0.06)"
+                                    : "rgba(0,0,0,0.04)",
+                                  borderColor: colors.border,
+                                },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.customerDetailPillText,
+                                  { color: colors.textSecondary },
+                                ]}
+                              >
+                                {token}
+                              </Text>
+                            </View>
+                          ))}
+                        </View>
+                      ) : null}
                     </View>
                     <View
                       testID={`owner-pickup-status-${order.status}`}
@@ -1087,11 +1149,25 @@ const createStyles = (
       paddingHorizontal: DesignTokens.spacing.base,
       paddingTop: DesignTokens.spacing.xs,
     },
+    filtersSection: {
+      borderWidth: 1,
+      borderRadius: DesignTokens.radius.xl,
+      paddingHorizontal: DesignTokens.spacing.md,
+      paddingVertical: DesignTokens.spacing.sm + 2,
+      marginBottom: DesignTokens.spacing.base,
+      gap: DesignTokens.spacing.sm,
+      ...theme.shadows.sm,
+    },
+    filtersLabel: {
+      fontSize: 12,
+      fontWeight: "700",
+      letterSpacing: 0.2,
+      textTransform: "uppercase",
+    },
     filtersRow: {
       flexDirection: "row",
       flexWrap: "wrap",
       gap: DesignTokens.spacing.sm,
-      marginBottom: DesignTokens.spacing.base,
     },
     offlineSyncBanner: {
       borderWidth: 1,
@@ -1111,10 +1187,15 @@ const createStyles = (
       fontWeight: "600",
     },
     filterChip: {
+      flexGrow: 1,
+      flexBasis: isCompact ? 96 : 112,
+      minHeight: 44,
       borderWidth: 1,
       borderRadius: DesignTokens.radius.full,
       paddingHorizontal: DesignTokens.spacing.sm + 6,
       paddingVertical: DesignTokens.spacing.sm,
+      alignItems: "center",
+      justifyContent: "center",
       ...theme.shadows.sm,
     },
     filterChipText: {
@@ -1219,6 +1300,22 @@ const createStyles = (
       fontWeight: "700",
       marginTop: -2,
       marginBottom: DesignTokens.spacing.xs,
+    },
+    customerDetailsRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: DesignTokens.spacing.xs + 2,
+      marginBottom: DesignTokens.spacing.xs,
+    },
+    customerDetailPill: {
+      borderWidth: 1,
+      borderRadius: DesignTokens.radius.full,
+      paddingHorizontal: DesignTokens.spacing.sm,
+      paddingVertical: 5,
+    },
+    customerDetailPillText: {
+      fontSize: 11,
+      fontWeight: "700",
     },
     statusPill: {
       borderRadius: 999,

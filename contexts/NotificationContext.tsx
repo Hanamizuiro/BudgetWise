@@ -200,9 +200,11 @@ export function NotificationProvider({
 
       const orderId = extractOrderIdFromNotification(notification);
       if (orderId) {
-        keys.push(`owner-order:${orderId}`);
+        keys.push(`notification-owner-order:${orderId}`);
         if (user?.id) {
-          keys.push(`event-key:pickup-owner:${user.id}:${orderId}:created`);
+          keys.push(
+            `notification-event-key:pickup-owner:${user.id}:${orderId}:created`,
+          );
         }
       }
 
@@ -282,10 +284,10 @@ export function NotificationProvider({
       }
 
       if (type === "owner_new_order" && normalizedOrderId) {
-        keys.push(`owner-order:${normalizedOrderId}`);
+        keys.push(`notification-owner-order:${normalizedOrderId}`);
         if (user?.id) {
           keys.push(
-            `event-key:pickup-owner:${user.id}:${normalizedOrderId}:created`,
+            `notification-event-key:pickup-owner:${user.id}:${normalizedOrderId}:created`,
           );
         }
       }

@@ -158,6 +158,11 @@ export default function OwnerLayout() {
 
     const latestOrderId = alerts[0].orderId;
     const totalNewOrders = alerts.length;
+    const isGroupedAlert = totalNewOrders >= ORDER_ALERT_GROUP_THRESHOLD;
+    const groupedMessage =
+      totalNewOrders === 1
+        ? "1 new order received."
+        : `${totalNewOrders} new orders received.`;
 
     void playInAppNotificationCue("owner_new_order");
 
@@ -166,19 +171,32 @@ export default function OwnerLayout() {
         count: totalNewOrders,
         orderIds: alerts.map((alert) => alert.orderId),
         focusOrderId: latestOrderId,
-        message:
-          totalNewOrders === 1
-            ? "1 new order received."
-            : `${totalNewOrders} new orders received.`,
+        message: groupedMessage,
         timestamp: Date.now(),
+      });
+
+      showToast({
+        type: "info",
+        message: isGroupedAlert
+          ? groupedMessage
+          : formatOrderToastMessage(alerts[0]),
+        action: {
+          label: "View",
+          onPress: () =>
+            router.push({
+              pathname: "/(owner)/pickup-orders",
+              params: { focusOrderId: latestOrderId },
+            }),
+        },
+        duration: 4200,
       });
       return;
     }
 
-    if (totalNewOrders >= ORDER_ALERT_GROUP_THRESHOLD) {
+    if (isGroupedAlert) {
       showToast({
         type: "info",
-        message: `${totalNewOrders} new orders received.`,
+        message: groupedMessage,
         action: {
           label: "View",
           onPress: () =>

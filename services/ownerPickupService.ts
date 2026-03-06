@@ -28,7 +28,10 @@ export type OwnerPickupOrderItem = {
 
 export type OwnerPickupOrder = {
   id: string;
+  user_id?: string | null;
   customer_name: string | null;
+  program?: string | null;
+  section?: string | null;
   dining_spot_id: string;
   pickup_date: string;
   pickup_time: string;
@@ -463,7 +466,7 @@ export async function getOwnerPickupOrders(params: {
     let query = supabase
       .from("pickup_orders")
       .select(
-        "id,customer_name,dining_spot_id,pickup_date,pickup_time,notes,owner_notes,status,total_amount,items_count,created_at,pickup_order_items(id,menu_item_id,item_name,variant_name,quantity,unit_price,subtotal)",
+        "id,user_id,customer_name,dining_spot_id,pickup_date,pickup_time,notes,owner_notes,status,total_amount,items_count,created_at,pickup_order_items(id,menu_item_id,item_name,variant_name,quantity,unit_price,subtotal)",
       )
       .eq("dining_spot_id", params.diningSpotId)
       .order("created_at", { ascending: false })
@@ -483,7 +486,7 @@ export async function getOwnerPickupOrders(params: {
       let fallbackQuery = supabase
         .from("pickup_orders")
         .select(
-          "id,dining_spot_id,pickup_date,pickup_time,notes,owner_notes,status,total_amount,items_count,created_at,pickup_order_items(id,menu_item_id,item_name,variant_name,quantity,unit_price,subtotal)",
+          "id,user_id,dining_spot_id,pickup_date,pickup_time,notes,owner_notes,status,total_amount,items_count,created_at,pickup_order_items(id,menu_item_id,item_name,variant_name,quantity,unit_price,subtotal)",
         )
         .eq("dining_spot_id", params.diningSpotId)
         .order("created_at", { ascending: false })
@@ -519,10 +522,57 @@ export async function getOwnerPickupOrders(params: {
     const orders = ((data as Partial<OwnerPickupOrder>[]) ?? []).map(
       (order) => ({
         ...order,
+        user_id: order.user_id ?? null,
         customer_name: order.customer_name ?? null,
+        program: order.program ?? null,
+        section: order.section ?? null,
         pickup_order_items: order.pickup_order_items ?? [],
       }),
     ) as OwnerPickupOrder[];
+
+    const userIds = Array.from(
+      new Set(
+        orders
+          .map((order) => order.user_id)
+          .filter((userId): userId is string => !!userId),
+      ),
+    );
+
+    if (userIds.length > 0) {
+      const { data: profiles, error: profilesError } = await supabase
+        .from("users_profiles")
+        .select("id,program,section")
+        .in("id", userIds);
+
+      if (profilesError) {
+        logger.warn(
+          "[OwnerPickup] Failed to load customer academic info:",
+          profilesError,
+        );
+      } else {
+        const profileMap = new Map(
+          (
+            (profiles as
+              | {
+                  id: string;
+                  program?: string | null;
+                  section?: string | null;
+                }[]
+              | null) ?? []
+          ).map((profile) => [profile.id, profile]),
+        );
+
+        orders.forEach((order) => {
+          const profile = order.user_id ? profileMap.get(order.user_id) : null;
+          if (!profile) {
+            return;
+          }
+          order.program = profile.program ?? null;
+          order.section = profile.section ?? null;
+        });
+      }
+    }
+
     await writeOwnerPickupCache(params.diningSpotId, statusFilter, orders);
     upsertNormalizedOwnerOrders(params.diningSpotId, orders);
     return orders;
