@@ -12,7 +12,10 @@
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { claimLiveEventBatch } from "@/services/liveEventDedupe";
-import { playInAppNotificationCue } from "@/services/notificationService";
+import {
+  playInAppNotificationCue,
+  scheduleLocalNotification,
+} from "@/services/notificationService";
 import { subscribeToManagedTableSet } from "@/services/realtimeSync";
 import { getOwnedRestaurants } from "@/services/restaurantService";
 import { logger } from "@/utils/logger";
@@ -145,22 +148,6 @@ export default function OwnerOrderAlertGlobal() {
     }
   }, []);
 
-  const enqueueAlert = useCallback(
-    (alert: PendingOrderAlert, eventKeys: string[]) => {
-      if (!claimLiveEventBatch(eventKeys, LIVE_EVENT_DEDUPE_TTL_MS)) return;
-      if (alertedIdsRef.current.has(alert.orderId)) return;
-
-      alertedIdsRef.current.add(alert.orderId);
-      trimAlertedIds();
-      pendingAlertsRef.current.push(alert);
-
-      if (!batchTimerRef.current) {
-        batchTimerRef.current = setTimeout(flush, ALERT_BATCH_WINDOW_MS);
-      }
-    },
-    [flush, trimAlertedIds],
-  );
-
   // ── flush (de-batching) ─────────────────────────────────────────────────
   const flush = useCallback(() => {
     if (batchTimerRef.current) {
@@ -217,6 +204,22 @@ export default function OwnerOrderAlertGlobal() {
       });
     });
   }, [formatOrderToastMessage, router, showToast]);
+
+  const enqueueAlert = useCallback(
+    (alert: PendingOrderAlert, eventKeys: string[]) => {
+      if (!claimLiveEventBatch(eventKeys, LIVE_EVENT_DEDUPE_TTL_MS)) return;
+      if (alertedIdsRef.current.has(alert.orderId)) return;
+
+      alertedIdsRef.current.add(alert.orderId);
+      trimAlertedIds();
+      pendingAlertsRef.current.push(alert);
+
+      if (!batchTimerRef.current) {
+        batchTimerRef.current = setTimeout(flush, ALERT_BATCH_WINDOW_MS);
+      }
+    },
+    [flush, trimAlertedIds],
+  );
 
   // ── realtime subscription ───────────────────────────────────────────────
   useEffect(() => {
@@ -337,6 +340,15 @@ export default function OwnerOrderAlertGlobal() {
               : `notification-event-key:${notification.id}`,
           ],
         );
+
+        if (message) {
+          void scheduleLocalNotification("New Order", message, {
+            notificationId: notification.id,
+            orderId: focusOrderId,
+            deepLink: notification.deep_link,
+            type: "owner_new_order",
+          });
+        }
       },
       bufferMs: 300,
     });

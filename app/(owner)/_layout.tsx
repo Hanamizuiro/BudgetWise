@@ -2,7 +2,10 @@ import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { claimLiveEventBatch } from "@/services/liveEventDedupe";
-import { playInAppNotificationCue } from "@/services/notificationService";
+import {
+  playInAppNotificationCue,
+  scheduleLocalNotification,
+} from "@/services/notificationService";
 import { emitOwnerInlineOrderAlert } from "@/services/ownerLiveAlertService";
 import { subscribeToManagedTableSet } from "@/services/realtimeSync";
 import { getOwnedRestaurants } from "@/services/restaurantService";
@@ -152,24 +155,6 @@ export default function OwnerLayout() {
     }
   }, []);
 
-  const enqueueOwnerAlert = useCallback(
-    (alert: PendingOrderAlert, eventKeys: string[]) => {
-      if (!claimLiveEventBatch(eventKeys, LIVE_EVENT_DEDUPE_TTL_MS)) return;
-      if (alertedPickupOrderIdsRef.current.has(alert.orderId)) return;
-
-      alertedPickupOrderIdsRef.current.add(alert.orderId);
-      trimAlertedOrderIds();
-      pendingOrderAlertsRef.current.push(alert);
-
-      if (!alertBatchTimerRef.current) {
-        alertBatchTimerRef.current = setTimeout(() => {
-          flushPendingOrderAlerts();
-        }, ORDER_ALERT_BATCH_WINDOW_MS);
-      }
-    },
-    [flushPendingOrderAlerts, trimAlertedOrderIds],
-  );
-
   const trimAlertedOrderIds = useCallback(() => {
     const maxEntries = 3000;
     const keepEntries = 2000;
@@ -269,13 +254,31 @@ export default function OwnerLayout() {
           onPress: () =>
             router.push({
               pathname: "/(owner)/pickup-orders",
-              params: { focusOrderId: alert.orderId },
+              params: { focusOrderId: alert.focusOrderId || alert.orderId },
             }),
         },
         duration: 4200,
       });
     });
   }, [formatOrderToastMessage, router, showToast]);
+
+  const enqueueOwnerAlert = useCallback(
+    (alert: PendingOrderAlert, eventKeys: string[]) => {
+      if (!claimLiveEventBatch(eventKeys, LIVE_EVENT_DEDUPE_TTL_MS)) return;
+      if (alertedPickupOrderIdsRef.current.has(alert.orderId)) return;
+
+      alertedPickupOrderIdsRef.current.add(alert.orderId);
+      trimAlertedOrderIds();
+      pendingOrderAlertsRef.current.push(alert);
+
+      if (!alertBatchTimerRef.current) {
+        alertBatchTimerRef.current = setTimeout(() => {
+          flushPendingOrderAlerts();
+        }, ORDER_ALERT_BATCH_WINDOW_MS);
+      }
+    },
+    [flushPendingOrderAlerts, trimAlertedOrderIds],
+  );
 
   useEffect(() => {
     return () => {
@@ -403,6 +406,15 @@ export default function OwnerLayout() {
               : `notification-event-key:${notification.id}`,
           ],
         );
+
+        if (message) {
+          void scheduleLocalNotification("New Order", message, {
+            notificationId: notification.id,
+            orderId: focusOrderId,
+            deepLink: notification.deep_link,
+            type: "owner_new_order",
+          });
+        }
       },
       bufferMs: 300,
     });

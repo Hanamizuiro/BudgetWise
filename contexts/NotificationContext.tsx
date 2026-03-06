@@ -22,6 +22,7 @@ import {
   playInAppNotificationCue,
   refreshPushTokenIfNeeded,
   registerForPushNotifications,
+  scheduleLocalNotification,
   savePushToken,
   setBadgeCount,
   triggerUnsentPushDelivery,
@@ -99,6 +100,14 @@ const shouldPlayLiveCue = (
   notificationType === "admin_report" ||
   notificationType === "admin_support";
 
+const shouldScheduleForegroundFallback = (
+  notificationType: UserNotification["notificationType"],
+): boolean =>
+  notificationType === "owner_new_order" ||
+  notificationType === "order_status" ||
+  notificationType === "admin_report" ||
+  notificationType === "admin_support";
+
 const isSoundCueOnlyPayload = (data: unknown): boolean => {
   if (!data || typeof data !== "object") return false;
   const value = (data as Record<string, unknown>).__soundCueOnly;
@@ -112,6 +121,34 @@ const toEpochMs = (value: string | null | undefined): number => {
   if (!value || typeof value !== "string") return 0;
   const parsed = Date.parse(value);
   return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const resolveForegroundNotificationCopy = (
+  notification: UserNotification,
+): { title: string; body: string } | null => {
+  const title =
+    typeof notification.metadata?.title === "string" &&
+    notification.metadata.title.trim().length > 0
+      ? notification.metadata.title.trim()
+      : notification.notificationType === "owner_new_order"
+        ? "New Order"
+        : notification.notificationType === "order_status"
+          ? "Order Update"
+          : notification.notificationType === "admin_report"
+            ? "New Report"
+            : notification.notificationType === "admin_support"
+              ? "Support Update"
+              : "New Notification";
+
+  const body =
+    typeof notification.metadata?.description === "string" &&
+    notification.metadata.description.trim().length > 0
+      ? notification.metadata.description.trim()
+      : notification.restaurantName
+        ? `${notification.restaurantName} has an update.`
+        : "Open BudgetWise to view the latest update.";
+
+  return body ? { title, body } : null;
 };
 
 // ============================================================================
@@ -451,6 +488,19 @@ export function NotificationProvider({
 
         if (shouldPlayLiveCue(notification.notificationType)) {
           void playInAppNotificationCue(notification.notificationType);
+        }
+        if (
+          AppState.currentState === "active" &&
+          shouldScheduleForegroundFallback(notification.notificationType)
+        ) {
+          const copy = resolveForegroundNotificationCopy(notification);
+          if (copy) {
+            void scheduleLocalNotification(copy.title, copy.body, {
+              deepLink: notification.deepLink,
+              notificationId: notification.id,
+              type: notification.notificationType,
+            });
+          }
         }
         applyNotificationsUpdate((prev) => {
           const deduped = prev.filter((item) => item.id !== notification.id);
