@@ -8,7 +8,13 @@ import { subscribeToManagedTableSet } from "@/services/realtimeSync";
 import { getOwnedRestaurants } from "@/services/restaurantService";
 import { logger } from "@/utils/logger";
 import { Stack, useRouter, useSegments } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 const LIVE_EVENT_DEDUPE_TTL_MS = 15 * 60 * 1000;
 const ORDER_ALERT_BATCH_WINDOW_MS = 1800;
@@ -80,7 +86,10 @@ export default function OwnerLayout() {
               : diningSpotIds,
           );
         } catch (error) {
-          logger.error("[OwnerLayout] Failed to initialize pickup alerts:", error);
+          logger.error(
+            "[OwnerLayout] Failed to initialize pickup alerts:",
+            error,
+          );
         }
       } while (hasPendingSpotRefreshRef.current);
       isSpotRefreshInProgressRef.current = false;
@@ -99,7 +108,10 @@ export default function OwnerLayout() {
     subscriptions: user?.id
       ? [
           { table: "dining_spots", filter: `owner_id=eq.${user.id}` },
-          { table: "restaurant_collaborators", filter: `user_id=eq.${user.id}` },
+          {
+            table: "restaurant_collaborators",
+            filter: `user_id=eq.${user.id}`,
+          },
         ]
       : [],
     onRefresh: () => loadManagedDiningSpotIds(true),
@@ -246,15 +258,13 @@ export default function OwnerLayout() {
       specs: pickupSubscriptionSpecs,
       callback: (payload) => {
         if (payload.eventType !== "INSERT") return;
-        const nextOrder = payload.new as
-          | {
-              id?: string;
-              status?: string;
-              items_count?: number;
-              total_amount?: number;
-              customer_name?: string | null;
-            }
-          | null;
+        const nextOrder = payload.new as {
+          id?: string;
+          status?: string;
+          items_count?: number;
+          total_amount?: number;
+          customer_name?: string | null;
+        } | null;
 
         if (!nextOrder?.id || nextOrder.status !== "pending") return;
         const eventKeys = [
@@ -299,7 +309,12 @@ export default function OwnerLayout() {
     return () => {
       void managed.cleanup();
     };
-  }, [flushPendingOrderAlerts, pickupSubscriptionSpecs, trimAlertedOrderIds, user?.id]);
+  }, [
+    flushPendingOrderAlerts,
+    pickupSubscriptionSpecs,
+    trimAlertedOrderIds,
+    user?.id,
+  ]);
 
   return (
     <>

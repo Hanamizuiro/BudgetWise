@@ -67,9 +67,9 @@ export default function NotificationSettingsScreen() {
   const shouldRefreshFromRealtime = useCallback(
     (payload: RealtimePayload) => {
       if (!user?.id) return false;
-      const row = (payload.new || payload.old) as
-        | { user_id?: string | null }
-        | null;
+      const row = (payload.new || payload.old) as {
+        user_id?: string | null;
+      } | null;
       return row?.user_id === user.id;
     },
     [user?.id],
@@ -157,7 +157,10 @@ export default function NotificationSettingsScreen() {
       }));
 
       try {
-        const success = await updateNotificationPreferences(user.id, nextWindow);
+        const success = await updateNotificationPreferences(
+          user.id,
+          nextWindow,
+        );
         if (!success) {
           setPreferences((prev) => ({
             ...prev,

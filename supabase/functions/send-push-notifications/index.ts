@@ -95,6 +95,20 @@ function toSafeErrorMessage(error: unknown): string {
   }
 }
 
+function summarizeFailureReasons(
+  failureReasonByNotificationId: Map<string, string>,
+): { reason: string; count: number }[] {
+  const counts = new Map<string, number>();
+  failureReasonByNotificationId.forEach((reason) => {
+    counts.set(reason, (counts.get(reason) || 0) + 1);
+  });
+
+  return Array.from(counts.entries())
+    .map(([reason, count]) => ({ reason, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 5);
+}
+
 function resolvePriorityWeight(priority: string | null | undefined): number {
   switch ((priority || "normal").toLowerCase()) {
     case "critical":
@@ -502,21 +516,30 @@ serve(async (req: Request) => {
       }
     }
 
-    return new Response(
-      JSON.stringify({
-        message: "Push notifications processed",
-        total: pendingNotifications.length,
-        grouped: groupedMessages.length,
-        sent: sentIds.length,
-        failed: failedIds.length,
-        invalidTokens: tokensToDeactivate.size,
-        invalidTokenNotifications: invalidTokenNotificationIds.size,
-      }),
-      {
-        status: 200,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      },
-    );
+    const summary = {
+      message: "Push notifications processed",
+      total: pendingNotifications.length,
+      grouped: groupedMessages.length,
+      sent: sentIds.length,
+      failed: failedIds.length,
+      invalidTokens: tokensToDeactivate.size,
+      invalidTokenNotifications: invalidTokenNotificationIds.size,
+      operationalStatus: sentIds.length > 0 ? "delivered" : "no_delivery",
+      failureReasons: summarizeFailureReasons(failureReasonByNotificationId),
+    };
+
+    if (pendingNotifications.length > 0 && sentIds.length === 0) {
+      console.warn(
+        `[PushDelivery] No notifications delivered. ${JSON.stringify(summary)}`,
+      );
+    } else {
+      console.log(`[PushDelivery] ${JSON.stringify(summary)}`);
+    }
+
+    return new Response(JSON.stringify(summary), {
+      status: 200,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
   } catch (error) {
     console.error("Unexpected error:", error);
     return new Response(

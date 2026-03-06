@@ -3,6 +3,8 @@
  * @module __tests__/services/notificationService.test
  */
 
+/* eslint-disable import/first, @typescript-eslint/no-require-imports */
+
 import { Platform } from "react-native";
 
 // Mock dependencies before imports
@@ -64,7 +66,7 @@ import {
 describe("Notification Service", () => {
   beforeEach(() => {
     jest.resetAllMocks();
-    (Platform as any).OS = "ios";
+    Platform.OS = "ios";
 
     mockGetPermissionsAsync.mockResolvedValue({ status: "granted" });
     mockRequestPermissionsAsync.mockResolvedValue({ status: "granted" });
@@ -104,7 +106,7 @@ describe("Notification Service", () => {
     });
 
     it("should configure Android notification channels on Android", async () => {
-      (Platform as any).OS = "android";
+      Platform.OS = "android";
 
       await registerForPushNotifications();
 
@@ -174,8 +176,24 @@ describe("Notification Service", () => {
 
     it("should fall back to upsert when RPC fails", async () => {
       mockRpc.mockResolvedValueOnce({ error: { message: "RPC not found" } });
-      const mockUpsert = jest.fn().mockResolvedValue({ error: null });
-      mockFrom.mockReturnValueOnce({ upsert: mockUpsert });
+      const mockMaybeSingle = jest.fn().mockResolvedValue({
+        data: null,
+        error: null,
+      });
+      const mockLimit = jest.fn().mockReturnValue({
+        maybeSingle: mockMaybeSingle,
+      });
+      const mockLookupEqPushToken = jest.fn().mockReturnValue({
+        limit: mockLimit,
+      });
+      const mockLookupEqUserId = jest.fn().mockReturnValue({
+        eq: mockLookupEqPushToken,
+      });
+      const mockSelect = jest.fn().mockReturnValue({ eq: mockLookupEqUserId });
+      const mockInsert = jest.fn().mockResolvedValue({ error: null });
+      mockFrom
+        .mockReturnValueOnce({ select: mockSelect })
+        .mockReturnValueOnce({ insert: mockInsert });
       // Deactivation step after fallback success
       const mockEqFinal = jest.fn().mockResolvedValue({ error: null });
       const mockNeq = jest.fn().mockReturnValue({ eq: mockEqFinal });
@@ -190,14 +208,12 @@ describe("Notification Service", () => {
 
       expect(result).toBe(true);
       expect(mockFrom).toHaveBeenCalledWith("user_push_tokens");
-      expect(mockUpsert).toHaveBeenCalledWith(
+      expect(mockInsert).toHaveBeenCalledWith(
         expect.objectContaining({
           user_id: "user-123",
           push_token: "ExponentPushToken[test]",
           platform: "ios",
-        }),
-        expect.objectContaining({
-          onConflict: "user_id,push_token",
+          is_active: true,
         }),
       );
     });

@@ -531,21 +531,21 @@ export function NotificationProvider({
           break;
         case "owner_new_order":
           if (typeof data.deepLink === "string" && data.deepLink.length > 0) {
-            router.push(data.deepLink as any);
+            router.push(data.deepLink);
           } else {
             router.push("/(owner)/pickup-orders");
           }
           break;
         case "admin_report":
           if (typeof data.deepLink === "string" && data.deepLink.length > 0) {
-            router.push(data.deepLink as any);
+            router.push(data.deepLink);
           } else {
             router.push("/admin/reports");
           }
           break;
         case "admin_support":
           if (typeof data.deepLink === "string" && data.deepLink.length > 0) {
-            router.push(data.deepLink as any);
+            router.push(data.deepLink);
           } else {
             router.push("/admin/support-messages");
           }
@@ -553,7 +553,7 @@ export function NotificationProvider({
 
         default:
           if (typeof data.deepLink === "string" && data.deepLink.length > 0) {
-            router.push(data.deepLink as any);
+            router.push(data.deepLink);
             break;
           }
           logger.log(

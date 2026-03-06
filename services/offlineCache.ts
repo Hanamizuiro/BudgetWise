@@ -192,9 +192,14 @@ export async function getCachedDiningSpots(): Promise<DiningSpot[] | null> {
   return normalized.length > 0 ? normalized : null;
 }
 
-export async function getCachedDiningSpotsOffline(): Promise<DiningSpot[] | null> {
+export async function getCachedDiningSpotsOffline(): Promise<
+  DiningSpot[] | null
+> {
   // Keep stale cache accessible while offline.
-  const cached = await getFromCache<DiningSpot[]>(CACHE_KEYS.DINING_SPOTS, Infinity);
+  const cached = await getFromCache<DiningSpot[]>(
+    CACHE_KEYS.DINING_SPOTS,
+    Infinity,
+  );
   if (cached && cached.length > 0) {
     return cached;
   }
@@ -224,10 +229,10 @@ export async function cacheMenuVariants(
 export async function getCachedMenu(
   restaurantId: string,
 ): Promise<{ categories: MenuCategory[]; items: MenuItem[] } | null> {
-  const cached = await getFromCache<{ categories: MenuCategory[]; items: MenuItem[] }>(
-    CACHE_KEYS.MENU + restaurantId,
-    CACHE_EXPIRATION.MENU,
-  );
+  const cached = await getFromCache<{
+    categories: MenuCategory[];
+    items: MenuItem[];
+  }>(CACHE_KEYS.MENU + restaurantId, CACHE_EXPIRATION.MENU);
   if (cached) {
     return cached;
   }
@@ -242,10 +247,10 @@ export async function getCachedMenuOffline(
   restaurantId: string,
 ): Promise<{ categories: MenuCategory[]; items: MenuItem[] } | null> {
   // Keep stale cache accessible while offline.
-  const cached = await getFromCache<{ categories: MenuCategory[]; items: MenuItem[] }>(
-    CACHE_KEYS.MENU + restaurantId,
-    Infinity,
-  );
+  const cached = await getFromCache<{
+    categories: MenuCategory[];
+    items: MenuItem[];
+  }>(CACHE_KEYS.MENU + restaurantId, Infinity);
   if (cached) {
     return cached;
   }
@@ -321,7 +326,9 @@ export async function getCachedRecommendations(): Promise<DiningSpot[] | null> {
   );
 }
 
-export async function getCachedRecommendationsOffline(): Promise<DiningSpot[] | null> {
+export async function getCachedRecommendationsOffline(): Promise<
+  DiningSpot[] | null
+> {
   // Keep stale cache accessible while offline.
   return await getFromCache<DiningSpot[]>(CACHE_KEYS.RECOMMENDATIONS, Infinity);
 }
@@ -336,16 +343,23 @@ export async function cacheCampusServices(
   await saveToCache(CACHE_KEYS.CAMPUS_SERVICES, services);
 }
 
-export async function getCachedCampusServices(): Promise<CampusService[] | null> {
+export async function getCachedCampusServices(): Promise<
+  CampusService[] | null
+> {
   return await getFromCache<CampusService[]>(
     CACHE_KEYS.CAMPUS_SERVICES,
     CACHE_EXPIRATION.CAMPUS_SERVICES,
   );
 }
 
-export async function getCachedCampusServicesOffline(): Promise<CampusService[] | null> {
+export async function getCachedCampusServicesOffline(): Promise<
+  CampusService[] | null
+> {
   // Keep stale cache accessible while offline.
-  return await getFromCache<CampusService[]>(CACHE_KEYS.CAMPUS_SERVICES, Infinity);
+  return await getFromCache<CampusService[]>(
+    CACHE_KEYS.CAMPUS_SERVICES,
+    Infinity,
+  );
 }
 
 export async function clearRecommendationsCache(): Promise<void> {
@@ -559,6 +573,7 @@ export type SyncOperationType =
   | "CREATE_SALE"
   | "UPDATE_SALE"
   | "DELETE_SALE"
+  | "SAVE_PUSH_TOKEN"
   | "CREATE_PICKUP_ORDER"
   | "CANCEL_PICKUP_ORDER"
   | "CREATE_REVIEW"
@@ -639,7 +654,8 @@ export class SyncQueue {
       }
       return parsed.map((item) => ({
         ...item,
-        updatedAt: item.updatedAt || item.createdAt || new Date(0).toISOString(),
+        updatedAt:
+          item.updatedAt || item.createdAt || new Date(0).toISOString(),
       }));
     } catch (error) {
       logger.error("[SyncQueue] Error reading queue:", error);

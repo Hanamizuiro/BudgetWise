@@ -28,7 +28,7 @@
         "EAS_BUILD_PROFILE": "preview"
       },
       "autoIncrement": false,
-      "prebuildCommand": "echo 'Skipping prebuild - using existing native folders'"
+      "prebuildCommand": "npx expo prebuild --non-interactive"
     },
     "production": {
       "autoIncrement": true,

@@ -78,11 +78,11 @@ export interface UserNotification {
   deepLink?: string;
   imageUrl?: string;
   templateKey?: string;
-  templateParams?: Record<string, any>;
+  templateParams?: Record<string, unknown>;
   experimentVariant?: string;
   priority: NotificationPriority;
   createdAt: string;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
 
 type RawNotificationRow = {
@@ -107,11 +107,11 @@ type RawNotificationRow = {
   deep_link?: string | null;
   image_url?: string | null;
   template_key?: string | null;
-  template_params?: Record<string, any> | null;
+  template_params?: Record<string, unknown> | null;
   experiment_variant?: string | null;
   priority?: string | null;
   created_at: string;
-  metadata?: Record<string, any> | null;
+  metadata?: Record<string, unknown> | null;
 };
 
 const NOTIFICATIONS_CACHE_PREFIX = "@budgetwise_cache_notifications_";
@@ -152,6 +152,26 @@ function resolveExpoProjectId(): string | null {
   }
 
   return null;
+}
+
+function isNotificationPermissionGranted(
+  settings: Notifications.NotificationPermissionsStatus,
+): boolean {
+  const iosStatus = settings.ios?.status;
+  const iosAuthorizationStatus = Notifications.IosAuthorizationStatus;
+  const grantedStatuses = new Set<unknown>(
+    [
+      iosAuthorizationStatus?.AUTHORIZED,
+      iosAuthorizationStatus?.PROVISIONAL,
+      iosAuthorizationStatus?.EPHEMERAL,
+    ].filter((value) => value !== undefined),
+  );
+
+  return (
+    settings.granted === true ||
+    settings.status === "granted" ||
+    (iosStatus !== undefined && grantedStatuses.has(iosStatus))
+  );
 }
 
 // ============================================================================
@@ -264,18 +284,25 @@ export async function registerForPushNotifications(): Promise<PushToken | null> 
     }
 
     // Check existing permissions
-    const { status: existingStatus } =
-      await Notifications.getPermissionsAsync();
-    let finalStatus = existingStatus;
+    const existingSettings = await Notifications.getPermissionsAsync();
+    let permissionSettings = existingSettings;
 
     // Request permissions if not already granted
-    if (existingStatus !== "granted") {
-      const { status } = await Notifications.requestPermissionsAsync();
-      finalStatus = status;
+    if (!isNotificationPermissionGranted(existingSettings)) {
+      permissionSettings = await Notifications.requestPermissionsAsync({
+        ios: {
+          allowAlert: true,
+          allowBadge: true,
+          allowSound: true,
+        },
+      });
     }
 
-    if (finalStatus !== "granted") {
-      logger.warn("[Notifications] Push notification permission denied");
+    if (!isNotificationPermissionGranted(permissionSettings)) {
+      logger.warn(
+        "[Notifications] Push notification permission denied",
+        permissionSettings,
+      );
       return null;
     }
 
@@ -301,9 +328,13 @@ export async function registerForPushNotifications(): Promise<PushToken | null> 
     );
 
     return { token, platform };
-  } catch (error: any) {
+  } catch (error: unknown) {
     // E_REGISTRATION_FAILED is expected when Firebase/FCM is not configured (common in development)
-    const errorCode = error?.code || error?.message;
+    const errorCode =
+      typeof error === "object" && error !== null
+        ? (error as { code?: string; message?: string }).code ||
+          (error as { code?: string; message?: string }).message
+        : undefined;
     if (
       errorCode === "E_REGISTRATION_FAILED" ||
       errorCode === "ERR_NOTIFICATIONS_NOT_AVAILABLE"
@@ -482,6 +513,8 @@ export async function savePushToken(
     }
 
     logger.log("[Notifications] Push token saved successfully");
+    await AsyncStorage.setItem(TOKEN_LAST_REGISTERED_KEY, String(Date.now()));
+    await AsyncStorage.setItem(TOKEN_LAST_VALUE_KEY, pushToken.token);
     return true;
   } catch (error) {
     logger.error("[Notifications] Error saving push token:", error);
@@ -1094,12 +1127,14 @@ function normalizeNotificationRows(
       imageUrl: n.image_url || undefined,
       templateKey: n.template_key || undefined,
       templateParams: (n.template_params || undefined) as
-        | Record<string, any>
+        | Record<string, unknown>
         | undefined,
       experimentVariant: n.experiment_variant || undefined,
       priority: toNotificationPriority(n.priority ?? n.metadata?.priority),
       createdAt: n.created_at,
-      metadata: (n.metadata || undefined) as Record<string, any> | undefined,
+      metadata: (n.metadata || undefined) as
+        | Record<string, unknown>
+        | undefined,
     } as UserNotification;
   });
 }
@@ -1527,8 +1562,8 @@ export async function playInAppNotificationCue(
   lastInAppSoundCueAt = now;
 
   try {
-    const { status } = await Notifications.getPermissionsAsync();
-    if (status !== "granted") {
+    const settings = await Notifications.getPermissionsAsync();
+    if (!isNotificationPermissionGranted(settings)) {
       return false;
     }
 

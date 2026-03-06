@@ -19,7 +19,14 @@ import {
 } from "./adminService";
 import { addFavorite, removeFavorite } from "./favoritesService";
 import { isOnline, subscribeToNetworkChanges } from "./networkDetector";
-import { conflictResolver, SyncQueueItem, syncQueue } from "./offlineCache";
+import {
+  logNotificationInteraction,
+  markAllNotificationsAsRead,
+  markNotificationAsRead,
+  savePushToken,
+  triggerUnsentPushDelivery,
+} from "./notificationService";
+import { conflictResolver, syncQueue, SyncQueueItem } from "./offlineCache";
 import {
   getPendingOwnerPickupUpdatesCount,
   syncPendingOwnerPickupUpdates,
@@ -28,20 +35,11 @@ import {
   cancelMyPickupOrderFromSync,
   createPickupOrder,
 } from "./pickupOrderService";
-import {
-  logNotificationInteraction,
-  markAllNotificationsAsRead,
-  markNotificationAsRead,
-} from "./notificationService";
 import { createReview, deleteReview, updateReview } from "./reviewsService";
 
 type SyncDomain = "orders" | "sales" | "menu" | "notifications";
 
-const SALES_OPERATIONS = new Set([
-  "CREATE_SALE",
-  "UPDATE_SALE",
-  "DELETE_SALE",
-]);
+const SALES_OPERATIONS = new Set(["CREATE_SALE", "UPDATE_SALE", "DELETE_SALE"]);
 
 const MENU_OPERATIONS = new Set([
   "CREATE_SERVICE_ITEM",
@@ -52,8 +50,12 @@ const MENU_OPERATIONS = new Set([
   "UPLOAD_IMAGE",
 ]);
 
-const ORDER_OPERATIONS = new Set(["CREATE_PICKUP_ORDER", "CANCEL_PICKUP_ORDER"]);
+const ORDER_OPERATIONS = new Set([
+  "CREATE_PICKUP_ORDER",
+  "CANCEL_PICKUP_ORDER",
+]);
 const NOTIFICATION_OPERATIONS = new Set([
+  "SAVE_PUSH_TOKEN",
   "MARK_NOTIFICATION_READ",
   "MARK_ALL_NOTIFICATIONS_READ",
   "LOG_NOTIFICATION_INTERACTION",
@@ -337,12 +339,16 @@ class NetworkSyncManager {
             comment?: string;
             visitDate?: string;
           };
-          const result = await updateReview(data.reviewId, {
-            rating: data.rating,
-            title: data.title,
-            comment: data.comment,
-            visit_date: data.visitDate,
-          }, { fromSync: true });
+          const result = await updateReview(
+            data.reviewId,
+            {
+              rating: data.rating,
+              title: data.title,
+              comment: data.comment,
+              visit_date: data.visitDate,
+            },
+            { fromSync: true },
+          );
           return result.success;
         }
 
@@ -425,11 +431,9 @@ class NetworkSyncManager {
             id: string;
             updates: Record<string, unknown>;
           };
-          const result = await updateServiceItem(
-            data.id,
-            data.updates,
-            { fromSync: true },
-          );
+          const result = await updateServiceItem(data.id, data.updates, {
+            fromSync: true,
+          });
           return result.success;
         }
 
@@ -439,13 +443,27 @@ class NetworkSyncManager {
           return result.success;
         }
 
+        case "SAVE_PUSH_TOKEN": {
+          const data = item.data as {
+            userId: string;
+            token: string;
+            platform: "ios" | "android" | "web";
+          };
+          const saved = await savePushToken(data.userId, {
+            token: data.token,
+            platform: data.platform,
+          });
+          if (saved) {
+            await triggerUnsentPushDelivery(data.userId);
+          }
+          return saved;
+        }
+
         case "MARK_NOTIFICATION_READ": {
           const data = item.data as { userId: string; notificationId: string };
-          return markNotificationAsRead(
-            data.userId,
-            data.notificationId,
-            { fromSync: true },
-          );
+          return markNotificationAsRead(data.userId, data.notificationId, {
+            fromSync: true,
+          });
         }
 
         case "MARK_ALL_NOTIFICATIONS_READ": {
@@ -547,11 +565,12 @@ class NetworkSyncManager {
    * Notify all listeners of status change
    */
   private async notifyListeners(): Promise<void> {
-    const [queuePendingCount, queueStats, ownerOutboxPending] = await Promise.all([
-      syncQueue.getPendingCount(),
-      syncQueue.getStats(),
-      getPendingOwnerPickupUpdatesCount(),
-    ]);
+    const [queuePendingCount, queueStats, ownerOutboxPending] =
+      await Promise.all([
+        syncQueue.getPendingCount(),
+        syncQueue.getStats(),
+        getPendingOwnerPickupUpdatesCount(),
+      ]);
     const pendingCount = queuePendingCount + ownerOutboxPending;
     const conflictCount = conflictResolver.getPendingConflicts().length;
     const operationsByType: SyncOperationCounts = {
