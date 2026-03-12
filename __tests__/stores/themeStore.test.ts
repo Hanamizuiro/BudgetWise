@@ -141,9 +141,10 @@ describe("themeStore", () => {
       });
       // isDark getter should return false for light mode
       const state = useThemeStore.getState();
-      const isDark = state.themeMode === "auto" 
-        ? state.systemColorScheme === "dark" 
-        : state.themeMode === "dark";
+      const isDark =
+        state.themeMode === "auto"
+          ? state.systemColorScheme === "dark"
+          : state.themeMode === "dark";
       expect(isDark).toBe(false);
     });
 
@@ -152,9 +153,10 @@ describe("themeStore", () => {
         useThemeStore.getState().setThemeMode("dark");
       });
       const state = useThemeStore.getState();
-      const isDark = state.themeMode === "auto" 
-        ? state.systemColorScheme === "dark" 
-        : state.themeMode === "dark";
+      const isDark =
+        state.themeMode === "auto"
+          ? state.systemColorScheme === "dark"
+          : state.themeMode === "dark";
       expect(isDark).toBe(true);
     });
 
@@ -163,21 +165,23 @@ describe("themeStore", () => {
         useThemeStore.getState().setThemeMode("auto");
         useThemeStore.getState().updateSystemColorScheme("dark");
       });
-      
+
       let state = useThemeStore.getState();
-      let isDark = state.themeMode === "auto" 
-        ? state.systemColorScheme === "dark" 
-        : state.themeMode === "dark";
+      let isDark =
+        state.themeMode === "auto"
+          ? state.systemColorScheme === "dark"
+          : state.themeMode === "dark";
       expect(isDark).toBe(true);
 
       act(() => {
         useThemeStore.getState().updateSystemColorScheme("light");
       });
-      
+
       state = useThemeStore.getState();
-      isDark = state.themeMode === "auto" 
-        ? state.systemColorScheme === "dark" 
-        : state.themeMode === "dark";
+      isDark =
+        state.themeMode === "auto"
+          ? state.systemColorScheme === "dark"
+          : state.themeMode === "dark";
       expect(isDark).toBe(false);
     });
   });
@@ -201,9 +205,10 @@ describe("themeStore", () => {
       });
       // The theme getter uses isDark, so we test based on themeMode value
       const state = useThemeStore.getState();
-      const isDark = state.themeMode === "auto" 
-        ? state.systemColorScheme === "dark" 
-        : state.themeMode === "dark";
+      const isDark =
+        state.themeMode === "auto"
+          ? state.systemColorScheme === "dark"
+          : state.themeMode === "dark";
       expect(isDark).toBe(false);
     });
 
@@ -212,9 +217,10 @@ describe("themeStore", () => {
         useThemeStore.getState().setThemeMode("dark");
       });
       const state = useThemeStore.getState();
-      const isDark = state.themeMode === "auto" 
-        ? state.systemColorScheme === "dark" 
-        : state.themeMode === "dark";
+      const isDark =
+        state.themeMode === "auto"
+          ? state.systemColorScheme === "dark"
+          : state.themeMode === "dark";
       expect(isDark).toBe(true);
     });
 

@@ -6,8 +6,8 @@ import {
   isOnline,
   subscribeToNetworkChanges,
 } from "@/services/networkDetector";
-import { syncQueue } from "@/services/offlineCache";
 import networkSyncManager from "@/services/networkSyncManager";
+import { syncQueue } from "@/services/offlineCache";
 
 jest.mock("@/utils/logger", () => ({
   logger: {

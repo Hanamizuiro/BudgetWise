@@ -38,17 +38,19 @@ jest.mock("@/utils/logger", () => ({
 }));
 
 jest.mock("@/utils/date", () => ({
-  toISOString: jest.fn((date) => date?.toISOString?.() || new Date().toISOString()),
+  toISOString: jest.fn(
+    (date) => date?.toISOString?.() || new Date().toISOString(),
+  ),
 }));
 
 // Import after mocks
 import { isOnline } from "@/services/networkDetector";
 import {
-    createReview as createReviewService,
-    deleteReview as deleteReviewService,
-    getRestaurantReviews,
-    getUserReviewForRestaurant,
-    updateReview as updateReviewService,
+  createReview as createReviewService,
+  deleteReview as deleteReviewService,
+  getRestaurantReviews,
+  getUserReviewForRestaurant,
+  updateReview as updateReviewService,
 } from "@/services/reviewsService";
 import { useReviewsStore } from "@/stores/reviewsStore";
 import { act } from "@testing-library/react-native";
@@ -56,7 +58,10 @@ import { act } from "@testing-library/react-native";
 describe("reviewsStore", () => {
   const mockUserId = "user-123";
   const mockRestaurantId = "restaurant-1";
-  const mockProfile = { full_name: "John Doe", avatar_url: "https://example.com/avatar.jpg" };
+  const mockProfile = {
+    full_name: "John Doe",
+    avatar_url: "https://example.com/avatar.jpg",
+  };
 
   const mockReview = {
     id: "review-1",
@@ -131,7 +136,10 @@ describe("reviewsStore", () => {
 
   describe("loadReviews", () => {
     beforeEach(() => {
-      useReviewsStore.setState({ userId: mockUserId, userProfile: mockProfile });
+      useReviewsStore.setState({
+        userId: mockUserId,
+        userProfile: mockProfile,
+      });
     });
 
     it("should set isLoading while loading", async () => {
@@ -142,11 +150,13 @@ describe("reviewsStore", () => {
               () => resolve({ data: [], hasMore: false, total: 0 }),
               100,
             ),
-          )
+          ),
       );
       (getUserReviewForRestaurant as jest.Mock).mockResolvedValue(null);
 
-      const loadPromise = useReviewsStore.getState().loadReviews(mockRestaurantId);
+      const loadPromise = useReviewsStore
+        .getState()
+        .loadReviews(mockRestaurantId);
       expect(useReviewsStore.getState().isLoading).toBe(true);
       await loadPromise;
     });
@@ -185,7 +195,9 @@ describe("reviewsStore", () => {
     });
 
     it("should handle errors", async () => {
-      (getRestaurantReviews as jest.Mock).mockRejectedValue(new Error("Failed to load reviews"));
+      (getRestaurantReviews as jest.Mock).mockRejectedValue(
+        new Error("Failed to load reviews"),
+      );
       (getUserReviewForRestaurant as jest.Mock).mockResolvedValue(null);
 
       await act(async () => {
@@ -215,12 +227,9 @@ describe("reviewsStore", () => {
       });
 
       await act(async () => {
-        const result = await useReviewsStore.getState().createReview(
-          mockRestaurantId,
-          4,
-          "Great food!",
-          "Loved the pasta"
-        );
+        const result = await useReviewsStore
+          .getState()
+          .createReview(mockRestaurantId, 4, "Great food!", "Loved the pasta");
         expect(result.success).toBe(true);
       });
     });
@@ -228,12 +237,9 @@ describe("reviewsStore", () => {
     it("should return error if no userId", async () => {
       useReviewsStore.setState({ userId: null });
 
-      const result = await useReviewsStore.getState().createReview(
-        mockRestaurantId,
-        4,
-        "Great food!",
-        "Loved the pasta"
-      );
+      const result = await useReviewsStore
+        .getState()
+        .createReview(mockRestaurantId, 4, "Great food!", "Loved the pasta");
 
       expect(result.success).toBe(false);
       expect(result.error).toBeTruthy();
@@ -245,12 +251,9 @@ describe("reviewsStore", () => {
         error: "Failed to create review",
       });
 
-      const result = await useReviewsStore.getState().createReview(
-        mockRestaurantId,
-        4,
-        "Great food!",
-        "Loved the pasta"
-      );
+      const result = await useReviewsStore
+        .getState()
+        .createReview(mockRestaurantId, 4, "Great food!", "Loved the pasta");
 
       expect(result.success).toBe(false);
     });
@@ -274,9 +277,11 @@ describe("reviewsStore", () => {
       });
 
       await act(async () => {
-        const result = await useReviewsStore.getState().updateReview("review-1", {
-          rating: 5,
-        });
+        const result = await useReviewsStore
+          .getState()
+          .updateReview("review-1", {
+            rating: 5,
+          });
         expect(result.success).toBe(true);
       });
     });
@@ -311,7 +316,9 @@ describe("reviewsStore", () => {
       (deleteReviewService as jest.Mock).mockResolvedValue({ success: true });
 
       await act(async () => {
-        const result = await useReviewsStore.getState().deleteReview("review-1");
+        const result = await useReviewsStore
+          .getState()
+          .deleteReview("review-1");
         expect(result.success).toBe(true);
       });
 
@@ -375,7 +382,9 @@ describe("reviewsStore", () => {
         data: [mockReview],
         error: null,
       });
-      (getUserReviewForRestaurant as jest.Mock).mockResolvedValue({ data: null });
+      (getUserReviewForRestaurant as jest.Mock).mockResolvedValue({
+        data: null,
+      });
 
       await act(async () => {
         await useReviewsStore.getState().refreshReviews();

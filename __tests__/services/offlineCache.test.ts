@@ -27,20 +27,20 @@ jest.mock("@/utils/logger", () => ({
 }));
 
 import {
-    cacheDiningSpots,
-    cacheFavorites,
-    cacheMenu,
-    cacheRecommendations,
-    cacheReviews,
-    clearAllCaches,
-    clearMenuCache,
-    getCachedDiningSpots,
-    getCachedFavorites,
-    getCachedMenu,
-    getCachedRecommendations,
-    getCachedReviewsOffline,
-    getLastSyncTime,
-    updateLastSyncTime,
+  cacheDiningSpots,
+  cacheFavorites,
+  cacheMenu,
+  cacheRecommendations,
+  cacheReviews,
+  clearAllCaches,
+  clearMenuCache,
+  getCachedDiningSpots,
+  getCachedFavorites,
+  getCachedMenu,
+  getCachedRecommendations,
+  getCachedReviewsOffline,
+  getLastSyncTime,
+  updateLastSyncTime,
 } from "@/services/offlineCache";
 
 describe("Offline Cache Service", () => {
@@ -66,7 +66,7 @@ describe("Offline Cache Service", () => {
 
       expect(mockSetItem).toHaveBeenCalledWith(
         "@budgetwise_cache_dining_spots",
-        expect.stringContaining('"data"')
+        expect.stringContaining('"data"'),
       );
     });
 
@@ -141,7 +141,7 @@ describe("Offline Cache Service", () => {
 
       expect(mockSetItem).toHaveBeenCalledWith(
         `@budgetwise_cache_menu_${mockRestaurantId}`,
-        expect.any(String)
+        expect.any(String),
       );
     });
 
@@ -180,7 +180,7 @@ describe("Offline Cache Service", () => {
 
       expect(mockSetItem).toHaveBeenCalledWith(
         `@budgetwise_cache_reviews_${mockRestaurantId}`,
-        expect.any(String)
+        expect.any(String),
       );
     });
 
@@ -236,7 +236,7 @@ describe("Offline Cache Service", () => {
 
       expect(mockSetItem).toHaveBeenCalledWith(
         "@budgetwise_cache_recommendations",
-        expect.any(String)
+        expect.any(String),
       );
     });
 
@@ -272,7 +272,7 @@ describe("Offline Cache Service", () => {
           "@budgetwise_cache_dining_spots",
           "@budgetwise_cache_menu_123",
           "@budgetwise_cache_reviews_456",
-        ])
+        ]),
       );
     });
 
@@ -289,7 +289,7 @@ describe("Offline Cache Service", () => {
 
       expect(mockSetItem).toHaveBeenCalledWith(
         "@budgetwise_last_sync",
-        expect.any(String)
+        expect.any(String),
       );
     });
 

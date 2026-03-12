@@ -31,11 +31,11 @@ jest.mock("geolib", () => ({
 // Import after mocks
 import { isOnline } from "@/services/networkDetector";
 import {
-    getAllRecommendationSections,
-    getCategoryRecommendations,
-    getForYouRecommendations,
-    getPopularNearby,
-    getTrendingThisWeek,
+  getAllRecommendationSections,
+  getCategoryRecommendations,
+  getForYouRecommendations,
+  getPopularNearby,
+  getTrendingThisWeek,
 } from "@/services/recommendationsService";
 import { getDistance } from "geolib";
 

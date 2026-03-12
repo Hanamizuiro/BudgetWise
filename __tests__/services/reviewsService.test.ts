@@ -161,7 +161,16 @@ describe("Reviews Service", () => {
   describe("getRestaurantReviews", () => {
     it("should fetch reviews with user profiles when online", async () => {
       setupMockChain({
-        data: [{ ...mockReview, profiles: { id: mockUserId, full_name: "Test User", avatar_url: null } }],
+        data: [
+          {
+            ...mockReview,
+            profiles: {
+              id: mockUserId,
+              full_name: "Test User",
+              avatar_url: null,
+            },
+          },
+        ],
         error: null,
         count: 1,
       });
@@ -175,7 +184,16 @@ describe("Reviews Service", () => {
 
     it("should cache reviews after successful fetch", async () => {
       setupMockChain({
-        data: [{ ...mockReview, profiles: { id: mockUserId, full_name: "Test User", avatar_url: null } }],
+        data: [
+          {
+            ...mockReview,
+            profiles: {
+              id: mockUserId,
+              full_name: "Test User",
+              avatar_url: null,
+            },
+          },
+        ],
         error: null,
         count: 1,
       });

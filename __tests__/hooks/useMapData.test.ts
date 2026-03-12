@@ -62,7 +62,10 @@ jest.mock("@/utils/mapClustering", () => ({
       type: "Feature",
       geometry: {
         type: "Point",
-        coordinates: [s.longitude ?? s.location?.lng, s.latitude ?? s.location?.lat],
+        coordinates: [
+          s.longitude ?? s.location?.lng,
+          s.latitude ?? s.location?.lat,
+        ],
       },
       properties: { id: s.id, name: s.name },
     })),
@@ -181,7 +184,9 @@ describe("useMapData", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (getDiningSpotsOffline as jest.Mock).mockResolvedValue(mockDiningSpots);
-    (getCampusServicesForMap as jest.Mock).mockResolvedValue(mockCampusServices);
+    (getCampusServicesForMap as jest.Mock).mockResolvedValue(
+      mockCampusServices,
+    );
     (isOnline as jest.Mock).mockReturnValue(true);
   });
 
