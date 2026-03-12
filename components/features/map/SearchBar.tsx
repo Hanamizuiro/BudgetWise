@@ -1,26 +1,26 @@
 import { useSearch } from "@/contexts/SearchContext";
 import {
-    BSU_CENTER,
-    GeocodingFeature,
-    searchPlaces,
+  BSU_CENTER,
+  GeocodingFeature,
+  searchPlaces,
 } from "@/services/mapboxGeocoding";
 import {
-    DiningSpot,
-    searchByBudget,
-    SearchResult,
-    searchWithMenuItems,
+  DiningSpot,
+  searchByBudget,
+  SearchResult,
+  searchWithMenuItems,
 } from "@/services/restaurantService";
 import { useMapLayerStore, useSearchStore } from "@/stores";
 import type { UnifiedSpot } from "@/types";
 import { logger } from "@/utils/logger";
 import React, {
-    memo,
-    useCallback,
-    useDeferredValue,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
+  memo,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
 } from "react";
 import { Keyboard, TextInput } from "react-native";
 import NoResults from "./search/NoResults";
@@ -67,8 +67,6 @@ function SearchBar({
   const { activeLayerMode, showCampusServices } = useMapLayerStore();
   const { activeFilters } = useSearchStore();
   const [showSuggestions, setShowSuggestions] = useState(false);
-
-
 
   const [showHistory, setShowHistory] = useState(false);
   const [suggestions, setSuggestions] = useState<SearchResult[]>([]);
@@ -179,9 +177,19 @@ function SearchBar({
   // Notify parent when any search overlay (suggestions, history, or no results) is visible
   useEffect(() => {
     onToggleSuggestions?.(
-      showSuggestions || showHistory || (noResults && deferredBudget.trim().length > 0),
+      showSuggestions ||
+        showHistory ||
+        (noResults && deferredBudget.trim().length > 0) ||
+        (isSearching && deferredBudget.trim().length > 0),
     );
-  }, [showSuggestions, showHistory, noResults, deferredBudget, onToggleSuggestions]);
+  }, [
+    showSuggestions,
+    showHistory,
+    noResults,
+    isSearching,
+    deferredBudget,
+    onToggleSuggestions,
+  ]);
 
   // Force-close overlays when parent requests dismissal (e.g., tapping empty map).
   useEffect(() => {
@@ -260,9 +268,7 @@ function SearchBar({
       // Filter spots based on active layer mode
       const spotsToSearch =
         activeLayerMode === "food"
-          ? allSpots.filter(
-              (spot) => spot.spot_type === "dining",
-            )
+          ? allSpots.filter((spot) => spot.spot_type === "dining")
           : allSpots;
 
       for (const spot of spotsToSearch) {
@@ -418,7 +424,7 @@ function SearchBar({
     async (query: string, offset: number = 0) => {
       const isLoadMore = offset > 0;
       const requestId = ++latestSearchRequestIdRef.current;
-      
+
       if (!query.trim()) {
         latestSearchRequestIdRef.current = requestId;
         setSuggestions([]);
@@ -465,8 +471,9 @@ function SearchBar({
           logger.log("[SearchBar] Services mode search:", trimmedQuery);
 
           // Local search as fallback/supplement
-          const storeResults = offset === 0 ? performServiceSearch(trimmedQuery) : [];
-          
+          const storeResults =
+            offset === 0 ? performServiceSearch(trimmedQuery) : [];
+
           const serviceItemResults = await searchWithMenuItems(
             trimmedQuery,
             undefined,
@@ -474,39 +481,52 @@ function SearchBar({
             100,
             PAGE_SIZE,
             offset,
-            "services"
+            "services",
           );
-          
+
           // Combine: prioritize API results (sorted Items > Spots) THEN local matches
           // We filter storeResults to avoid duplicates if they appear in API results
-          const apiIds = new Set(serviceItemResults.map(r => r.restaurant?.id || r.serviceItem?.spotId));
-          const uniqueStoreResults = storeResults.filter(r => !apiIds.has(r.restaurant?.id));
+          const apiIds = new Set(
+            serviceItemResults.map(
+              (r) => r.restaurant?.id || r.serviceItem?.spotId,
+            ),
+          );
+          const uniqueStoreResults = storeResults.filter(
+            (r) => !apiIds.has(r.restaurant?.id),
+          );
 
-          const combinedResults = offset === 0 ? [...serviceItemResults, ...uniqueStoreResults] : serviceItemResults;
+          const combinedResults =
+            offset === 0
+              ? [...serviceItemResults, ...uniqueStoreResults]
+              : serviceItemResults;
 
           if (requestId !== latestSearchRequestIdRef.current) return;
           setSuggestions((prev) =>
-            isLoadMore ? appendUniqueResults(prev, combinedResults) : combinedResults,
+            isLoadMore
+              ? appendUniqueResults(prev, combinedResults)
+              : combinedResults,
           );
-          
+
           if (offset === 0) {
-             setGeocodeResults([]);
-             setShowSuggestions(combinedResults.length > 0);
-             setNoResults(combinedResults.length === 0);
-             setCachedSearch(cacheKey, {
-               suggestions: combinedResults,
-               geocodeResults: [],
-               hasMoreResults: serviceItemResults.length >= PAGE_SIZE,
-             });
+            setGeocodeResults([]);
+            setShowSuggestions(combinedResults.length > 0);
+            setNoResults(combinedResults.length === 0);
+            setCachedSearch(cacheKey, {
+              suggestions: combinedResults,
+              geocodeResults: [],
+              hasMoreResults: serviceItemResults.length >= PAGE_SIZE,
+            });
           }
-          
+
           setHasMoreResults(serviceItemResults.length >= PAGE_SIZE);
           setIsSearching(false);
           return;
         }
 
         // Check if the query is just a budget number (e.g., "100", "50", "₱200", "50 pesos")
-        const budgetOnlyMatch = trimmedQuery.match(/^[₱]?(\d+(?:\.\d{1,2})?)(\s*(pesos?|php))?$/i);
+        const budgetOnlyMatch = trimmedQuery.match(
+          /^[₱]?(\d+(?:\.\d{1,2})?)(\s*(pesos?|php))?$/i,
+        );
         const isBudgetOnlySearch = budgetOnlyMatch !== null;
 
         let results: SearchResult[] = [];
@@ -515,13 +535,13 @@ function SearchBar({
         if (isBudgetOnlySearch) {
           // User entered just a budget amount - search for meals within that budget
           const budgetAmount = parseFloat(budgetOnlyMatch![1]);
-          
+
           results = await searchByBudget(
             budgetAmount,
             userLocation,
             PAGE_SIZE,
             showCampusServices,
-            offset // Pass offset
+            offset, // Pass offset
           );
         } else {
           // Regular search with optional budget extracted from query
@@ -546,71 +566,77 @@ function SearchBar({
 
           // Only search places on first page
           if (offset === 0 && !isLoadMore) {
-             const isLikelyLocation =
-               trimmedQuery.length >= 3 &&
-               !/^(food|rice|chicken|pork|beef|fish|siomai|silog|meal|ulam|drinks?|coffee|shake|fries)/i.test(
-                 trimmedQuery,
-               );
+            const isLikelyLocation =
+              trimmedQuery.length >= 3 &&
+              !/^(food|rice|chicken|pork|beef|fish|siomai|silog|meal|ulam|drinks?|coffee|shake|fries)/i.test(
+                trimmedQuery,
+              );
 
-             if (isLikelyLocation && onLocationSelect) {
-               try {
-                 const geocodeResult = await searchPlaces(
-                   trimmedQuery,
-                   userLocation || BSU_CENTER,
-                 );
-                 if (geocodeResult.success && geocodeResult.data.length > 0) {
-                   places = geocodeResult.data.slice(0, 3);
-                   setGeocodeResults(places);
-                 } else {
-                   setGeocodeResults([]);
-                 }
-               } catch (geoError) {
-                 logger.warn("[SearchBar] Geocoding failed:", geoError);
-                 setGeocodeResults([]);
-               }
-             } else {
-               // Clear stale place suggestions when query is not location-like.
-               setGeocodeResults([]);
-             }
+            if (isLikelyLocation && onLocationSelect) {
+              try {
+                const geocodeResult = await searchPlaces(
+                  trimmedQuery,
+                  userLocation || BSU_CENTER,
+                );
+                if (geocodeResult.success && geocodeResult.data.length > 0) {
+                  places = geocodeResult.data.slice(0, 3);
+                  setGeocodeResults(places);
+                } else {
+                  setGeocodeResults([]);
+                }
+              } catch (geoError) {
+                logger.warn("[SearchBar] Geocoding failed:", geoError);
+                setGeocodeResults([]);
+              }
+            } else {
+              // Clear stale place suggestions when query is not location-like.
+              setGeocodeResults([]);
+            }
           }
         }
 
         // Local fallback only on first page and if no API results
-        if (offset === 0 && results.length === 0 && !isBudgetOnlySearch && places.length === 0) {
-           logger.log("[SearchBar] API returned no results, trying local search");
-           results = performLocalSearch(query);
+        if (
+          offset === 0 &&
+          results.length === 0 &&
+          !isBudgetOnlySearch &&
+          places.length === 0
+        ) {
+          logger.log(
+            "[SearchBar] API returned no results, trying local search",
+          );
+          results = performLocalSearch(query);
         }
 
         if (requestId !== latestSearchRequestIdRef.current) return;
         setSuggestions((prev) =>
           isLoadMore ? appendUniqueResults(prev, results) : results,
         );
-        
-        if (offset === 0) {
-           setShowSuggestions(results.length > 0 || places.length > 0);
-           setNoResults(results.length === 0 && places.length === 0);
-           setDisplayLimit(PAGE_SIZE); // Reset display limit
-           setCachedSearch(cacheKey, {
-             suggestions: results,
-             geocodeResults: places,
-             hasMoreResults: results.length >= PAGE_SIZE,
-           });
-        }
-        
-        setHasMoreResults(results.length >= PAGE_SIZE);
 
+        if (offset === 0) {
+          setShowSuggestions(results.length > 0 || places.length > 0);
+          setNoResults(results.length === 0 && places.length === 0);
+          setDisplayLimit(PAGE_SIZE); // Reset display limit
+          setCachedSearch(cacheKey, {
+            suggestions: results,
+            geocodeResults: places,
+            hasMoreResults: results.length >= PAGE_SIZE,
+          });
+        }
+
+        setHasMoreResults(results.length >= PAGE_SIZE);
       } catch (_error) {
         if (requestId !== latestSearchRequestIdRef.current) return;
         if (!isLoadMore) {
-            const localResults =
+          const localResults =
             activeLayerMode === "services"
-                ? performServiceSearch(query)
-                : performLocalSearch(query);
-            setSuggestions(localResults);
-            setGeocodeResults([]);
-            setShowSuggestions(localResults.length > 0);
-            setNoResults(localResults.length === 0);
-            setHasMoreResults(false);
+              ? performServiceSearch(query)
+              : performLocalSearch(query);
+          setSuggestions(localResults);
+          setGeocodeResults([]);
+          setShowSuggestions(localResults.length > 0);
+          setNoResults(localResults.length === 0);
+          setHasMoreResults(false);
         }
       } finally {
         if (requestId === latestSearchRequestIdRef.current) {
@@ -725,7 +751,7 @@ function SearchBar({
       onRestaurantSelect
     ) {
       // Find the full spot object to ensure we have all required fields for UnifiedSpot
-      const fullSpot = allSpots.find(s => s.id === result.restaurant!.id);
+      const fullSpot = allSpots.find((s) => s.id === result.restaurant!.id);
       if (fullSpot) {
         onRestaurantSelect(fullSpot);
       } else {
@@ -770,19 +796,19 @@ function SearchBar({
   const handleLoadMore = useCallback(async () => {
     // Prevent multiple simultaneous fetches
     if (isLoadingMoreRef.current) return;
-    
+
     // Reveal already-fetched hidden items first
     if (suggestions.length > displayLimit) {
       setDisplayLimit((prev) => prev + PAGE_SIZE);
       return;
     }
-    
+
     // Don't fetch if backend has no more pages
     if (!hasMoreResults) return;
 
     isLoadingMoreRef.current = true;
     const currentCount = suggestions.length;
-    
+
     try {
       await performSearch(budget, currentCount);
       // Only increase display limit after successful fetch
@@ -882,8 +908,7 @@ function SearchBar({
     return (
       /(?:street|st\.|road|rd\.|avenue|ave|building|gate|barangay|brgy|hall|library|park)/i.test(
         query,
-      ) ||
-      /(?:near|beside|across|opposite|around)\b/i.test(query)
+      ) || /(?:near|beside|across|opposite|around)\b/i.test(query)
     );
   }, [deferredBudget]);
 

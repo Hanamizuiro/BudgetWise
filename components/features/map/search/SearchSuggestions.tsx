@@ -13,6 +13,7 @@ import {
   View,
 } from "react-native";
 import SuggestionItem from "./SuggestionItem";
+import { SEARCH_HORIZONTAL_INSET, SEARCH_OVERLAY_TOP } from "./layout";
 
 interface SearchSuggestionsProps {
   suggestions: SearchResult[];
@@ -26,7 +27,7 @@ interface SearchSuggestionsProps {
 }
 
 // Define a union type for our list items
-type SearchListItem = 
+type SearchListItem =
   | { type: "suggestion"; data: SearchResult }
   | { type: "header"; title: string; icon: keyof typeof Ionicons.glyphMap }
   | { type: "place"; data: GeocodingFeature }
@@ -80,102 +81,127 @@ export default function SearchSuggestions({
     return items;
   }, [validSuggestions, displayLimit, geocodeResults]);
 
-  const renderItem = useCallback<ListRenderItem<SearchListItem>>(({ item, index }) => {
-    if (item.type === "suggestion") {
-      return (
-        <SuggestionItem
-          result={item.data}
-          onPress={onSuggestionPress}
-          isFirst={index === 0}
-        />
-      );
-    }
+  const renderItem = useCallback<ListRenderItem<SearchListItem>>(
+    ({ item, index }) => {
+      if (item.type === "suggestion") {
+        return (
+          <SuggestionItem
+            result={item.data}
+            onPress={onSuggestionPress}
+            isFirst={index === 0}
+          />
+        );
+      }
 
-    if (item.type === "place") {
-      return (
-        <SimplePressable
-          style={[
-            styles.suggestionItem,
-            { borderBottomColor: theme.colors.border },
-          ]}
-          onPress={() => onPlaceSelect(item.data)}
-        >
+      if (item.type === "place") {
+        return (
+          <SimplePressable
+            style={[
+              styles.suggestionItem,
+              { borderBottomColor: theme.colors.border },
+            ]}
+            onPress={() => onPlaceSelect(item.data)}
+          >
+            <View
+              style={[
+                styles.suggestionIcon,
+                { backgroundColor: theme.colors.info + "15" },
+              ]}
+            >
+              <Ionicons
+                name={
+                  item.data.place_type.includes("poi")
+                    ? "business"
+                    : item.data.place_type.includes("address")
+                      ? "home"
+                      : "location"
+                }
+                size={18}
+                color={theme.colors.info}
+              />
+            </View>
+            <View style={styles.suggestionContent}>
+              <Text
+                style={[styles.suggestionName, { color: theme.colors.text }]}
+                numberOfLines={1}
+              >
+                {item.data.text}
+              </Text>
+              <Text
+                style={[
+                  styles.restaurantName,
+                  { color: theme.colors.textSecondary },
+                ]}
+                numberOfLines={2}
+              >
+                {item.data.place_name}
+              </Text>
+            </View>
+            <Ionicons name="navigate" size={18} color={theme.colors.info} />
+          </SimplePressable>
+        );
+      }
+
+      if (item.type === "header") {
+        return (
           <View
             style={[
-              styles.suggestionIcon,
-              { backgroundColor: theme.colors.info + "15" },
+              styles.resultsHeader,
+              {
+                borderBottomColor: theme.colors.border,
+                marginTop: 8, // Add spacing before places section
+              },
             ]}
           >
+            <View style={styles.resultsHeaderLeft}>
+              <Ionicons name={item.icon} size={16} color={theme.colors.info} />
+              <Text
+                style={[
+                  styles.resultsHeaderTitle,
+                  { color: theme.colors.text },
+                ]}
+              >
+                {item.title}
+              </Text>
+            </View>
+          </View>
+        );
+      }
+
+      if (item.type === "loadMore") {
+        return (
+          <SimplePressable
+            style={[
+              styles.loadMoreButton,
+              { borderColor: theme.colors.border },
+            ]}
+            onPress={onLoadMore}
+          >
             <Ionicons
-              name={
-                item.data.place_type.includes("poi")
-                  ? "business"
-                  : item.data.place_type.includes("address")
-                    ? "home"
-                    : "location"
-              }
+              name="chevron-down"
               size={18}
-              color={theme.colors.info}
+              color={theme.colors.primary}
             />
-          </View>
-          <View style={styles.suggestionContent}>
             <Text
-              style={[styles.suggestionName, { color: theme.colors.text }]}
-              numberOfLines={1}
+              style={[styles.loadMoreText, { color: theme.colors.primary }]}
             >
-              {item.data.text}
+              Show more ({validSuggestions.length - displayLimit} remaining)
             </Text>
-            <Text
-              style={[styles.restaurantName, { color: theme.colors.textSecondary }]}
-              numberOfLines={2}
-            >
-              {item.data.place_name}
-            </Text>
-          </View>
-          <Ionicons name="navigate" size={18} color={theme.colors.info} />
-        </SimplePressable>
-      );
-    }
+          </SimplePressable>
+        );
+      }
 
-    if (item.type === "header") {
-      return (
-        <View
-          style={[
-            styles.resultsHeader,
-            {
-              borderBottomColor: theme.colors.border,
-              marginTop: 8, // Add spacing before places section
-            },
-          ]}
-        >
-          <View style={styles.resultsHeaderLeft}>
-            <Ionicons name={item.icon} size={16} color={theme.colors.info} />
-            <Text
-              style={[styles.resultsHeaderTitle, { color: theme.colors.text }]}
-            >
-              {item.title}
-            </Text>
-          </View>
-        </View>
-      );
-    }
-
-    if (item.type === "loadMore") {
-      return (
-        <SimplePressable
-          style={[styles.loadMoreButton, { borderColor: theme.colors.border }]}
-          onPress={onLoadMore}
-        >
-          <Ionicons name="chevron-down" size={18} color={theme.colors.primary} />
-          <Text style={[styles.loadMoreText, { color: theme.colors.primary }]}>
-            Show more ({validSuggestions.length - displayLimit} remaining)
-          </Text>
-        </SimplePressable>
-      );
-    }
-
-    return null;
-  }, [onSuggestionPress, onPlaceSelect, onLoadMore, theme, validSuggestions.length, displayLimit]);
+      return null;
+    },
+    [
+      onSuggestionPress,
+      onPlaceSelect,
+      onLoadMore,
+      theme,
+      validSuggestions.length,
+      displayLimit,
+    ],
+  );
 
   const keyExtractor = useCallback((item: SearchListItem, index: number) => {
     if (item.type === "suggestion") {
@@ -265,15 +291,14 @@ export default function SearchSuggestions({
   );
 }
 
-
 const { height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 const styles = StyleSheet.create({
   container: {
     position: "absolute",
-    top: 110,
-    left: 16,
-    right: 16,
+    top: SEARCH_OVERLAY_TOP,
+    left: SEARCH_HORIZONTAL_INSET,
+    right: SEARCH_HORIZONTAL_INSET,
     borderRadius: 20,
     borderWidth: 1.5,
     maxHeight: SCREEN_HEIGHT * 0.58,

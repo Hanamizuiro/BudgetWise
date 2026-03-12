@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { SEARCH_HORIZONTAL_INSET, SEARCH_OVERLAY_TOP } from "./layout";
 
 interface SearchHistoryProps {
   history: string[];
@@ -78,7 +79,6 @@ export default function SearchHistory({
         data={history}
         renderItem={renderHistoryItem}
         keyExtractor={(item, index) => `${item}-${index}`}
-        estimatedItemSize={44}
         style={styles.list}
         ListEmptyComponent={
           <EmptyState
@@ -98,9 +98,9 @@ export default function SearchHistory({
 const styles = StyleSheet.create({
   container: {
     position: "absolute",
-    top: 120,
-    left: 16,
-    right: 16,
+    top: SEARCH_OVERLAY_TOP,
+    left: SEARCH_HORIZONTAL_INSET,
+    right: SEARCH_HORIZONTAL_INSET,
     borderRadius: 20,
     borderWidth: 1,
     maxHeight: 400,

@@ -3,7 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import { ScrollView, StyleSheet, Text } from "react-native";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
-import { FlashList } from "@shopify/flash-list";
+import { SEARCH_HORIZONTAL_INSET, SEARCH_OVERLAY_TOP } from "./layout";
 
 interface ServiceCategory {
   id: string;
@@ -67,9 +67,9 @@ export default function ServiceCategoryFilters({
 const styles = StyleSheet.create({
   container: {
     position: "absolute",
-    top: 68,
-    left: 20,
-    right: 20,
+    top: SEARCH_OVERLAY_TOP,
+    left: SEARCH_HORIZONTAL_INSET,
+    right: SEARCH_HORIZONTAL_INSET,
     maxHeight: 50,
     borderRadius: 16,
     zIndex: 997,

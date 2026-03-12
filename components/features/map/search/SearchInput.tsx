@@ -10,6 +10,11 @@ import {
   TextInput,
   View,
 } from "react-native";
+import {
+  SEARCH_HORIZONTAL_INSET,
+  SEARCH_INPUT_MIN_HEIGHT,
+  SEARCH_INPUT_TOP,
+} from "./layout";
 
 interface SearchInputProps {
   value: string;
@@ -72,39 +77,50 @@ export default function SearchInput({
       >
         <Ionicons name="search" size={18} color={theme.colors.primary} />
       </View>
-      <TextInput
-        ref={inputRef}
-        style={[styles.input, { color: theme.colors.text }]}
-        placeholder={placeholder}
-        placeholderTextColor={theme.colors.textSecondary}
-        value={value}
-        onChangeText={onChangeText}
-        onFocus={onFocus}
-        onBlur={onBlur}
-        keyboardType={keyboardType}
-        returnKeyType="search"
-        autoCorrect={false}
-        autoCapitalize="none"
-        onSubmitEditing={onSubmitEditing}
-        {...searchInputA11yProps(placeholder)}
-      />
-      {isSearching ? (
-        <ActivityIndicator size="small" color={theme.colors.primary} />
-      ) : null}
-      {value.length > 0 && !isSearching ? (
-        <SimplePressable
-          onPress={onClear}
-          style={styles.clearButton}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          {...buttonA11yProps("Clear search", "Clears the current search text")}
-        >
-          <Ionicons
-            name="close-circle"
-            size={22}
-            color={theme.colors.textSecondary}
-          />
-        </SimplePressable>
-      ) : null}
+      <View style={styles.inputWrapper}>
+        <TextInput
+          ref={inputRef}
+          style={[
+            styles.input,
+            styles.inputWithTrailingAction,
+            { color: theme.colors.text },
+          ]}
+          placeholder={placeholder}
+          placeholderTextColor={theme.colors.textSecondary}
+          value={value}
+          onChangeText={onChangeText}
+          onFocus={onFocus}
+          onBlur={onBlur}
+          keyboardType={keyboardType}
+          returnKeyType="search"
+          autoCorrect={false}
+          autoCapitalize="none"
+          onSubmitEditing={onSubmitEditing}
+          {...searchInputA11yProps(placeholder)}
+        />
+        {isSearching ? (
+          <View style={styles.trailingAction} pointerEvents="none">
+            <ActivityIndicator size="small" color={theme.colors.primary} />
+          </View>
+        ) : null}
+        {value.length > 0 && !isSearching ? (
+          <SimplePressable
+            onPress={onClear}
+            style={styles.clearButton}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            {...buttonA11yProps(
+              "Clear search",
+              "Clears the current search text",
+            )}
+          >
+            <Ionicons
+              name="close-circle"
+              size={20}
+              color={theme.colors.textSecondary}
+            />
+          </SimplePressable>
+        ) : null}
+      </View>
       {showFilterButton && activeLayerMode !== "services" && onFilterPress ? (
         <SimplePressable
           onPress={onFilterPress}
@@ -162,11 +178,12 @@ export default function SearchInput({
 const styles = StyleSheet.create({
   container: {
     position: "absolute",
-    top: 56,
-    left: 16,
-    right: 16,
+    top: SEARCH_INPUT_TOP,
+    left: SEARCH_HORIZONTAL_INSET,
+    right: SEARCH_HORIZONTAL_INSET,
     flexDirection: "row",
     alignItems: "center",
+    minHeight: SEARCH_INPUT_MIN_HEIGHT,
     borderRadius: 20,
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -182,13 +199,28 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   input: {
-    flex: 1,
     fontSize: 15,
     fontWeight: "500",
     paddingVertical: 8,
     paddingHorizontal: 4,
   },
+  inputWrapper: {
+    flex: 1,
+    justifyContent: "center",
+    position: "relative",
+  },
+  inputWithTrailingAction: {
+    paddingRight: 34,
+  },
+  trailingAction: {
+    position: "absolute",
+    right: 4,
+    alignSelf: "center",
+  },
   clearButton: {
+    position: "absolute",
+    right: 2,
+    alignSelf: "center",
     padding: 4,
   },
   filterButton: {

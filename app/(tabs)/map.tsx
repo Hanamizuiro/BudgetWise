@@ -3796,7 +3796,10 @@ const MapScreen: React.FC = () => {
               anchor={{ x: 0.5, y: 0.5 }}
               allowOverlap={true}
             >
-              <View pointerEvents="none" style={styles.selectedMarkerPulseContainer}>
+              <View
+                pointerEvents="none"
+                style={styles.selectedMarkerPulseContainer}
+              >
                 <RNAnimated.View
                   style={[
                     styles.selectedMarkerPulseHalo,
@@ -4061,7 +4064,7 @@ const MapScreen: React.FC = () => {
       )}
 
       {/* Sync status badge for menu/domain updates */}
-      {!isNavigating && !selectedSpot && (
+      {!isNavigating && !selectedSpot && !isSearchActive && (
         <View style={styles.searchSyncStatusRow}>
           <DomainSyncStatus domain="menu" />
         </View>
@@ -4131,7 +4134,7 @@ const MapScreen: React.FC = () => {
       )}
 
       {/* Compass Button - Resets map bearing to North */}
-      {!isNavigating && Math.abs(mapBearing) > 1 && (
+      {!isNavigating && !isSearchActive && Math.abs(mapBearing) > 1 && (
         <SimplePressable
           style={[
             styles.compassButton,

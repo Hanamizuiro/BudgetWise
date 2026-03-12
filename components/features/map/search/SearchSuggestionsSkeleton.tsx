@@ -2,6 +2,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import React from "react";
 import { StyleSheet, View } from "react-native";
+import { SEARCH_HORIZONTAL_INSET, SEARCH_OVERLAY_TOP } from "./layout";
 
 export default function SearchSuggestionsSkeleton() {
   const { theme } = useTheme();
@@ -39,9 +40,9 @@ export default function SearchSuggestionsSkeleton() {
 const styles = StyleSheet.create({
   container: {
     position: "absolute",
-    top: 110,
-    left: 16,
-    right: 16,
+    top: SEARCH_OVERLAY_TOP,
+    left: SEARCH_HORIZONTAL_INSET,
+    right: SEARCH_HORIZONTAL_INSET,
     borderRadius: 20,
     borderWidth: 1,
     overflow: "hidden",

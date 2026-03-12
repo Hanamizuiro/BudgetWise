@@ -3,6 +3,7 @@ import { useNetworkCompat as useNetwork } from "@/stores/networkStore";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import React from "react";
 import { StyleSheet, View } from "react-native";
+import { SEARCH_HORIZONTAL_INSET, SEARCH_OVERLAY_TOP } from "./layout";
 
 interface NoResultsProps {
   query: string;
@@ -75,9 +76,9 @@ export default function NoResults({
 const styles = StyleSheet.create({
   container: {
     position: "absolute",
-    top: 120,
-    left: 16,
-    right: 16,
+    top: SEARCH_OVERLAY_TOP,
+    left: SEARCH_HORIZONTAL_INSET,
+    right: SEARCH_HORIZONTAL_INSET,
     borderRadius: 20,
     borderWidth: 1,
     zIndex: 999,

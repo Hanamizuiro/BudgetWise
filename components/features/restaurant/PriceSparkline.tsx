@@ -113,6 +113,7 @@ const PriceSparkline: React.FC<PriceSparklineProps> = ({
       .reverse()
       .map((h) => h.new_price),
   ];
+  const hasPriceHistory = priceHistory.length > 0;
 
   // Calculate overall trend
   const oldestRecord = priceHistory[priceHistory.length - 1]; // Assuming history is Newest -> Oldest
@@ -126,8 +127,13 @@ const PriceSparkline: React.FC<PriceSparklineProps> = ({
       ? ((currentPrice - baselinePrice) / baselinePrice) * 100
       : 0;
 
-  // Don't show if no change (0%) unless we explicitly have history
-  if (!isLoading && changePercent === 0 && priceHistory.length === 0) {
+  // Avoid flashing a placeholder trend before history loads.
+  if (isLoading) {
+    return null;
+  }
+
+  // Only show sparkline/trend when the item actually has price history.
+  if (!hasPriceHistory && changePercent === 0) {
     return null;
   }
 
