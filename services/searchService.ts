@@ -260,7 +260,7 @@ export const searchByBudget = async (
       );
 
       if (!cursorError && cursorData) {
-        const cursorRows = (cursorData as CursorRpcResult[]) || [];
+        const cursorRows = (cursorData as unknown as CursorRpcResult[]) || [];
         const mappedResults = cursorRows.map((row) => ({
           type: row.type,
           relevanceScore: row.relevanceScore,
@@ -317,7 +317,10 @@ export const searchByBudget = async (
       if (cursorError?.code === "42883") {
         supportsBudgetCursorRpc = false;
       } else if (cursorError) {
-        logger.warn("[Search] Budget cursor RPC failed, using fallback:", cursorError);
+        logger.warn(
+          "[Search] Budget cursor RPC failed, using fallback:",
+          cursorError,
+        );
       }
     }
 
@@ -333,7 +336,7 @@ export const searchByBudget = async (
       return [];
     }
 
-    let results = (data as SearchResult[]) || [];
+    let results = (data as unknown as SearchResult[]) || [];
 
     if (userLocation) {
       results = results.map((item) => {
@@ -416,8 +419,11 @@ export const searchWithMenuItems = async (
           return false;
         }
 
-        const categoryText =
-          (spot.food_category || spot.service_category || "").toLowerCase();
+        const categoryText = (
+          spot.food_category ||
+          spot.service_category ||
+          ""
+        ).toLowerCase();
         const descriptionText = (spot.description || "").toLowerCase();
         const isQueryMatch =
           spot.name.toLowerCase().includes(queryLower) ||
@@ -483,7 +489,8 @@ export const searchWithMenuItems = async (
     }
 
     if (supportsSmartSearchCursorRpc) {
-      const cursor = offset > 0 ? smartSearchCursorState.get(cursorKey) : undefined;
+      const cursor =
+        offset > 0 ? smartSearchCursorState.get(cursorKey) : undefined;
       if (offset > 0 && !cursor) {
         return [];
       }
@@ -501,7 +508,7 @@ export const searchWithMenuItems = async (
       );
 
       if (!cursorError && cursorData) {
-        const cursorRows = (cursorData as CursorRpcResult[]) || [];
+        const cursorRows = (cursorData as unknown as CursorRpcResult[]) || [];
         const mappedResults = cursorRows.map((row) => ({
           type: row.type,
           relevanceScore: row.relevanceScore,
@@ -634,7 +641,10 @@ export const searchWithMenuItems = async (
         const typedMenuItems = menuItems as unknown as SearchMenuItemRow[];
         const queryLower = query.toLowerCase().trim();
         const menuItemIds = typedMenuItems.map((item) => item.id);
-        const variantsByItemId = new Map<string, { name: string; price: number | null }[]>();
+        const variantsByItemId = new Map<
+          string,
+          { name: string; price: number | null }[]
+        >();
 
         if (menuItemIds.length > 0) {
           const { data: variantsData, error: variantsError } = await supabase
@@ -659,7 +669,10 @@ export const searchWithMenuItems = async (
 
         for (const item of typedMenuItems) {
           const restaurant = normalizeRelationRow(
-            item.dining_spots as Partial<DiningSpot> | Partial<DiningSpot>[] | null,
+            item.dining_spots as
+              | Partial<DiningSpot>
+              | Partial<DiningSpot>[]
+              | null,
           );
           const itemName = item.name.toLowerCase().trim();
           const itemVariants = variantsByItemId.get(item.id) ?? [];
@@ -734,10 +747,10 @@ export const searchWithMenuItems = async (
               matchReason,
             },
             restaurant: restaurant
-              ? {
+              ? ({
                   ...(restaurant as DiningSpot),
                   matchReason: "Has matching menu item",
-                } as DiningSpot & { matchReason: string }
+                } as DiningSpot & { matchReason: string })
               : undefined,
           });
         }
@@ -815,7 +828,10 @@ export const searchWithMenuItems = async (
       } else if (serviceItems) {
         for (const item of serviceItems as unknown as SearchServiceItemRow[]) {
           const service = normalizeRelationRow(
-            item.campus_services as SearchCampusServiceRow | SearchCampusServiceRow[] | null,
+            item.campus_services as
+              | SearchCampusServiceRow
+              | SearchCampusServiceRow[]
+              | null,
           );
           const itemName = item.name.toLowerCase().trim();
           const queryLower = query.toLowerCase().trim();

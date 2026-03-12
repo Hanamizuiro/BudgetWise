@@ -1,9 +1,10 @@
-import EmptyState from "@/components/common/EmptyState";
+import { EmptyState } from "@/components/common/EmptyState";
 import { AdminListSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
 import { LocationPickerButton } from "@/components/features/submission/LocationPickerButton";
 import { AnimatedCard } from "@/components/ui/motion";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { ScreenLayout } from "@/components/ui/ScreenLayout";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
@@ -31,7 +32,6 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -45,6 +45,26 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+type ProfilesClient = typeof supabase & {
+  from: (table: "users_profiles") => {
+    select: (columns: string) => {
+      eq: (
+        column: string,
+        value: string,
+      ) => {
+        maybeSingle: () => Promise<{
+          data: {
+            id: string;
+            full_name: string | null;
+            email: string | null;
+          } | null;
+          error: { message: string } | null;
+        }>;
+      };
+    };
+  };
+};
 
 type FormData = {
   name: string;
@@ -220,8 +240,10 @@ export default function CampusServicesScreen() {
   }, [loadServices]);
 
   const getOwnerInfoByUserId = useCallback(async (userId: string) => {
+    const profilesClient = supabase as ProfilesClient;
+
     const [{ data: profile }, { data: owner }] = await Promise.all([
-      supabase
+      profilesClient
         .from("users_profiles")
         .select("id,full_name,email")
         .eq("id", userId)
@@ -259,7 +281,9 @@ export default function CampusServicesScreen() {
             : undefined;
 
       setServices((prev) => {
-        const existingIndex = prev.findIndex((service) => service.id === serviceId);
+        const existingIndex = prev.findIndex(
+          (service) => service.id === serviceId,
+        );
         if (existingIndex === -1) {
           if (!row.name) return prev;
 
@@ -332,7 +356,10 @@ export default function CampusServicesScreen() {
 
   const realtimeSubscriptions = useMemo(
     () => [
-      { table: "campus_services", channelName: "admin_campus_services_changes" },
+      {
+        table: "campus_services",
+        channelName: "admin_campus_services_changes",
+      },
       {
         table: "restaurant_owners",
         channelName: "admin_campus_services_owner_changes",
@@ -346,9 +373,15 @@ export default function CampusServicesScreen() {
   );
 
   const handleRealtimeEvent = useCallback(
-    (payload: { table: string; eventType: string; new: unknown; old: unknown }) => {
+    (payload: {
+      table: string;
+      eventType: string;
+      new: unknown;
+      old: unknown;
+    }) => {
       if (payload.table === "campus_services") {
-        const row = (payload.new ?? payload.old) as CampusServiceRealtimeRow | null;
+        const row = (payload.new ??
+          payload.old) as CampusServiceRealtimeRow | null;
         const serviceId = row?.id;
         if (!serviceId) return;
 
@@ -362,21 +395,27 @@ export default function CampusServicesScreen() {
       }
 
       if (payload.table === "restaurant_owners") {
-        const row = (payload.new ?? payload.old) as
-          | { user_id?: string | null }
-          | null;
+        const row = (payload.new ?? payload.old) as {
+          user_id?: string | null;
+        } | null;
         if (!row?.user_id) return;
         void refreshOwnerDisplayByUserId(row.user_id);
         return;
       }
 
       if (payload.table === "users_profiles") {
-        const row = (payload.new ?? payload.old) as { id?: string | null } | null;
+        const row = (payload.new ?? payload.old) as {
+          id?: string | null;
+        } | null;
         if (!row?.id) return;
         void refreshOwnerDisplayByUserId(row.id);
       }
     },
-    [refreshOwnerDisplayByUserId, removeServiceByRealtime, upsertServiceByRealtime],
+    [
+      refreshOwnerDisplayByUserId,
+      removeServiceByRealtime,
+      upsertServiceByRealtime,
+    ],
   );
 
   useDomainRealtime({
@@ -677,7 +716,7 @@ export default function CampusServicesScreen() {
           type: "error",
         });
       }
-    } catch (error) {
+    } catch (_error) {
       showToast({ message: "An error occurred", type: "error" });
     } finally {
       setIsSaving(false);
@@ -685,10 +724,10 @@ export default function CampusServicesScreen() {
   };
 
   const handleDelete = (service: CampusServiceSpot) => {
-    Alert.alert(
-      "Delete Service",
-      `Are you sure you want to delete "${service.name}"? This action cannot be undone.`,
-      [
+    showAlert({
+      title: "Delete Service",
+      message: `Are you sure you want to delete "${service.name}"? This action cannot be undone.`,
+      buttons: [
         { text: "Cancel", style: "cancel" },
         {
           text: "Delete",
@@ -707,15 +746,18 @@ export default function CampusServicesScreen() {
           },
         },
       ],
-    );
+    });
   };
 
   if (isLoading) {
     return (
-      <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+      <ScreenLayout
+        noPadding
+        style={{ backgroundColor: theme.colors.background }}
+      >
         {AlertComponent}
         <AdminListSkeleton />
-      </View>
+      </ScreenLayout>
     );
   }
 
@@ -724,9 +766,7 @@ export default function CampusServicesScreen() {
   }
 
   return (
-    <View
-      style={[styles.container, { backgroundColor: theme.colors.background }]}
-    >
+    <ScreenLayout style={styles.container} edges={["top"]} noPadding>
       {AlertComponent}
 
       <PageHeader
@@ -739,10 +779,9 @@ export default function CampusServicesScreen() {
           </SimplePressable>
         }
         containerStyle={{
-          backgroundColor: theme.colors.surface,
           borderBottomColor: theme.colors.border,
           paddingHorizontal: 16,
-          paddingVertical: 14,
+          paddingVertical: 16,
         }}
       />
 
@@ -785,186 +824,196 @@ export default function CampusServicesScreen() {
                 ]}
                 onPress={() => openEditModal(service)}
               >
-              <View style={styles.serviceContent}>
-                {service.image_url ? (
-                  <Image
-                    source={{ uri: service.image_url }}
-                    style={styles.serviceImage}
-                  />
-                ) : (
-                  <View
-                    style={[
-                      styles.servicePlaceholder,
-                      { backgroundColor: theme.colors.primary },
-                    ]}
-                  >
-                    <Ionicons
-                      name={getFirstCategoryIcon(service.service_category)}
-                      size={24}
-                      color={theme.colors.textInverse}
+                <View style={styles.serviceContent}>
+                  {service.image_url ? (
+                    <Image
+                      source={{ uri: service.image_url }}
+                      style={styles.serviceImage}
                     />
-                  </View>
-                )}
-
-                <View style={styles.serviceInfo}>
-                  <Text
-                    style={[styles.serviceName, { color: theme.colors.text }]}
-                    numberOfLines={1}
-                  >
-                    {service.name}
-                  </Text>
-                  <View style={styles.categoryBadge}>
-                    <Ionicons
-                      name={getFirstCategoryIcon(service.service_category)}
-                      size={12}
-                      color={theme.colors.primary}
-                    />
-                    <Text
+                  ) : (
+                    <View
                       style={[
-                        styles.categoryText,
-                        { color: theme.colors.primary },
+                        styles.servicePlaceholder,
+                        { backgroundColor: theme.colors.primary },
                       ]}
-                      numberOfLines={1}
                     >
-                      {getCategoryDisplayText(service.service_category)}
-                    </Text>
-                  </View>
-                  {service.address && (
-                    <Text
-                      style={[
-                        styles.serviceAddress,
-                        { color: theme.colors.textSecondary },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {service.address}
-                    </Text>
+                      <Ionicons
+                        name={getFirstCategoryIcon(service.service_category)}
+                        size={24}
+                        color={theme.colors.textInverse}
+                      />
+                    </View>
                   )}
-                  <View style={styles.serviceStats}>
-                    <Ionicons
-                      name="star"
-                      size={12}
-                      color={theme.colors.accent}
-                    />
-                    <Text
-                      style={[
-                        styles.statsText,
-                        { color: theme.colors.textSecondary },
-                      ]}
+
+                  <View style={styles.serviceInfo}>
+                    <ThemedText
+                      variant="title"
+                      style={styles.serviceName}
+                      numberOfLines={1}
                     >
-                      {service.average_rating.toFixed(1)} (
-                      {service.total_reviews} reviews)
-                    </Text>
-                  </View>
-                  <View
-                    style={[
-                      styles.ownerPill,
-                      {
-                        backgroundColor: service.owner_id
-                          ? theme.colors.success + "15"
-                          : theme.colors.warning + "15",
-                      },
-                    ]}
-                  >
-                    <Ionicons
-                      name={
-                        service.owner_id
-                          ? "person-circle"
-                          : "person-circle-outline"
-                      }
-                      size={14}
-                      color={
-                        service.owner_id
-                          ? theme.colors.success
-                          : theme.colors.warning
-                      }
-                    />
-                    <Text
+                      {service.name}
+                    </ThemedText>
+                    <View style={styles.categoryBadge}>
+                      <Ionicons
+                        name={getFirstCategoryIcon(service.service_category)}
+                        size={12}
+                        color={theme.colors.primary}
+                      />
+                      <ThemedText
+                        variant="caption"
+                        weight="medium"
+                        style={styles.categoryText}
+                        color="success"
+                        numberOfLines={1}
+                      >
+                        {getCategoryDisplayText(service.service_category)}
+                      </ThemedText>
+                    </View>
+                    {service.address ? (
+                      <ThemedText
+                        variant="caption"
+                        color="secondary"
+                        style={styles.serviceAddress}
+                        numberOfLines={1}
+                      >
+                        {service.address}
+                      </ThemedText>
+                    ) : null}
+                    <View style={styles.serviceStats}>
+                      <Ionicons
+                        name="star"
+                        size={12}
+                        color={theme.colors.accent}
+                      />
+                      <ThemedText
+                        variant="caption"
+                        color="secondary"
+                        style={styles.statsText}
+                      >
+                        {service.average_rating.toFixed(1)} (
+                        {service.total_reviews} reviews)
+                      </ThemedText>
+                    </View>
+                    <View
                       style={[
-                        styles.ownerPillText,
+                        styles.ownerPill,
                         {
-                          color: service.owner_id
-                            ? theme.colors.success
-                            : theme.colors.warning,
+                          backgroundColor: service.owner_id
+                            ? theme.colors.success + "15"
+                            : theme.colors.warning + "15",
                         },
                       ]}
                     >
-                      {service.owner_id
-                        ? `Owner: ${getOwnerDisplayName(service)}`
-                        : "No owner assigned"}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.serviceActions}>
-                  {!service.is_visible && (
-                    <View
-                      style={[
-                        styles.hiddenBadge,
-                        { backgroundColor: theme.colors.warning },
-                      ]}
-                    >
-                      <Text
+                      <Ionicons
+                        name={
+                          service.owner_id
+                            ? "person-circle"
+                            : "person-circle-outline"
+                        }
+                        size={14}
+                        color={
+                          service.owner_id
+                            ? theme.colors.success
+                            : theme.colors.warning
+                        }
+                      />
+                      <ThemedText
+                        variant="small"
+                        weight="semiBold"
                         style={[
-                          styles.hiddenText,
-                          { color: theme.colors.textInverse },
+                          styles.ownerPillText,
+                          {
+                            color: service.owner_id
+                              ? theme.colors.success
+                              : theme.colors.warning,
+                          },
                         ]}
                       >
-                        Hidden
-                      </Text>
+                        {service.owner_id
+                          ? `Owner: ${getOwnerDisplayName(service)}`
+                          : "No owner assigned"}
+                      </ThemedText>
                     </View>
-                  )}
+                  </View>
+
+                  <View style={styles.serviceActions}>
+                    {!service.is_visible && (
+                      <View
+                        style={[
+                          styles.hiddenBadge,
+                          { backgroundColor: theme.colors.warning },
+                        ]}
+                      >
+                        <ThemedText
+                          variant="small"
+                          weight="semiBold"
+                          color="inverse"
+                          style={styles.hiddenText}
+                        >
+                          Hidden
+                        </ThemedText>
+                      </View>
+                    )}
+                    <SimplePressable
+                      onPress={() => handleDelete(service)}
+                      style={styles.deleteButton}
+                    >
+                      <Ionicons
+                        name="trash-outline"
+                        size={20}
+                        color={theme.colors.error}
+                      />
+                    </SimplePressable>
+                  </View>
+                </View>
+
+                {/* Manage Items Section */}
+                {service.has_items ? (
                   <SimplePressable
-                    onPress={() => handleDelete(service)}
-                    style={styles.deleteButton}
+                    onPress={() =>
+                      router.push(
+                        `/admin/service-items?spotId=${service.id}&spotName=${encodeURIComponent(service.name)}`,
+                      )
+                    }
+                    style={[
+                      styles.manageItemsSection,
+                      {
+                        backgroundColor: theme.colors.surface,
+                        borderTopColor: theme.colors.primary + "22",
+                      },
+                    ]}
                   >
+                    <View style={styles.manageItemsContent}>
+                      <View
+                        style={[
+                          styles.manageItemsIconWrap,
+                          { backgroundColor: theme.colors.primary + "14" },
+                        ]}
+                      >
+                        <Ionicons
+                          name="cube-outline"
+                          size={18}
+                          color={theme.colors.primary}
+                        />
+                      </View>
+                      <ThemedText
+                        variant="subtitle"
+                        weight="semiBold"
+                        style={[
+                          styles.manageItemsSectionText,
+                          { color: theme.colors.primary },
+                        ]}
+                      >
+                        Manage Items & Services
+                      </ThemedText>
+                    </View>
                     <Ionicons
-                      name="trash-outline"
+                      name="chevron-forward"
                       size={20}
-                      color={theme.colors.error}
+                      color={theme.colors.primary}
                     />
                   </SimplePressable>
-                </View>
-              </View>
-
-              {/* Manage Items Section */}
-              {service.has_items && (
-                <SimplePressable
-                  onPress={() =>
-                    router.push(
-                      `/admin/service-items?spotId=${service.id}&spotName=${encodeURIComponent(service.name)}`,
-                    )
-                  }
-                  style={[
-                    styles.manageItemsSection,
-                    {
-                      backgroundColor: theme.colors.primary,
-                      borderTopColor: theme.colors.border,
-                    },
-                  ]}
-                >
-                  <View style={styles.manageItemsContent}>
-                    <Ionicons
-                      name="cube-outline"
-                      size={20}
-                      color={theme.colors.textInverse}
-                    />
-                    <Text
-                      style={[
-                        styles.manageItemsSectionText,
-                        { color: theme.colors.textInverse },
-                      ]}
-                    >
-                      Manage Items & Services
-                    </Text>
-                  </View>
-                  <Ionicons
-                    name="chevron-forward"
-                    size={20}
-                    color={theme.colors.textInverse}
-                  />
-                </SimplePressable>
-              )}
+                ) : null}
               </SimplePressable>
             </AnimatedCard>
           ))
@@ -1104,7 +1153,9 @@ export default function CampusServicesScreen() {
                             : theme.colors.primary
                         }
                       />
-                      <Text
+                      <ThemedText
+                        variant="small"
+                        weight="medium"
                         style={[
                           styles.categoryChipText,
                           {
@@ -1115,14 +1166,14 @@ export default function CampusServicesScreen() {
                         ]}
                       >
                         {SERVICE_CATEGORY_LABELS[category]}
-                      </Text>
-                      {isSelected && (
+                      </ThemedText>
+                      {isSelected ? (
                         <Ionicons
                           name="checkmark"
                           size={14}
                           color={theme.colors.textInverse}
                         />
-                      )}
+                      ) : null}
                     </SimplePressable>
                   );
                 })}
@@ -1318,7 +1369,7 @@ export default function CampusServicesScreen() {
               </Text>
 
               {/* Image Preview */}
-              {(localImageUri || formData.image_url) && (
+              {localImageUri || formData.image_url ? (
                 <View style={styles.imagePreviewContainer}>
                   <Image
                     source={{ uri: localImageUri || formData.image_url }}
@@ -1338,7 +1389,7 @@ export default function CampusServicesScreen() {
                     />
                   </SimplePressable>
                 </View>
-              )}
+              ) : null}
 
               {/* Upload/URL Options */}
               <View style={styles.imageOptionsRow}>
@@ -1362,14 +1413,16 @@ export default function CampusServicesScreen() {
                         size={18}
                         color={theme.colors.textInverse}
                       />
-                      <Text
+                      <ThemedText
+                        variant="body"
+                        weight="semiBold"
                         style={[
                           styles.imageOptionText,
                           { color: theme.colors.textInverse },
                         ]}
                       >
                         Upload Image
-                      </Text>
+                      </ThemedText>
                     </>
                   )}
                 </SimplePressable>
@@ -1631,7 +1684,10 @@ export default function CampusServicesScreen() {
                 />
                 <View style={styles.ownerPickerItemText}>
                   <Text
-                    style={[styles.ownerPickerItemName, { color: theme.colors.text }]}
+                    style={[
+                      styles.ownerPickerItemName,
+                      { color: theme.colors.text },
+                    ]}
                   >
                     No owner (unassigned)
                   </Text>
@@ -1678,7 +1734,10 @@ export default function CampusServicesScreen() {
                   />
                   <View style={styles.ownerPickerItemText}>
                     <Text
-                      style={[styles.ownerPickerItemName, { color: theme.colors.text }]}
+                      style={[
+                        styles.ownerPickerItemName,
+                        { color: theme.colors.text },
+                      ]}
                     >
                       {userOption.full_name || "No name"}
                     </Text>
@@ -1722,7 +1781,7 @@ export default function CampusServicesScreen() {
           </View>
         </View>
       </Modal>
-    </View>
+    </ScreenLayout>
   );
 }
 
@@ -1771,6 +1830,9 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: DesignTokens.spacing.base,
+    paddingTop: DesignTokens.spacing.lg,
+    paddingBottom: DesignTokens.spacing["3xl"],
+    gap: DesignTokens.spacing.md,
   },
   emptyState: {
     flex: 1,
@@ -1815,8 +1877,6 @@ const styles = StyleSheet.create({
     marginLeft: DesignTokens.spacing.md,
   },
   serviceName: {
-    fontSize: DesignTokens.typography.fontSize.base,
-    fontWeight: "600",
     marginBottom: DesignTokens.spacing.xs,
   },
   categoryBadge: {
@@ -1826,11 +1886,9 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   categoryText: {
-    fontSize: DesignTokens.typography.fontSize.xs,
-    fontWeight: "500",
+    flex: 1,
   },
   serviceAddress: {
-    fontSize: 12,
     marginBottom: 4,
   },
   serviceStats: {
@@ -1849,11 +1907,10 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   ownerPillText: {
-    fontSize: 11,
-    fontWeight: "600",
+    flexShrink: 1,
   },
   statsText: {
-    fontSize: 11,
+    lineHeight: 16,
   },
   serviceActions: {
     alignItems: "flex-end",
@@ -1873,7 +1930,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: DesignTokens.spacing.base,
-    paddingVertical: DesignTokens.spacing.md,
+    paddingVertical: DesignTokens.spacing.md + 2,
     borderTopWidth: 1,
   },
   manageItemsContent: {
@@ -1881,9 +1938,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 10,
   },
+  manageItemsIconWrap: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   manageItemsSectionText: {
-    fontSize: DesignTokens.typography.fontSize.sm,
-    fontWeight: "600",
+    letterSpacing: -0.1,
   },
   deleteButton: {
     padding: 8,

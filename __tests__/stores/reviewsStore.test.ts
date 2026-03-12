@@ -19,14 +19,19 @@ jest.mock("@/services/networkDetector", () => ({
 
 jest.mock("@/services/offlineCache", () => ({
   syncQueue: {
-    add: jest.fn(),
+    enqueue: jest.fn(),
     getPendingCount: jest.fn(() => 0),
   },
+}));
+
+jest.mock("@/services/activationService", () => ({
+  trackFirstValueEvent: jest.fn().mockResolvedValue(true),
 }));
 
 jest.mock("@/utils/logger", () => ({
   logger: {
     log: jest.fn(),
+    info: jest.fn(),
     error: jest.fn(),
     warn: jest.fn(),
   },
@@ -131,7 +136,13 @@ describe("reviewsStore", () => {
 
     it("should set isLoading while loading", async () => {
       (getRestaurantReviews as jest.Mock).mockImplementation(
-        () => new Promise((resolve) => setTimeout(() => resolve([]), 100))
+        () =>
+          new Promise((resolve) =>
+            setTimeout(
+              () => resolve({ data: [], hasMore: false, total: 0 }),
+              100,
+            ),
+          )
       );
       (getUserReviewForRestaurant as jest.Mock).mockResolvedValue(null);
 
@@ -141,7 +152,11 @@ describe("reviewsStore", () => {
     });
 
     it("should load reviews on success", async () => {
-      (getRestaurantReviews as jest.Mock).mockResolvedValue([mockReview]);
+      (getRestaurantReviews as jest.Mock).mockResolvedValue({
+        data: [mockReview],
+        hasMore: false,
+        total: 1,
+      });
       (getUserReviewForRestaurant as jest.Mock).mockResolvedValue(null);
 
       await act(async () => {
@@ -154,7 +169,11 @@ describe("reviewsStore", () => {
     });
 
     it("should set userReview if user has reviewed", async () => {
-      (getRestaurantReviews as jest.Mock).mockResolvedValue([mockReview]);
+      (getRestaurantReviews as jest.Mock).mockResolvedValue({
+        data: [mockReview],
+        hasMore: false,
+        total: 1,
+      });
       (getUserReviewForRestaurant as jest.Mock).mockResolvedValue(mockReview);
 
       await act(async () => {
@@ -222,8 +241,8 @@ describe("reviewsStore", () => {
 
     it("should handle service errors", async () => {
       (createReviewService as jest.Mock).mockResolvedValue({
-        data: null,
-        error: { message: "Failed to create review" },
+        success: false,
+        error: "Failed to create review",
       });
 
       const result = await useReviewsStore.getState().createReview(

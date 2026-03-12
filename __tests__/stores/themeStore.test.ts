@@ -12,6 +12,16 @@ jest.mock("react-native", () => ({
     getColorScheme: jest.fn(() => "light"),
     addChangeListener: jest.fn(() => ({ remove: jest.fn() })),
   },
+  Platform: {
+    OS: "ios",
+    select: jest.fn((options) => options.ios ?? options.default),
+  },
+}));
+
+jest.mock("@react-navigation/native", () => ({
+  DefaultTheme: {
+    fonts: {},
+  },
 }));
 
 jest.mock("@react-native-async-storage/async-storage", () => ({

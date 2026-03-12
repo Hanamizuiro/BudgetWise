@@ -8,6 +8,17 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { isOnline } from "./networkDetector";
 import { supabase } from "./supabase";
 
+const toNumber = (value: string | number | null | undefined): number => {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : 0;
+  }
+  if (typeof value === "string") {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  return 0;
+};
+
 // Types
 export interface SaleItem {
   menuItemId: string | null;
@@ -275,11 +286,11 @@ export const getDailySummary = async (
 
       if (!error && data) {
         const summary: DailySummary = {
-          date: data.sale_date,
-          totalTransactions: data.total_transactions,
-          totalRevenue: parseFloat(data.total_revenue) || 0,
-          totalItemsSold: data.total_items_sold,
-          averageOrderValue: parseFloat(data.average_order_value) || 0,
+          date: data.sale_date ?? date,
+          totalTransactions: data.total_transactions ?? 0,
+          totalRevenue: toNumber(data.total_revenue),
+          totalItemsSold: data.total_items_sold ?? 0,
+          averageOrderValue: toNumber(data.average_order_value),
         };
 
         // Cache for offline
@@ -460,15 +471,15 @@ export const getTopSellers = async (
         // Aggregate by item name if no specific date
         const itemMap = new Map<string, TopSellerItem>();
         for (const row of data) {
-          const key = row.menu_item_name;
+          const key = row.menu_item_name ?? "Unknown item";
           const existing = itemMap.get(key) || {
             menuItemId: row.menu_item_id,
-            menuItemName: row.menu_item_name,
+            menuItemName: row.menu_item_name ?? "Unknown item",
             totalQuantity: 0,
             totalRevenue: 0,
           };
-          existing.totalQuantity += row.total_quantity;
-          existing.totalRevenue += parseFloat(row.total_revenue) || 0;
+          existing.totalQuantity += row.total_quantity ?? 0;
+          existing.totalRevenue += toNumber(row.total_revenue);
           itemMap.set(key, existing);
         }
         return Array.from(itemMap.values())
@@ -569,23 +580,32 @@ export const getTransactions = async (
           subtotal: string | number;
         }
 
-        for (const row of data) {
+        for (const row of data as Array<{
+          id: string;
+          total_amount: string | number;
+          items_count: number | null;
+          notes: string | null;
+          local_id: string | null;
+          sold_at: string;
+          transaction_items: TransactionItemRow[] | TransactionItemRow | null;
+        }>) {
+          const transactionItems = Array.isArray(row.transaction_items)
+            ? row.transaction_items
+            : [];
           transactions.push({
             id: row.id,
             localId: row.local_id || row.id,
             diningSpotId,
-            totalAmount: parseFloat(row.total_amount) || 0,
-            itemsCount: row.items_count,
-            items: (row.transaction_items || []).map(
-              (item: TransactionItemRow) => ({
-                menuItemId: item.menu_item_id,
-                menuItemName: item.menu_item_name,
-                quantity: item.quantity,
-                unitPrice: parseFloat(String(item.unit_price)) || 0,
-                subtotal: parseFloat(String(item.subtotal)) || 0,
-              }),
-            ),
-            notes: row.notes,
+            totalAmount: toNumber(row.total_amount),
+            itemsCount: row.items_count ?? 0,
+            items: transactionItems.map((item: TransactionItemRow) => ({
+              menuItemId: item.menu_item_id,
+              menuItemName: item.menu_item_name,
+              quantity: item.quantity,
+              unitPrice: parseFloat(String(item.unit_price)) || 0,
+              subtotal: parseFloat(String(item.subtotal)) || 0,
+            })),
+            notes: row.notes ?? undefined,
             soldAt: row.sold_at,
             synced: true,
           });
@@ -670,11 +690,11 @@ export const getSalesHistory = async (
       if (!error && data) {
         for (const row of data) {
           summaries.push({
-            date: row.sale_date,
-            totalTransactions: row.total_transactions,
-            totalRevenue: parseFloat(row.total_revenue) || 0,
-            totalItemsSold: row.total_items_sold,
-            averageOrderValue: parseFloat(row.average_order_value) || 0,
+            date: row.sale_date ?? startDate.toISOString().split("T")[0],
+            totalTransactions: row.total_transactions ?? 0,
+            totalRevenue: toNumber(row.total_revenue),
+            totalItemsSold: row.total_items_sold ?? 0,
+            averageOrderValue: toNumber(row.average_order_value),
           });
         }
       }
@@ -710,11 +730,11 @@ export const getSalesByDateRange = async (
       if (!error && data) {
         for (const row of data) {
           summaries.push({
-            date: row.sale_date,
-            totalTransactions: row.total_transactions,
-            totalRevenue: parseFloat(row.total_revenue) || 0,
-            totalItemsSold: row.total_items_sold,
-            averageOrderValue: parseFloat(row.average_order_value) || 0,
+            date: row.sale_date ?? startDate,
+            totalTransactions: row.total_transactions ?? 0,
+            totalRevenue: toNumber(row.total_revenue),
+            totalItemsSold: row.total_items_sold ?? 0,
+            averageOrderValue: toNumber(row.average_order_value),
           });
         }
       }

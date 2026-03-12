@@ -1,5 +1,5 @@
 import OptimizedImage from "@/components/common/OptimizedImage";
-import EmptyState from "@/components/common/EmptyState";
+import { EmptyState } from "@/components/common/EmptyState";
 import { AdminListSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
 import { AnimatedCard } from "@/components/ui/motion";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
@@ -26,7 +26,6 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   RefreshControl,
   ScrollView,
@@ -39,6 +38,9 @@ import {
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 type FilterType = "all" | "visible" | "hidden";
+type ReviewWithDiningSpot = ReviewWithProfile & {
+  dining_spots?: { name?: string | null } | null;
+};
 
 export default function ReviewModerationScreen() {
   const { theme } = useTheme();
@@ -328,10 +330,11 @@ export default function ReviewModerationScreen() {
   const handleDeleteReview = async () => {
     if (!selectedReview) return;
 
-    Alert.alert(
-      "Delete Review",
-      "This will permanently delete this review. This action cannot be undone.",
-      [
+    showAlert({
+      title: "Delete Review",
+      message:
+        "This will permanently delete this review. This action cannot be undone.",
+      buttons: [
         { text: "Cancel", style: "cancel" },
         {
           text: "Delete",
@@ -371,7 +374,7 @@ export default function ReviewModerationScreen() {
           },
         },
       ],
-    );
+    });
   };
 
   const handleSaveEdit = async () => {
@@ -577,7 +580,7 @@ export default function ReviewModerationScreen() {
                 ]}
                 onPress={() => setSelectedReview(review)}
               >
-                {review.is_hidden && (
+                {review.is_hidden ? (
                   <View
                     style={[
                       styles.hiddenBanner,
@@ -589,16 +592,18 @@ export default function ReviewModerationScreen() {
                       size={12}
                       color={theme.colors.textInverse}
                     />
-                    <Text
+                    <ThemedText
+                      variant="small"
+                      weight="semiBold"
                       style={[
                         styles.hiddenBannerText,
                         { color: theme.colors.textInverse },
                       ]}
                     >
                       Hidden
-                    </Text>
+                    </ThemedText>
                   </View>
-                )}
+                ) : null}
 
                 <View style={styles.reviewHeader}>
                   <View style={styles.userInfo}>
@@ -624,72 +629,73 @@ export default function ReviewModerationScreen() {
                       </View>
                     )}
                     <View style={styles.userDetails}>
-                      <Text
-                        style={[styles.userName, { color: theme.colors.text }]}
+                      <ThemedText
+                        variant="body"
+                        weight="semiBold"
+                        style={styles.userName}
                       >
                         {review.user_name || "Anonymous"}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.restaurantName,
-                          { color: theme.colors.textSecondary },
-                        ]}
+                      </ThemedText>
+                      <ThemedText
+                        variant="caption"
+                        color="secondary"
+                        style={styles.restaurantName}
                         numberOfLines={1}
                       >
-                        {(review as any).dining_spots?.name ||
+                        {(review as ReviewWithDiningSpot).dining_spots?.name ||
                           "Unknown Restaurant"}
-                      </Text>
+                      </ThemedText>
                     </View>
                   </View>
                   {renderStars(review.rating)}
                 </View>
 
-                {review.title && (
-                  <Text
-                    style={[styles.reviewTitle, { color: theme.colors.text }]}
-                  >
+                {review.title ? (
+                  <ThemedText variant="subtitle" style={styles.reviewTitle}>
                     {review.title}
-                  </Text>
-                )}
+                  </ThemedText>
+                ) : null}
 
-                {review.comment && (
-                  <Text
-                    style={[styles.reviewComment, { color: theme.colors.text }]}
+                {review.comment ? (
+                  <ThemedText
+                    variant="body"
+                    style={styles.reviewComment}
                     numberOfLines={3}
                   >
                     {review.comment}
-                  </Text>
-                )}
+                  </ThemedText>
+                ) : null}
 
                 <View style={styles.reviewFooter}>
-                  <Text
-                    style={[
-                      styles.reviewDate,
-                      { color: theme.colors.textSecondary },
-                    ]}
+                  <ThemedText
+                    variant="caption"
+                    color="secondary"
+                    style={styles.reviewDate}
                   >
                     {formatDate(review.created_at)}
-                  </Text>
-                  {review.is_verified && (
+                  </ThemedText>
+                  {review.is_verified ? (
                     <View style={styles.verifiedBadge}>
                       <Ionicons
                         name="checkmark-circle"
                         size={14}
                         color={theme.colors.success}
                       />
-                      <Text
+                      <ThemedText
+                        variant="small"
+                        weight="semiBold"
                         style={[
                           styles.verifiedText,
                           { color: theme.colors.success },
                         ]}
                       >
                         Verified
-                      </Text>
+                      </ThemedText>
                     </View>
-                  )}
+                  ) : null}
                 </View>
 
-                {review.moderation_reason && (
+                {review.moderation_reason ? (
                   <View
                     style={[
                       styles.moderationNote,
@@ -701,16 +707,18 @@ export default function ReviewModerationScreen() {
                       size={14}
                       color={theme.colors.warning}
                     />
-                    <Text
+                    <ThemedText
+                      variant="small"
+                      weight="medium"
                       style={[
                         styles.moderationNoteText,
                         { color: theme.colors.warning },
                       ]}
                     >
                       {review.moderation_reason}
-                    </Text>
+                    </ThemedText>
                   </View>
-                )}
+                ) : null}
               </SimplePressable>
             </AnimatedCard>
           ))
@@ -724,7 +732,7 @@ export default function ReviewModerationScreen() {
         presentationStyle="pageSheet"
         onRequestClose={closeModal}
       >
-        {selectedReview && (
+        {selectedReview ? (
           <View
             style={[
               styles.modalContainer,
@@ -832,77 +840,65 @@ export default function ReviewModerationScreen() {
                   </>
                 ) : (
                   <>
-                    {selectedReview.title && (
-                      <Text
-                        style={[
-                          styles.reviewTitle,
-                          { color: theme.colors.text },
-                        ]}
-                      >
+                    {selectedReview.title ? (
+                      <ThemedText variant="subtitle" style={styles.reviewTitle}>
                         {selectedReview.title}
-                      </Text>
-                    )}
-                    <Text
-                      style={[styles.fullComment, { color: theme.colors.text }]}
-                    >
+                      </ThemedText>
+                    ) : null}
+                    <ThemedText variant="body" style={styles.fullComment}>
                       {selectedReview.comment || "No comment provided"}
-                    </Text>
+                    </ThemedText>
                   </>
                 )}
               </View>
 
               {/* Photos */}
               {selectedReview.photo_urls &&
-                selectedReview.photo_urls.length > 0 && (
-                  <View
-                    style={[
-                      styles.detailCard,
-                      { backgroundColor: theme.colors.surface },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.detailLabel,
-                        { color: theme.colors.textSecondary },
-                      ]}
-                    >
-                      Photos ({selectedReview.photo_urls.length})
-                    </Text>
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                    >
-                      {selectedReview.photo_urls.map((url, index) => (
-                        <OptimizedImage
-                          key={index}
-                          source={url}
-                          style={styles.reviewPhoto}
-                          contentFit="cover"
-                          recyclingKey={`admin-photo-${selectedReview.id}-${index}`}
-                          fallbackIcon="image-outline"
-                        />
-                      ))}
-                    </ScrollView>
-                  </View>
-                )}
-
-              {/* Moderation Reason Input */}
-              {(editMode || selectedReview.is_hidden === false) && (
+              selectedReview.photo_urls.length > 0 ? (
                 <View
                   style={[
                     styles.detailCard,
                     { backgroundColor: theme.colors.surface },
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.detailLabel,
-                      { color: theme.colors.textSecondary },
-                    ]}
+                  <ThemedText
+                    variant="caption"
+                    color="secondary"
+                    style={styles.detailLabel}
+                  >
+                    Photos ({selectedReview.photo_urls.length})
+                  </ThemedText>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                    {selectedReview.photo_urls.map((url, index) => (
+                      <OptimizedImage
+                        key={index}
+                        source={url}
+                        style={styles.reviewPhoto}
+                        contentFit="cover"
+                        recyclingKey={`admin-photo-${selectedReview.id}-${index}`}
+                        fallbackIcon="image-outline"
+                      />
+                    ))}
+                  </ScrollView>
+                </View>
+              ) : null}
+
+              {/* Moderation Reason Input */}
+              {editMode || selectedReview.is_hidden === false ? (
+                <View
+                  style={[
+                    styles.detailCard,
+                    { backgroundColor: theme.colors.surface },
+                  ]}
+                >
+                  <ThemedText
+                    variant="caption"
+                    color="secondary"
+                    style={styles.detailLabel}
                   >
                     Moderation Reason{" "}
                     {editMode || !selectedReview.is_hidden ? "(Required)" : ""}
-                  </Text>
+                  </ThemedText>
                   <TextInput
                     style={[
                       styles.reasonInput,
@@ -920,40 +916,44 @@ export default function ReviewModerationScreen() {
                     numberOfLines={2}
                   />
                 </View>
-              )}
+              ) : null}
 
               {/* Existing Moderation Info */}
-              {selectedReview.moderation_reason && !editMode && (
+              {selectedReview.moderation_reason && !editMode ? (
                 <View
                   style={[
                     styles.detailCard,
                     { backgroundColor: theme.colors.warningBackground },
                   ]}
                 >
-                  <Text
+                  <ThemedText
+                    variant="caption"
                     style={[
                       styles.detailLabel,
                       { color: theme.colors.warning },
                     ]}
                   >
                     Previous Moderation Action
-                  </Text>
-                  <Text style={{ color: theme.colors.warning, marginTop: 4 }}>
+                  </ThemedText>
+                  <ThemedText
+                    variant="body"
+                    style={{ color: theme.colors.warning, marginTop: 4 }}
+                  >
                     {selectedReview.moderation_reason}
-                  </Text>
-                  {selectedReview.moderated_at && (
-                    <Text
+                  </ThemedText>
+                  {selectedReview.moderated_at ? (
+                    <ThemedText
+                      variant="small"
                       style={{
                         color: theme.colors.warning,
-                        fontSize: 12,
                         marginTop: 4,
                       }}
                     >
                       {formatDate(selectedReview.moderated_at)}
-                    </Text>
-                  )}
+                    </ThemedText>
+                  ) : null}
                 </View>
-              )}
+              ) : null}
             </ScrollView>
 
             {/* Action Buttons */}
@@ -1124,7 +1124,7 @@ export default function ReviewModerationScreen() {
               )}
             </View>
           </View>
-        )}
+        ) : null}
       </Modal>
     </ScreenLayout>
   );

@@ -15,6 +15,7 @@ const mockLimit = jest.fn();
 const mockRpc = jest.fn();
 const mockMaybeSingle = jest.fn();
 const mockFrom = jest.fn();
+const mockOr = jest.fn();
 
 jest.mock("@/services/supabase", () => ({
   supabase: {
@@ -31,6 +32,7 @@ jest.mock("@/services/offlineCache", () => ({
   cacheDiningSpots: jest.fn(),
   cacheRecommendations: jest.fn(),
   getCachedDiningSpots: jest.fn(),
+  getCachedDiningSpotsOffline: jest.fn(),
   getCachedRecommendations: jest.fn(),
   updateLastSyncTime: jest.fn(),
 }));
@@ -47,6 +49,7 @@ import { isOnline } from "@/services/networkDetector";
 import {
   cacheDiningSpots,
   getCachedDiningSpots,
+  getCachedDiningSpotsOffline,
 } from "@/services/offlineCache";
 import {
   calculateDistance,
@@ -117,6 +120,7 @@ describe("Restaurant Service", () => {
         eq: mockEq,
         gt: mockGt,
         lte: mockLte,
+        or: mockOr,
         not: mockNot,
         order: mockOrder,
         limit: mockLimit,
@@ -146,12 +150,14 @@ describe("Restaurant Service", () => {
     mockSelect.mockReturnValue(defaultChain);
     mockEq.mockReturnValue(defaultChain);
     mockGt.mockReturnValue(defaultChain);
+    mockOr.mockReturnValue(defaultChain);
     mockOrder.mockReturnValue(defaultChain);
     mockLte.mockReturnValue(defaultChain);
     mockNot.mockReturnValue(defaultChain);
     mockLimit.mockReturnValue(defaultChain);
     mockSingle.mockReturnValue(singleChain);
     mockMaybeSingle.mockReturnValue(maybeSingleChain);
+    (getCachedDiningSpotsOffline as jest.Mock).mockResolvedValue(null);
   });
 
   describe("calculateDistance", () => {
@@ -212,7 +218,7 @@ describe("Restaurant Service", () => {
       const result = formatPriceRange({
         price_range: 2,
       });
-      expect(result).toBe("₱101-300");
+      expect(result).toBe("Price not set");
     });
 
     it('should return "Price not set" when no price data', () => {
@@ -222,19 +228,21 @@ describe("Restaurant Service", () => {
 
     it("should handle price_range of 1", () => {
       const result = formatPriceRange({ price_range: 1 });
-      expect(result).toBe("₱0-100");
+      expect(result).toBe("Price not set");
     });
 
     it("should handle price_range of 4", () => {
       const result = formatPriceRange({ price_range: 4 });
-      expect(result).toBe("₱601+");
+      expect(result).toBe("Price not set");
     });
   });
 
   describe("getDiningSpots", () => {
     it("should fetch all dining spots without filter", async () => {
       // The chain already returns mockSpots by default from beforeEach
-      const spots = await getDiningSpots();
+      const spots = await getDiningSpots(undefined, "none", undefined, {
+        bypassCache: true,
+      });
 
       expect(mockFrom).toHaveBeenCalledWith("dining_spots");
       expect(spots).toEqual(mockSpots);
@@ -274,6 +282,7 @@ describe("Restaurant Service", () => {
         select: mockSelect,
         eq: mockEq,
         lte: mockLte,
+        or: mockOr,
         not: mockNot,
         order: mockOrder,
         limit: jest.fn(),
@@ -286,9 +295,15 @@ describe("Restaurant Service", () => {
       mockFrom.mockReturnValue(errorChain);
       mockSelect.mockReturnValue(errorChain);
       mockEq.mockReturnValue(errorChain);
+      mockOr.mockReturnValue(errorChain);
+      mockLte.mockReturnValue(errorChain);
+      mockNot.mockReturnValue(errorChain);
+      mockLimit.mockReturnValue(errorChain);
       mockOrder.mockReturnValue(errorChain);
 
-      const spots = await getDiningSpots();
+      const spots = await getDiningSpots(undefined, "none", undefined, {
+        bypassCache: true,
+      });
 
       expect(spots).toEqual([]);
     });
@@ -462,11 +477,13 @@ describe("Restaurant Service", () => {
   describe("getDiningSpotsOffline", () => {
     it("should use cache when offline", async () => {
       (isOnline as jest.Mock).mockReturnValue(false);
-      (getCachedDiningSpots as jest.Mock).mockResolvedValueOnce(mockSpots);
+      (getCachedDiningSpotsOffline as jest.Mock).mockResolvedValueOnce(
+        mockSpots,
+      );
 
       const spots = await getDiningSpotsOffline();
 
-      expect(getCachedDiningSpots).toHaveBeenCalled();
+      expect(getCachedDiningSpotsOffline).toHaveBeenCalled();
       expect(spots).toEqual(mockSpots);
     });
 
@@ -506,11 +523,13 @@ describe("Restaurant Service", () => {
       mockSelect.mockReturnValue(errorChain);
       mockEq.mockReturnValue(errorChain);
 
-      (getCachedDiningSpots as jest.Mock).mockResolvedValueOnce(mockSpots);
+      (getCachedDiningSpotsOffline as jest.Mock).mockResolvedValueOnce(
+        mockSpots,
+      );
 
       const spots = await getDiningSpotsOffline();
 
-      expect(getCachedDiningSpots).toHaveBeenCalled();
+      expect(getCachedDiningSpotsOffline).toHaveBeenCalled();
       expect(spots).toEqual(mockSpots);
     });
   });

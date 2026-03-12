@@ -1,4 +1,5 @@
 import { logger } from "@/utils/logger";
+import { Json } from "@/types/database";
 import { sanitizeInput } from "@/utils/security";
 import { optimizeImageForUpload } from "@/utils/imagePipeline";
 import * as ImagePicker from "expo-image-picker";
@@ -36,6 +37,37 @@ export type UpdateProfileData = {
   default_budget?: number;
   preferences?: Record<string, any>;
 };
+
+function mapUserProfile(data: {
+  id: string;
+  email: string;
+  full_name: string | null;
+  avatar_url: string | null;
+  program: string | null;
+  section: string | null;
+  created_at: string;
+  updated_at: string;
+  default_budget?: number | null;
+  preferences?: Json | null;
+}): UserProfile {
+  return {
+    id: data.id,
+    email: data.email,
+    full_name: data.full_name,
+    avatar_url: data.avatar_url,
+    program: data.program,
+    section: data.section,
+    default_budget: data.default_budget ?? null,
+    preferences:
+      data.preferences &&
+      typeof data.preferences === "object" &&
+      !Array.isArray(data.preferences)
+        ? (data.preferences as Record<string, any>)
+        : {},
+    created_at: data.created_at,
+    updated_at: data.updated_at,
+  };
+}
 
 export const updateProfile = async (
   userId: string,
@@ -76,7 +108,7 @@ export const updateProfile = async (
       return { data: null, error: new Error("Profile not found") };
     }
 
-    return { data: data as UserProfile, error: null };
+    return { data: mapUserProfile(data), error: null };
   } catch (error) {
     logger.error("[Profile] Unexpected error updating profile:", error);
     return {
@@ -247,7 +279,7 @@ export const updatePreferences = async (
   try {
     const { error } = await supabase
       .from("users_profiles")
-      .update({ preferences })
+      .update({ preferences: preferences as Json })
       .eq("id", userId);
 
     if (error) {
@@ -282,7 +314,7 @@ export const getProfile = async (
       return { data: null, error: new Error(error.message) };
     }
 
-    return { data: data as UserProfile | null, error: null };
+    return { data: data ? mapUserProfile(data) : null, error: null };
   } catch (error) {
     logger.error("[Profile] Unexpected error fetching profile:", error);
     return {

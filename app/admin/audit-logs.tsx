@@ -3,6 +3,8 @@ import { AdminListSkeleton } from "@/components/features/dashboard/AdminOwnerSke
 import { AnimatedCard } from "@/components/ui/motion";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { ScreenLayout } from "@/components/ui/ScreenLayout";
+import { ThemedText } from "@/components/ui/ThemedComponents";
 import { DesignTokens } from "@/constants/designTokens";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { getAuditLogs } from "@/services/adminService";
@@ -13,14 +15,7 @@ import { FLATLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
-import {
-  FlatList,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
 
 type AuditLogEntry = {
   id: string;
@@ -92,7 +87,7 @@ export default function AuditLogsScreen() {
   const loadLogs = useCallback(async () => {
     try {
       const data = await getAuditLogs(100);
-      setLogs(data);
+      setLogs(data as unknown as AuditLogEntry[]);
     } catch (error) {
       logger.error("[AuditLogs] Error loading logs:", error);
       showAlert({
@@ -130,7 +125,9 @@ export default function AuditLogsScreen() {
       }
 
       if (payload.eventType === "UPDATE") {
-        return previous.map((entry) => (entry.id === row.id ? { ...entry, ...row } : entry));
+        return previous.map((entry) =>
+          entry.id === row.id ? { ...entry, ...row } : entry,
+        );
       }
 
       const withoutExisting = previous.filter((entry) => entry.id !== row.id);
@@ -191,9 +188,12 @@ export default function AuditLogsScreen() {
   const renderLogItem = ({ item }: { item: AuditLogEntry }) => {
     const actionColor = getActionColor(item.action_type);
     const actionIcon = getActionIcon(item.action_type);
-    const hasNotes = typeof item.notes === "string" && item.notes.trim().length > 0;
-    const hasOldValues = item.old_values !== null && item.old_values !== undefined;
-    const hasNewValues = item.new_values !== null && item.new_values !== undefined;
+    const hasNotes =
+      typeof item.notes === "string" && item.notes.trim().length > 0;
+    const hasOldValues =
+      item.old_values !== null && item.old_values !== undefined;
+    const hasNewValues =
+      item.new_values !== null && item.new_values !== undefined;
     const hasChangeValues = hasOldValues || hasNewValues;
 
     return (
@@ -217,18 +217,24 @@ export default function AuditLogsScreen() {
             />
           </View>
           <View style={styles.logHeaderText}>
-            <Text style={[styles.actionText, { color: theme.colors.text }]}>
+            <ThemedText
+              variant="body"
+              weight="semiBold"
+              style={styles.actionText}
+            >
               {formatActionType(item.action_type)}
-            </Text>
-            <Text
-              style={[styles.timeText, { color: theme.colors.textSecondary }]}
+            </ThemedText>
+            <ThemedText
+              variant="caption"
+              color="secondary"
+              style={styles.timeText}
             >
               {new Date(item.created_at).toLocaleTimeString([], {
                 hour: "2-digit",
                 minute: "2-digit",
                 hour12: true,
               })}
-            </Text>
+            </ThemedText>
           </View>
         </View>
 
@@ -239,11 +245,13 @@ export default function AuditLogsScreen() {
               size={14}
               color={theme.colors.textSecondary}
             />
-            <Text
-              style={[styles.detailText, { color: theme.colors.textSecondary }]}
+            <ThemedText
+              variant="caption"
+              color="secondary"
+              style={styles.detailText}
             >
               Target: {formatTargetType(item.target_type)}
-            </Text>
+            </ThemedText>
           </View>
 
           {hasNotes ? (
@@ -253,15 +261,14 @@ export default function AuditLogsScreen() {
                 size={14}
                 color={theme.colors.textSecondary}
               />
-              <Text
-                style={[
-                  styles.detailText,
-                  { color: theme.colors.textSecondary },
-                ]}
-                >
-                  {item.notes}
-                </Text>
-              </View>
+              <ThemedText
+                variant="caption"
+                color="secondary"
+                style={styles.detailText}
+              >
+                {item.notes}
+              </ThemedText>
+            </View>
           ) : null}
 
           {hasChangeValues ? (
@@ -272,11 +279,10 @@ export default function AuditLogsScreen() {
               ]}
             >
               {hasOldValues ? (
-                <Text
-                  style={[
-                    styles.changeText,
-                    { color: theme.colors.textSecondary },
-                  ]}
+                <ThemedText
+                  variant="small"
+                  color="secondary"
+                  style={styles.changeText}
                 >
                   Old:{" "}
                   {String(JSON.stringify(item.old_values) || "").substring(
@@ -284,14 +290,13 @@ export default function AuditLogsScreen() {
                     50,
                   )}
                   ...
-                </Text>
+                </ThemedText>
               ) : null}
               {hasNewValues ? (
-                <Text
-                  style={[
-                    styles.changeText,
-                    { color: theme.colors.textSecondary },
-                  ]}
+                <ThemedText
+                  variant="small"
+                  color="secondary"
+                  style={styles.changeText}
                 >
                   New:{" "}
                   {String(JSON.stringify(item.new_values) || "").substring(
@@ -299,7 +304,7 @@ export default function AuditLogsScreen() {
                     50,
                   )}
                   ...
-                </Text>
+                </ThemedText>
               ) : null}
             </View>
           ) : null}
@@ -315,17 +320,17 @@ export default function AuditLogsScreen() {
         { backgroundColor: theme.colors.background },
       ]}
     >
-      <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>
+      <ThemedText variant="subtitle" weight="bold" style={styles.sectionTitle}>
         {section.title}
-      </Text>
+      </ThemedText>
     </View>
   );
 
   if (isLoading) {
     return (
-      <SafeAreaView
-        style={[styles.container, { backgroundColor: theme.colors.background }]}
-        edges={["top"]}
+      <ScreenLayout
+        noPadding
+        style={{ backgroundColor: theme.colors.background }}
       >
         <PageHeader
           title="Audit Logs"
@@ -333,44 +338,47 @@ export default function AuditLogsScreen() {
           align="center"
           onBackPress={() => router.back()}
           containerStyle={{
-            ...theme.shadows.sm,
-            paddingHorizontal: DesignTokens.spacing.base,
-            paddingVertical: DesignTokens.spacing.md,
+            borderBottomColor: theme.colors.border,
+            paddingHorizontal: 16,
+            paddingVertical: 14,
           }}
         />
         <AdminListSkeleton />
         {AlertComponent}
-      </SafeAreaView>
+      </ScreenLayout>
     );
   }
 
   return (
-    <SafeAreaView
-      style={[styles.container, { backgroundColor: theme.colors.background }]}
-      edges={["top"]}
-    >
+    <ScreenLayout style={styles.container} edges={["top"]} noPadding>
       <PageHeader
         title="Audit Logs"
         subtitle="Admin Activity Timeline"
         align="center"
         onBackPress={() => router.back()}
         containerStyle={{
-          ...theme.shadows.sm,
-          paddingHorizontal: DesignTokens.spacing.base,
-          paddingVertical: DesignTokens.spacing.md,
+          borderBottomColor: theme.colors.border,
+          paddingHorizontal: 16,
+          paddingVertical: 14,
         }}
       />
 
       <View style={styles.statsBar}>
         <View style={styles.statItem}>
-          <Text style={[styles.statValue, { color: theme.colors.primary }]}>
+          <ThemedText
+            variant="h3"
+            weight="bold"
+            style={[styles.statValue, { color: theme.colors.primary }]}
+          >
             {logs.length}
-          </Text>
-          <Text
-            style={[styles.statLabel, { color: theme.colors.textSecondary }]}
+          </ThemedText>
+          <ThemedText
+            variant="small"
+            color="secondary"
+            style={styles.statLabel}
           >
             Total Actions
-          </Text>
+          </ThemedText>
         </View>
       </View>
 
@@ -413,34 +421,26 @@ export default function AuditLogsScreen() {
       )}
 
       {AlertComponent}
-    </SafeAreaView>
+    </ScreenLayout>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: DesignTokens.spacing.base,
-    paddingVertical: DesignTokens.spacing.md,
-  },
-  backButton: {
-    width: DesignTokens.spacing["2xl"] + DesignTokens.spacing.xs,
-    height: DesignTokens.spacing["2xl"] + DesignTokens.spacing.xs,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  loadingContainer: { flex: 1, alignItems: "center", justifyContent: "center" },
   statsBar: {
     flexDirection: "row",
     paddingHorizontal: DesignTokens.spacing.base,
     paddingVertical: DesignTokens.spacing.md,
     justifyContent: "center",
   },
-  statItem: { alignItems: "center", paddingHorizontal: DesignTokens.spacing.lg },
-  statValue: { fontSize: DesignTokens.typography.fontSize["2xl"], fontWeight: "bold" },
+  statItem: {
+    alignItems: "center",
+    paddingHorizontal: DesignTokens.spacing.lg,
+  },
+  statValue: {
+    fontSize: DesignTokens.typography.fontSize["2xl"],
+    fontWeight: "bold",
+  },
   statLabel: {
     fontSize: DesignTokens.typography.fontSize.xs,
     marginTop: DesignTokens.spacing.xs,
@@ -451,7 +451,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: DesignTokens.spacing.xs,
     marginBottom: DesignTokens.spacing.sm,
   },
-  sectionTitle: { fontSize: DesignTokens.typography.fontSize.base, fontWeight: "bold" },
+  sectionTitle: {
+    fontSize: DesignTokens.typography.fontSize.base,
+    fontWeight: "bold",
+  },
   logItemContainer: { marginBottom: DesignTokens.spacing.sm },
   logCard: {
     borderRadius: DesignTokens.radius.md,
@@ -476,10 +479,17 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
-  actionText: { fontSize: DesignTokens.typography.fontSize.base, fontWeight: "600" },
+  actionText: {
+    fontSize: DesignTokens.typography.fontSize.base,
+    fontWeight: "600",
+  },
   timeText: { fontSize: DesignTokens.typography.fontSize.sm },
   logDetails: { gap: DesignTokens.spacing.sm },
-  detailRow: { flexDirection: "row", alignItems: "flex-start", gap: DesignTokens.spacing.sm },
+  detailRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: DesignTokens.spacing.sm,
+  },
   detailText: { fontSize: DesignTokens.typography.fontSize.sm, flex: 1 },
   changesBox: {
     padding: DesignTokens.spacing.md,
@@ -505,4 +515,3 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
 });
-

@@ -14,6 +14,7 @@ import { isOnline } from "./networkDetector";
 import {
   cacheReviews,
   getCachedReviewsOffline,
+  mutateCachedReviews,
   syncQueue,
 } from "./offlineCache";
 import { supabase } from "./supabase";
@@ -82,6 +83,11 @@ const ensureReviewProfiles = (reviews: Review[]): ReviewWithProfile[] => {
 };
 
 const REVIEW_REPLY_MAX_LENGTH = LIMITS.MAX_COMMENT_LENGTH;
+
+const normalizeReview = (review: Review): Review => ({
+  ...review,
+  is_verified: review.is_verified ?? undefined,
+});
 
 export type ReviewReplyPermission = {
   allowed: boolean;
@@ -264,6 +270,41 @@ const getCurrentUserReviewReplyPermission = async (
   );
 };
 
+const getReviewCacheKeySpotId = (review: {
+  dining_spot_id?: string | null;
+  campus_service_id?: string | null;
+}): string | null => review.dining_spot_id || review.campus_service_id || null;
+
+const patchCachedReviewById = async (
+  restaurantId: string | null,
+  reviewId: string,
+  patch: Partial<Review>,
+): Promise<void> => {
+  if (!restaurantId) return;
+
+  await mutateCachedReviews(restaurantId, (reviews) =>
+    reviews.map((review) =>
+      review.id === reviewId
+        ? {
+            ...review,
+            ...patch,
+          }
+        : review,
+    ),
+  );
+};
+
+const removeCachedReviewById = async (
+  restaurantId: string | null,
+  reviewId: string,
+): Promise<void> => {
+  if (!restaurantId) return;
+
+  await mutateCachedReviews(restaurantId, (reviews) =>
+    reviews.filter((review) => review.id !== reviewId),
+  );
+};
+
 /**
  * Get reviews for a restaurant with profile data via Supabase join
  * Uses cache-first pattern for offline support
@@ -359,7 +400,7 @@ export const getUserReviewForRestaurant = async (
     return null;
   }
 
-  return data;
+  return data ? normalizeReview(data as Review) : null;
 };
 
 /**
@@ -616,6 +657,16 @@ export const updateReview = async (
   }
 
   logger.log("[Reviews] Successfully updated review:", data);
+
+  const updatedReview = Array.isArray(data) ? data[0] : null;
+  if (updatedReview) {
+    await patchCachedReviewById(
+      getReviewCacheKeySpotId(updatedReview),
+      reviewId,
+      updatedReview as Partial<Review>,
+    );
+  }
+
   return { success: true };
 };
 
@@ -644,6 +695,13 @@ export const deleteReview = async (
     return { success: true };
   }
 
+  const { data: existingReview } = await supabase
+    .from("reviews")
+    .select("dining_spot_id, campus_service_id")
+    .eq("id", reviewId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
   const { error } = await supabase
     .from("reviews")
     .delete()
@@ -662,6 +720,11 @@ export const deleteReview = async (
     logger.error("[Reviews] Error deleting review:", error);
     return { success: false, error: error.message };
   }
+
+  await removeCachedReviewById(
+    getReviewCacheKeySpotId(existingReview || {}),
+    reviewId,
+  );
 
   return { success: true };
 };
@@ -738,7 +801,7 @@ export const upsertReviewReply = async (
   });
 
   const timestamp = new Date().toISOString();
-  const { error } = await supabase
+  const { data: updatedRows, error } = await supabase
     .from("reviews")
     .update({
       reply_text: sanitizedReply,
@@ -747,11 +810,23 @@ export const upsertReviewReply = async (
       reply_created_at: timestamp,
       reply_updated_at: timestamp,
     })
-    .eq("id", reviewId);
+    .eq("id", reviewId)
+    .select(
+      "id, dining_spot_id, campus_service_id, reply_text, reply_author_id, reply_author_role, reply_created_at, reply_updated_at",
+    );
 
   if (error) {
     logger.error("[Reviews] Error saving review reply:", error);
     return { success: false, error: error.message };
+  }
+
+  const updatedReview = Array.isArray(updatedRows) ? updatedRows[0] : null;
+  if (updatedReview) {
+    await patchCachedReviewById(
+      getReviewCacheKeySpotId(updatedReview),
+      reviewId,
+      updatedReview as Partial<Review>,
+    );
   }
 
   try {
@@ -829,7 +904,7 @@ export const deleteReviewReply = async (
     };
   }
 
-  const { error } = await supabase
+  const { data: updatedRows, error } = await supabase
     .from("reviews")
     .update({
       reply_text: null,
@@ -838,11 +913,23 @@ export const deleteReviewReply = async (
       reply_created_at: null,
       reply_updated_at: new Date().toISOString(),
     })
-    .eq("id", reviewId);
+    .eq("id", reviewId)
+    .select(
+      "id, dining_spot_id, campus_service_id, reply_text, reply_author_id, reply_author_role, reply_created_at, reply_updated_at",
+    );
 
   if (error) {
     logger.error("[Reviews] Error deleting review reply:", error);
     return { success: false, error: error.message };
+  }
+
+  const updatedReview = Array.isArray(updatedRows) ? updatedRows[0] : null;
+  if (updatedReview) {
+    await patchCachedReviewById(
+      getReviewCacheKeySpotId(updatedReview),
+      reviewId,
+      updatedReview as Partial<Review>,
+    );
   }
 
   return { success: true };
@@ -915,20 +1002,33 @@ export const hideReview = async (
     return { success: false, error: "User not authenticated" };
   }
 
-  const { error } = await supabase
+  const moderatedAt = new Date().toISOString();
+  const { data: updatedRows, error } = await supabase
     .from("reviews")
     .update({
       is_hidden: true,
       is_visible: false,
       moderation_reason: reason,
       moderated_by: user.id,
-      moderated_at: new Date().toISOString(),
+      moderated_at: moderatedAt,
     })
-    .eq("id", reviewId);
+    .eq("id", reviewId)
+    .select(
+      "id, dining_spot_id, campus_service_id, is_hidden, is_visible, moderation_reason, moderated_by, moderated_at",
+    );
 
   if (error) {
     logger.error("[Reviews] Error hiding review:", error);
     return { success: false, error: error.message };
+  }
+
+  const updatedReview = Array.isArray(updatedRows) ? updatedRows[0] : null;
+  if (updatedReview) {
+    await patchCachedReviewById(
+      getReviewCacheKeySpotId(updatedReview),
+      reviewId,
+      updatedReview as Partial<Review>,
+    );
   }
 
   logger.info("[Reviews] Review hidden by admin:", { reviewId, reason });
@@ -953,20 +1053,33 @@ export const unhideReview = async (
     return { success: false, error: "User not authenticated" };
   }
 
-  const { error } = await supabase
+  const moderatedAt = new Date().toISOString();
+  const { data: updatedRows, error } = await supabase
     .from("reviews")
     .update({
       is_hidden: false,
       is_visible: true,
       moderation_reason: null,
       moderated_by: user.id,
-      moderated_at: new Date().toISOString(),
+      moderated_at: moderatedAt,
     })
-    .eq("id", reviewId);
+    .eq("id", reviewId)
+    .select(
+      "id, dining_spot_id, campus_service_id, is_hidden, is_visible, moderation_reason, moderated_by, moderated_at",
+    );
 
   if (error) {
     logger.error("[Reviews] Error unhiding review:", error);
     return { success: false, error: error.message };
+  }
+
+  const updatedReview = Array.isArray(updatedRows) ? updatedRows[0] : null;
+  if (updatedReview) {
+    await patchCachedReviewById(
+      getReviewCacheKeySpotId(updatedReview),
+      reviewId,
+      updatedReview as Partial<Review>,
+    );
   }
 
   logger.info("[Reviews] Review unhidden by admin:", { reviewId });
@@ -1075,7 +1188,7 @@ export const getAllReviewsForAdmin = async (options?: {
     return { data: [], total: 0 };
   }
 
-  const reviews = (data || []) as ReviewWithProfile[];
+  const reviews = (data || []) as unknown as ReviewWithProfile[];
 
   // Backfill profile fields for admin list where direct review rows do not include joined profile data.
   const userIds = Array.from(

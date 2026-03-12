@@ -1,8 +1,10 @@
-import EmptyState from "@/components/common/EmptyState";
+import { EmptyState } from "@/components/common/EmptyState";
 import { AdminListSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { AnimatedCard } from "@/components/ui/motion";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { ScreenLayout } from "@/components/ui/ScreenLayout";
+import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { DesignTokens } from "@/constants/designTokens";
 import { useAuth } from "@/contexts/AuthContext";
@@ -29,18 +31,15 @@ import {
   Modal,
   RefreshControl,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function ManageAdminsScreen() {
   const { theme } = useTheme();
   const { user } = useAuth();
   const router = useRouter();
   const { showAlert, AlertComponent } = useCustomAlert();
-  const insets = useSafeAreaInsets();
 
   const adminUsersRealtimeVersion =
     useRealtimeTableVersion("users_profiles") +
@@ -280,16 +279,21 @@ export default function ManageAdminsScreen() {
             </View>
           </View>
           <View style={styles.userDetails}>
-            <Text style={[styles.userName, { color: theme.colors.text }]}>
-              {item.full_name || "No Name"}
-              {isCurrentUser && " (You)"}
-            </Text>
-            <Text
-              style={[styles.userEmail, { color: theme.colors.textSecondary }]}
+            <ThemedText
+              variant="body"
+              weight="semiBold"
+              style={styles.userName}
+            >
+              {`${item.full_name || "No Name"}${isCurrentUser ? " (You)" : ""}`}
+            </ThemedText>
+            <ThemedText
+              variant="caption"
+              color="secondary"
+              style={styles.userEmail}
             >
               {item.email || "No Email"}
-            </Text>
-            {item.is_admin && (
+            </ThemedText>
+            {item.is_admin ? (
               <View style={styles.roleContainer}>
                 <View
                   style={[
@@ -297,22 +301,24 @@ export default function ManageAdminsScreen() {
                     { backgroundColor: getRoleColor(item.admin_role) + "20" },
                   ]}
                 >
-                  <Text
+                  <ThemedText
+                    variant="small"
+                    weight="bold"
                     style={[
                       styles.roleText,
                       { color: getRoleColor(item.admin_role) },
                     ]}
                   >
                     {item.admin_role?.replace("_", " ").toUpperCase()}
-                  </Text>
+                  </ThemedText>
                 </View>
               </View>
-            )}
+            ) : null}
           </View>
         </View>
 
         {/* Action buttons - only show if user can manage admins and it's not themselves */}
-        {canManageAdmins && !isCurrentUser && (
+        {canManageAdmins && !isCurrentUser ? (
           <View style={styles.actions}>
             {item.is_admin ? (
               <>
@@ -356,36 +362,38 @@ export default function ManageAdminsScreen() {
                   size={18}
                   color={theme.colors.success}
                 />
-                <Text
+                <ThemedText
+                  variant="caption"
+                  weight="semiBold"
                   style={[
                     styles.promoteButtonText,
                     { color: theme.colors.success },
                   ]}
                 >
                   Make Admin
-                </Text>
+                </ThemedText>
               </SimplePressable>
             )}
           </View>
-        )}
+        ) : null}
       </AnimatedCard>
     );
   };
 
   if (isLoading) {
     return (
-      <View
-        style={[styles.container, { backgroundColor: theme.colors.background }]}
+      <ScreenLayout
+        noPadding
+        style={{ backgroundColor: theme.colors.background }}
       >
+        {AlertComponent}
         <AdminListSkeleton />
-      </View>
+      </ScreenLayout>
     );
   }
 
   return (
-    <View
-      style={[styles.container, { backgroundColor: theme.colors.background }]}
-    >
+    <ScreenLayout style={styles.container} edges={["top"]} noPadding>
       {AlertComponent}
 
       <PageHeader
@@ -393,11 +401,9 @@ export default function ManageAdminsScreen() {
         subtitle={`${users.filter((u) => u.is_admin).length} admins • ${users.length} total users`}
         align="center"
         containerStyle={{
-          backgroundColor: theme.colors.surface,
           borderBottomColor: theme.colors.border,
-          paddingTop: insets.top + 16,
-          paddingBottom: 12,
           paddingHorizontal: 16,
+          paddingVertical: 14,
         }}
       />
 
@@ -441,7 +447,6 @@ export default function ManageAdminsScreen() {
         data={filteredUsers}
         keyExtractor={(item) => item.id}
         renderItem={renderUserItem}
-        estimatedItemSize={72}
         contentContainerStyle={styles.listContent}
         refreshControl={
           <RefreshControl
@@ -477,17 +482,22 @@ export default function ManageAdminsScreen() {
               { backgroundColor: theme.colors.surface },
             ]}
           >
-            <Text style={[styles.modalTitle, { color: theme.colors.text }]}>
+            <ThemedText
+              variant="title"
+              weight="bold"
+              align="center"
+              style={styles.modalTitle}
+            >
               {selectedUser?.is_admin ? "Update Admin Role" : "Make Admin"}
-            </Text>
-            <Text
-              style={[
-                styles.modalSubtitle,
-                { color: theme.colors.textSecondary },
-              ]}
+            </ThemedText>
+            <ThemedText
+              variant="caption"
+              color="secondary"
+              align="center"
+              style={styles.modalSubtitle}
             >
               {selectedUser?.full_name || selectedUser?.email}
-            </Text>
+            </ThemedText>
 
             <View style={styles.roleOptions}>
               <View
@@ -506,22 +516,20 @@ export default function ManageAdminsScreen() {
                     color={getRoleColor("super_admin")}
                   />
                   <View style={styles.roleOptionText}>
-                    <Text
-                      style={[
-                        styles.roleOptionTitle,
-                        { color: theme.colors.text },
-                      ]}
+                    <ThemedText
+                      variant="body"
+                      weight="semiBold"
+                      style={styles.roleOptionTitle}
                     >
                       Super Admin
-                    </Text>
-                    <Text
-                      style={[
-                        styles.roleOptionDescription,
-                        { color: theme.colors.textSecondary },
-                      ]}
+                    </ThemedText>
+                    <ThemedText
+                      variant="small"
+                      color="secondary"
+                      style={styles.roleOptionDescription}
                     >
                       Full access to all features and admin management
-                    </Text>
+                    </ThemedText>
                   </View>
                 </View>
                 <Ionicons
@@ -537,7 +545,13 @@ export default function ManageAdminsScreen() {
                 style={[styles.modalButton, styles.cancelButton]}
                 onPress={() => setModalVisible(false)}
               >
-                <Text style={styles.cancelButtonText}>Cancel</Text>
+                <ThemedText
+                  variant="body"
+                  weight="semiBold"
+                  style={styles.cancelButtonText}
+                >
+                  Cancel
+                </ThemedText>
               </SimplePressable>
               <SimplePressable
                 style={[
@@ -556,25 +570,27 @@ export default function ManageAdminsScreen() {
                     color={theme.colors.textInverse}
                   />
                 ) : (
-                  <Text
+                  <ThemedText
+                    variant="body"
+                    weight="semiBold"
                     style={[
                       styles.confirmButtonText,
                       { color: theme.colors.textInverse },
                     ]}
                   >
                     {selectedUser?.is_admin ? "Update Role" : "Make Admin"}
-                  </Text>
+                  </ThemedText>
                 )}
               </SimplePressable>
             </View>
           </View>
         </View>
       </Modal>
-    </View>
+    </ScreenLayout>
   );
 }
 
-const createStyles = (theme: { colors: Record<string, string> }) =>
+const createStyles = (_theme: { colors: Record<string, string> }) =>
   StyleSheet.create({
     container: {
       flex: 1,

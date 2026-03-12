@@ -89,6 +89,14 @@ export async function signUp(
 
     if (data.user && data.session) {
       try {
+        if (!data.user.email) {
+          return {
+            user: data.user,
+            session: data.session,
+            error: new Error("Signed up, but profile email is unavailable."),
+          };
+        }
+
         await supabase.from("users_profiles").insert({
           id: data.user.id,
           email: data.user.email,

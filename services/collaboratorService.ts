@@ -21,8 +21,8 @@ export interface Collaborator {
   created_at: string;
   accepted_at: string | null;
   // Joined fields
-  user_email?: string;
-  user_name?: string;
+  user_email?: string | null;
+  user_name?: string | null;
   restaurant_name?: string;
 }
 
@@ -90,7 +90,10 @@ export const generateInviteCode = async (
       .select("id");
 
     if (updateError) {
-      logger.error("[Collaborator] Failed to update pending invites:", updateError);
+      logger.error(
+        "[Collaborator] Failed to update pending invites:",
+        updateError,
+      );
       return { success: false, error: "Failed to generate invite" };
     }
 
@@ -228,7 +231,10 @@ export const getCollaborators = async (
     }
 
     // Get user profiles for all collaborators
-    const userIds = collaborators.map((c) => c.user_id);
+    const collaboratorsWithUserId = collaborators.filter(
+      (c): c is typeof c & { user_id: string } => typeof c.user_id === "string",
+    );
+    const userIds = collaboratorsWithUserId.map((c) => c.user_id);
     const { data: profiles } = await supabase
       .from("users_profiles")
       .select("id, full_name, email")
@@ -237,7 +243,7 @@ export const getCollaborators = async (
     // Map profiles to collaborators
     const profileMap = new Map(profiles?.map((p) => [p.id, p]) || []);
 
-    return collaborators.map((c) => {
+    return collaboratorsWithUserId.map((c) => {
       const profile = profileMap.get(c.user_id);
       return {
         ...c,
@@ -310,7 +316,8 @@ export const getMyCollaborations = async (): Promise<
         {
           id: s.id,
           name: s.name,
-          owner_name: ownerMap.get(s.owner_id) || "Unknown",
+          owner_name:
+            (s.owner_id ? ownerMap.get(s.owner_id) : null) || "Unknown",
         },
       ]),
     );
@@ -348,7 +355,10 @@ export const removeCollaborator = async (
     }
 
     if (collab.dining_spot_id !== diningSpotId) {
-      return { success: false, error: "Collaborator does not belong to this store" };
+      return {
+        success: false,
+        error: "Collaborator does not belong to this store",
+      };
     }
 
     // Get the store owner
@@ -483,7 +493,10 @@ const generateUniqueInviteCode = async (): Promise<string | null> => {
       .maybeSingle();
 
     if (error) {
-      logger.error("[Collaborator] Failed checking invite-code uniqueness:", error);
+      logger.error(
+        "[Collaborator] Failed checking invite-code uniqueness:",
+        error,
+      );
       return null;
     }
 
@@ -496,4 +509,7 @@ const generateUniqueInviteCode = async (): Promise<string | null> => {
 };
 
 const normalizeInviteCode = (value: string): string =>
-  value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  value
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");

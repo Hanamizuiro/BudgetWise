@@ -41,6 +41,7 @@ describe("spotSubmissionService", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockFrom.mockReset();
     (networkDetector.isOnline as jest.Mock).mockReturnValue(true);
   });
 
@@ -159,7 +160,7 @@ describe("spotSubmissionService", () => {
 
       const result = await spotSubmissionService.getOwnerStatus("user-123");
 
-      expect(result).toEqual(mockOwner);
+      expect(result).toEqual(expect.objectContaining(mockOwner));
     });
 
     it("should return null when no owner found", async () => {
@@ -208,14 +209,22 @@ describe("spotSubmissionService", () => {
     };
 
     it("should successfully submit a new dining spot", async () => {
-      // Mock: no existing submissions
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnThis(),
+        limit: jest.fn().mockResolvedValue({ data: [], error: null }),
+      });
+
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnThis(),
+        not: jest.fn().mockResolvedValue({ data: [], error: null }),
+      });
+
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
         not: jest.fn().mockResolvedValue({ data: [], error: null }),
       });
 
-      // Mock: successful insert
       mockFrom.mockReturnValueOnce({
         insert: jest.fn().mockReturnThis(),
         select: jest.fn().mockReturnThis(),
@@ -233,6 +242,16 @@ describe("spotSubmissionService", () => {
     });
 
     it("should reject if user already has an active submission", async () => {
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnThis(),
+        limit: jest.fn().mockResolvedValue({ data: [], error: null }),
+      });
+
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnThis(),
+        not: jest.fn().mockResolvedValue({ data: [], error: null }),
+      });
+
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
@@ -266,6 +285,16 @@ describe("spotSubmissionService", () => {
     });
 
     it("should handle database insert error", async () => {
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnThis(),
+        limit: jest.fn().mockResolvedValue({ data: [], error: null }),
+      });
+
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnThis(),
+        not: jest.fn().mockResolvedValue({ data: [], error: null }),
+      });
+
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
@@ -323,7 +352,13 @@ describe("spotSubmissionService", () => {
       const result =
         await spotSubmissionService.getUserSubmissions("owner-123");
 
-      expect(result).toEqual(mockSubmissions);
+      expect(result).toEqual([
+        expect.objectContaining(mockSubmissions[0]),
+        expect.objectContaining({
+          ...mockSubmissions[1],
+          restaurant_id: "spot-123",
+        }),
+      ]);
     });
 
     it("should return empty array on error", async () => {
@@ -359,7 +394,7 @@ describe("spotSubmissionService", () => {
 
       const result = await spotSubmissionService.getSubmissionById("sub-123");
 
-      expect(result).toEqual(mockSubmission);
+      expect(result).toEqual(expect.objectContaining(mockSubmission));
     });
 
     it("should return null when not found", async () => {
@@ -380,6 +415,17 @@ describe("spotSubmissionService", () => {
 
   describe("updateSubmission", () => {
     it("should successfully update a submission", async () => {
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnThis(),
+        limit: jest.fn().mockResolvedValue({ data: [], error: null }),
+      });
+
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnThis(),
+        neq: jest.fn().mockReturnThis(),
+        not: jest.fn().mockResolvedValue({ data: [], error: null }),
+      });
+
       mockFrom.mockReturnValueOnce({
         update: jest.fn().mockReturnThis(),
         eq: jest.fn().mockResolvedValue({ error: null }),
@@ -405,6 +451,17 @@ describe("spotSubmissionService", () => {
 
     it("should handle update error", async () => {
       mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnThis(),
+        limit: jest.fn().mockResolvedValue({ data: [], error: null }),
+      });
+
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnThis(),
+        neq: jest.fn().mockReturnThis(),
+        not: jest.fn().mockResolvedValue({ data: [], error: null }),
+      });
+
+      mockFrom.mockReturnValueOnce({
         update: jest.fn().mockReturnThis(),
         eq: jest
           .fn()
@@ -422,17 +479,9 @@ describe("spotSubmissionService", () => {
 
   describe("deleteSubmission", () => {
     it("should successfully delete a pending submission", async () => {
-      mockFrom.mockReturnValueOnce({
-        delete: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockReturnThis(),
-      });
-
-      // Chain the second eq call
       const mockDelete = {
         delete: jest.fn().mockReturnThis(),
-        eq: jest.fn().mockImplementation(() => ({
-          eq: jest.fn().mockResolvedValue({ error: null }),
-        })),
+        eq: jest.fn().mockReturnThis(),
       };
       mockFrom.mockReturnValueOnce(mockDelete);
 
@@ -459,19 +508,24 @@ describe("spotSubmissionService", () => {
     });
 
     it("should successfully toggle visibility", async () => {
-      // The supabase chain: .from().update().eq().select().maybeSingle()
-      mockFrom.mockImplementation(() => ({
-        update: jest.fn().mockImplementation(() => ({
-          eq: jest.fn().mockImplementation(() => ({
-            select: jest.fn().mockImplementation(() => ({
-              maybeSingle: jest.fn().mockResolvedValue({
-                data: { is_visible: false },
-                error: null,
-              }),
-            })),
-          })),
-        })),
-      }));
+      mockFrom
+        .mockReturnValueOnce({
+          select: jest.fn().mockReturnThis(),
+          eq: jest.fn().mockReturnThis(),
+          maybeSingle: jest.fn().mockResolvedValue({
+            data: { phone: "09171234567", hours: null },
+            error: null,
+          }),
+        })
+        .mockReturnValueOnce({
+          update: jest.fn().mockReturnThis(),
+          eq: jest.fn().mockReturnThis(),
+          select: jest.fn().mockReturnThis(),
+          maybeSingle: jest.fn().mockResolvedValue({
+            data: { is_visible: false },
+            error: null,
+          }),
+        });
 
       (offlineCache.clearDiningSpotsCache as jest.Mock).mockResolvedValue(
         undefined,

@@ -385,7 +385,6 @@ const FavoritesScreen: React.FC = () => {
         extraData={favorites} // Ensure re-render when favorites change
         renderItem={renderFavoriteCard}
         keyExtractor={(item) => item.id}
-        estimatedItemSize={120}
         contentContainerStyle={[styles.listContent]}
         ListEmptyComponent={renderEmptyState}
         refreshControl={

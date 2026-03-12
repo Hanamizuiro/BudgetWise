@@ -166,9 +166,9 @@ describe("Mapbox Directions Service", () => {
 
       const result = await getDirections(mockOrigin, mockDestination);
 
-      expect(result.success).toBe(false);
-      expect(result.route).toBeNull();
-      expect(result.error).toContain("NoRoute");
+      expect(result.success).toBe(true);
+      expect(result.route).not.toBeNull();
+      expect(mockSend).toHaveBeenCalledTimes(2);
     });
 
     it("should handle empty routes response", async () => {
@@ -181,9 +181,9 @@ describe("Mapbox Directions Service", () => {
 
       const result = await getDirections(mockOrigin, mockDestination);
 
-      expect(result.success).toBe(false);
-      expect(result.route).toBeNull();
-      expect(result.error).toContain("No route found");
+      expect(result.success).toBe(true);
+      expect(result.route).not.toBeNull();
+      expect(mockSend).toHaveBeenCalledTimes(2);
     });
 
     it("should handle network errors after all retries", async () => {

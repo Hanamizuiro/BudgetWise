@@ -273,6 +273,25 @@ export default function ReviewsTab({
     async (review: ReviewWithProfile) => {
       const draft = (replyDrafts[review.id] ?? review.reply_text ?? "").trim();
 
+      const optimisticReply: Partial<ReviewWithProfile> = {
+        reply_text: draft,
+        reply_author_role: replyPermission.role ?? "owner",
+        reply_author_name: user?.user_metadata?.full_name || "You",
+        reply_updated_at: new Date().toISOString(),
+        reply_created_at: review.reply_created_at || new Date().toISOString(),
+      };
+
+      setReviews((prev) =>
+        prev.map((item) =>
+          item.id === review.id
+            ? {
+                ...item,
+                ...optimisticReply,
+              }
+            : item,
+        ),
+      );
+
       setSavingReplyId(review.id);
       try {
         const result = await upsertReviewReply(review.id, draft);
@@ -283,6 +302,20 @@ export default function ReviewsTab({
         haptics.success();
         await fetchReviews();
       } catch (error) {
+        setReviews((prev) =>
+          prev.map((item) =>
+            item.id === review.id
+              ? {
+                  ...item,
+                  reply_text: review.reply_text,
+                  reply_author_role: review.reply_author_role,
+                  reply_author_name: review.reply_author_name,
+                  reply_updated_at: review.reply_updated_at,
+                  reply_created_at: review.reply_created_at,
+                }
+              : item,
+          ),
+        );
         logger.error("[ReviewsTab] Error saving reply:", error);
         haptics.error();
         showAlert({
@@ -297,11 +330,36 @@ export default function ReviewsTab({
         setSavingReplyId(null);
       }
     },
-    [fetchReviews, replyDrafts, showAlert],
+    [
+      fetchReviews,
+      replyDrafts,
+      replyPermission.role,
+      showAlert,
+      user?.user_metadata?.full_name,
+    ],
   );
 
   const handleReplyDelete = useCallback(
     async (reviewId: string) => {
+      const previousReview =
+        reviews.find((review) => review.id === reviewId) || null;
+
+      setReviews((prev) =>
+        prev.map((item) =>
+          item.id === reviewId
+            ? {
+                ...item,
+                reply_text: null,
+                reply_author_id: null,
+                reply_author_role: null,
+                reply_author_name: null,
+                reply_updated_at: new Date().toISOString(),
+                reply_created_at: null,
+              }
+            : item,
+        ),
+      );
+
       setSavingReplyId(reviewId);
       try {
         const result = await deleteReviewReply(reviewId);
@@ -313,6 +371,23 @@ export default function ReviewsTab({
         setReplyDrafts((prev) => ({ ...prev, [reviewId]: "" }));
         await fetchReviews();
       } catch (error) {
+        if (previousReview) {
+          setReviews((prev) =>
+            prev.map((item) =>
+              item.id === reviewId
+                ? {
+                    ...item,
+                    reply_text: previousReview.reply_text,
+                    reply_author_id: previousReview.reply_author_id,
+                    reply_author_role: previousReview.reply_author_role,
+                    reply_author_name: previousReview.reply_author_name,
+                    reply_updated_at: previousReview.reply_updated_at,
+                    reply_created_at: previousReview.reply_created_at,
+                  }
+                : item,
+            ),
+          );
+        }
         logger.error("[ReviewsTab] Error deleting reply:", error);
         haptics.error();
         showAlert({
@@ -327,7 +402,7 @@ export default function ReviewsTab({
         setSavingReplyId(null);
       }
     },
-    [fetchReviews, showAlert],
+    [fetchReviews, reviews, showAlert],
   );
 
   const formatReplyRole = useCallback(

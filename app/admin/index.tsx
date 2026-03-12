@@ -2,6 +2,7 @@ import { AdminDashboardSkeleton } from "@/components/features/dashboard/AdminOwn
 import { AnimatedTabTransition } from "@/components/ui/motion";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { ScreenLayout } from "@/components/ui/ScreenLayout";
 import { ThemedSwitch, ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { DesignTokens } from "@/constants/designTokens";
@@ -24,11 +25,9 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 
 const IMPLEMENTED_ADMIN_ROUTES = new Set<AppRoute>([
   "/admin/dining-spots",
@@ -166,11 +165,13 @@ export default function AdminDashboardScreen() {
 
   if (isLoading) {
     return (
-      <SafeAreaView
-        style={[styles.container, { backgroundColor: theme.colors.background }]}
+      <ScreenLayout
+        noPadding
+        style={{ backgroundColor: theme.colors.background }}
       >
+        {AlertComponent}
         <AdminDashboardSkeleton />
-      </SafeAreaView>
+      </ScreenLayout>
     );
   }
 
@@ -179,15 +180,17 @@ export default function AdminDashboardScreen() {
   }
 
   return (
-    <SafeAreaView
-      style={[styles.container, { backgroundColor: theme.colors.background }]}
-      edges={["top", "left", "right"]}
-    >
+    <ScreenLayout style={styles.container} edges={["top"]} noPadding>
       {AlertComponent}
       <PageHeader
         title="Admin Dashboard"
         subtitle="Operations, Moderation & Analytics"
         align="center"
+        containerStyle={{
+          borderBottomColor: theme.colors.border,
+          paddingHorizontal: 16,
+          paddingVertical: 14,
+        }}
       />
 
       <ScrollView
@@ -317,19 +320,20 @@ export default function AdminDashboardScreen() {
                   />
                 </View>
                 <View>
-                  <Text
-                    style={[styles.actionTitle, { color: theme.colors.text }]}
+                  <ThemedText
+                    variant="body"
+                    weight="semiBold"
+                    style={styles.actionTitle}
                   >
                     Pending Submissions
-                  </Text>
-                  <Text
-                    style={[
-                      styles.actionSubtitle,
-                      { color: theme.colors.textSecondary },
-                    ]}
+                  </ThemedText>
+                  <ThemedText
+                    variant="caption"
+                    color="secondary"
+                    style={styles.actionSubtitle}
                   >
                     Review new stall submissions
-                  </Text>
+                  </ThemedText>
                 </View>
               </View>
               <View style={styles.actionRight}>
@@ -340,14 +344,16 @@ export default function AdminDashboardScreen() {
                       { backgroundColor: theme.colors.warning },
                     ]}
                   >
-                    <Text
+                    <ThemedText
+                      variant="small"
+                      weight="bold"
                       style={[
                         styles.badgeText,
                         { color: theme.colors.textInverse },
                       ]}
                     >
                       {stats.pending_submissions}
-                    </Text>
+                    </ThemedText>
                   </View>
                 ) : null}
                 <Ionicons
@@ -375,19 +381,20 @@ export default function AdminDashboardScreen() {
                   <Ionicons name="flag" size={24} color={theme.colors.error} />
                 </View>
                 <View>
-                  <Text
-                    style={[styles.actionTitle, { color: theme.colors.text }]}
+                  <ThemedText
+                    variant="body"
+                    weight="semiBold"
+                    style={styles.actionTitle}
                   >
                     User Reports
-                  </Text>
-                  <Text
-                    style={[
-                      styles.actionSubtitle,
-                      { color: theme.colors.textSecondary },
-                    ]}
+                  </ThemedText>
+                  <ThemedText
+                    variant="caption"
+                    color="secondary"
+                    style={styles.actionSubtitle}
                   >
                     Review flagged content
-                  </Text>
+                  </ThemedText>
                 </View>
               </View>
               <View style={styles.actionRight}>
@@ -398,14 +405,16 @@ export default function AdminDashboardScreen() {
                       { backgroundColor: theme.colors.error },
                     ]}
                   >
-                    <Text
+                    <ThemedText
+                      variant="small"
+                      weight="bold"
                       style={[
                         styles.badgeText,
                         { color: theme.colors.textInverse },
                       ]}
                     >
                       {reportStats.pending}
-                    </Text>
+                    </ThemedText>
                   </View>
                 ) : null}
                 <Ionicons
@@ -444,19 +453,20 @@ export default function AdminDashboardScreen() {
                   />
                 </View>
                 <View>
-                  <Text
-                    style={[styles.actionTitle, { color: theme.colors.text }]}
+                  <ThemedText
+                    variant="body"
+                    weight="semiBold"
+                    style={styles.actionTitle}
                   >
                     Review Moderation
-                  </Text>
-                  <Text
-                    style={[
-                      styles.actionSubtitle,
-                      { color: theme.colors.textSecondary },
-                    ]}
+                  </ThemedText>
+                  <ThemedText
+                    variant="caption"
+                    color="secondary"
+                    style={styles.actionSubtitle}
                   >
                     Hide, edit, or delete reviews
-                  </Text>
+                  </ThemedText>
                 </View>
               </View>
               <Ionicons
@@ -487,19 +497,20 @@ export default function AdminDashboardScreen() {
                   />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text
-                    style={[styles.actionTitle, { color: theme.colors.text }]}
+                  <ThemedText
+                    variant="body"
+                    weight="semiBold"
+                    style={styles.actionTitle}
                   >
                     Review Images
-                  </Text>
-                  <Text
-                    style={[
-                      styles.actionSubtitle,
-                      { color: theme.colors.textSecondary },
-                    ]}
+                  </ThemedText>
+                  <ThemedText
+                    variant="caption"
+                    color="secondary"
+                    style={styles.actionSubtitle}
                   >
                     Allow users to upload photos in reviews
-                  </Text>
+                  </ThemedText>
                 </View>
               </View>
               <ThemedSwitch
@@ -526,19 +537,20 @@ export default function AdminDashboardScreen() {
                   <Ionicons name="mail" size={24} color={theme.colors.info} />
                 </View>
                 <View>
-                  <Text
-                    style={[styles.actionTitle, { color: theme.colors.text }]}
+                  <ThemedText
+                    variant="body"
+                    weight="semiBold"
+                    style={styles.actionTitle}
                   >
                     Support Messages
-                  </Text>
-                  <Text
-                    style={[
-                      styles.actionSubtitle,
-                      { color: theme.colors.textSecondary },
-                    ]}
+                  </ThemedText>
+                  <ThemedText
+                    variant="caption"
+                    color="secondary"
+                    style={styles.actionSubtitle}
                   >
                     View user feedback & questions
-                  </Text>
+                  </ThemedText>
                 </View>
               </View>
               <Ionicons
@@ -576,19 +588,20 @@ export default function AdminDashboardScreen() {
                   />
                 </View>
                 <View>
-                  <Text
-                    style={[styles.actionTitle, { color: theme.colors.text }]}
+                  <ThemedText
+                    variant="body"
+                    weight="semiBold"
+                    style={styles.actionTitle}
                   >
                     Manage Stalls
-                  </Text>
-                  <Text
-                    style={[
-                      styles.actionSubtitle,
-                      { color: theme.colors.textSecondary },
-                    ]}
+                  </ThemedText>
+                  <ThemedText
+                    variant="caption"
+                    color="secondary"
+                    style={styles.actionSubtitle}
                   >
                     Create, edit, or delete stores
-                  </Text>
+                  </ThemedText>
                 </View>
               </View>
               <Ionicons
@@ -619,19 +632,20 @@ export default function AdminDashboardScreen() {
                   />
                 </View>
                 <View>
-                  <Text
-                    style={[styles.actionTitle, { color: theme.colors.text }]}
+                  <ThemedText
+                    variant="body"
+                    weight="semiBold"
+                    style={styles.actionTitle}
                   >
                     Menu Management
-                  </Text>
-                  <Text
-                    style={[
-                      styles.actionSubtitle,
-                      { color: theme.colors.textSecondary },
-                    ]}
+                  </ThemedText>
+                  <ThemedText
+                    variant="caption"
+                    color="secondary"
+                    style={styles.actionSubtitle}
                   >
                     Manage sections, items, and pricing
-                  </Text>
+                  </ThemedText>
                 </View>
               </View>
               <Ionicons
@@ -667,19 +681,20 @@ export default function AdminDashboardScreen() {
                   />
                 </View>
                 <View>
-                  <Text
-                    style={[styles.actionTitle, { color: theme.colors.text }]}
+                  <ThemedText
+                    variant="body"
+                    weight="semiBold"
+                    style={styles.actionTitle}
                   >
                     Dashboard
-                  </Text>
-                  <Text
-                    style={[
-                      styles.actionSubtitle,
-                      { color: theme.colors.textSecondary },
-                    ]}
+                  </ThemedText>
+                  <ThemedText
+                    variant="caption"
+                    color="secondary"
+                    style={styles.actionSubtitle}
                   >
                     Open operations view for any restaurant
-                  </Text>
+                  </ThemedText>
                 </View>
               </View>
               <Ionicons
@@ -706,19 +721,20 @@ export default function AdminDashboardScreen() {
                   <Ionicons name="list" size={24} color={theme.colors.accent} />
                 </View>
                 <View>
-                  <Text
-                    style={[styles.actionTitle, { color: theme.colors.text }]}
+                  <ThemedText
+                    variant="body"
+                    weight="semiBold"
+                    style={styles.actionTitle}
                   >
                     Audit Logs
-                  </Text>
-                  <Text
-                    style={[
-                      styles.actionSubtitle,
-                      { color: theme.colors.textSecondary },
-                    ]}
+                  </ThemedText>
+                  <ThemedText
+                    variant="caption"
+                    color="secondary"
+                    style={styles.actionSubtitle}
                   >
                     View activity history
-                  </Text>
+                  </ThemedText>
                 </View>
               </View>
               <Ionicons
@@ -749,19 +765,20 @@ export default function AdminDashboardScreen() {
                   />
                 </View>
                 <View>
-                  <Text
-                    style={[styles.actionTitle, { color: theme.colors.text }]}
+                  <ThemedText
+                    variant="body"
+                    weight="semiBold"
+                    style={styles.actionTitle}
                   >
                     Manage Admins
-                  </Text>
-                  <Text
-                    style={[
-                      styles.actionSubtitle,
-                      { color: theme.colors.textSecondary },
-                    ]}
+                  </ThemedText>
+                  <ThemedText
+                    variant="caption"
+                    color="secondary"
+                    style={styles.actionSubtitle}
                   >
                     Promote users & manage roles
-                  </Text>
+                  </ThemedText>
                 </View>
               </View>
               <Ionicons
@@ -799,19 +816,20 @@ export default function AdminDashboardScreen() {
                   />
                 </View>
                 <View>
-                  <Text
-                    style={[styles.actionTitle, { color: theme.colors.text }]}
+                  <ThemedText
+                    variant="body"
+                    weight="semiBold"
+                    style={styles.actionTitle}
                   >
                     Platform Analytics
-                  </Text>
-                  <Text
-                    style={[
-                      styles.actionSubtitle,
-                      { color: theme.colors.textSecondary },
-                    ]}
+                  </ThemedText>
+                  <ThemedText
+                    variant="caption"
+                    color="secondary"
+                    style={styles.actionSubtitle}
                   >
                     View total sales across all stores
-                  </Text>
+                  </ThemedText>
                 </View>
               </View>
               <Ionicons
@@ -842,19 +860,20 @@ export default function AdminDashboardScreen() {
                   />
                 </View>
                 <View>
-                  <Text
-                    style={[styles.actionTitle, { color: theme.colors.text }]}
+                  <ThemedText
+                    variant="body"
+                    weight="semiBold"
+                    style={styles.actionTitle}
                   >
                     Campus Services
-                  </Text>
-                  <Text
-                    style={[
-                      styles.actionSubtitle,
-                      { color: theme.colors.textSecondary },
-                    ]}
+                  </ThemedText>
+                  <ThemedText
+                    variant="caption"
+                    color="secondary"
+                    style={styles.actionSubtitle}
                   >
                     Manage printing, souvenir shops, etc.
-                  </Text>
+                  </ThemedText>
                 </View>
               </View>
               <Ionicons
@@ -885,19 +904,20 @@ export default function AdminDashboardScreen() {
                   />
                 </View>
                 <View>
-                  <Text
-                    style={[styles.actionTitle, { color: theme.colors.text }]}
+                  <ThemedText
+                    variant="body"
+                    weight="semiBold"
+                    style={styles.actionTitle}
                   >
                     Offline Queue Inspector
-                  </Text>
-                  <Text
-                    style={[
-                      styles.actionSubtitle,
-                      { color: theme.colors.textSecondary },
-                    ]}
+                  </ThemedText>
+                  <ThemedText
+                    variant="caption"
+                    color="secondary"
+                    style={styles.actionSubtitle}
                   >
                     Inspect outbox, conflicts, and sync retries
-                  </Text>
+                  </ThemedText>
                 </View>
               </View>
               <Ionicons
@@ -924,77 +944,81 @@ export default function AdminDashboardScreen() {
                 ]}
               >
                 <View style={styles.detailRow}>
-                  <Text
-                    style={[
-                      styles.detailLabel,
-                      { color: theme.colors.textSecondary },
-                    ]}
+                  <ThemedText
+                    variant="body"
+                    color="secondary"
+                    style={styles.detailLabel}
                   >
                     Total Submissions
-                  </Text>
-                  <Text
-                    style={[styles.detailValue, { color: theme.colors.text }]}
+                  </ThemedText>
+                  <ThemedText
+                    variant="title"
+                    weight="bold"
+                    style={styles.detailValue}
                   >
                     {stats.total_submissions}
-                  </Text>
+                  </ThemedText>
                 </View>
                 <View style={styles.detailRow}>
-                  <Text
-                    style={[
-                      styles.detailLabel,
-                      { color: theme.colors.textSecondary },
-                    ]}
+                  <ThemedText
+                    variant="body"
+                    color="secondary"
+                    style={styles.detailLabel}
                   >
                     Approved Submissions
-                  </Text>
-                  <Text
+                  </ThemedText>
+                  <ThemedText
+                    variant="title"
+                    weight="bold"
                     style={[
                       styles.detailValue,
                       { color: theme.colors.success },
                     ]}
                   >
                     {stats.approved_submissions}
-                  </Text>
+                  </ThemedText>
                 </View>
                 <View style={styles.detailRow}>
-                  <Text
-                    style={[
-                      styles.detailLabel,
-                      { color: theme.colors.textSecondary },
-                    ]}
+                  <ThemedText
+                    variant="body"
+                    color="secondary"
+                    style={styles.detailLabel}
                   >
                     Rejected Submissions
-                  </Text>
-                  <Text
+                  </ThemedText>
+                  <ThemedText
+                    variant="title"
+                    weight="bold"
                     style={[styles.detailValue, { color: theme.colors.error }]}
                   >
                     {stats.rejected_submissions}
-                  </Text>
+                  </ThemedText>
                 </View>
                 <View style={styles.detailRow}>
-                  <Text
-                    style={[
-                      styles.detailLabel,
-                      { color: theme.colors.textSecondary },
-                    ]}
+                  <ThemedText
+                    variant="body"
+                    color="secondary"
+                    style={styles.detailLabel}
                   >
                     Pending Review
-                  </Text>
-                  <Text
+                  </ThemedText>
+                  <ThemedText
+                    variant="title"
+                    weight="bold"
                     style={[
                       styles.detailValue,
                       { color: theme.colors.warning },
                     ]}
                   >
                     {stats.pending_submissions}
-                  </Text>
+                  </ThemedText>
                 </View>
               </View>
             </View>
           ) : null}
         </AnimatedTabTransition>
       </ScrollView>
-    </SafeAreaView>
+    </ScreenLayout>
   );
 }
 

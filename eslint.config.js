@@ -1,6 +1,8 @@
 // https://docs.expo.dev/guides/using-eslint/
 const { defineConfig } = require("eslint/config");
 const expoConfig = require("eslint-config-expo/flat");
+const tsParser = require("@typescript-eslint/parser");
+const tsEslintPlugin = require("@typescript-eslint/eslint-plugin");
 
 module.exports = defineConfig([
   expoConfig,
@@ -8,6 +10,19 @@ module.exports = defineConfig([
     ignores: ["dist/*", "android/*", "ios/*", "node_modules/*", ".expo/*"],
   },
   {
+    files: ["**/*.{js,jsx,ts,tsx}"],
+    plugins: {
+      "@typescript-eslint": tsEslintPlugin,
+    },
+  },
+  {
+    files: ["**/*.{ts,tsx}"],
+    languageOptions: {
+      parser: tsParser,
+    },
+  },
+  {
+    files: ["**/*.{js,jsx,ts,tsx}"],
     // Custom rules for better code quality
     rules: {
       // Warn on console.log usage (use logger instead)

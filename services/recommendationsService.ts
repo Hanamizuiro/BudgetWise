@@ -162,21 +162,20 @@ export const getForYouRecommendations = async (
         0,
       );
 
-      const distanceBoost =
-        userLocation
-          ? Math.max(
-              0,
-              20 -
-                getDistance(
-                  {
-                    latitude: userLocation.latitude,
-                    longitude: userLocation.longitude,
-                  },
-                  { latitude: spot.latitude, longitude: spot.longitude },
-                ) /
-                  100,
-            )
-          : 0;
+      const distanceBoost = userLocation
+        ? Math.max(
+            0,
+            20 -
+              getDistance(
+                {
+                  latitude: userLocation.latitude,
+                  longitude: userLocation.longitude,
+                },
+                { latitude: spot.latitude, longitude: spot.longitude },
+              ) /
+                100,
+          )
+        : 0;
 
       const score =
         (matchCount > 0 ? 80 + matchCount * 15 : 45) +
@@ -218,13 +217,13 @@ export const getPopularNearby = async (
       ).toISOString();
       const { data } = await supabase
         .from("reviews")
-        .select("restaurant_id")
+        .select("dining_spot_id")
         .gte("created_at", oneWeekAgoIso);
-      (data || []).forEach((row: { restaurant_id?: string | null }) => {
-        if (!row.restaurant_id) return;
+      (data || []).forEach((row: { dining_spot_id?: string | null }) => {
+        if (!row.dining_spot_id) return;
         popularityBySpot.set(
-          row.restaurant_id,
-          (popularityBySpot.get(row.restaurant_id) || 0) + 1,
+          row.dining_spot_id,
+          (popularityBySpot.get(row.dining_spot_id) || 0) + 1,
         );
       });
     }
@@ -277,13 +276,13 @@ export const getTrendingThisWeek = async (
       ).toISOString();
       const { data } = await supabase
         .from("reviews")
-        .select("restaurant_id, rating")
+        .select("dining_spot_id, rating")
         .gte("created_at", oneWeekAgoIso);
-      (data || []).forEach((row: { restaurant_id?: string | null }) => {
-        if (!row.restaurant_id) return;
+      (data || []).forEach((row: { dining_spot_id?: string | null }) => {
+        if (!row.dining_spot_id) return;
         reviewsBySpot.set(
-          row.restaurant_id,
-          (reviewsBySpot.get(row.restaurant_id) || 0) + 1,
+          row.dining_spot_id,
+          (reviewsBySpot.get(row.dining_spot_id) || 0) + 1,
         );
       });
     }
@@ -325,21 +324,20 @@ export const getCategoryRecommendations = async (
         toNormalizedText(spot.food_category).includes(normalizedCategory),
       )
       .map((spot) => {
-        const distanceBoost =
-          userLocation
-            ? Math.max(
-                0,
-                15 -
-                  getDistance(
-                    {
-                      latitude: userLocation.latitude,
-                      longitude: userLocation.longitude,
-                    },
-                    { latitude: spot.latitude, longitude: spot.longitude },
-                  ) /
-                    100,
-              )
-            : 0;
+        const distanceBoost = userLocation
+          ? Math.max(
+              0,
+              15 -
+                getDistance(
+                  {
+                    latitude: userLocation.latitude,
+                    longitude: userLocation.longitude,
+                  },
+                  { latitude: spot.latitude, longitude: spot.longitude },
+                ) /
+                  100,
+            )
+          : 0;
         const rating = spot.average_rating || 0;
         return {
           spot,
@@ -365,7 +363,9 @@ export const getAllRecommendationSections = async (
 
   const [forYou, popularNearby, trending] = await Promise.all([
     getForYouRecommendations(spots, searchHistory, userLocation, 8),
-    userLocation ? getPopularNearby(spots, userLocation, 2, 8) : Promise.resolve([]),
+    userLocation
+      ? getPopularNearby(spots, userLocation, 2, 8)
+      : Promise.resolve([]),
     getTrendingThisWeek(spots, 8),
   ]);
 

@@ -104,6 +104,8 @@
     "@types/jest": "29.5.14",
     "@types/mapbox__mapbox-sdk": "^0.16.4",
     "@types/react": "~19.1.10",
+    "@typescript-eslint/eslint-plugin": "^8.57.0",
+    "@typescript-eslint/parser": "^8.57.0",
     "eslint": "^9.39.3",
     "eslint-config-expo": "~10.0.0",
     "eslint-import-resolver-typescript": "^3.10.1",

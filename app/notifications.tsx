@@ -591,7 +591,11 @@ export default function NotificationsScreen() {
 
               {canRenderPriceRow ? (
                 <View style={styles.priceRow}>
-                  <ThemedText variant="small" color="secondary" style={styles.oldPrice}>
+                  <ThemedText
+                    variant="small"
+                    color="secondary"
+                    style={styles.oldPrice}
+                  >
                     ₱{oldPriceValue.toFixed(0)}
                   </ThemedText>
                   <Ionicons
@@ -644,7 +648,11 @@ export default function NotificationsScreen() {
                 </View>
               ) : null}
 
-              <ThemedText variant="small" color="secondary" style={styles.timestamp}>
+              <ThemedText
+                variant="small"
+                color="secondary"
+                style={styles.timestamp}
+              >
                 {formatTimeAgo(item.createdAt)}
               </ThemedText>
             </View>
@@ -838,7 +846,6 @@ export default function NotificationsScreen() {
           data={filteredNotifications}
           renderItem={renderNotification}
           keyExtractor={notificationKeyExtractor}
-          estimatedItemSize={80}
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={renderEmpty}
           refreshControl={

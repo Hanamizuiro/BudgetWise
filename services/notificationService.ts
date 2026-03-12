@@ -6,6 +6,7 @@
  */
 
 import { logger } from "@/utils/logger";
+import { Json, TablesInsert } from "@/types/database";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 import * as Device from "expo-device";
@@ -641,7 +642,7 @@ export async function updateNotificationPreferences(
   preferences: Partial<NotificationPreferences>,
 ): Promise<boolean> {
   try {
-    const payload: Record<string, unknown> = {
+    const payload: TablesInsert<"user_notification_preferences"> = {
       user_id: userId,
       updated_at: new Date().toISOString(),
     };
@@ -1507,7 +1508,7 @@ export async function logNotificationInteraction(
       p_user_id: params.userId,
       p_notification_id: params.notificationId ?? null,
       p_interaction_type: params.interactionType,
-      p_metadata: params.metadata ?? {},
+      p_metadata: (params.metadata ?? {}) as Json,
     });
     if (error) {
       logger.error("[Notifications] Failed to log interaction:", error);

@@ -1,28 +1,27 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import {
-    ThemedButton,
-    ThemedDivider,
-    ThemedInput,
-    ThemedText,
+  ThemedButton,
+  ThemedDivider,
+  ThemedInput,
+  ThemedText,
 } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useTheme } from "@/contexts";
 import { loginSchema, type LoginFormData } from "@/lib/validations";
 import { signIn, signInWithGoogle } from "@/services/authService";
 import {
-    authenticateWithBiometrics,
-    getBiometricCapabilities,
-    getBiometricTypeName,
-    isBiometricEnabled,
+  authenticateWithBiometrics,
+  configureBiometricLogin,
+  getBiometricLoginState,
+  getBiometricTypeName,
 } from "@/services/biometricAuth";
-import { secureGet, secureSet } from "@/services/secureStorage";
 import { supabase } from "@/services/supabase";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import {
-    checkRateLimit,
-    formatCooldown,
-    resetRateLimit,
+  checkRateLimit,
+  formatCooldown,
+  resetRateLimit,
 } from "@/utils/rateLimit";
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
@@ -30,12 +29,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import React, { useCallback, useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
-    Image,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    View,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  View,
 } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 
@@ -52,30 +51,13 @@ export default function LoginScreen() {
   // Check biometric availability on mount
   const checkBiometricAvailability = useCallback(async () => {
     try {
-      const [capabilities, enabled] = await Promise.all([
-        getBiometricCapabilities(),
-        isBiometricEnabled(),
-      ]);
+      const loginState = await getBiometricLoginState();
 
-      // Only show biometric login if: hardware available, enrolled, AND user has enabled it
-      if (capabilities.isAvailable && enabled) {
-        // SECURITY: Check for biometric flag (not stored password)
-        const [hasStoredEmail, biometricFlag] = await Promise.all([
-          secureGet("biometric_user_email"),
-          secureGet("biometric_enabled"),
-        ]);
-
-        if (hasStoredEmail && biometricFlag === "true") {
-          setBiometricAvailable(true);
-          setBiometricName(getBiometricTypeName(capabilities.biometricTypes));
-          // Set icon based on type
-          if (capabilities.biometricTypes.includes("facial")) {
-            setBiometricIcon("scan");
-          } else {
-            setBiometricIcon("finger-print");
-          }
-        }
-      }
+      setBiometricAvailable(loginState.isReady);
+      setBiometricName(loginState.biometricName);
+      setBiometricIcon(
+        loginState.biometricTypes.includes("facial") ? "scan" : "finger-print",
+      );
     } catch (error) {
       logger.error("[Login] Error checking biometric availability:", error);
     }
@@ -96,16 +78,12 @@ export default function LoginScreen() {
       );
 
       if (result.success) {
-        // SECURITY: Use Supabase session refresh instead of stored password
-        // This is more secure as we're using the refresh token stored by Supabase
-        const [storedEmail, biometricFlag] = await Promise.all([
-          secureGet("biometric_user_email"),
-          secureGet("biometric_enabled"),
-        ]);
+        const loginState = await getBiometricLoginState();
 
-        if (storedEmail && biometricFlag === "true") {
+        if (loginState.isReady) {
           // Try to refresh the existing session
-          const { data: sessionData, error: refreshError } = await supabase.auth.refreshSession();
+          const { data: sessionData, error: refreshError } =
+            await supabase.auth.refreshSession();
 
           if (refreshError || !sessionData.session) {
             await haptics.error();
@@ -115,6 +93,7 @@ export default function LoginScreen() {
                 "Your session has expired. Please sign in with your email and password.",
               buttons: [{ text: "OK" }],
             });
+            setBiometricAvailable(false);
           } else {
             await haptics.success();
             logger.log("[Login] Biometric login successful (token-based)");
@@ -201,13 +180,13 @@ export default function LoginScreen() {
         resetRateLimit(rateLimitKey); // Reset on success
         logger.log("[Login] Login successful");
 
-        // SECURITY: Store user email and enable biometric flag (NOT password)
-        // The refresh token from Supabase session is used for re-authentication
-        // This is more secure than storing raw passwords
-        const capabilities = await getBiometricCapabilities();
-        if (capabilities.isAvailable) {
-          await secureSet("biometric_user_email", trimmedEmail);
-          await secureSet("biometric_enabled", "true");
+        const configured = await configureBiometricLogin(true, trimmedEmail);
+        if (configured) {
+          setBiometricAvailable(true);
+          const biometricTypeName = getBiometricTypeName(
+            (await getBiometricLoginState()).biometricTypes,
+          );
+          setBiometricName(biometricTypeName);
           logger.log("[Login] Biometric login enabled (token-based)");
         }
 
@@ -241,7 +220,8 @@ export default function LoginScreen() {
       if (res.isCancelled) {
         logger.log("[Login] Google Sign-In cancelled by user");
         return;
-      } if (res.error) {
+      }
+      if (res.error) {
         await haptics.error();
         logger.error("[Login] Google Sign-In error:", res.error);
         showAlert({
@@ -553,4 +533,3 @@ const styles = StyleSheet.create({
     marginTop: 24,
   },
 });
-

@@ -3,15 +3,15 @@
  * @module __tests__/contexts/AuthContext.test
  */
 
-import { AuthProvider, useAuth } from '@/contexts/AuthContext';
-import * as authService from '@/services/authService';
-import * as networkDetector from '@/services/networkDetector';
-import { supabase } from '@/services/supabase';
-import { renderHook, act, waitFor } from '@testing-library/react-native';
-import React, { ReactNode } from 'react';
+import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import * as authService from "@/services/authService";
+import * as networkDetector from "@/services/networkDetector";
+import { supabase } from "@/services/supabase";
+import { renderHook, act, waitFor } from "@testing-library/react-native";
+import React, { ReactNode } from "react";
 
 // Mock dependencies
-jest.mock('@/services/supabase', () => ({
+jest.mock("@/services/supabase", () => ({
   supabase: {
     auth: {
       getSession: jest.fn(),
@@ -21,18 +21,19 @@ jest.mock('@/services/supabase', () => ({
   },
 }));
 
-jest.mock('@/services/authService', () => ({
+jest.mock("@/services/authService", () => ({
   getCurrentSession: jest.fn(),
   getCurrentUser: jest.fn(),
   getUserProfile: jest.fn(),
 }));
 
-jest.mock('@/services/networkDetector', () => ({
+jest.mock("@/services/networkDetector", () => ({
   initializeNetworkMonitoring: jest.fn(),
   isOnline: jest.fn(),
+  getNetworkStatus: jest.fn().mockReturnValue("online"),
 }));
 
-jest.mock('@react-native-async-storage/async-storage', () => ({
+jest.mock("@react-native-async-storage/async-storage", () => ({
   getAllKeys: jest.fn().mockResolvedValue([]),
   multiRemove: jest.fn().mockResolvedValue(undefined),
 }));
@@ -40,38 +41,40 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 // Type the mocked modules
 const mockedSupabase = supabase as jest.Mocked<typeof supabase>;
 const mockedAuthService = authService as jest.Mocked<typeof authService>;
-const mockedNetworkDetector = networkDetector as jest.Mocked<typeof networkDetector>;
+const mockedNetworkDetector = networkDetector as jest.Mocked<
+  typeof networkDetector
+>;
 
 // Mock data
 const mockUser = {
-  id: 'test-user-id',
-  email: 'test@example.com',
+  id: "test-user-id",
+  email: "test@example.com",
   app_metadata: {},
   user_metadata: {},
-  aud: 'authenticated',
-  created_at: '2024-01-01T00:00:00.000Z',
+  aud: "authenticated",
+  created_at: "2024-01-01T00:00:00.000Z",
 };
 
 const mockSession = {
   user: mockUser,
-  access_token: 'test-access-token',
-  refresh_token: 'test-refresh-token',
+  access_token: "test-access-token",
+  refresh_token: "test-refresh-token",
   expires_in: 3600,
   expires_at: Date.now() / 1000 + 3600,
-  token_type: 'bearer' as const,
+  token_type: "bearer" as const,
 };
 
 const mockProfile = {
-  id: 'test-user-id',
-  email: 'test@example.com',
-  full_name: 'Test User',
+  id: "test-user-id",
+  email: "test@example.com",
+  full_name: "Test User",
   avatar_url: undefined,
-  role: 'user' as const,
-  created_at: '2024-01-01T00:00:00.000Z',
-  updated_at: '2024-01-01T00:00:00.000Z',
+  role: "user" as const,
+  created_at: "2024-01-01T00:00:00.000Z",
+  updated_at: "2024-01-01T00:00:00.000Z",
 };
 
-describe('AuthContext', () => {
+describe("AuthContext", () => {
   // Wrapper component for providing context
   const wrapper = ({ children }: { children: ReactNode }) => (
     <AuthProvider>{children}</AuthProvider>
@@ -87,17 +90,21 @@ describe('AuthContext', () => {
 
     // Default mocks
     mockedNetworkDetector.isOnline.mockReturnValue(true);
-    mockedNetworkDetector.initializeNetworkMonitoring.mockImplementation(() => {});
-    
+    mockedNetworkDetector.initializeNetworkMonitoring.mockImplementation(
+      () => {},
+    );
+
     mockedAuthService.getCurrentSession.mockResolvedValue(null);
     mockedAuthService.getCurrentUser.mockResolvedValue(null);
     mockedAuthService.getUserProfile.mockResolvedValue(null);
 
     // Capture auth state change callback
-    (mockedSupabase.auth.onAuthStateChange as jest.Mock).mockImplementation((callback) => {
-      authChangeCallback = callback;
-      return { data: { subscription: { unsubscribe: unsubscribeMock } } };
-    });
+    (mockedSupabase.auth.onAuthStateChange as jest.Mock).mockImplementation(
+      (callback) => {
+        authChangeCallback = callback;
+        return { data: { subscription: { unsubscribe: unsubscribeMock } } };
+      },
+    );
 
     (mockedSupabase.auth.getSession as jest.Mock).mockResolvedValue({
       data: { session: null },
@@ -109,23 +116,25 @@ describe('AuthContext', () => {
     });
   });
 
-  describe('initial state', () => {
-    it('should start with loading true', () => {
+  describe("initial state", () => {
+    it("should start with loading true", () => {
       const { result } = renderHook(() => useAuth(), { wrapper });
 
       // Initially loading
       expect(result.current.isLoading).toBe(true);
     });
 
-    it('should initialize network monitoring on mount', async () => {
+    it("should initialize network monitoring on mount", async () => {
       renderHook(() => useAuth(), { wrapper });
 
       await waitFor(() => {
-        expect(mockedNetworkDetector.initializeNetworkMonitoring).toHaveBeenCalled();
+        expect(
+          mockedNetworkDetector.initializeNetworkMonitoring,
+        ).toHaveBeenCalled();
       });
     });
 
-    it('should set up auth state change listener', async () => {
+    it("should set up auth state change listener", async () => {
       renderHook(() => useAuth(), { wrapper });
 
       await waitFor(() => {
@@ -134,14 +143,14 @@ describe('AuthContext', () => {
     });
   });
 
-  describe('authenticated state', () => {
+  describe("authenticated state", () => {
     beforeEach(() => {
       mockedAuthService.getCurrentSession.mockResolvedValue(mockSession);
       mockedAuthService.getCurrentUser.mockResolvedValue(mockUser);
       mockedAuthService.getUserProfile.mockResolvedValue(mockProfile);
     });
 
-    it('should load user session and profile when online', async () => {
+    it("should load user session and profile when online", async () => {
       const { result } = renderHook(() => useAuth(), { wrapper });
 
       await waitFor(() => {
@@ -153,7 +162,7 @@ describe('AuthContext', () => {
       expect(result.current.profile).toEqual(mockProfile);
     });
 
-    it('should update state on auth state change', async () => {
+    it("should update state on auth state change", async () => {
       const { result } = renderHook(() => useAuth(), { wrapper });
 
       await waitFor(() => {
@@ -167,7 +176,7 @@ describe('AuthContext', () => {
       // Simulate sign out via auth state change
       act(() => {
         if (authChangeCallback) {
-          authChangeCallback('SIGNED_OUT', null);
+          authChangeCallback("SIGNED_OUT", null);
         }
       });
 
@@ -178,16 +187,13 @@ describe('AuthContext', () => {
     });
   });
 
-  describe('offline mode', () => {
+  describe("offline mode", () => {
     beforeEach(() => {
       mockedNetworkDetector.isOnline.mockReturnValue(false);
     });
 
-    it('should check for cached session when offline', async () => {
-      (mockedSupabase.auth.getSession as jest.Mock).mockResolvedValue({
-        data: { session: mockSession },
-        error: null,
-      });
+    it("should check for cached session when offline", async () => {
+      mockedAuthService.getCurrentSession.mockResolvedValue(mockSession);
 
       const { result } = renderHook(() => useAuth(), { wrapper });
 
@@ -195,15 +201,12 @@ describe('AuthContext', () => {
         expect(result.current.isLoading).toBe(false);
       });
 
-      expect(mockedSupabase.auth.getSession).toHaveBeenCalled();
+      expect(mockedAuthService.getCurrentSession).toHaveBeenCalled();
       expect(result.current.session).toEqual(mockSession);
     });
 
-    it('should not fetch profile when offline', async () => {
-      (mockedSupabase.auth.getSession as jest.Mock).mockResolvedValue({
-        data: { session: mockSession },
-        error: null,
-      });
+    it("should not fetch profile when offline", async () => {
+      mockedAuthService.getCurrentSession.mockResolvedValue(mockSession);
 
       renderHook(() => useAuth(), { wrapper });
 
@@ -213,14 +216,14 @@ describe('AuthContext', () => {
     });
   });
 
-  describe('signOut', () => {
+  describe("signOut", () => {
     beforeEach(() => {
       mockedAuthService.getCurrentSession.mockResolvedValue(mockSession);
       mockedAuthService.getCurrentUser.mockResolvedValue(mockUser);
       mockedAuthService.getUserProfile.mockResolvedValue(mockProfile);
     });
 
-    it('should sign out and clear state', async () => {
+    it("should sign out and clear state", async () => {
       const { result } = renderHook(() => useAuth(), { wrapper });
 
       await waitFor(() => {
@@ -237,7 +240,7 @@ describe('AuthContext', () => {
       expect(result.current.profile).toBeNull();
     });
 
-    it('should prevent multiple simultaneous sign out calls', async () => {
+    it("should prevent multiple simultaneous sign out calls", async () => {
       const { result } = renderHook(() => useAuth(), { wrapper });
 
       await waitFor(() => {
@@ -246,10 +249,7 @@ describe('AuthContext', () => {
 
       // Call signOut twice simultaneously
       await act(async () => {
-        await Promise.all([
-          result.current.signOut(),
-          result.current.signOut(),
-        ]);
+        await Promise.all([result.current.signOut(), result.current.signOut()]);
       });
 
       // Should only call supabase signOut once
@@ -257,21 +257,21 @@ describe('AuthContext', () => {
     });
   });
 
-  describe('refreshProfile', () => {
+  describe("refreshProfile", () => {
     beforeEach(() => {
       mockedAuthService.getCurrentSession.mockResolvedValue(mockSession);
       mockedAuthService.getCurrentUser.mockResolvedValue(mockUser);
       mockedAuthService.getUserProfile.mockResolvedValue(mockProfile);
     });
 
-    it('should refresh user profile', async () => {
+    it("should refresh user profile", async () => {
       const { result } = renderHook(() => useAuth(), { wrapper });
 
       await waitFor(() => {
         expect(result.current.isLoading).toBe(false);
       });
 
-      const updatedProfile = { ...mockProfile, full_name: 'Updated Name' };
+      const updatedProfile = { ...mockProfile, full_name: "Updated Name" };
       mockedAuthService.getUserProfile.mockResolvedValue(updatedProfile);
 
       await act(async () => {
@@ -282,8 +282,8 @@ describe('AuthContext', () => {
     });
   });
 
-  describe('cleanup', () => {
-    it('should unsubscribe from auth changes on unmount', async () => {
+  describe("cleanup", () => {
+    it("should unsubscribe from auth changes on unmount", async () => {
       const { unmount } = renderHook(() => useAuth(), { wrapper });
 
       await waitFor(() => {
@@ -297,14 +297,14 @@ describe('AuthContext', () => {
   });
 });
 
-describe('useAuth hook', () => {
-  it('should throw error when used outside provider', () => {
+describe("useAuth hook", () => {
+  it("should throw error when used outside provider", () => {
     // Suppress console.error for this test
-    const consoleSpy = jest.spyOn(console, 'error').mockImplementation();
+    const consoleSpy = jest.spyOn(console, "error").mockImplementation();
 
     expect(() => {
       renderHook(() => useAuth());
-    }).toThrow('useAuth must be used within an AuthProvider');
+    }).toThrow("useAuth must be used within an AuthProvider");
 
     consoleSpy.mockRestore();
   });

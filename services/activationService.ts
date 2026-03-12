@@ -1,6 +1,7 @@
 import { hasItem, setItem } from "@/services/mmkvStorage";
 import { isOnline } from "@/services/networkDetector";
 import { supabase } from "@/services/supabase";
+import { Json } from "@/types/database";
 import { logger } from "@/utils/logger";
 
 export type FirstValueEventName =
@@ -60,7 +61,7 @@ export const trackFirstValueEvent = async (
     user_id: userId,
     event_name: eventName,
     occurred_at: occurredAt,
-    metadata: metadata || {},
+    metadata: (metadata || {}) as Json,
   });
 
   if (error) {

@@ -10,7 +10,9 @@ import React from "react";
 jest.mock("@/services/reviewsService", () => ({
   createReview: jest.fn(),
   deleteReview: jest.fn(),
-  getRestaurantReviews: jest.fn().mockResolvedValue([]),
+  getRestaurantReviews: jest
+    .fn()
+    .mockResolvedValue({ data: [], hasMore: false, total: 0 }),
   getUserReviewForRestaurant: jest.fn().mockResolvedValue(null),
   updateReview: jest.fn(),
 }));
@@ -65,7 +67,11 @@ describe("ReviewsContext", () => {
       session: { access_token: "token" },
       profile: mockProfile,
     });
-    (reviewsService.getRestaurantReviews as jest.Mock).mockResolvedValue([]);
+    (reviewsService.getRestaurantReviews as jest.Mock).mockResolvedValue({
+      data: [],
+      hasMore: false,
+      total: 0,
+    });
     (reviewsService.getUserReviewForRestaurant as jest.Mock).mockResolvedValue(
       null,
     );
@@ -171,9 +177,11 @@ describe("ReviewsContext", () => {
     ];
 
     it("should load reviews for a restaurant", async () => {
-      (reviewsService.getRestaurantReviews as jest.Mock).mockResolvedValue(
-        mockReviews,
-      );
+      (reviewsService.getRestaurantReviews as jest.Mock).mockResolvedValue({
+        data: mockReviews,
+        hasMore: false,
+        total: mockReviews.length,
+      });
 
       const { result } = renderHook(() => useReviews(), { wrapper });
 
@@ -229,7 +237,7 @@ describe("ReviewsContext", () => {
       expect(result.current.isLoading).toBe(true);
 
       await act(async () => {
-        resolveReviews!([]);
+        resolveReviews!({ data: [], hasMore: false, total: 0 });
       });
 
       expect(result.current.isLoading).toBe(false);
@@ -287,20 +295,10 @@ describe("ReviewsContext", () => {
     });
 
     it("should create review optimistically", async () => {
-      const createdReview = {
-        id: "real-review-id",
-        user_id: mockUser.id,
-        restaurant_id: "rest-123",
-        rating: 5,
-        title: "Great",
-        comment: "Loved it",
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      };
-
-      (reviewsService.createReview as jest.Mock).mockResolvedValue(
-        createdReview,
-      );
+      (reviewsService.createReview as jest.Mock).mockResolvedValue({
+        success: true,
+        reviewId: "real-review-id",
+      });
 
       const { result } = renderHook(() => useReviews(), { wrapper });
 
@@ -340,11 +338,7 @@ describe("ReviewsContext", () => {
   describe("updateReview", () => {
     it("should update existing review", async () => {
       const updatedReview = {
-        id: "review-123",
-        user_id: mockUser.id,
-        restaurant_id: "rest-123",
-        rating: 4,
-        comment: "Updated comment",
+        success: true,
       };
 
       (reviewsService.updateReview as jest.Mock).mockResolvedValue(
@@ -368,9 +362,11 @@ describe("ReviewsContext", () => {
             user_avatar: null,
           },
         ];
-        (reviewsService.getRestaurantReviews as jest.Mock).mockResolvedValue(
-          initialReviews,
-        );
+        (reviewsService.getRestaurantReviews as jest.Mock).mockResolvedValue({
+          data: initialReviews,
+          hasMore: false,
+          total: initialReviews.length,
+        });
         await result.current.loadReviews("rest-123");
       });
 
@@ -413,7 +409,9 @@ describe("ReviewsContext", () => {
 
   describe("deleteReview", () => {
     it("should delete review", async () => {
-      (reviewsService.deleteReview as jest.Mock).mockResolvedValue(undefined);
+      (reviewsService.deleteReview as jest.Mock).mockResolvedValue({
+        success: true,
+      });
 
       const { result } = renderHook(() => useReviews(), { wrapper });
 
@@ -432,9 +430,11 @@ describe("ReviewsContext", () => {
             user_avatar: null,
           },
         ];
-        (reviewsService.getRestaurantReviews as jest.Mock).mockResolvedValue(
-          initialReviews,
-        );
+        (reviewsService.getRestaurantReviews as jest.Mock).mockResolvedValue({
+          data: initialReviews,
+          hasMore: false,
+          total: initialReviews.length,
+        });
         await result.current.loadReviews("rest-123");
       });
 
@@ -504,9 +504,11 @@ describe("ReviewsContext", () => {
       const { result } = renderHook(() => useReviews(), { wrapper });
 
       // First load some data
-      (reviewsService.getRestaurantReviews as jest.Mock).mockResolvedValue([
-        { id: "review-1", rating: 5 },
-      ]);
+      (reviewsService.getRestaurantReviews as jest.Mock).mockResolvedValue({
+        data: [{ id: "review-1", rating: 5 }],
+        hasMore: false,
+        total: 1,
+      });
       (
         reviewsService.getUserReviewForRestaurant as jest.Mock
       ).mockResolvedValue({

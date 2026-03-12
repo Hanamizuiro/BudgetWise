@@ -11,6 +11,7 @@
  */
 
 import { logger } from "@/utils/logger";
+import { Json } from "@/types/database";
 import { supabase } from "./supabase";
 
 // ============================================================================
@@ -40,6 +41,15 @@ export interface UserStoreUpdate extends StoreUpdate {
   readAt: string | null;
 }
 
+const normalizeMetadata = (
+  value: Json | null | undefined,
+): Record<string, unknown> | null => {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  return null;
+};
+
 // ============================================================================
 // Store Update Recording (for owners/admins)
 // ============================================================================
@@ -61,7 +71,7 @@ export async function recordStoreUpdate(
       update_type: updateType,
       title,
       description,
-      metadata: metadata || null,
+      metadata: (metadata || null) as Json | null,
       created_at: new Date().toISOString(),
     });
 
@@ -244,8 +254,8 @@ export async function getUnreadStoreUpdates(
         diningSpotImage: spot?.image_url || null,
         updateType: update.update_type as UpdateType,
         title: update.title,
-        description: update.description,
-        metadata: update.metadata,
+        description: update.description ?? "",
+        metadata: normalizeMetadata(update.metadata),
         createdAt: update.created_at,
         isRead: !!readAt,
         readAt,

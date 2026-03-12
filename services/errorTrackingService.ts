@@ -18,6 +18,7 @@ import Constants from "expo-constants";
 import * as Device from "expo-device";
 import React from "react";
 import { Platform } from "react-native";
+import { Json } from "@/types/database";
 
 import { storage } from "./mmkvStorage";
 import { supabase } from "./supabase";
@@ -95,12 +96,14 @@ interface ErrorLogEntry {
   action?: string;
   screen?: string;
   user_id?: string;
-  device_info: DeviceInfo;
+  device_info: Json;
   app_version: string;
-  metadata?: Record<string, unknown>;
+  metadata?: Json;
   created_at?: string;
   synced_to_sentry: boolean;
 }
+
+const toJson = (value: unknown): Json => value as Json;
 
 /**
  * Device information for error context
@@ -555,9 +558,9 @@ const storeErrorInSupabase = async (
     action: context?.action,
     screen: context?.screen,
     user_id: context?.userId,
-    device_info: getDeviceInfo(),
+    device_info: toJson(getDeviceInfo()),
     app_version: APP_VERSION,
-    metadata: context?.metadata,
+    metadata: context?.metadata ? toJson(context.metadata) : undefined,
     synced_to_sentry: syncedToSentry,
   };
 

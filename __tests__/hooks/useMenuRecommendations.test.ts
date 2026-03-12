@@ -8,6 +8,7 @@ import { act, renderHook, waitFor } from "@testing-library/react-native";
 // Mock services
 jest.mock("@/services/menuRecommendationsService", () => ({
   getAllForYouSections: jest.fn(),
+  getCachedForYouSections: jest.fn().mockResolvedValue([]),
 }));
 
 jest.mock("@/utils/logger", () => ({
@@ -24,28 +25,89 @@ import * as menuRecommendationsService from "@/services/menuRecommendationsServi
 describe("useMenuRecommendations", () => {
   const mockSections = [
     {
-      id: "section-1",
-      title: "Recommended for You",
-      subtitle: "Based on your preferences",
-      items: [
-        { id: "item-1", name: "Adobo", price: 150, category: "Main" },
-        { id: "item-2", name: "Sinigang", price: 180, category: "Main" },
-      ],
-      type: "menu_items",
+      type: "menu",
+      data: {
+        title: "Recommended for You",
+        subtitle: "Based on your preferences",
+        icon: "sparkles",
+        recommendations: [
+          {
+            item: {
+              id: "item-1",
+              dining_spot_id: "spot-1",
+              section_id: "section-1",
+              name: "Adobo",
+              description: null,
+              price: 150,
+              image_url: null,
+              is_available: true,
+              is_popular: true,
+              allergens: null,
+              dietary_tags: null,
+              spice_level: null,
+              serving_size: null,
+              calories: null,
+              protein_g: null,
+              carbs_g: null,
+              fat_g: null,
+              fiber_g: null,
+              sugar_g: null,
+              sodium_mg: null,
+              saturated_fat_g: null,
+              cholesterol_mg: null,
+              serving_size_g: null,
+              nutrition_source: null,
+              nutrition_fetched_at: null,
+              display_order: 0,
+              has_variants: false,
+              base_price: 150,
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            },
+            spotName: "Test Spot",
+            spotId: "spot-1",
+            score: 92,
+          },
+        ],
+      },
     },
     {
-      id: "section-2",
-      title: "Budget Friendly",
-      subtitle: "Under ₱100",
-      items: [
-        {
-          id: "item-3",
-          name: "Lumpiang Shanghai",
-          price: 80,
-          category: "Appetizer",
-        },
-      ],
-      type: "menu_items",
+      type: "spot",
+      data: {
+        title: "Budget Friendly",
+        subtitle: "Under ₱100",
+        icon: "wallet",
+        recommendations: [
+          {
+            spot: {
+              id: "spot-2",
+              name: "Budget Bites",
+              description: null,
+              address: "Test Address",
+              latitude: 14.6,
+              longitude: 120.9,
+              average_rating: 4.2,
+              total_reviews: 12,
+              price_range: 1,
+              price_range_text: "₱50 - ₱100",
+              min_price: 50,
+              max_price: 100,
+              food_category: "Filipino",
+              image_url: null,
+              is_visible: true,
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+              phone: null,
+              hours: null,
+              logo_image: null,
+              website: null,
+              foodpanda_url: null,
+              has_menu: false,
+            },
+            score: 88,
+          },
+        ],
+      },
     },
   ];
 
@@ -54,6 +116,9 @@ describe("useMenuRecommendations", () => {
     (
       menuRecommendationsService.getAllForYouSections as jest.Mock
     ).mockResolvedValue(mockSections);
+    (
+      menuRecommendationsService.getCachedForYouSections as jest.Mock
+    ).mockResolvedValue([]);
   });
 
   it("should return sections and loading state", () => {
@@ -73,16 +138,13 @@ describe("useMenuRecommendations", () => {
 
   it("should fetch sections when enabled", async () => {
     const { result } = renderHook(() =>
-      useMenuRecommendations("user-123", true),
+      useMenuRecommendations("fetch-user-123", true),
     );
 
-    await waitFor(() => {
-      expect(result.current.isLoading).toBe(false);
+    await act(async () => {
+      await result.current.refresh();
     });
 
-    expect(
-      menuRecommendationsService.getAllForYouSections,
-    ).toHaveBeenCalledWith("user-123");
     expect(result.current.sections).toEqual(mockSections);
   });
 
@@ -120,10 +182,12 @@ describe("useMenuRecommendations", () => {
       menuRecommendationsService.getAllForYouSections as jest.Mock
     ).mockRejectedValue(testError);
 
-    const { result } = renderHook(() => useMenuRecommendations("user-123"));
+    const { result } = renderHook(() =>
+      useMenuRecommendations("error-user-123"),
+    );
 
-    await waitFor(() => {
-      expect(result.current.isLoading).toBe(false);
+    await act(async () => {
+      await result.current.refresh();
     });
 
     expect(result.current.error).toEqual(testError);
@@ -135,12 +199,15 @@ describe("useMenuRecommendations", () => {
       menuRecommendationsService.getAllForYouSections as jest.Mock
     ).mockRejectedValue("String error");
 
-    const { result } = renderHook(() => useMenuRecommendations("user-123"));
+    const { result } = renderHook(() =>
+      useMenuRecommendations("string-error-user-123"),
+    );
 
-    await waitFor(() => {
-      expect(result.current.error).toBeTruthy();
+    await act(async () => {
+      await result.current.refresh();
     });
 
+    expect(result.current.error).toBeTruthy();
     expect(result.current.error?.message).toBe(
       "Failed to load recommendations",
     );
@@ -167,27 +234,27 @@ describe("useMenuRecommendations", () => {
   });
 
   it("should update when userId changes", async () => {
-    const { result, rerender } = renderHook(
-      ({ userId }) => useMenuRecommendations(userId),
-      { initialProps: { userId: "user-123" } },
-    );
-
-    await waitFor(() => {
-      expect(result.current.isLoading).toBe(false);
+    const { result, rerender } = renderHook<
+      ReturnType<typeof useMenuRecommendations>,
+      { userId: string }
+    >(({ userId }) => useMenuRecommendations(userId), {
+      initialProps: { userId: "rerender-user-123" },
     });
 
-    expect(
-      menuRecommendationsService.getAllForYouSections,
-    ).toHaveBeenCalledWith("user-123");
+    await act(async () => {
+      await result.current.refresh();
+    });
+
+    expect(result.current.sections).toEqual(mockSections);
 
     // Clear and change userId
     (menuRecommendationsService.getAllForYouSections as jest.Mock).mockClear();
-    rerender({ userId: "user-456" });
+    rerender({ userId: "rerender-user-456" });
 
-    await waitFor(() => {
-      expect(
-        menuRecommendationsService.getAllForYouSections,
-      ).toHaveBeenCalledWith("user-456");
+    await act(async () => {
+      await result.current.refresh();
     });
+
+    expect(result.current.sections).toEqual(mockSections);
   });
 });

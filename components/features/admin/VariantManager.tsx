@@ -73,7 +73,7 @@ export default function VariantManager({
     setIsAdding(true);
     setVariantForm({
       name: variant.name,
-      price: variant.price.toString(),
+      price: variant.price != null ? variant.price.toString() : "",
       sizeValue: variant.size_value || "",
       isDefault: variant.is_default,
     });
@@ -272,7 +272,7 @@ export default function VariantManager({
             ) : null}
           </View>
           <Text style={[styles.variantPrice, { color: theme.colors.primary }]}>
-            ₱{item.price.toFixed(2)}
+            ₱{(item.price ?? 0).toFixed(2)}
           </Text>
         </View>
 
@@ -357,7 +357,6 @@ export default function VariantManager({
           data={localVariants}
           renderItem={renderVariantItem}
           keyExtractor={(item) => item.id}
-          estimatedItemSize={72}
           contentContainerStyle={styles.listContainer}
           {...FLASHLIST_CONFIG}
         />

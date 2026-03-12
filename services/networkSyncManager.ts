@@ -229,7 +229,9 @@ class NetworkSyncManager {
     }
 
     this.isSyncing = true;
-    this.notifyListeners();
+    this.processedItemIds.clear();
+    this.lastProcessedCleanup = Date.now();
+    await this.notifyListeners();
 
     try {
       logger.log("[SyncManager] Starting queue processing");
@@ -254,7 +256,8 @@ class NetworkSyncManager {
 
       logger.log("[SyncManager] Sync completed:", this.lastSyncResult);
 
-      this.notifyListeners();
+      this.isSyncing = false;
+      await this.notifyListeners();
       return this.lastSyncResult;
     } catch (error) {
       logger.error("[SyncManager] Sync error:", error);
@@ -271,10 +274,9 @@ class NetworkSyncManager {
       // Schedule retry with exponential backoff
       this.scheduleRetry();
 
-      this.notifyListeners();
-      return this.lastSyncResult;
-    } finally {
       this.isSyncing = false;
+      await this.notifyListeners();
+      return this.lastSyncResult;
     }
   }
 
@@ -297,6 +299,13 @@ class NetworkSyncManager {
     }
 
     logger.log("[SyncManager] Processing item:", item.operation, item.id);
+
+    const markProcessed = (success: boolean): boolean => {
+      if (success) {
+        this.processedItemIds.add(item.id);
+      }
+      return success;
+    };
 
     try {
       switch (item.operation) {
@@ -328,7 +337,7 @@ class NetworkSyncManager {
             data.spotType ?? "dining",
             { fromSync: true },
           );
-          return result.success;
+          return markProcessed(result.success);
         }
 
         case "UPDATE_REVIEW": {
@@ -349,13 +358,13 @@ class NetworkSyncManager {
             },
             { fromSync: true },
           );
-          return result.success;
+          return markProcessed(result.success);
         }
 
         case "DELETE_REVIEW": {
           const data = item.data as { reviewId: string };
           const result = await deleteReview(data.reviewId, { fromSync: true });
-          return result.success;
+          return markProcessed(result.success);
         }
 
         case "CREATE_PICKUP_ORDER": {
@@ -374,13 +383,13 @@ class NetworkSyncManager {
             }[];
           };
           const result = await createPickupOrder(data, { fromSync: true });
-          return result.success;
+          return markProcessed(result.success);
         }
 
         case "CANCEL_PICKUP_ORDER": {
           const data = item.data as { orderId: string };
           const result = await cancelMyPickupOrderFromSync(data.orderId);
-          return result.success;
+          return markProcessed(result.success);
         }
 
         case "ADD_FAVORITE": {
@@ -395,7 +404,7 @@ class NetworkSyncManager {
             data.spotId,
             data.spotType ?? "dining",
           );
-          return error === null;
+          return markProcessed(error === null);
         }
 
         case "REMOVE_FAVORITE": {
@@ -409,7 +418,7 @@ class NetworkSyncManager {
             data.spotId,
             data.spotType ?? "dining",
           );
-          return error === null;
+          return markProcessed(error === null);
         }
 
         case "CREATE_SERVICE_ITEM": {
@@ -423,7 +432,7 @@ class NetworkSyncManager {
             sort_order: number;
           };
           const result = await createServiceItem(data, { fromSync: true });
-          return result.success;
+          return markProcessed(result.success);
         }
 
         case "UPDATE_SERVICE_ITEM": {
@@ -434,13 +443,13 @@ class NetworkSyncManager {
           const result = await updateServiceItem(data.id, data.updates, {
             fromSync: true,
           });
-          return result.success;
+          return markProcessed(result.success);
         }
 
         case "DELETE_SERVICE_ITEM": {
           const data = item.data as { id: string };
           const result = await deleteServiceItem(data.id, { fromSync: true });
-          return result.success;
+          return markProcessed(result.success);
         }
 
         case "SAVE_PUSH_TOKEN": {
@@ -456,19 +465,23 @@ class NetworkSyncManager {
           if (saved) {
             await triggerUnsentPushDelivery(data.userId);
           }
-          return saved;
+          return markProcessed(saved);
         }
 
         case "MARK_NOTIFICATION_READ": {
           const data = item.data as { userId: string; notificationId: string };
-          return markNotificationAsRead(data.userId, data.notificationId, {
-            fromSync: true,
-          });
+          return markProcessed(
+            await markNotificationAsRead(data.userId, data.notificationId, {
+              fromSync: true,
+            }),
+          );
         }
 
         case "MARK_ALL_NOTIFICATIONS_READ": {
           const data = item.data as { userId: string };
-          return markAllNotificationsAsRead(data.userId, { fromSync: true });
+          return markProcessed(
+            await markAllNotificationsAsRead(data.userId, { fromSync: true }),
+          );
         }
 
         case "LOG_NOTIFICATION_INTERACTION": {
@@ -483,14 +496,16 @@ class NetworkSyncManager {
               | "action_click";
             metadata?: Record<string, unknown>;
           };
-          return logNotificationInteraction(
-            {
-              userId: data.userId,
-              notificationId: data.notificationId,
-              interactionType: data.interactionType,
-              metadata: data.metadata,
-            },
-            { fromSync: true },
+          return markProcessed(
+            await logNotificationInteraction(
+              {
+                userId: data.userId,
+                notificationId: data.notificationId,
+                interactionType: data.interactionType,
+                metadata: data.metadata,
+              },
+              { fromSync: true },
+            ),
           );
         }
 
@@ -502,8 +517,7 @@ class NetworkSyncManager {
       logger.error("[SyncManager] Error processing item:", error);
       return false;
     } finally {
-      // Track processed item for deduplication regardless of success/failure
-      this.processedItemIds.add(item.id);
+      // Intentionally no-op: processed IDs are only marked on success.
     }
   }
 
@@ -554,7 +568,7 @@ class NetworkSyncManager {
       operationsByType: {},
       lastSyncResult: this.lastSyncResult,
     });
-    this.notifyListeners();
+    void this.notifyListeners();
 
     return () => {
       this.syncListeners = this.syncListeners.filter((l) => l !== listener);

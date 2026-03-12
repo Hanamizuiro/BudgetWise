@@ -274,8 +274,8 @@ describe("Recommendations Service", () => {
         select: jest.fn().mockReturnValue({
           gte: jest.fn().mockResolvedValue({
             data: [
-              { restaurant_id: "spot-1", rating: 5 },
-              { restaurant_id: "spot-1", rating: 4 },
+              { dining_spot_id: "spot-1", rating: 5 },
+              { dining_spot_id: "spot-1", rating: 4 },
             ],
           }),
         }),

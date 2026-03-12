@@ -12,6 +12,7 @@
  */
 
 import { logger } from "@/utils/logger";
+import { Json } from "@/types/database";
 import { checkRateLimit } from "@/utils/rateLimit";
 import { supabase } from "./supabase";
 
@@ -127,6 +128,41 @@ export const REPORT_CATEGORIES: Record<
 type SubmitReportOptions = {
   metadata?: Record<string, unknown> | null;
 };
+
+function normalizeReport(row: {
+  id: string;
+  reporter_id: string;
+  target_type: string;
+  target_id: string;
+  category: string;
+  description: string | null;
+  metadata: Json | null;
+  status: "pending" | "under_review" | "resolved" | "dismissed";
+  resolved_by: string | null;
+  resolution_notes: string | null;
+  created_at: string;
+  updated_at: string;
+}): Report {
+  return {
+    id: row.id,
+    reporter_id: row.reporter_id,
+    target_type: row.target_type as ReportTargetType,
+    target_id: row.target_id,
+    category: row.category as ReportCategory,
+    description: row.description ?? undefined,
+    metadata:
+      row.metadata &&
+      typeof row.metadata === "object" &&
+      !Array.isArray(row.metadata)
+        ? (row.metadata as Record<string, unknown>)
+        : null,
+    status: row.status,
+    resolved_by: row.resolved_by ?? undefined,
+    resolution_notes: row.resolution_notes ?? undefined,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
 
 function getPickupOrderContextKey(
   metadata?: Record<string, unknown> | null,
@@ -298,8 +334,8 @@ export async function submitReport(
       target_id: targetId,
       category,
       description: description?.trim() || null,
-      metadata: options?.metadata ?? null,
-      status: "pending",
+      metadata: (options?.metadata ?? null) as Json | null,
+      status: "pending" as const,
     };
 
     let { data, error } = await supabase
@@ -394,7 +430,10 @@ export async function getPendingReports(
       return { data: [], total: 0, error: "Failed to fetch reports" };
     }
 
-    return { data: data || [], total: count || 0 };
+    return {
+      data: (data || []).map((report) => normalizeReport(report)),
+      total: count || 0,
+    };
   } catch (error) {
     logger.error("[Reports] Unexpected error:", error);
     return { data: [], total: 0, error: "An unexpected error occurred" };

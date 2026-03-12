@@ -33,6 +33,16 @@ jest.mock("expo-image-picker", () => ({
   launchImageLibraryAsync: jest.fn(),
 }));
 
+jest.mock("@/utils/imagePipeline", () => ({
+  optimizeImageForUpload: jest.fn(async (uri: string) => ({
+    uri,
+    extension: "jpg",
+    mimeType: "image/jpeg",
+    width: 512,
+    height: 512,
+  })),
+}));
+
 jest.mock("@/utils/logger", () => ({
   logger: {
     log: jest.fn(),

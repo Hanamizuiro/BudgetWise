@@ -1,3 +1,4 @@
+import { Database } from "@/types/database";
 import { createClient } from "@supabase/supabase-js";
 import Constants from "expo-constants";
 import "react-native-get-random-values";
@@ -32,7 +33,7 @@ if (!supabaseUrl || !supabaseAnonKey) {
   }
 }
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
   auth: {
     // Use SecureStorageAdapter instead of AsyncStorage for better security
     // This stores auth tokens in Keychain (iOS) or Keystore (Android)

@@ -7,7 +7,10 @@ import { act, renderHook } from "@testing-library/react-native";
 
 import { useMapData } from "@/hooks/useMapData";
 import { isOnline } from "@/services/networkDetector";
-import { getDiningSpotsOffline } from "@/services/restaurantService";
+import {
+  getCampusServicesForMap,
+  getDiningSpotsOffline,
+} from "@/services/restaurantService";
 import { UnifiedSpot } from "@/types";
 
 // Mock dependencies
@@ -15,8 +18,17 @@ jest.mock("@/hooks/useDebounce", () => ({
   useDebounce: jest.fn((value) => value),
 }));
 
+jest.mock("@/hooks/useDomainRealtime", () => ({
+  useDomainRealtime: jest.fn(),
+}));
+
+jest.mock("@/hooks/useRealtimeRefresh", () => ({
+  useRealtimeRefresh: jest.fn(),
+}));
+
 jest.mock("@/services/networkDetector", () => ({
   isOnline: jest.fn(() => true),
+  subscribeToNetworkChanges: jest.fn(() => jest.fn()),
 }));
 
 jest.mock("@/services/realtimeSync", () => ({
@@ -26,11 +38,13 @@ jest.mock("@/services/realtimeSync", () => ({
   subscribeToReviewsChanges: jest
     .fn()
     .mockReturnValue({ unsubscribe: jest.fn() }),
+  subscribeToTableSet: jest.fn().mockReturnValue([]),
   unsubscribeChannel: jest.fn(),
 }));
 
 jest.mock("@/services/restaurantService", () => ({
   getDiningSpotsOffline: jest.fn().mockResolvedValue([]),
+  getCampusServicesForMap: jest.fn().mockResolvedValue([]),
 }));
 
 jest.mock("@/utils/logger", () => ({
@@ -48,7 +62,7 @@ jest.mock("@/utils/mapClustering", () => ({
       type: "Feature",
       geometry: {
         type: "Point",
-        coordinates: [s.location.lng, s.location.lat],
+        coordinates: [s.longitude ?? s.location?.lng, s.latitude ?? s.location?.lat],
       },
       properties: { id: s.id, name: s.name },
     })),
@@ -58,6 +72,9 @@ jest.mock("@/utils/mapClustering", () => ({
 jest.mock("@/constants/config", () => ({
   TIMING: {
     DEBOUNCE_DELAY: 300,
+  },
+  LIMITS: {
+    MAX_COMMENT_LENGTH: 200,
   },
 }));
 
@@ -141,25 +158,45 @@ describe("useMapData", () => {
   ];
 
   const userLocationRef = { current: { latitude: 14.5, longitude: 121.0 } };
+  const mockDiningSpots = mockSpots.filter(
+    (spot) => spot.spot_type === "dining",
+  );
+  const mockCampusServices = mockSpots.filter(
+    (spot) => spot.spot_type === "campus_service",
+  );
+
+  const renderMapDataHook = async (
+    options: Partial<Parameters<typeof useMapData>[0]> = {},
+  ) => {
+    const rendered = renderHook(() =>
+      useMapData({ userLocationRef, ...options }),
+    );
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    return rendered;
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();
-    (getDiningSpotsOffline as jest.Mock).mockResolvedValue(mockSpots);
+    (getDiningSpotsOffline as jest.Mock).mockResolvedValue(mockDiningSpots);
+    (getCampusServicesForMap as jest.Mock).mockResolvedValue(mockCampusServices);
     (isOnline as jest.Mock).mockReturnValue(true);
   });
 
-  it("should return initial state", () => {
-    const { result } = renderHook(() => useMapData({ userLocationRef }));
+  it("should return loaded state", async () => {
+    const { result } = await renderMapDataHook();
 
-    expect(result.current.diningSpots).toEqual([]);
-    expect(result.current.filteredSpots).toEqual([]);
+    expect(result.current.diningSpots).toEqual(mockDiningSpots);
+    expect(result.current.filteredSpots).toEqual(mockSpots);
     expect(result.current.selectedSpot).toBeNull();
     expect(result.current.budget).toBe("");
     expect(result.current.isOfflineMode).toBe(false);
   });
 
-  it("should have all required return properties", () => {
-    const { result } = renderHook(() => useMapData({ userLocationRef }));
+  it("should have all required return properties", async () => {
+    const { result } = await renderMapDataHook();
 
     expect(result.current).toHaveProperty("diningSpots");
     expect(result.current).toHaveProperty("filteredSpots");
@@ -176,8 +213,8 @@ describe("useMapData", () => {
   });
 
   describe("handleBudgetChange", () => {
-    it("should update budget", () => {
-      const { result } = renderHook(() => useMapData({ userLocationRef }));
+    it("should update budget", async () => {
+      const { result } = await renderMapDataHook();
 
       act(() => {
         result.current.handleBudgetChange("150");
@@ -188,8 +225,8 @@ describe("useMapData", () => {
   });
 
   describe("setSelectedSpot", () => {
-    it("should update selected spot", () => {
-      const { result } = renderHook(() => useMapData({ userLocationRef }));
+    it("should update selected spot", async () => {
+      const { result } = await renderMapDataHook();
 
       act(() => {
         result.current.setSelectedSpot(mockSpots[0]);
@@ -198,8 +235,8 @@ describe("useMapData", () => {
       expect(result.current.selectedSpot).toEqual(mockSpots[0]);
     });
 
-    it("should clear selected spot", () => {
-      const { result } = renderHook(() => useMapData({ userLocationRef }));
+    it("should clear selected spot", async () => {
+      const { result } = await renderMapDataHook();
 
       act(() => {
         result.current.setSelectedSpot(mockSpots[0]);
@@ -215,85 +252,76 @@ describe("useMapData", () => {
 
   describe("filteredSpots", () => {
     it("should filter out campus services when showCampusServices is false", async () => {
-      const { result } = renderHook(() =>
-        useMapData({ userLocationRef, showCampusServices: false }),
-      );
+      const { result } = await renderMapDataHook({ showCampusServices: false });
 
-      // Manually set spots since we're not testing the fetch
-      act(() => {
-        // Use internal setter to simulate fetched data
-        result.current.handleSpotUpdate(mockSpots[0]);
-      });
-
-      // With showCampusServices: false, campus_service should be filtered
-      // But since we're testing memoization, this tests the filter logic
-      expect(result.current).toBeDefined();
+      expect(result.current.filteredSpots).toEqual(mockDiningSpots);
     });
 
     it("should include all spots when showCampusServices is true", async () => {
-      const { result } = renderHook(() =>
-        useMapData({ userLocationRef, showCampusServices: true }),
-      );
+      const { result } = await renderMapDataHook({ showCampusServices: true });
 
-      expect(result.current).toBeDefined();
+      expect(result.current.filteredSpots).toEqual(mockSpots);
     });
   });
 
   describe("spotsGeoJSON", () => {
     it("should convert spots to GeoJSON", async () => {
-      const { result } = renderHook(() => useMapData({ userLocationRef }));
+      const { result } = await renderMapDataHook();
 
-      // spotsGeoJSON is a memoized value based on filteredSpots
       expect(result.current.spotsGeoJSON).toBeDefined();
       expect(result.current.spotsGeoJSON.type).toBe("FeatureCollection");
+      expect(result.current.spotsGeoJSON.features).toHaveLength(3);
     });
   });
 
   describe("spotsById", () => {
-    it("should return a Map", () => {
-      const { result } = renderHook(() => useMapData({ userLocationRef }));
+    it("should return a Map", async () => {
+      const { result } = await renderMapDataHook();
 
       expect(result.current.spotsById).toBeInstanceOf(Map);
+      expect(result.current.spotsById.size).toBe(3);
     });
   });
 
   describe("handleSpotUpdate", () => {
-    it("should be a function", () => {
-      const { result } = renderHook(() => useMapData({ userLocationRef }));
+    it("should be a function", async () => {
+      const { result } = await renderMapDataHook();
 
       expect(typeof result.current.handleSpotUpdate).toBe("function");
     });
   });
 
   describe("refreshSpots", () => {
-    it("should be a function", () => {
-      const { result } = renderHook(() => useMapData({ userLocationRef }));
+    it("should be a function", async () => {
+      const { result } = await renderMapDataHook();
 
       expect(typeof result.current.refreshSpots).toBe("function");
     });
 
     it("should return a promise", async () => {
-      const { result } = renderHook(() => useMapData({ userLocationRef }));
+      const { result } = await renderMapDataHook();
 
       const refreshPromise = result.current.refreshSpots();
       expect(refreshPromise).toBeInstanceOf(Promise);
-      await refreshPromise;
+      await act(async () => {
+        await refreshPromise;
+      });
     });
   });
 
   describe("isOfflineMode", () => {
-    it("should return true when offline", () => {
+    it("should return true when offline", async () => {
       (isOnline as jest.Mock).mockReturnValue(false);
 
-      const { result } = renderHook(() => useMapData({ userLocationRef }));
+      const { result } = await renderMapDataHook();
 
       expect(result.current.isOfflineMode).toBe(true);
     });
 
-    it("should return false when online", () => {
+    it("should return false when online", async () => {
       (isOnline as jest.Mock).mockReturnValue(true);
 
-      const { result } = renderHook(() => useMapData({ userLocationRef }));
+      const { result } = await renderMapDataHook();
 
       expect(result.current.isOfflineMode).toBe(false);
     });

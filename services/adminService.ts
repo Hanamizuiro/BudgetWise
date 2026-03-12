@@ -52,6 +52,27 @@ const isLikelyNetworkErrorMessage = (message: string): boolean => {
   );
 };
 
+const DEFAULT_ADMIN_PERMISSIONS = {
+  can_approve_owners: true,
+  can_approve_submissions: true,
+  can_edit_dining_spots: true,
+  can_delete_content: true,
+  can_manage_admins: true,
+} satisfies AdminPermissions;
+
+const parseRpcResult = (value: unknown): RpcResult | null => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+
+  const candidate = value as Record<string, unknown>;
+  return {
+    success:
+      typeof candidate.success === "boolean" ? candidate.success : undefined,
+    error: typeof candidate.error === "string" ? candidate.error : undefined,
+  };
+};
+
 // ============================================================================
 // Admin User Types
 // ============================================================================
@@ -61,7 +82,7 @@ export type AdminRole = "super_admin";
 export type AdminUser = {
   id: string;
   user_id: string;
-  role: AdminRole;
+  role: AdminRole | string;
   permissions: {
     can_approve_owners: boolean;
     can_approve_submissions: boolean;
@@ -80,15 +101,18 @@ export type RestaurantOwner = {
   owner_name: string;
   phone: string;
   email: string;
-  business_permit_url: string | null;
-  valid_id_url: string | null;
+  verification_documents?: string[] | null;
+  business_permit_url?: string | null;
+  valid_id_url?: string | null;
   verification_status: "pending" | "approved" | "rejected";
-  verified_at: string | null;
-  verified_by: string | null;
+  verified_at?: string | null;
+  verified_by?: string | null;
   rejection_reason: string | null;
   created_at: string;
   updated_at: string;
 };
+
+type AdminPermissions = AdminUser["permissions"];
 
 export type RestaurantSubmission = {
   id: string;
@@ -113,6 +137,166 @@ export type RestaurantSubmission = {
   dining_spot_id: string | null;
   created_at: string;
   updated_at: string;
+};
+
+export type AdminAuditLogEntry = {
+  id: string;
+  admin_user_id: string;
+  action_type: string;
+  target_type: string;
+  target_id: string | null;
+  old_values: Record<string, unknown> | null;
+  new_values: Record<string, unknown> | null;
+  notes: string | null;
+  ip_address: string | null;
+  user_agent: string | null;
+  created_at: string;
+};
+
+type RpcResult = {
+  success?: boolean;
+  error?: string;
+};
+
+type UserProfileLookup = {
+  id: string;
+  full_name: string | null;
+  email: string | null;
+};
+
+type _ProfilesClient = typeof supabase & {
+  from: (table: "users_profiles") => {
+    select: (
+      columns: string,
+      options?: { count?: "exact"; head?: boolean },
+    ) => {
+      order: (
+        column: string,
+        options?: { ascending?: boolean },
+      ) => Promise<{
+        data: UserProfileLookup[] | null;
+        error: { message: string } | null;
+        count?: number | null;
+      }>;
+      in: (
+        column: string,
+        values: string[],
+      ) => Promise<{
+        data: UserProfileLookup[] | null;
+        error: { message: string } | null;
+      }>;
+      eq: (
+        column: string,
+        value: string,
+      ) => {
+        maybeSingle: () => Promise<{
+          data: UserProfileLookup | null;
+          error: { message: string } | null;
+          count?: number | null;
+        }>;
+      };
+    };
+  };
+};
+
+type _AdminUsersClient = typeof supabase & {
+  from: (table: "admin_users") => {
+    select: (columns: string) => {
+      eq: (
+        column: string,
+        value: string,
+      ) => {
+        maybeSingle: () => Promise<{
+          data: AdminUser | null;
+          error: { message: string } | null;
+        }>;
+      };
+    } & Promise<{
+      data: Pick<AdminUser, "user_id" | "role" | "created_at">[] | null;
+      error: { message: string } | null;
+    }>;
+  };
+};
+
+type RestaurantSubmissionRow = RestaurantSubmission & {
+  restaurant_owners?: { id: string; user_id: string } | null;
+};
+
+type _RestaurantSubmissionsClient = typeof supabase & {
+  from: (table: "restaurant_submissions") => {
+    select: (
+      columns: string,
+      options?: { count?: "exact"; head?: boolean },
+    ) => {
+      eq: (
+        column: string,
+        value: string,
+      ) => {
+        order: (
+          column: string,
+          options?: { ascending?: boolean },
+        ) => Promise<{
+          data: RestaurantSubmissionRow[] | null;
+          error: { message: string } | null;
+          count?: number | null;
+        }>;
+        maybeSingle: () => Promise<{
+          data: RestaurantSubmissionRow | null;
+          error: { message: string } | null;
+        }>;
+      };
+      order: (
+        column: string,
+        options?: { ascending?: boolean },
+      ) => Promise<{
+        data: RestaurantSubmissionRow[] | null;
+        error: { message: string } | null;
+      }>;
+    };
+    update: (values: Partial<RestaurantSubmission>) => {
+      eq: (
+        column: string,
+        value: string,
+      ) => Promise<{
+        error: { message: string } | null;
+      }>;
+    };
+  };
+};
+
+type SalesTransactionRow = {
+  id?: string;
+  dining_spot_id: string;
+  total_amount: string;
+  items_count: number;
+  created_at: string;
+};
+
+type _SalesTransactionsClient = typeof supabase & {
+  from: (table: "sales_transactions") => {
+    select: (columns: string) => {
+      gte: (
+        column: string,
+        value: string,
+      ) => {
+        lte: (
+          column: string,
+          value: string,
+        ) => {
+          order?: (
+            column: string,
+            options?: { ascending?: boolean },
+          ) => Promise<{
+            data: SalesTransactionRow[] | null;
+            error: { message: string } | null;
+          }>;
+        } & Promise<{
+          data: SalesTransactionRow[] | null;
+          error: { message: string } | null;
+        }>;
+      };
+    };
+  };
 };
 
 export type DashboardStats = {
@@ -168,7 +352,21 @@ export const getAdminUser = async (
     return null;
   }
 
-  return data;
+  if (!data) return null;
+
+  return {
+    ...data,
+    role: (data.role as AdminRole) || "super_admin",
+    permissions:
+      data.permissions &&
+      typeof data.permissions === "object" &&
+      !Array.isArray(data.permissions)
+        ? ({
+            ...DEFAULT_ADMIN_PERMISSIONS,
+            ...(data.permissions as Partial<AdminPermissions>),
+          } as AdminPermissions)
+        : DEFAULT_ADMIN_PERMISSIONS,
+  };
 };
 
 // ============================================================================
@@ -1077,7 +1275,7 @@ export const getAllUsersWithAdminStatus = async (): Promise<
     const adminMap = new Map<string, { role: AdminRole; created_at: string }>();
     (admins || []).forEach((admin) => {
       adminMap.set(admin.user_id, {
-        role: admin.role,
+        role: admin.role as AdminRole,
         created_at: admin.created_at,
       });
       logger.log("[Admin] Admin user mapped:", admin.user_id, admin.role);
@@ -1110,13 +1308,7 @@ export const promoteUserToAdmin = async (
     requireOnline("promote user to admin");
 
     // All admins are super_admin with full permissions
-    const permissions = {
-      can_approve_owners: true,
-      can_approve_submissions: true,
-      can_edit_dining_spots: true,
-      can_delete_content: true,
-      can_manage_admins: true,
-    };
+    const permissions: AdminPermissions = DEFAULT_ADMIN_PERMISSIONS;
 
     // Use RPC function to bypass RLS
     const { data, error } = await supabase.rpc("promote_user_to_admin", {
@@ -1131,14 +1323,15 @@ export const promoteUserToAdmin = async (
     }
 
     // RPC returns a JSONB object with success/error
-    if (data && typeof data === "object") {
-      if (data.success) {
+    const rpcResult = parseRpcResult(data);
+    if (rpcResult) {
+      if (rpcResult.success) {
         logger.info(`[Admin] User ${userId} promoted to ${role}`);
         return { success: true };
       } else {
         return {
           success: false,
-          error: data.error || "Failed to promote user",
+          error: rpcResult.error || "Failed to promote user",
         };
       }
     }
@@ -1172,14 +1365,15 @@ export const removeAdminPrivileges = async (
     }
 
     // RPC returns a JSONB object with success/error
-    if (data && typeof data === "object") {
-      if (data.success) {
+    const rpcResult = parseRpcResult(data);
+    if (rpcResult) {
+      if (rpcResult.success) {
         logger.info(`[Admin] Admin privileges removed from user ${userId}`);
         return { success: true };
       } else {
         return {
           success: false,
-          error: data.error || "Failed to remove admin privileges",
+          error: rpcResult.error || "Failed to remove admin privileges",
         };
       }
     }
@@ -1205,13 +1399,7 @@ export const updateAdminRole = async (
     requireOnline("update admin role");
 
     // All admins are super_admin with full permissions
-    const permissions = {
-      can_approve_owners: true,
-      can_approve_submissions: true,
-      can_edit_dining_spots: true,
-      can_delete_content: true,
-      can_manage_admins: true,
-    };
+    const permissions: AdminPermissions = DEFAULT_ADMIN_PERMISSIONS;
 
     // Use RPC function to bypass RLS
     const { data, error } = await supabase.rpc("update_admin_role", {
@@ -1226,14 +1414,15 @@ export const updateAdminRole = async (
     }
 
     // RPC returns a JSONB object with success/error
-    if (data && typeof data === "object") {
-      if (data.success) {
+    const rpcResult = parseRpcResult(data);
+    if (rpcResult) {
+      if (rpcResult.success) {
         logger.info(`[Admin] Updated user ${userId} role to ${newRole}`);
         return { success: true };
       } else {
         return {
           success: false,
-          error: data.error || "Failed to update admin role",
+          error: rpcResult.error || "Failed to update admin role",
         };
       }
     }
@@ -1313,7 +1502,7 @@ export const getPlatformSalesOverview = async (
     }
 
     const totalRevenue = data.reduce(
-      (sum, t) => sum + (parseFloat(t.total_amount) || 0),
+      (sum, t) => sum + (Number(t.total_amount) || 0),
       0,
     );
     const totalTransactions = data.length;
@@ -1388,7 +1577,7 @@ export const getTopPerformingSpots = async (
         revenue: 0,
         transactions: 0,
       };
-      existing.revenue += parseFloat(sale.total_amount) || 0;
+      existing.revenue += Number(sale.total_amount) || 0;
       existing.transactions += 1;
       spotStats.set(sale.dining_spot_id, existing);
     }
@@ -1464,7 +1653,7 @@ export const getPlatformGrowthData = async (
     for (const sale of data) {
       const date = new Date(sale.created_at).toISOString().split("T")[0];
       const existing = dailyData.get(date) || { revenue: 0, transactions: 0 };
-      existing.revenue += parseFloat(sale.total_amount) || 0;
+      existing.revenue += Number(sale.total_amount) || 0;
       existing.transactions += 1;
       dailyData.set(date, existing);
     }
@@ -1789,7 +1978,9 @@ async function readServiceItemsCache(
   campusServiceId: string,
 ): Promise<ServiceItem[]> {
   try {
-    const raw = await AsyncStorage.getItem(buildServiceItemsCacheKey(campusServiceId));
+    const raw = await AsyncStorage.getItem(
+      buildServiceItemsCacheKey(campusServiceId),
+    );
     if (!raw) return [];
     const parsed = JSON.parse(raw) as ServiceItem[];
     return Array.isArray(parsed) ? parsed : [];
@@ -1819,7 +2010,9 @@ async function patchServiceItemAcrossCaches(
 ): Promise<void> {
   try {
     const keys = await AsyncStorage.getAllKeys();
-    const cacheKeys = keys.filter((key) => key.startsWith(SERVICE_ITEMS_CACHE_PREFIX));
+    const cacheKeys = keys.filter((key) =>
+      key.startsWith(SERVICE_ITEMS_CACHE_PREFIX),
+    );
     if (cacheKeys.length === 0) return;
 
     const entries = await AsyncStorage.multiGet(cacheKeys);
@@ -1901,7 +2094,13 @@ export const getServiceItems = async (
 export const createServiceItem = async (
   item: Omit<ServiceItem, "id" | "created_at" | "updated_at">,
   options: { fromSync?: boolean } = {},
-): Promise<{ success: boolean; id?: string; queued?: boolean; message?: string; error?: string }> => {
+): Promise<{
+  success: boolean;
+  id?: string;
+  queued?: boolean;
+  message?: string;
+  error?: string;
+}> => {
   if (!options.fromSync && !isOnline()) {
     const tempId = `temp_service_item_${Date.now().toString(36)}`;
     const nowIso = new Date().toISOString();
@@ -1912,18 +2111,17 @@ export const createServiceItem = async (
       updated_at: nowIso,
     };
     const cached = await readServiceItemsCache(item.campus_service_id);
-    await writeServiceItemsCache(item.campus_service_id, [...cached, optimisticItem]);
+    await writeServiceItemsCache(item.campus_service_id, [
+      ...cached,
+      optimisticItem,
+    ]);
 
-    await syncQueue.enqueue(
-      "CREATE_SERVICE_ITEM",
-      item,
-      {
-        priority: 2,
-        maxRetries: 6,
-        dedupeKey: `service-item:create:${item.campus_service_id}:${item.name.trim().toLowerCase()}`,
-        conflictPolicy: "client-wins",
-      },
-    );
+    await syncQueue.enqueue("CREATE_SERVICE_ITEM", item, {
+      priority: 2,
+      maxRetries: 6,
+      dedupeKey: `service-item:create:${item.campus_service_id}:${item.name.trim().toLowerCase()}`,
+      conflictPolicy: "client-wins",
+    });
     return {
       success: true,
       id: tempId,
@@ -1940,17 +2138,16 @@ export const createServiceItem = async (
       .single();
 
     if (error) {
-      if (!options.fromSync && isLikelyNetworkErrorMessage(error.message || "")) {
-        await syncQueue.enqueue(
-          "CREATE_SERVICE_ITEM",
-          item,
-          {
-            priority: 2,
-            maxRetries: 6,
-            dedupeKey: `service-item:create:${item.campus_service_id}:${item.name.trim().toLowerCase()}`,
-            conflictPolicy: "client-wins",
-          },
-        );
+      if (
+        !options.fromSync &&
+        isLikelyNetworkErrorMessage(error.message || "")
+      ) {
+        await syncQueue.enqueue("CREATE_SERVICE_ITEM", item, {
+          priority: 2,
+          maxRetries: 6,
+          dedupeKey: `service-item:create:${item.campus_service_id}:${item.name.trim().toLowerCase()}`,
+          conflictPolicy: "client-wins",
+        });
         return {
           success: true,
           queued: true,
@@ -1988,7 +2185,12 @@ export const updateServiceItem = async (
     Omit<ServiceItem, "id" | "campus_service_id" | "created_at" | "updated_at">
   >,
   options: { fromSync?: boolean } = {},
-): Promise<{ success: boolean; queued?: boolean; message?: string; error?: string }> => {
+): Promise<{
+  success: boolean;
+  queued?: boolean;
+  message?: string;
+  error?: string;
+}> => {
   if (!options.fromSync && !isOnline()) {
     await patchServiceItemAcrossCaches(id, (item) => ({
       ...item,
@@ -2020,7 +2222,10 @@ export const updateServiceItem = async (
       .eq("id", id);
 
     if (error) {
-      if (!options.fromSync && isLikelyNetworkErrorMessage(error.message || "")) {
+      if (
+        !options.fromSync &&
+        isLikelyNetworkErrorMessage(error.message || "")
+      ) {
         await patchServiceItemAcrossCaches(id, (item) => ({
           ...item,
           ...updates,
@@ -2065,7 +2270,12 @@ export const updateServiceItem = async (
 export const deleteServiceItem = async (
   id: string,
   options: { fromSync?: boolean } = {},
-): Promise<{ success: boolean; queued?: boolean; message?: string; error?: string }> => {
+): Promise<{
+  success: boolean;
+  queued?: boolean;
+  message?: string;
+  error?: string;
+}> => {
   if (!options.fromSync && !isOnline()) {
     await patchServiceItemAcrossCaches(id, () => null);
     await syncQueue.enqueue(
@@ -2092,7 +2302,10 @@ export const deleteServiceItem = async (
       .eq("id", id);
 
     if (error) {
-      if (!options.fromSync && isLikelyNetworkErrorMessage(error.message || "")) {
+      if (
+        !options.fromSync &&
+        isLikelyNetworkErrorMessage(error.message || "")
+      ) {
         await patchServiceItemAcrossCaches(id, () => null);
         await syncQueue.enqueue(
           "DELETE_SERVICE_ITEM",

@@ -1,5 +1,6 @@
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { ScreenLayout } from "@/components/ui/ScreenLayout";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { DesignTokens } from "@/constants/designTokens";
@@ -36,7 +37,6 @@ import {
   Text,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 
 const initialSyncStatus: SyncStatusSnapshot = {
   isSyncing: false,
@@ -55,18 +55,27 @@ export default function OfflineQueueInspectorScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [syncStatus, setSyncStatus] = useState<SyncStatusSnapshot>(initialSyncStatus);
+  const [syncStatus, setSyncStatus] =
+    useState<SyncStatusSnapshot>(initialSyncStatus);
   const [queueItems, setQueueItems] = useState<SyncQueueItem[]>([]);
   const [ownerOutboxItems, setOwnerOutboxItems] = useState<
     PendingOwnerPickupUpdateSnapshot[]
   >([]);
-  const [entityStats, setEntityStats] = useState(() => getNormalizedEntityCacheStats());
+  const [entityStats, setEntityStats] = useState(() =>
+    getNormalizedEntityCacheStats(),
+  );
 
   const realtimeSubscriptions = useMemo(
     () => [
       { table: "pickup_orders", channelName: "pickup_orders_changes" },
-      { table: "sales_transactions", channelName: "sales_transactions_changes" },
-      { table: "user_notifications", channelName: "user_notifications_changes" },
+      {
+        table: "sales_transactions",
+        channelName: "sales_transactions_changes",
+      },
+      {
+        table: "user_notifications",
+        channelName: "user_notifications_changes",
+      },
     ],
     [],
   );
@@ -86,9 +95,7 @@ export default function OfflineQueueInspectorScreen() {
     if (!user?.id) return;
 
     try {
-      const [adminStatus] = await Promise.all([
-        checkIsAdmin(user.id),
-      ]);
+      const [adminStatus] = await Promise.all([checkIsAdmin(user.id)]);
 
       if (!adminStatus) {
         setIsAdmin(false);
@@ -167,11 +174,15 @@ export default function OfflineQueueInspectorScreen() {
 
   if (isLoading) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
+      <ScreenLayout
+        noPadding
+        style={{ backgroundColor: theme.colors.background }}
+      >
+        {AlertComponent}
         <View style={styles.loadingState}>
           <ActivityIndicator size="large" color={theme.colors.primary} />
         </View>
-      </SafeAreaView>
+      </ScreenLayout>
     );
   }
 
@@ -180,15 +191,17 @@ export default function OfflineQueueInspectorScreen() {
   }
 
   return (
-    <SafeAreaView
-      style={[styles.container, { backgroundColor: theme.colors.background }]}
-      edges={["top", "left", "right"]}
-    >
+    <ScreenLayout style={styles.container} edges={["top"]} noPadding>
       {AlertComponent}
       <PageHeader
         title="Offline Queue Inspector"
         subtitle="Outbox health, conflict policy, and retry controls"
         align="center"
+        containerStyle={{
+          borderBottomColor: theme.colors.border,
+          paddingHorizontal: 16,
+          paddingVertical: 14,
+        }}
       />
 
       <ScrollView
@@ -204,30 +217,64 @@ export default function OfflineQueueInspectorScreen() {
         }
       >
         <View style={styles.summaryRow}>
-          <View style={[styles.summaryCard, { backgroundColor: theme.colors.surface }]}>
-            <Text style={[styles.summaryLabel, { color: theme.colors.textSecondary }]}>
+          <View
+            style={[
+              styles.summaryCard,
+              { backgroundColor: theme.colors.surface },
+            ]}
+          >
+            <Text
+              style={[
+                styles.summaryLabel,
+                { color: theme.colors.textSecondary },
+              ]}
+            >
               Pending Ops
             </Text>
             <Text style={[styles.summaryValue, { color: theme.colors.text }]}>
               {syncStatus.pendingCount}
             </Text>
           </View>
-          <View style={[styles.summaryCard, { backgroundColor: theme.colors.surface }]}>
-            <Text style={[styles.summaryLabel, { color: theme.colors.textSecondary }]}>
+          <View
+            style={[
+              styles.summaryCard,
+              { backgroundColor: theme.colors.surface },
+            ]}
+          >
+            <Text
+              style={[
+                styles.summaryLabel,
+                { color: theme.colors.textSecondary },
+              ]}
+            >
               Conflicts
             </Text>
             <Text style={[styles.summaryValue, { color: theme.colors.text }]}>
               {syncStatus.conflictCount}
             </Text>
           </View>
-          <View style={[styles.summaryCard, { backgroundColor: theme.colors.surface }]}>
-            <Text style={[styles.summaryLabel, { color: theme.colors.textSecondary }]}>
+          <View
+            style={[
+              styles.summaryCard,
+              { backgroundColor: theme.colors.surface },
+            ]}
+          >
+            <Text
+              style={[
+                styles.summaryLabel,
+                { color: theme.colors.textSecondary },
+              ]}
+            >
               Sync
             </Text>
             <Text
               style={[
                 styles.summaryValue,
-                { color: syncStatus.isSyncing ? theme.colors.warning : theme.colors.success },
+                {
+                  color: syncStatus.isSyncing
+                    ? theme.colors.warning
+                    : theme.colors.success,
+                },
               ]}
             >
               {syncStatus.isSyncing ? "Running" : "Idle"}
@@ -237,105 +284,189 @@ export default function OfflineQueueInspectorScreen() {
 
         <View style={styles.actionsRow}>
           <SimplePressable
-            style={[styles.actionButton, { backgroundColor: theme.colors.primary }]}
+            style={[
+              styles.actionButton,
+              { backgroundColor: theme.colors.primary },
+            ]}
             onPress={handleSyncNow}
           >
             <Ionicons name="sync" size={16} color={theme.colors.textInverse} />
-            <ThemedText style={[styles.actionText, { color: theme.colors.textInverse }]}>
+            <ThemedText
+              style={[styles.actionText, { color: theme.colors.textInverse }]}
+            >
               Sync Now
             </ThemedText>
           </SimplePressable>
           <SimplePressable
-            style={[styles.actionButton, { backgroundColor: theme.colors.error }]}
+            style={[
+              styles.actionButton,
+              { backgroundColor: theme.colors.error },
+            ]}
             onPress={handleClearQueues}
           >
-            <Ionicons name="trash-outline" size={16} color={theme.colors.textInverse} />
-            <ThemedText style={[styles.actionText, { color: theme.colors.textInverse }]}>
+            <Ionicons
+              name="trash-outline"
+              size={16}
+              color={theme.colors.textInverse}
+            />
+            <ThemedText
+              style={[styles.actionText, { color: theme.colors.textInverse }]}
+            >
               Clear Queue
             </ThemedText>
           </SimplePressable>
         </View>
 
-        <View style={[styles.section, { backgroundColor: theme.colors.surface }]}>
+        <View
+          style={[styles.section, { backgroundColor: theme.colors.surface }]}
+        >
           <ThemedText variant="h3">Conflict Rules</ThemedText>
           <View style={styles.ruleRow}>
-            <Text style={[styles.ruleKey, { color: theme.colors.textSecondary }]}>Favorites</Text>
+            <Text
+              style={[styles.ruleKey, { color: theme.colors.textSecondary }]}
+            >
+              Favorites
+            </Text>
             <Text style={[styles.ruleValue, { color: theme.colors.text }]}>
               {FEATURE_CONFLICT_RULES.favorites}
             </Text>
           </View>
           <View style={styles.ruleRow}>
-            <Text style={[styles.ruleKey, { color: theme.colors.textSecondary }]}>Reviews</Text>
+            <Text
+              style={[styles.ruleKey, { color: theme.colors.textSecondary }]}
+            >
+              Reviews
+            </Text>
             <Text style={[styles.ruleValue, { color: theme.colors.text }]}>
               {FEATURE_CONFLICT_RULES.reviews}
             </Text>
           </View>
           <View style={styles.ruleRow}>
-            <Text style={[styles.ruleKey, { color: theme.colors.textSecondary }]}>Menu</Text>
+            <Text
+              style={[styles.ruleKey, { color: theme.colors.textSecondary }]}
+            >
+              Menu
+            </Text>
             <Text style={[styles.ruleValue, { color: theme.colors.text }]}>
               {FEATURE_CONFLICT_RULES.menu}
             </Text>
           </View>
           <View style={styles.ruleRow}>
-            <Text style={[styles.ruleKey, { color: theme.colors.textSecondary }]}>Sales</Text>
+            <Text
+              style={[styles.ruleKey, { color: theme.colors.textSecondary }]}
+            >
+              Sales
+            </Text>
             <Text style={[styles.ruleValue, { color: theme.colors.text }]}>
               {FEATURE_CONFLICT_RULES.sales}
             </Text>
           </View>
           <View style={styles.ruleRow}>
-            <Text style={[styles.ruleKey, { color: theme.colors.textSecondary }]}>Order Status</Text>
+            <Text
+              style={[styles.ruleKey, { color: theme.colors.textSecondary }]}
+            >
+              Order Status
+            </Text>
             <Text style={[styles.ruleValue, { color: theme.colors.text }]}>
               {FEATURE_CONFLICT_RULES.orderStatus}
             </Text>
           </View>
           <View style={styles.ruleRow}>
-            <Text style={[styles.ruleKey, { color: theme.colors.textSecondary }]}>Order Notes</Text>
+            <Text
+              style={[styles.ruleKey, { color: theme.colors.textSecondary }]}
+            >
+              Order Notes
+            </Text>
             <Text style={[styles.ruleValue, { color: theme.colors.text }]}>
               {FEATURE_CONFLICT_RULES.orderNotes}
             </Text>
           </View>
           <View style={styles.ruleRow}>
-            <Text style={[styles.ruleKey, { color: theme.colors.textSecondary }]}>Owner Outbox</Text>
+            <Text
+              style={[styles.ruleKey, { color: theme.colors.textSecondary }]}
+            >
+              Owner Outbox
+            </Text>
             <Text style={[styles.ruleValue, { color: theme.colors.text }]}>
               {OWNER_PICKUP_CONFLICT_POLICY}
             </Text>
           </View>
         </View>
 
-        <View style={[styles.section, { backgroundColor: theme.colors.surface }]}>
-          <ThemedText variant="h3">Mutation Queue ({queueItems.length})</ThemedText>
+        <View
+          style={[styles.section, { backgroundColor: theme.colors.surface }]}
+        >
+          <ThemedText variant="h3">
+            Mutation Queue ({queueItems.length})
+          </ThemedText>
           {queueItems.length === 0 ? (
-            <Text style={[styles.emptyText, { color: theme.colors.textSecondary }]}>
+            <Text
+              style={[styles.emptyText, { color: theme.colors.textSecondary }]}
+            >
               No queued generic mutations.
             </Text>
           ) : (
             queueItems.map((item) => (
-              <View key={item.id} style={[styles.itemRow, { borderBottomColor: theme.colors.border }]}>
-                <Text style={[styles.itemTitle, { color: theme.colors.text }]}>{item.operation}</Text>
-                <Text style={[styles.itemMeta, { color: theme.colors.textSecondary }]}>
+              <View
+                key={item.id}
+                style={[
+                  styles.itemRow,
+                  { borderBottomColor: theme.colors.border },
+                ]}
+              >
+                <Text style={[styles.itemTitle, { color: theme.colors.text }]}>
+                  {item.operation}
+                </Text>
+                <Text
+                  style={[
+                    styles.itemMeta,
+                    { color: theme.colors.textSecondary },
+                  ]}
+                >
                   {item.status} • tries {item.retryCount}/{item.maxRetries}
                 </Text>
                 {item.error ? (
-                  <Text style={[styles.itemError, { color: theme.colors.error }]}>{item.error}</Text>
+                  <Text
+                    style={[styles.itemError, { color: theme.colors.error }]}
+                  >
+                    {item.error}
+                  </Text>
                 ) : null}
               </View>
             ))
           )}
         </View>
 
-        <View style={[styles.section, { backgroundColor: theme.colors.surface }]}>
-          <ThemedText variant="h3">Owner Pickup Outbox ({ownerOutboxItems.length})</ThemedText>
+        <View
+          style={[styles.section, { backgroundColor: theme.colors.surface }]}
+        >
+          <ThemedText variant="h3">
+            Owner Pickup Outbox ({ownerOutboxItems.length})
+          </ThemedText>
           {ownerOutboxItems.length === 0 ? (
-            <Text style={[styles.emptyText, { color: theme.colors.textSecondary }]}>
+            <Text
+              style={[styles.emptyText, { color: theme.colors.textSecondary }]}
+            >
               No queued owner pickup updates.
             </Text>
           ) : (
             ownerOutboxItems.map((item) => (
-              <View key={item.id} style={[styles.itemRow, { borderBottomColor: theme.colors.border }]}>
+              <View
+                key={item.id}
+                style={[
+                  styles.itemRow,
+                  { borderBottomColor: theme.colors.border },
+                ]}
+              >
                 <Text style={[styles.itemTitle, { color: theme.colors.text }]}>
                   {item.orderId.slice(0, 8)} • {item.status ?? "note-only"}
                 </Text>
-                <Text style={[styles.itemMeta, { color: theme.colors.textSecondary }]}>
+                <Text
+                  style={[
+                    styles.itemMeta,
+                    { color: theme.colors.textSecondary },
+                  ]}
+                >
                   attempts {item.attempts} • next{" "}
                   {new Date(item.nextAttemptAt).toLocaleTimeString([], {
                     hour: "2-digit",
@@ -344,7 +475,9 @@ export default function OfflineQueueInspectorScreen() {
                   })}
                 </Text>
                 {item.lastError ? (
-                  <Text style={[styles.itemError, { color: theme.colors.error }]}>
+                  <Text
+                    style={[styles.itemError, { color: theme.colors.error }]}
+                  >
                     {item.lastError}
                   </Text>
                 ) : null}
@@ -353,16 +486,21 @@ export default function OfflineQueueInspectorScreen() {
           )}
         </View>
 
-        <View style={[styles.section, { backgroundColor: theme.colors.surface }]}>
+        <View
+          style={[styles.section, { backgroundColor: theme.colors.surface }]}
+        >
           <ThemedText variant="h3">Normalized Cache</ThemedText>
-          <Text style={[styles.cacheStats, { color: theme.colors.textSecondary }]}>
-            stores {entityStats.stores} • menus {entityStats.menus} • favorites buckets{" "}
-            {entityStats.favoritesBuckets} • my orders buckets {entityStats.myOrderBuckets} • owner
-            order buckets {entityStats.ownerOrderBuckets}
+          <Text
+            style={[styles.cacheStats, { color: theme.colors.textSecondary }]}
+          >
+            stores {entityStats.stores} • menus {entityStats.menus} • favorites
+            buckets {entityStats.favoritesBuckets} • my orders buckets{" "}
+            {entityStats.myOrderBuckets} • owner order buckets{" "}
+            {entityStats.ownerOrderBuckets}
           </Text>
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </ScreenLayout>
   );
 }
 
@@ -380,6 +518,7 @@ function createStyles(theme: ReturnType<typeof useTheme>["theme"]) {
       flex: 1,
     },
     scrollContent: {
+      paddingTop: DesignTokens.spacing.base,
       paddingHorizontal: DesignTokens.spacing.base,
       paddingBottom: DesignTokens.spacing["3xl"],
       gap: DesignTokens.spacing.md,

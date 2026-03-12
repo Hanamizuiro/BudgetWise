@@ -1,4 +1,5 @@
 import { getItem, setItem } from "@/services/mmkvStorage";
+import { Json } from "@/types/database";
 import { isOnline } from "./networkDetector";
 import { supabase } from "./supabase";
 import { logger } from "@/utils/logger";
@@ -51,7 +52,10 @@ const checkQualitySignalTable = async (): Promise<boolean> => {
   if (qualitySignalTableExists !== null) return qualitySignalTableExists;
 
   try {
-    const { error } = await supabase.from("app_quality_signals").select("id").limit(1);
+    const { error } = await supabase
+      .from("app_quality_signals")
+      .select("id")
+      .limit(1);
     qualitySignalTableExists =
       !error || (error.code !== "PGRST205" && error.code !== "42P01");
     return qualitySignalTableExists;
@@ -92,7 +96,7 @@ export const trackQualitySignal = async (
     user_id: input.userId ?? null,
     event_type: input.type,
     metric_value: input.metricValue ?? null,
-    metadata: input.metadata ?? {},
+    metadata: (input.metadata ?? {}) as Json,
     occurred_at: occurredAt,
   });
 

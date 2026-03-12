@@ -11,6 +11,7 @@
  */
 
 import { logger } from "@/utils/logger";
+import { TablesInsert } from "@/types/database";
 import { isOnline } from "./networkDetector";
 import { supabase } from "./supabase";
 
@@ -133,7 +134,7 @@ export const trackSpotView = async (
 
     if (rpcResult.error) {
       // Fallback to upsert if RPC doesn't exist
-      const newRecord: Record<string, unknown> = {
+      const newRecord: TablesInsert<"spot_analytics"> = {
         spot_id: spotId,
         date: today,
         view_count: 1,
@@ -372,7 +373,9 @@ export const getDailyAnalytics = async (
     // Pull all relevant columns; fallback if older schemas miss some columns.
     const { data, error } = await supabase
       .from("spot_analytics")
-      .select("date, view_count, favorites_added, favorites_removed, reviews_added")
+      .select(
+        "date, view_count, favorites_added, favorites_removed, reviews_added",
+      )
       .eq("spot_id", spotId)
       .gte("date", startDateStr)
       .order("date", { ascending: true });
@@ -469,19 +472,23 @@ export const getTrafficSources = async (
 
     let rows: AnalyticsRow[] = [];
     if (error) {
-      rows = await fetchAnalyticsRowsWithFallback(spotId, startDateStr, endDateStr);
+      rows = await fetchAnalyticsRowsWithFallback(
+        spotId,
+        startDateStr,
+        endDateStr,
+      );
     } else {
       rows = (data as AnalyticsRow[] | null) || [];
     }
 
-    const totalViews = rows.reduce(
-      (acc, d) => acc + (d.view_count || 0),
-      0,
-    );
+    const totalViews = rows.reduce((acc, d) => acc + (d.view_count || 0), 0);
 
     if (totalViews === 0) return [];
 
-    const mapClicks = rows.reduce((acc, row) => acc + (row.clicks_from_map || 0), 0);
+    const mapClicks = rows.reduce(
+      (acc, row) => acc + (row.clicks_from_map || 0),
+      0,
+    );
     const searchClicks = rows.reduce(
       (acc, row) => acc + (row.clicks_from_search || 0),
       0,

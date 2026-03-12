@@ -1,5 +1,9 @@
 import { SimplePressable } from "@/components/ui/ThemedPressable";
-import { ThemedCard, ThemedText } from "@/components/ui/ThemedComponents";
+import {
+  ThemedCard,
+  ThemedSwitch,
+  ThemedText,
+} from "@/components/ui/ThemedComponents";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
@@ -14,12 +18,22 @@ interface SecuritySectionProps {
     | "pending"
     | "not_linked";
   onSchoolEmailPress: () => void;
+  biometricAvailable: boolean;
+  biometricEnabled: boolean;
+  biometricBusy?: boolean;
+  biometricName: string;
+  onBiometricToggle: (value: boolean) => void;
 }
 
 export default function SecuritySection({
   onChangePassword,
   schoolVerificationStatus,
   onSchoolEmailPress,
+  biometricAvailable,
+  biometricEnabled,
+  biometricBusy = false,
+  biometricName,
+  onBiometricToggle,
 }: SecuritySectionProps) {
   const { theme } = useTheme();
   const colors = theme.colors;
@@ -48,7 +62,10 @@ export default function SecuritySection({
   const status = statusConfig[schoolVerificationStatus];
 
   return (
-    <Animated.View entering={FadeInDown.delay(200).springify()} style={styles.section}>
+    <Animated.View
+      entering={FadeInDown.delay(200).springify()}
+      style={styles.section}
+    >
       <ThemedText
         variant="small"
         weight="semiBold"
@@ -98,11 +115,7 @@ export default function SecuritySection({
                 { backgroundColor: colors.infoBackground },
               ]}
             >
-              <Ionicons
-                name="school-outline"
-                size={20}
-                color={colors.info}
-              />
+              <Ionicons name="school-outline" size={20} color={colors.info} />
             </View>
             <View style={styles.settingContent}>
               <ThemedText variant="body" weight="medium">
@@ -130,6 +143,44 @@ export default function SecuritySection({
             />
           </View>
         </SimplePressable>
+
+        <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+        <View style={styles.settingRow}>
+          <View style={styles.settingLeft}>
+            <View
+              style={[
+                styles.iconCircle,
+                { backgroundColor: colors.successBackground },
+              ]}
+            >
+              <Ionicons
+                name={
+                  biometricName.includes("Face")
+                    ? "scan-outline"
+                    : "finger-print-outline"
+                }
+                size={20}
+                color={colors.success}
+              />
+            </View>
+            <View style={styles.settingContent}>
+              <ThemedText variant="body" weight="medium">
+                Biometric Login
+              </ThemedText>
+              <ThemedText variant="small" color="secondary">
+                {biometricAvailable
+                  ? `Use ${biometricName} to unlock saved sign-in`
+                  : "Biometrics are not available on this device yet"}
+              </ThemedText>
+            </View>
+          </View>
+          <ThemedSwitch
+            value={biometricEnabled}
+            onValueChange={onBiometricToggle}
+            disabled={biometricBusy || !biometricAvailable}
+          />
+        </View>
       </ThemedCard>
     </Animated.View>
   );

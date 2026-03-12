@@ -35,6 +35,15 @@ jest.mock("@/services/offlineCache", () => ({
   },
 }));
 
+jest.mock("@/services/analyticsService", () => ({
+  trackFavoriteAdded: jest.fn(),
+  trackFavoriteRemoved: jest.fn(),
+}));
+
+jest.mock("@/services/personalizationEventsService", () => ({
+  trackPersonalizationEvent: jest.fn().mockResolvedValue(undefined),
+}));
+
 jest.mock("@/utils/logger", () => ({
   logger: {
     log: jest.fn(),
@@ -169,7 +178,7 @@ describe("Favorites Service", () => {
       expect(syncQueue.enqueue).toHaveBeenCalledWith(
         "ADD_FAVORITE",
         { userId: mockUserId, spotId: mockRestaurantId, spotType: "dining" },
-        { priority: 2 },
+        expect.objectContaining({ priority: 2 }),
       );
       expect(result.data).toBeDefined();
       expect(result.data?.id).toContain("temp_");
@@ -236,7 +245,7 @@ describe("Favorites Service", () => {
       expect(syncQueue.enqueue).toHaveBeenCalledWith(
         "REMOVE_FAVORITE",
         { userId: mockUserId, spotId: mockRestaurantId, spotType: "dining" },
-        { priority: 2 },
+        expect.objectContaining({ priority: 2 }),
       );
       expect(result.error).toBeNull();
     });
@@ -265,17 +274,14 @@ describe("Favorites Service", () => {
 
   describe("getFavorites", () => {
     it("should fetch favorites successfully when online", async () => {
-      // Single query with count: "exact" option
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnValue({
           eq: jest.fn().mockReturnValue({
-            not: jest.fn().mockReturnValue({
-              order: jest.fn().mockReturnValue({
-                range: jest.fn().mockReturnValue({
-                  data: [mockFavorite],
-                  error: null,
-                  count: 1,
-                }),
+            order: jest.fn().mockReturnValue({
+              range: jest.fn().mockReturnValue({
+                data: [mockFavorite],
+                error: null,
+                count: 1,
               }),
             }),
           }),
@@ -290,7 +296,6 @@ describe("Favorites Service", () => {
     });
 
     it("should support pagination", async () => {
-      // Single query with count: "exact" and range for pagination
       const mockRange = jest.fn().mockReturnValue({
         data: [mockFavorite],
         error: null,
@@ -300,10 +305,8 @@ describe("Favorites Service", () => {
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnValue({
           eq: jest.fn().mockReturnValue({
-            not: jest.fn().mockReturnValue({
-              order: jest.fn().mockReturnValue({
-                range: mockRange,
-              }),
+            order: jest.fn().mockReturnValue({
+              range: mockRange,
             }),
           }),
         }),
@@ -327,17 +330,14 @@ describe("Favorites Service", () => {
     });
 
     it("should cache results for offline use", async () => {
-      // Single query with count: "exact"
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnValue({
           eq: jest.fn().mockReturnValue({
-            not: jest.fn().mockReturnValue({
-              order: jest.fn().mockReturnValue({
-                range: jest.fn().mockReturnValue({
-                  data: [mockFavorite],
-                  error: null,
-                  count: 1,
-                }),
+            order: jest.fn().mockReturnValue({
+              range: jest.fn().mockReturnValue({
+                data: [mockFavorite],
+                error: null,
+                count: 1,
               }),
             }),
           }),
@@ -350,17 +350,14 @@ describe("Favorites Service", () => {
     });
 
     it("should handle empty favorites", async () => {
-      // Single query with count: "exact"
       mockFrom.mockReturnValueOnce({
         select: jest.fn().mockReturnValue({
           eq: jest.fn().mockReturnValue({
-            not: jest.fn().mockReturnValue({
-              order: jest.fn().mockReturnValue({
-                range: jest.fn().mockReturnValue({
-                  data: [],
-                  error: null,
-                  count: 0,
-                }),
+            order: jest.fn().mockReturnValue({
+              range: jest.fn().mockReturnValue({
+                data: [],
+                error: null,
+                count: 0,
               }),
             }),
           }),

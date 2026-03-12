@@ -1,5 +1,6 @@
 import EmptyStateView from "@/components/common/EmptyState";
 import { AdminListSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
+import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { AnimatedCard } from "@/components/ui/motion";
 import { DesignTokens } from "@/constants/designTokens";
 import { ScreenLayout } from "@/components/ui/ScreenLayout";
@@ -20,14 +21,12 @@ import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
   ScrollView,
   StyleSheet,
   Switch,
-  Text,
   TextInput,
   useWindowDimensions,
   View,
@@ -67,6 +66,7 @@ export default function ServiceItemsScreen() {
   const { width } = useWindowDimensions();
   const isCompact = width <= DesignTokens.density.compactWidth;
   const insets = useSafeAreaInsets();
+  const { showAlert, AlertComponent } = useCustomAlert();
   const params = useLocalSearchParams<{ spotId: string; spotName: string }>();
   const spotId = params.spotId;
   const spotName = decodeURIComponent(params.spotName || "Service");
@@ -97,11 +97,15 @@ export default function ServiceItemsScreen() {
       setItems(data);
     } catch (error) {
       logger.error("[ServiceItems] Error fetching items:", error);
-      Alert.alert("Error", "Failed to load items");
+      showAlert({
+        title: "Error",
+        message: "Failed to load items",
+        buttons: [{ text: "OK" }],
+      });
     } finally {
       setIsLoading(false);
     }
-  }, [spotId]);
+  }, [showAlert, spotId]);
 
   useEffect(() => {
     fetchItems();
@@ -166,7 +170,11 @@ export default function ServiceItemsScreen() {
 
   const handleSaveSection = async () => {
     if (!sectionForm.name.trim()) {
-      Alert.alert("Error", "Section name is required");
+      showAlert({
+        title: "Error",
+        message: "Section name is required",
+        buttons: [{ text: "OK" }],
+      });
       return;
     }
 
@@ -182,10 +190,11 @@ export default function ServiceItemsScreen() {
             category: sectionForm.name.trim(),
           });
           if (result.queued) {
-            Alert.alert(
-              "Saved Offline",
-              result.message || "Changes will sync once online.",
-            );
+            showAlert({
+              title: "Saved Offline",
+              message: result.message || "Changes will sync once online.",
+              buttons: [{ text: "OK" }],
+            });
             break;
           }
         }
@@ -193,7 +202,11 @@ export default function ServiceItemsScreen() {
         fetchItems();
       } catch (error) {
         logger.error("[ServiceItems] Error renaming section:", error);
-        Alert.alert("Error", "Failed to rename section");
+        showAlert({
+          title: "Error",
+          message: "Failed to rename section",
+          buttons: [{ text: "OK" }],
+        });
       } finally {
         setIsSaving(false);
       }
@@ -210,10 +223,10 @@ export default function ServiceItemsScreen() {
 
   const handleDeleteSection = (sectionName: string) => {
     const itemsInSection = items.filter((i) => i.category === sectionName);
-    Alert.alert(
-      "Delete Section",
-      `Are you sure you want to delete "${sectionName}" and all ${itemsInSection.length} item(s) in it?`,
-      [
+    showAlert({
+      title: "Delete Section",
+      message: `Are you sure you want to delete "${sectionName}" and all ${itemsInSection.length} item(s) in it?`,
+      buttons: [
         { text: "Cancel", style: "cancel" },
         {
           text: "Delete",
@@ -223,22 +236,27 @@ export default function ServiceItemsScreen() {
               for (const item of itemsInSection) {
                 const result = await deleteServiceItem(item.id);
                 if (result.queued) {
-                  Alert.alert(
-                    "Saved Offline",
-                    result.message || "Changes will sync once online.",
-                  );
+                  showAlert({
+                    title: "Saved Offline",
+                    message: result.message || "Changes will sync once online.",
+                    buttons: [{ text: "OK" }],
+                  });
                   break;
                 }
               }
               fetchItems();
             } catch (error) {
               logger.error("[ServiceItems] Error deleting section:", error);
-              Alert.alert("Error", "Failed to delete section");
+              showAlert({
+                title: "Error",
+                message: "Failed to delete section",
+                buttons: [{ text: "OK" }],
+              });
             }
           },
         },
       ],
-    );
+    });
   };
 
   // Item handlers
@@ -270,7 +288,11 @@ export default function ServiceItemsScreen() {
 
   const handleSaveItem = async () => {
     if (!itemForm.name.trim()) {
-      Alert.alert("Error", "Item name is required");
+      showAlert({
+        title: "Error",
+        message: "Item name is required",
+        buttons: [{ text: "OK" }],
+      });
       return;
     }
 
@@ -289,18 +311,20 @@ export default function ServiceItemsScreen() {
       if (editingItem) {
         const result = await updateServiceItem(editingItem.id, itemData);
         if (result.queued) {
-          Alert.alert(
-            "Saved Offline",
-            result.message || "Changes will sync once online.",
-          );
+          showAlert({
+            title: "Saved Offline",
+            message: result.message || "Changes will sync once online.",
+            buttons: [{ text: "OK" }],
+          });
         }
       } else {
         const result = await createServiceItem(itemData);
         if (result.queued) {
-          Alert.alert(
-            "Saved Offline",
-            result.message || "Changes will sync once online.",
-          );
+          showAlert({
+            title: "Saved Offline",
+            message: result.message || "Changes will sync once online.",
+            buttons: [{ text: "OK" }],
+          });
         }
       }
 
@@ -308,17 +332,21 @@ export default function ServiceItemsScreen() {
       fetchItems();
     } catch (error) {
       logger.error("[ServiceItems] Error saving item:", error);
-      Alert.alert("Error", "Failed to save item");
+      showAlert({
+        title: "Error",
+        message: "Failed to save item",
+        buttons: [{ text: "OK" }],
+      });
     } finally {
       setIsSaving(false);
     }
   };
 
   const handleDeleteItem = (item: ServiceItem) => {
-    Alert.alert(
-      "Delete Item",
-      `Are you sure you want to delete "${item.name}"?`,
-      [
+    showAlert({
+      title: "Delete Item",
+      message: `Are you sure you want to delete "${item.name}"?`,
+      buttons: [
         { text: "Cancel", style: "cancel" },
         {
           text: "Delete",
@@ -327,20 +355,25 @@ export default function ServiceItemsScreen() {
             try {
               const result = await deleteServiceItem(item.id);
               if (result.queued) {
-                Alert.alert(
-                  "Saved Offline",
-                  result.message || "Changes will sync once online.",
-                );
+                showAlert({
+                  title: "Saved Offline",
+                  message: result.message || "Changes will sync once online.",
+                  buttons: [{ text: "OK" }],
+                });
               }
               fetchItems();
             } catch (error) {
               logger.error("[ServiceItems] Error deleting item:", error);
-              Alert.alert("Error", "Failed to delete item");
+              showAlert({
+                title: "Error",
+                message: "Failed to delete item",
+                buttons: [{ text: "OK" }],
+              });
             }
           },
         },
       ],
-    );
+    });
   };
 
   const toggleAvailability = async (item: ServiceItem) => {
@@ -349,10 +382,11 @@ export default function ServiceItemsScreen() {
         is_available: !item.is_available,
       });
       if (result.queued) {
-        Alert.alert(
-          "Saved Offline",
-          result.message || "Changes will sync once online.",
-        );
+        showAlert({
+          title: "Saved Offline",
+          message: result.message || "Changes will sync once online.",
+          buttons: [{ text: "OK" }],
+        });
       }
       setItems((prev) =>
         prev.map((i) =>
@@ -361,12 +395,17 @@ export default function ServiceItemsScreen() {
       );
     } catch (error) {
       logger.error("[ServiceItems] Error toggling availability:", error);
-      Alert.alert("Error", "Failed to update availability");
+      showAlert({
+        title: "Error",
+        message: "Failed to update availability",
+        buttons: [{ text: "OK" }],
+      });
     }
   };
 
   return (
     <ScreenLayout style={styles.container} edges={["top"]} noPadding>
+      {AlertComponent}
       <Stack.Screen
         options={{
           title: "Manage Items",
@@ -387,21 +426,22 @@ export default function ServiceItemsScreen() {
             onPress={openAddSectionModal}
           >
             <Ionicons name="add" size={18} color={theme.colors.textInverse} />
-            <Text
+            <ThemedText
+              variant="caption"
+              weight="semiBold"
               style={[
                 styles.addSectionText,
                 { color: theme.colors.textInverse },
               ]}
             >
               Section
-            </Text>
+            </ThemedText>
           </SimplePressable>
         }
         containerStyle={{
           borderBottomColor: theme.colors.border,
           paddingHorizontal: 16,
-          paddingTop: insets.top + 14,
-          paddingBottom: 14,
+          paddingVertical: 14,
         }}
       />
 
@@ -819,11 +859,13 @@ export default function ServiceItemsScreen() {
                   size={18}
                   color={theme.colors.error}
                 />
-                <Text
+                <ThemedText
+                  variant="body"
+                  weight="medium"
                   style={[styles.deleteItemText, { color: theme.colors.error }]}
                 >
                   Delete Item
-                </Text>
+                </ThemedText>
               </SimplePressable>
             ) : null}
 
@@ -837,148 +879,147 @@ export default function ServiceItemsScreen() {
 
 const createStyles = (isCompact: boolean) =>
   StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  header: {
-    paddingHorizontal: 16,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-  },
-  headerTop: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  headerActionSpacer: {
-    width: 92,
-  },
-  headerTitleWrap: {
-    flex: 1,
-    alignItems: "center",
-  },
-  addSectionButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: DesignTokens.spacing.md,
-    paddingVertical: DesignTokens.spacing.sm,
-    borderRadius: DesignTokens.radius.sm,
-    gap: DesignTokens.spacing.xs,
-  },
-  addSectionText: {
-    fontSize: DesignTokens.typography.fontSize.sm,
-    fontWeight: "600",
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    padding: DesignTokens.spacing.base,
-  },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingTop: 100,
-    paddingHorizontal: 32,
-  },
-  sectionCard: {
-    borderRadius: DesignTokens.radius.md,
-    marginBottom: DesignTokens.spacing.base,
-    overflow: "hidden",
-    minHeight: isCompact
-      ? DesignTokens.density.compactCardMinHeight
-      : DesignTokens.density.comfyCardMinHeight,
-  },
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: DesignTokens.spacing.base,
-  },
-  sectionActions: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  iconButton: {
-    padding: 8,
-  },
-  emptyItems: {
-    padding: DesignTokens.spacing.base,
-    alignItems: "center",
-    borderTopWidth: 1,
-  },
-  itemCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: DesignTokens.spacing.md,
-    paddingLeft: DesignTokens.spacing.base,
-    borderTopWidth: 1,
-  },
-  itemInfo: {
-    flex: 1,
-  },
-  itemRight: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  modalContainer: {
-    flex: 1,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-  },
-  modalContent: {
-    flex: 1,
-    padding: DesignTokens.spacing.base,
-  },
-  sectionIndicator: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: DesignTokens.spacing.md,
-    paddingVertical: DesignTokens.spacing.sm,
-    borderRadius: DesignTokens.radius.sm,
-    marginBottom: DesignTokens.spacing.base,
-  },
-  inputGroup: {
-    marginBottom: DesignTokens.spacing.lg,
-  },
-  input: {
-    borderWidth: 1,
-    borderRadius: DesignTokens.radius.sm,
-    padding: DesignTokens.spacing.md,
-    fontSize: DesignTokens.typography.fontSize.base,
-    marginTop: DesignTokens.spacing.sm,
-  },
-  textArea: {
-    height: 80,
-    textAlignVertical: "top",
-  },
-  switchRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  deleteItemButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: DesignTokens.spacing.md,
-    marginTop: DesignTokens.spacing.base,
-    gap: DesignTokens.spacing.sm,
-  },
-  deleteItemText: {
-    fontSize: DesignTokens.typography.fontSize.base,
-    fontWeight: "500",
-  },
-});
-
+    container: {
+      flex: 1,
+    },
+    header: {
+      paddingHorizontal: 16,
+      paddingBottom: 16,
+      borderBottomWidth: 1,
+    },
+    headerTop: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    headerActionSpacer: {
+      width: 92,
+    },
+    headerTitleWrap: {
+      flex: 1,
+      alignItems: "center",
+    },
+    addSectionButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: DesignTokens.spacing.md,
+      paddingVertical: DesignTokens.spacing.sm,
+      borderRadius: DesignTokens.radius.sm,
+      gap: DesignTokens.spacing.xs,
+    },
+    addSectionText: {
+      fontSize: DesignTokens.typography.fontSize.sm,
+      fontWeight: "600",
+    },
+    loadingContainer: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    scrollView: {
+      flex: 1,
+    },
+    scrollContent: {
+      padding: DesignTokens.spacing.base,
+    },
+    emptyContainer: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+      paddingTop: 100,
+      paddingHorizontal: 32,
+    },
+    sectionCard: {
+      borderRadius: DesignTokens.radius.md,
+      marginBottom: DesignTokens.spacing.base,
+      overflow: "hidden",
+      minHeight: isCompact
+        ? DesignTokens.density.compactCardMinHeight
+        : DesignTokens.density.comfyCardMinHeight,
+    },
+    sectionHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      padding: DesignTokens.spacing.base,
+    },
+    sectionActions: {
+      flexDirection: "row",
+      alignItems: "center",
+    },
+    iconButton: {
+      padding: 8,
+    },
+    emptyItems: {
+      padding: DesignTokens.spacing.base,
+      alignItems: "center",
+      borderTopWidth: 1,
+    },
+    itemCard: {
+      flexDirection: "row",
+      alignItems: "center",
+      padding: DesignTokens.spacing.md,
+      paddingLeft: DesignTokens.spacing.base,
+      borderTopWidth: 1,
+    },
+    itemInfo: {
+      flex: 1,
+    },
+    itemRight: {
+      flexDirection: "row",
+      alignItems: "center",
+    },
+    modalContainer: {
+      flex: 1,
+    },
+    modalHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 16,
+      paddingBottom: 16,
+      borderBottomWidth: 1,
+    },
+    modalContent: {
+      flex: 1,
+      padding: DesignTokens.spacing.base,
+    },
+    sectionIndicator: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: DesignTokens.spacing.md,
+      paddingVertical: DesignTokens.spacing.sm,
+      borderRadius: DesignTokens.radius.sm,
+      marginBottom: DesignTokens.spacing.base,
+    },
+    inputGroup: {
+      marginBottom: DesignTokens.spacing.lg,
+    },
+    input: {
+      borderWidth: 1,
+      borderRadius: DesignTokens.radius.sm,
+      padding: DesignTokens.spacing.md,
+      fontSize: DesignTokens.typography.fontSize.base,
+      marginTop: DesignTokens.spacing.sm,
+    },
+    textArea: {
+      height: 80,
+      textAlignVertical: "top",
+    },
+    switchRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+    },
+    deleteItemButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      paddingVertical: DesignTokens.spacing.md,
+      marginTop: DesignTokens.spacing.base,
+      gap: DesignTokens.spacing.sm,
+    },
+    deleteItemText: {
+      fontSize: DesignTokens.typography.fontSize.base,
+      fontWeight: "500",
+    },
+  });

@@ -276,7 +276,10 @@ describe("Report Service", () => {
 
       const result = await getPendingReports();
 
-      expect(result.data).toEqual(mockReports);
+      expect(result.data).toEqual([
+        expect.objectContaining(mockReports[0]),
+        expect.objectContaining(mockReports[1]),
+      ]);
       expect(result.total).toBe(2);
       expect(result.error).toBeUndefined();
     });

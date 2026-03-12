@@ -1,9 +1,14 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Json, TablesInsert } from "@/types/database";
 import { isOnline } from "./networkDetector";
 import { supabase } from "./supabase";
 import { logger } from "@/utils/logger";
 
-export type PersonalizationEventType = "impression" | "click" | "save" | "order";
+export type PersonalizationEventType =
+  | "impression"
+  | "click"
+  | "save"
+  | "order";
 export type PersonalizationEntityType = "menu_item" | "dining_spot";
 
 type PersonalizationEventRecord = {
@@ -93,7 +98,9 @@ function buildDefaultEventKey(input: {
   ].join(":");
 }
 
-async function readEvents(userId: string): Promise<PersonalizationEventRecord[]> {
+async function readEvents(
+  userId: string,
+): Promise<PersonalizationEventRecord[]> {
   try {
     const raw = await AsyncStorage.getItem(getEventsStorageKey(userId));
     if (!raw) return [];
@@ -119,14 +126,19 @@ async function writeEvents(
   }
 }
 
-function applyExponentialDecay(baseWeight: number, occurredAtIso: string): number {
+function applyExponentialDecay(
+  baseWeight: number,
+  occurredAtIso: string,
+): number {
   const ageMs = Math.max(0, Date.now() - Date.parse(occurredAtIso));
   const ageDays = ageMs / (24 * 60 * 60 * 1000);
   const decayFactor = Math.exp((-Math.log(2) * ageDays) / HALF_LIFE_DAYS);
   return baseWeight * decayFactor;
 }
 
-function buildSnapshot(events: PersonalizationEventRecord[]): PersonalizationSnapshot {
+function buildSnapshot(
+  events: PersonalizationEventRecord[],
+): PersonalizationSnapshot {
   const menuItemScores: Record<string, number> = {};
   const spotScores: Record<string, number> = {};
   const categoryScores: Record<string, number> = {};
@@ -141,11 +153,13 @@ function buildSnapshot(events: PersonalizationEventRecord[]): PersonalizationSna
       menuItemScores[event.entityId] =
         (menuItemScores[event.entityId] || 0) + decayedWeight;
     } else if (event.entityType === "dining_spot") {
-      spotScores[event.entityId] = (spotScores[event.entityId] || 0) + decayedWeight;
+      spotScores[event.entityId] =
+        (spotScores[event.entityId] || 0) + decayedWeight;
     }
 
     if (event.spotId) {
-      spotScores[event.spotId] = (spotScores[event.spotId] || 0) + decayedWeight * 0.8;
+      spotScores[event.spotId] =
+        (spotScores[event.spotId] || 0) + decayedWeight * 0.8;
     }
 
     if (event.category) {
@@ -201,26 +215,34 @@ async function upsertEventsToRemote(
 ): Promise<boolean> {
   if (!events.length || !isOnline()) return false;
 
-  const payload = events.map((event) => ({
-    user_id: userId,
-    event_key: event.eventKey,
-    event_type: event.eventType,
-    entity_type: event.entityType,
-    entity_id: event.entityId,
-    spot_id: event.spotId || null,
-    category: event.category || null,
-    metadata: event.metadata || {},
-    occurred_at: event.occurredAt,
-  }));
+  const payload: TablesInsert<"recommendation_events">[] = events.map(
+    (event) => ({
+      user_id: userId,
+      event_key: event.eventKey,
+      event_type: event.eventType,
+      entity_type: event.entityType,
+      entity_id: event.entityId,
+      spot_id: event.spotId || null,
+      category: event.category || null,
+      metadata: (event.metadata || {}) as Json,
+      occurred_at: event.occurredAt,
+    }),
+  );
 
   const { error } = await supabase
     .from("recommendation_events")
-    .upsert(payload, { onConflict: "user_id,event_key", ignoreDuplicates: true });
+    .upsert(payload, {
+      onConflict: "user_id,event_key",
+      ignoreDuplicates: true,
+    });
 
   if (!error) return true;
 
   // Missing table is expected before migration rollout.
-  if (error.code === "42P01" || error.message?.includes("recommendation_events")) {
+  if (
+    error.code === "42P01" ||
+    error.message?.includes("recommendation_events")
+  ) {
     return false;
   }
 

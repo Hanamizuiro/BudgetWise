@@ -1,22 +1,18 @@
 import { AdminDashboardSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
 import PlatformAnalytics from "@/components/features/admin/PlatformAnalytics";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { ScreenLayout } from "@/components/ui/ScreenLayout";
 import { useAuth } from "@/contexts/AuthContext";
 import { checkIsAdmin } from "@/services/adminService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
-import {
-  StyleSheet,
-  View,
-} from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StyleSheet } from "react-native";
 
 export default function PlatformAnalyticsScreen() {
   const { theme } = useTheme();
   const { user } = useAuth();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const [isAdmin, setIsAdmin] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -49,9 +45,12 @@ export default function PlatformAnalyticsScreen() {
 
   if (isLoading) {
     return (
-      <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+      <ScreenLayout
+        noPadding
+        style={{ backgroundColor: theme.colors.background }}
+      >
         <AdminDashboardSkeleton />
-      </View>
+      </ScreenLayout>
     );
   }
 
@@ -60,24 +59,21 @@ export default function PlatformAnalyticsScreen() {
   }
 
   return (
-    <View
-      style={[styles.container, { backgroundColor: theme.colors.background }]}
-    >
+    <ScreenLayout style={styles.container} edges={["top"]} noPadding>
       <PageHeader
         title="Platform Analytics"
         subtitle="All Stores Sales Overview"
         align="center"
         containerStyle={{
-          backgroundColor: theme.colors.background,
-          paddingTop: insets.top + 8,
-          paddingBottom: 12,
+          borderBottomColor: theme.colors.border,
           paddingHorizontal: 16,
+          paddingVertical: 14,
         }}
       />
 
       {/* Analytics Content */}
       <PlatformAnalytics />
-    </View>
+    </ScreenLayout>
   );
 }
 
@@ -86,4 +82,3 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 });
-

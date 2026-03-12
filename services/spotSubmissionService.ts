@@ -105,6 +105,32 @@ export type RestaurantOwner = {
   updated_at: string;
 };
 
+const normalizeRestaurantOwner = (owner: {
+  id: string;
+  user_id: string;
+  business_name: string;
+  owner_name: string;
+  phone: string;
+  email: string;
+  verification_status: "pending" | "approved" | "rejected";
+  rejection_reason: string | null;
+  created_at: string;
+  updated_at: string;
+}): RestaurantOwner => ({
+  ...owner,
+  business_permit_url: null,
+  valid_id_url: null,
+  verified_at: null,
+  verified_by: null,
+});
+
+const normalizeSpotSubmission = (
+  submission: SpotSubmission,
+): SpotSubmission => ({
+  ...submission,
+  restaurant_id: submission.dining_spot_id,
+});
+
 /**
  * Register as a restaurant owner
  */
@@ -196,7 +222,7 @@ export const getOwnerStatus = async (
       return null;
     }
 
-    return data;
+    return data ? normalizeRestaurantOwner(data) : null;
   } catch (error) {
     logger.error("[SpotSubmission] Error in getOwnerStatus:", error);
     return null;
@@ -362,7 +388,6 @@ export const getUserSubmissions = async (
       .from("restaurant_submissions")
       .select("*")
       .eq("owner_id", ownerId)
-      .neq("submission_status", "deleted")
       .order("created_at", { ascending: false });
 
     if (error) {
@@ -380,7 +405,7 @@ export const getUserSubmissions = async (
     for (const submission of data) {
       // If submission is approved, check if the associated dining spot still exists
       if (submission.submission_status === "approved") {
-        const spotId = submission.dining_spot_id || submission.restaurant_id;
+        const spotId = submission.dining_spot_id;
 
         // If no dining_spot_id at all, this is an orphaned approved submission
         if (!spotId) {
@@ -410,7 +435,9 @@ export const getUserSubmissions = async (
         }
       }
 
-      validSubmissions.push(submission);
+      validSubmissions.push(
+        normalizeSpotSubmission(submission as SpotSubmission),
+      );
     }
 
     // If the user already has an active submission lifecycle, hide historical
@@ -460,7 +487,7 @@ export const getSubmissionById = async (
       return null;
     }
 
-    return data;
+    return data ? normalizeSpotSubmission(data as SpotSubmission) : null;
   } catch (error) {
     logger.error("[SpotSubmission] Error in getSubmissionById:", error);
     return null;

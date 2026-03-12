@@ -161,9 +161,10 @@ describe("Offline Cache Service", () => {
     it("should clear menu cache for specific restaurant", async () => {
       await clearMenuCache(mockRestaurantId);
 
-      expect(mockRemoveItem).toHaveBeenCalledWith(
-        `@budgetwise_cache_menu_${mockRestaurantId}`
-      );
+      expect(mockMultiRemove).toHaveBeenCalledWith([
+        `@budgetwise_cache_menu_${mockRestaurantId}`,
+        `@budgetwise_cache_menu_variants_${mockRestaurantId}`,
+      ]);
     });
   });
 

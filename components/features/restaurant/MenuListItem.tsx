@@ -14,12 +14,7 @@ import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { menuItemLabel } from "@/utils/accessibility";
 import { Ionicons } from "@expo/vector-icons";
 import React, { memo, useCallback } from "react";
-import {
-    ScrollView,
-    StyleSheet,
-    Text,
-        View,
-} from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 
 interface MenuListItemProps {
@@ -175,7 +170,7 @@ const MenuListItem = memo<MenuListItemProps>(
                           },
                         ]}
                       >
-                        ₱{variant.price.toFixed(0)}
+                        ₱{(variant.price ?? 0).toFixed(0)}
                       </Text>
                     </SimplePressable>
                   );
@@ -279,7 +274,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginBottom: 16,
     borderRadius: 16,
-    backgroundColor: 'white', // Will be overridden by theme.colors.surface
+    backgroundColor: "white", // Will be overridden by theme.colors.surface
     // Premium Card Shadow
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
@@ -289,7 +284,7 @@ const styles = StyleSheet.create({
     borderWidth: 0, // Remove border
   },
   highlighted: {
-    borderColor: 'transparent', // Highlight handled by background or subtle border
+    borderColor: "transparent", // Highlight handled by background or subtle border
     borderWidth: 2, // Only for highlighted state
   },
   image: {
@@ -368,21 +363,21 @@ const styles = StyleSheet.create({
   calorieButton: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: 'transparent',
+    backgroundColor: "transparent",
   },
   spiceIndicator: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: '#FFEBEE', // Very light red background
+    backgroundColor: "#FFEBEE", // Very light red background
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
   },
   spiceText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: '#D32F2F',
+    fontWeight: "600",
+    color: "#D32F2F",
   },
   dietaryTags: {
     flexDirection: "row",
@@ -402,9 +397,8 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(0,0,0,0.05)', // Very subtle divider
+    borderTopColor: "rgba(0,0,0,0.05)", // Very subtle divider
   },
 });
 
 export default MenuListItem;
-

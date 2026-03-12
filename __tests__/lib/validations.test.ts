@@ -6,18 +6,18 @@
  */
 
 import {
-    changePasswordSchema,
-    deleteAccountSchema,
-    forgotPasswordSchema,
-    getZodErrorMessage,
-    inviteCodeSchema,
-    loginSchema,
-    menuItemSchema,
-    registerSchema,
-    resetPasswordSchema,
-    searchFiltersSchema,
-    spotSubmissionSchema,
-    supportTicketSchema
+  changePasswordSchema,
+  deleteAccountSchema,
+  forgotPasswordSchema,
+  getZodErrorMessage,
+  inviteCodeSchema,
+  loginSchema,
+  menuItemSchema,
+  registerSchema,
+  resetPasswordSchema,
+  searchFiltersSchema,
+  spotSubmissionSchema,
+  supportTicketSchema,
 } from "@/lib/validations";
 import { z } from "zod";
 
@@ -41,9 +41,12 @@ describe("validations", () => {
       }
     });
 
-    it("should reject lowercase code (regex requires uppercase)", () => {
+    it("should normalize lowercase code to uppercase", () => {
       const result = inviteCodeSchema.safeParse({ code: "abcd1234" });
-      expect(result.success).toBe(false);
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.code).toBe("ABCD1234");
+      }
     });
 
     it("should reject empty code", () => {
@@ -71,13 +74,11 @@ describe("validations", () => {
       expect(result.success).toBe(false);
     });
 
-    it("should reject code with special characters", () => {
-      const result = inviteCodeSchema.safeParse({ code: "ABCD-123" });
-      expect(result.success).toBe(false);
-      if (!result.success) {
-        expect(result.error.issues[0].message).toContain(
-          "only contain letters and numbers",
-        );
+    it("should sanitize separators from invite code", () => {
+      const result = inviteCodeSchema.safeParse({ code: "ab-cd 1234" });
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.code).toBe("ABCD1234");
       }
     });
 
@@ -205,13 +206,13 @@ describe("validations", () => {
       expect(result.success).toBe(false);
     });
 
-    it("should reject password without special character", () => {
+    it("should accept password without special character", () => {
       const result = registerSchema.safeParse({
         ...validRegistration,
         password: "SecurePass123",
         confirmPassword: "SecurePass123",
       });
-      expect(result.success).toBe(false);
+      expect(result.success).toBe(true);
     });
 
     it("should reject common passwords", () => {
@@ -455,6 +456,7 @@ describe("validations", () => {
       name: "Test Restaurant",
       address: "123 Main Street, City, Country",
       foodCategory: "Filipino",
+      accepts_gcash: false,
     };
 
     it("should accept valid submission", () => {

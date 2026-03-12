@@ -13,6 +13,7 @@ const mockEq = jest.fn();
 const mockOrder = jest.fn();
 const mockSingle = jest.fn();
 const mockIn = jest.fn();
+const mockOr = jest.fn();
 const mockGetUser = jest.fn();
 const mockSyncQueueEnqueue = jest.fn();
 
@@ -32,6 +33,7 @@ jest.mock("@/services/networkDetector", () => ({
 jest.mock("@/services/offlineCache", () => ({
   cacheReviews: jest.fn(),
   getCachedReviewsOffline: jest.fn(),
+  mutateCachedReviews: jest.fn().mockResolvedValue(undefined),
   syncQueue: {
     enqueue: (...args: unknown[]) => mockSyncQueueEnqueue(...args),
   },
@@ -102,6 +104,7 @@ describe("Reviews Service", () => {
       update: mockUpdate,
       delete: mockDelete,
       eq: jest.fn(),
+      or: jest.fn(),
       order: jest.fn(),
       range: jest.fn(),
       single: mockSingle,
@@ -117,6 +120,7 @@ describe("Reviews Service", () => {
     // Setup reviews chain — order returns chain so .range() can be called
     reviewsChain.select.mockReturnValue(reviewsChain);
     reviewsChain.eq.mockReturnValue(reviewsChain);
+    reviewsChain.or.mockReturnValue(reviewsChain);
     reviewsChain.order.mockReturnValue(reviewsChain);
     reviewsChain.range.mockReturnValue(returnValue);
     reviewsChain.maybeSingle.mockReturnValue(returnValue);
@@ -148,6 +152,7 @@ describe("Reviews Service", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockFrom.mockReset();
     (isOnline as jest.Mock).mockReturnValue(true);
     mockGetUser.mockResolvedValue({ data: { user: mockUser } });
     mockSyncQueueEnqueue.mockResolvedValue("sync_1");
@@ -374,16 +379,22 @@ describe("Reviews Service", () => {
 
   describe("deleteReview", () => {
     it("should delete review successfully", async () => {
-      // Create a proper mock chain that supports .eq().eq()
-      const eqChainResult = { error: null };
-      const eqSecondCall = jest.fn().mockReturnValue(eqChainResult);
-      const eqFirstCall = jest.fn().mockReturnValue({ eq: eqSecondCall });
-      const deleteChain = { eq: eqFirstCall };
-
-      mockFrom.mockReturnValue({
-        delete: jest.fn().mockReturnValue(deleteChain),
-      });
-      mockGetUser.mockResolvedValue({ data: { user: mockUser } });
+      mockFrom
+        .mockReturnValueOnce({
+          select: jest.fn().mockReturnThis(),
+          eq: jest.fn().mockReturnThis(),
+          maybeSingle: jest.fn().mockResolvedValue({
+            data: {
+              dining_spot_id: mockRestaurantId,
+              campus_service_id: null,
+            },
+            error: null,
+          }),
+        })
+        .mockReturnValueOnce({
+          delete: jest.fn().mockReturnThis(),
+          eq: jest.fn().mockReturnThis(),
+        });
 
       const result = await deleteReview("review-789");
 

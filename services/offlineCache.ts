@@ -309,6 +309,43 @@ export async function getCachedReviewsOffline(
   return await getFromCache(CACHE_KEYS.REVIEWS + restaurantId, Infinity);
 }
 
+export async function mutateCachedReviews(
+  restaurantId: string,
+  mutator: (reviews: Review[]) => Review[],
+): Promise<void> {
+  const key = CACHE_KEYS.REVIEWS + restaurantId;
+  const release = await acquireLock(key);
+
+  try {
+    const cached = await AsyncStorage.getItem(key);
+    if (!cached) {
+      return;
+    }
+
+    const cachedData: CachedData<unknown> = JSON.parse(cached);
+    if (!Array.isArray(cachedData.data)) {
+      return;
+    }
+
+    const nextReviews = mutator(cachedData.data as Review[]);
+    const nextPayload: CachedData<Review[]> = {
+      data: nextReviews,
+      timestamp: Date.now(),
+      version: CACHE_VERSION,
+    };
+
+    await AsyncStorage.setItem(key, JSON.stringify(nextPayload));
+    logger.log(`[Cache] Mutated cached reviews for ${restaurantId}`);
+  } catch (error) {
+    logger.error(
+      `[Cache] Error mutating cached reviews for ${restaurantId}:`,
+      error,
+    );
+  } finally {
+    release();
+  }
+}
+
 // ============================================================================
 // Recommendations Cache
 // ============================================================================

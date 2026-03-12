@@ -1,8 +1,8 @@
 import { logger } from "@/utils/logger";
 import { isOnline } from "./networkDetector";
 import {
-    getNutritionWithFallback,
-    parseServingSizeToGrams,
+  getNutritionWithFallback,
+  parseServingSizeToGrams,
 } from "./nutritionService";
 import {
   cacheMenuVariants,
@@ -68,7 +68,10 @@ export async function updateDiningSpotPriceRange(
         .in("menu_item_id", itemIds);
 
       if (variantsError) {
-        logger.error("[Menu] Error fetching menu item variant prices:", variantsError);
+        logger.error(
+          "[Menu] Error fetching menu item variant prices:",
+          variantsError,
+        );
         throw variantsError;
       }
 
@@ -153,7 +156,7 @@ export interface MenuItemVariant {
   id: string;
   menu_item_id: string;
   name: string; // e.g., "Small", "Regular", "Large"
-  price: number;
+  price: number | null;
   size_value: string | null; // e.g., "75ml", "100ml", "8oz"
   is_default: boolean;
   sort_order: number;
@@ -1082,7 +1085,10 @@ export async function getMenuVariantsForItems(
     await cacheMenuVariants(restaurantId, variantsByItemId);
     return variantsByItemId;
   } catch (error) {
-    logger.error("[MenuService] Error fetching menu variants by item IDs:", error);
+    logger.error(
+      "[MenuService] Error fetching menu variants by item IDs:",
+      error,
+    );
     const cached = await getCachedMenuVariantsOffline(restaurantId);
     if (!cached) {
       return {};
@@ -1116,7 +1122,9 @@ export async function getMenuItemsWithVariants(
         return [];
       }
 
-      const availableItems = cachedMenu.items.filter((item) => item.is_available);
+      const availableItems = cachedMenu.items.filter(
+        (item) => item.is_available,
+      );
       const variantsByItemId = await getMenuVariantsForItems(
         restaurantId,
         availableItems.map((item) => item.id),
@@ -1144,7 +1152,10 @@ export async function getMenuItemsWithVariants(
 
     // Get all item IDs
     const itemIds = items.map((item) => item.id);
-    const variantsByItemId = await getMenuVariantsForItems(restaurantId, itemIds);
+    const variantsByItemId = await getMenuVariantsForItems(
+      restaurantId,
+      itemIds,
+    );
 
     const itemsWithVariants: MenuItem[] = items.map((item) => ({
       ...item,
@@ -1205,7 +1216,15 @@ async function syncMenuItemPriceFromVariants(
     return menuItem?.dining_spot_id;
   }
 
-  const minVariantPrice = Math.min(...variants.map((variant) => variant.price));
+  const numericPrices = variants
+    .map((variant) => variant.price)
+    .filter((price): price is number => typeof price === "number");
+
+  if (numericPrices.length === 0) {
+    return menuItem?.dining_spot_id;
+  }
+
+  const minVariantPrice = Math.min(...numericPrices);
 
   const { error: updateError } = await supabase
     .from("menu_items")

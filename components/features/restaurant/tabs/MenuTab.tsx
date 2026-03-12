@@ -437,7 +437,7 @@ export default function MenuTab({
     const variant = itemVariants[itemId].find(
       (v) => v.id === selectedVariantId,
     );
-    return variant ? variant.price : basePrice;
+    return variant?.price ?? basePrice;
   };
 
   const cartLines = Object.values(cart);
@@ -995,7 +995,7 @@ export default function MenuTab({
                                     },
                                   ]}
                                 >
-                                  ₱{variant.price.toFixed(0)}
+                                  ₱{(variant.price ?? 0).toFixed(0)}
                                 </Text>
                               </SimplePressable>
                             );
@@ -1331,7 +1331,7 @@ export default function MenuTab({
                                     },
                                   ]}
                                 >
-                                  ₱{variant.price.toFixed(0)}
+                                  ₱{(variant.price ?? 0).toFixed(0)}
                                 </Text>
                               </SimplePressable>
                             );

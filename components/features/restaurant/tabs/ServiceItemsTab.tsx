@@ -1,4 +1,4 @@
-import EmptyState from "@/components/common/EmptyState";
+import { EmptyState } from "@/components/common/EmptyState";
 import { ServiceItemsTabSkeleton } from "@/components/features/restaurant/tabs/TabSkeletons";
 import { AnimatedCard } from "@/components/ui/motion";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
@@ -18,6 +18,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  findNodeHandle,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -222,9 +223,13 @@ export default function ServiceItemsTab({
           return;
         }
 
-        if (scrollViewRef.current) {
+        const scrollViewNode = scrollViewRef.current
+          ? findNodeHandle(scrollViewRef.current)
+          : null;
+
+        if (scrollViewNode) {
           itemRef.measureLayout(
-            scrollViewRef.current as any,
+            scrollViewNode,
             (_left: number, top: number) => {
               hasScrolledRef.current = true;
               scrollViewRef.current?.scrollTo({

@@ -50,7 +50,9 @@ export type RealtimeHealthState = "idle" | "live" | "reconnecting";
 export interface ManagedRealtimeSubscription {
   id: string;
   getHealth: () => RealtimeHealthState;
-  subscribeHealth: (listener: (state: RealtimeHealthState) => void) => () => void;
+  subscribeHealth: (
+    listener: (state: RealtimeHealthState) => void,
+  ) => () => void;
   cleanup: () => Promise<void>;
 }
 
@@ -165,7 +167,8 @@ function shouldSkipDuplicateEvent(fingerprint: string): boolean {
 }
 
 function clampRealtimeBufferMs(bufferMs?: number): number {
-  const fallback = typeof TIMING.DEBOUNCE_DELAY === "number" ? TIMING.DEBOUNCE_DELAY : 300;
+  const fallback =
+    typeof TIMING.DEBOUNCE_DELAY === "number" ? TIMING.DEBOUNCE_DELAY : 300;
   const value = typeof bufferMs === "number" ? bufferMs : fallback;
   return Math.max(200, Math.min(500, value));
 }
@@ -337,12 +340,24 @@ export function subscribeToDiningSpotsChanges(callback: RealtimeCallback) {
   return subscribeToTable("dining_spots", "dining_spots_changes", callback);
 }
 
-export function subscribeToFavorites(userId: string, callback: RealtimeCallback) {
-  return subscribeToTable("favorites", `favorites_${userId}`, callback, `user_id=eq.${userId}`);
+export function subscribeToFavorites(
+  userId: string,
+  callback: RealtimeCallback,
+) {
+  return subscribeToTable(
+    "favorites",
+    `favorites_${userId}`,
+    callback,
+    `user_id=eq.${userId}`,
+  );
 }
 
 export function subscribeToCampusServicesChanges(callback: RealtimeCallback) {
-  return subscribeToTable("campus_services", "campus_services_changes", callback);
+  return subscribeToTable(
+    "campus_services",
+    "campus_services_changes",
+    callback,
+  );
 }
 
 export function subscribeToMenuItemsChanges(
@@ -371,7 +386,11 @@ export function subscribeToMenuCategoriesChanges(
 }
 
 export function subscribeToMenuItemVariantsChanges(callback: RealtimeCallback) {
-  return subscribeToTable("menu_item_variants", "menu_item_variants_changes", callback);
+  return subscribeToTable(
+    "menu_item_variants",
+    "menu_item_variants_changes",
+    callback,
+  );
 }
 
 export function subscribeToReviewsChanges(callback: RealtimeCallback) {
@@ -398,7 +417,10 @@ export function subscribeToAdminUsersChanges(callback: RealtimeCallback) {
   return subscribeToTable("admin_users", "admin_users_changes", callback);
 }
 
-export function subscribeToUserNotifications(userId: string, callback: RealtimeCallback) {
+export function subscribeToUserNotifications(
+  userId: string,
+  callback: RealtimeCallback,
+) {
   return subscribeToTable(
     "user_notifications",
     `user_notifications_${userId}`,
@@ -411,7 +433,10 @@ export function subscribeToStoreUpdates(callback: RealtimeCallback) {
   return subscribeToTable("store_updates", "store_updates_changes", callback);
 }
 
-export function subscribeToCollaboratorChanges(diningSpotId: string, callback: RealtimeCallback) {
+export function subscribeToCollaboratorChanges(
+  diningSpotId: string,
+  callback: RealtimeCallback,
+) {
   return subscribeToTable(
     "restaurant_collaborators",
     `collaborators_${diningSpotId}`,
@@ -432,12 +457,15 @@ export function subscribeToUserCollaborations(
   );
 }
 
-export function subscribeToReviewReplies(reviewId: string, callback: RealtimeCallback) {
+export function subscribeToReviewReplies(
+  reviewId: string,
+  callback: RealtimeCallback,
+) {
   return subscribeToTable(
-    "review_replies",
+    "reviews",
     `review_replies_${reviewId}`,
     callback,
-    `review_id=eq.${reviewId}`,
+    `id=eq.${reviewId}`,
   );
 }
 
@@ -446,11 +474,19 @@ export function subscribeToReviewReplies(reviewId: string, callback: RealtimeCal
 // ============================================================================
 
 export function subscribeToAuditLogsChanges(callback: RealtimeCallback) {
-  return subscribeToTable("admin_audit_logs", "admin_audit_logs_changes", callback);
+  return subscribeToTable(
+    "admin_audit_logs",
+    "admin_audit_logs_changes",
+    callback,
+  );
 }
 
 export function subscribeToSubmissionsChanges(callback: RealtimeCallback) {
-  return subscribeToTable("restaurant_submissions", "submissions_changes", callback);
+  return subscribeToTable(
+    "restaurant_submissions",
+    "submissions_changes",
+    callback,
+  );
 }
 
 export function subscribeToReportsChanges(callback: RealtimeCallback) {
@@ -458,7 +494,11 @@ export function subscribeToReportsChanges(callback: RealtimeCallback) {
 }
 
 export function subscribeToSupportMessagesChanges(callback: RealtimeCallback) {
-  return subscribeToTable("support_messages", "support_messages_changes", callback);
+  return subscribeToTable(
+    "support_messages",
+    "support_messages_changes",
+    callback,
+  );
 }
 
 export function subscribeToServiceItemsChanges(
@@ -477,8 +517,14 @@ export function subscribeToPriceReportsChanges(callback: RealtimeCallback) {
   return subscribeToTable("price_reports", "price_reports_changes", callback);
 }
 
-export function subscribeToOwnerRegistrationsChanges(callback: RealtimeCallback) {
-  return subscribeToTable("restaurant_owners", "owner_registrations_changes", callback);
+export function subscribeToOwnerRegistrationsChanges(
+  callback: RealtimeCallback,
+) {
+  return subscribeToTable(
+    "restaurant_owners",
+    "owner_registrations_changes",
+    callback,
+  );
 }
 
 export function subscribeToSalesTransactionsChanges(
@@ -491,7 +537,9 @@ export function subscribeToSalesTransactionsChanges(
     "sales_transactions",
     "sales_transactions_changes",
     callback,
-    options?.diningSpotId ? `dining_spot_id=eq.${options.diningSpotId}` : undefined,
+    options?.diningSpotId
+      ? `dining_spot_id=eq.${options.diningSpotId}`
+      : undefined,
   );
 }
 
@@ -633,7 +681,8 @@ export function subscribeToManagedTableSet({
   maxBackoffMs = 30000,
   maxBackoffAttempts = 8,
 }: ManagedTableSetOptions): ManagedRealtimeSubscription {
-  const managedId = id || `managed_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const managedId =
+    id || `managed_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const normalizedSpecs = Array.from(
     new Map(
       specs
@@ -647,7 +696,10 @@ export function subscribeToManagedTableSet({
   );
 
   const healthListeners = new Set<(state: RealtimeHealthState) => void>();
-  const channelStatuses = new Map<string, RealtimeChannelLifecycleStatus | string>();
+  const channelStatuses = new Map<
+    string,
+    RealtimeChannelLifecycleStatus | string
+  >();
   let activeChannels: RealtimeChannel[] = [];
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let reconnectAttempts = 0;
@@ -717,8 +769,14 @@ export function subscribeToManagedTableSet({
           notifyHealth("reconnecting");
           if (reconnectTimer || isDisposed) return;
 
-          const attempt = Math.min(reconnectAttempts, Math.max(0, maxBackoffAttempts - 1));
-          const maxJitterDelay = Math.min(maxDelay, minDelay * Math.pow(2, attempt));
+          const attempt = Math.min(
+            reconnectAttempts,
+            Math.max(0, maxBackoffAttempts - 1),
+          );
+          const maxJitterDelay = Math.min(
+            maxDelay,
+            minDelay * Math.pow(2, attempt),
+          );
           const delay = Math.round(Math.random() * maxJitterDelay);
           reconnectAttempts += 1;
 

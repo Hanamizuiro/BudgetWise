@@ -5,6 +5,7 @@ import DomainSyncStatus from "@/components/features/realtime/DomainSyncStatus";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { AnimatedCard } from "@/components/ui/motion";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { ScreenLayout } from "@/components/ui/ScreenLayout";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useDomainRealtime } from "@/hooks/useDomainRealtime";
@@ -448,7 +449,7 @@ const MenuItemRowComponent = ({
   isLast,
   onMove,
   theme,
-  isOwnerOnly,
+  isOwnerOnly: _isOwnerOnly,
   onEdit,
   onDelete,
   onToggleAvailability,
@@ -2105,21 +2106,17 @@ export default function MenuManagementScreen() {
 
   if (isLoading) {
     return (
-      <View
-        style={[
-          styles.loadingContainer,
-          { backgroundColor: theme.colors.background },
-        ]}
+      <ScreenLayout
+        noPadding
+        style={{ backgroundColor: theme.colors.background }}
       >
         <MenuManagementSkeleton />
-      </View>
+      </ScreenLayout>
     );
   }
 
   return (
-    <View
-      style={[styles.container, { backgroundColor: theme.colors.background }]}
-    >
+    <ScreenLayout style={styles.container} edges={["top"]} noPadding>
       <PageHeader
         title={isOwnerOnly ? "Menu Management" : "Admin Menu Management"}
         subtitle={
@@ -2132,8 +2129,7 @@ export default function MenuManagementScreen() {
         containerStyle={{
           borderBottomColor: theme.colors.border,
           paddingHorizontal: 16,
-          paddingTop: insets.top + 14,
-          paddingBottom: 14,
+          paddingVertical: 14,
         }}
       />
 
@@ -3459,6 +3455,6 @@ export default function MenuManagementScreen() {
 
       {/* Alert Component - Required for showAlert to work */}
       {AlertComponent}
-    </View>
+    </ScreenLayout>
   );
 }

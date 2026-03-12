@@ -3,7 +3,7 @@
  * View and manage user support requests
  */
 
-import EmptyState from "@/components/common/EmptyState";
+import { EmptyState } from "@/components/common/EmptyState";
 import { AdminListSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
 import { AnimatedCard } from "@/components/ui/motion";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
@@ -40,9 +40,13 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 type FilterType = "all" | "pending" | "in_progress" | "resolved" | "closed";
+type ThemePalette = {
+  colors: Record<string, string>;
+};
+type MessageTypeIcon = keyof typeof Ionicons.glyphMap;
 
 const getStatusColors = (
-  theme: any,
+  theme: ThemePalette,
 ): Record<SupportMessage["status"], string> => ({
   pending: theme.colors.warning,
   in_progress: theme.colors.info,
@@ -50,7 +54,9 @@ const getStatusColors = (
   closed: theme.colors.textTertiary,
 });
 
-const getTypeColors = (theme: any): Record<string, string> => ({
+const getTypeColors = (
+  theme: ThemePalette,
+): Record<SupportMessage["message_type"], string> => ({
   bug: theme.colors.error,
   feedback: theme.colors.accent,
   question: theme.colors.info,
@@ -188,7 +194,7 @@ export default function SupportMessagesScreen() {
           buttons: [{ text: "OK" }],
         });
       }
-    } catch (error) {
+    } catch (_error) {
       showAlert({
         title: "Error",
         message: "An unexpected error occurred",
@@ -212,7 +218,10 @@ export default function SupportMessagesScreen() {
 
   if (isLoading) {
     return (
-      <ScreenLayout noPadding style={{ backgroundColor: theme.colors.background }}>
+      <ScreenLayout
+        noPadding
+        style={{ backgroundColor: theme.colors.background }}
+      >
         <AdminListSkeleton />
       </ScreenLayout>
     );
@@ -267,11 +276,16 @@ export default function SupportMessagesScreen() {
             ]}
             onPress={() => setFilter(filterOption)}
           >
-            <Text
+            <ThemedText
+              variant="small"
+              weight="semiBold"
               style={[
                 styles.filterText,
                 {
-                  color: filter === filterOption ? "white" : theme.colors.text,
+                  color:
+                    filter === filterOption
+                      ? theme.colors.textInverse
+                      : theme.colors.text,
                 },
               ]}
             >
@@ -281,7 +295,7 @@ export default function SupportMessagesScreen() {
                   ? "In Progress"
                   : filterOption.charAt(0).toUpperCase() +
                     filterOption.slice(1)}
-            </Text>
+            </ThemedText>
           </SimplePressable>
         ))}
       </ScrollView>
@@ -319,71 +333,77 @@ export default function SupportMessagesScreen() {
                   setAdminNotes(message.admin_notes || "");
                 }}
               >
-              <View style={styles.messageHeader}>
-                <View style={styles.messageType}>
+                <View style={styles.messageHeader}>
+                  <View style={styles.messageType}>
+                    <View
+                      style={[
+                        styles.typeIcon,
+                        {
+                          backgroundColor: `${typeColors[message.message_type]}20`,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name={
+                          TYPE_ICONS[message.message_type] as MessageTypeIcon
+                        }
+                        size={16}
+                        color={typeColors[message.message_type]}
+                      />
+                    </View>
+                    <ThemedText
+                      variant="small"
+                      weight="semiBold"
+                      style={[
+                        styles.typeLabel,
+                        { color: typeColors[message.message_type] },
+                      ]}
+                    >
+                      {message.message_type.charAt(0).toUpperCase() +
+                        message.message_type.slice(1)}
+                    </ThemedText>
+                  </View>
                   <View
                     style={[
-                      styles.typeIcon,
-                      {
-                        backgroundColor: `${typeColors[message.message_type]}20`,
-                      },
+                      styles.statusBadge,
+                      { backgroundColor: `${statusColors[message.status]}20` },
                     ]}
                   >
-                    <Ionicons
-                      name={TYPE_ICONS[message.message_type] as any}
-                      size={16}
-                      color={typeColors[message.message_type]}
-                    />
+                    <ThemedText
+                      variant="small"
+                      weight="semiBold"
+                      style={[
+                        styles.statusText,
+                        { color: statusColors[message.status] },
+                      ]}
+                    >
+                      {STATUS_LABELS[message.status]}
+                    </ThemedText>
                   </View>
-                  <Text
-                    style={[
-                      styles.typeLabel,
-                      { color: typeColors[message.message_type] },
-                    ]}
-                  >
-                    {message.message_type.charAt(0).toUpperCase() +
-                      message.message_type.slice(1)}
-                  </Text>
                 </View>
-                <View
-                  style={[
-                    styles.statusBadge,
-                    { backgroundColor: `${statusColors[message.status]}20` },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.statusText,
-                      { color: statusColors[message.status] },
-                    ]}
+
+                {message.subject ? (
+                  <ThemedText
+                    variant="body"
+                    weight="semiBold"
+                    style={{ marginBottom: 4 }}
                   >
-                    {STATUS_LABELS[message.status]}
-                  </Text>
+                    {message.subject}
+                  </ThemedText>
+                ) : null}
+
+                <ThemedText variant="small" color="secondary" numberOfLines={2}>
+                  {message.message}
+                </ThemedText>
+
+                <View style={styles.messageFooter}>
+                  <ThemedText variant="small" color="secondary">
+                    {message.user_email}
+                  </ThemedText>
+                  <ThemedText variant="small" color="secondary">
+                    {formatDate(message.created_at)}
+                  </ThemedText>
                 </View>
-              </View>
-
-              {message.subject && (
-                <ThemedText
-                  variant="body"
-                  weight="semiBold"
-                  style={{ marginBottom: 4 }}
-                >
-                  {message.subject}
-                </ThemedText>
-              )}
-
-              <ThemedText variant="small" color="secondary" numberOfLines={2}>
-                {message.message}
-              </ThemedText>
-
-              <View style={styles.messageFooter}>
-                <ThemedText variant="small" color="secondary">
-                  {message.user_email}
-                </ThemedText>
-                <ThemedText variant="small" color="secondary">
-                  {formatDate(message.created_at)}
-                </ThemedText>
-              </View>
               </SimplePressable>
             </AnimatedCard>
           ))
@@ -423,7 +443,7 @@ export default function SupportMessagesScreen() {
               <View style={{ width: 24 }} />
             </View>
 
-            {selectedMessage && (
+            {selectedMessage ? (
               <ScrollView style={styles.modalContent}>
                 {/* Type & Status */}
                 <View style={styles.detailRow}>
@@ -437,12 +457,18 @@ export default function SupportMessagesScreen() {
                       ]}
                     >
                       <Ionicons
-                        name={TYPE_ICONS[selectedMessage.message_type] as any}
+                        name={
+                          TYPE_ICONS[
+                            selectedMessage.message_type
+                          ] as MessageTypeIcon
+                        }
                         size={20}
                         color={typeColors[selectedMessage.message_type]}
                       />
                     </View>
-                    <Text
+                    <ThemedText
+                      variant="body"
+                      weight="semiBold"
                       style={[
                         styles.typeLabel,
                         {
@@ -453,7 +479,7 @@ export default function SupportMessagesScreen() {
                     >
                       {selectedMessage.message_type.charAt(0).toUpperCase() +
                         selectedMessage.message_type.slice(1)}
-                    </Text>
+                    </ThemedText>
                   </View>
                   <View
                     style={[
@@ -463,14 +489,16 @@ export default function SupportMessagesScreen() {
                       },
                     ]}
                   >
-                    <Text
+                    <ThemedText
+                      variant="small"
+                      weight="semiBold"
                       style={[
                         styles.statusText,
                         { color: statusColors[selectedMessage.status] },
                       ]}
                     >
                       {STATUS_LABELS[selectedMessage.status]}
-                    </Text>
+                    </ThemedText>
                   </View>
                 </View>
 
@@ -481,66 +509,62 @@ export default function SupportMessagesScreen() {
                     { backgroundColor: theme.colors.surface },
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.detailLabel,
-                      { color: theme.colors.textSecondary },
-                    ]}
+                  <ThemedText
+                    variant="caption"
+                    color="secondary"
+                    style={styles.detailLabel}
                   >
                     From
-                  </Text>
+                  </ThemedText>
                   <ThemedText variant="body" weight="medium">
                     {selectedMessage.user_email}
                   </ThemedText>
-                  <Text
-                    style={[
-                      styles.detailLabel,
-                      { color: theme.colors.textSecondary, marginTop: 12 },
-                    ]}
+                  <ThemedText
+                    variant="caption"
+                    color="secondary"
+                    style={[styles.detailLabel, { marginTop: 12 }]}
                   >
                     Submitted
-                  </Text>
+                  </ThemedText>
                   <ThemedText variant="body">
                     {formatDate(selectedMessage.created_at)}
                   </ThemedText>
-                  {selectedMessage.app_version && (
+                  {selectedMessage.app_version ? (
                     <>
-                      <Text
-                        style={[
-                          styles.detailLabel,
-                          { color: theme.colors.textSecondary, marginTop: 12 },
-                        ]}
+                      <ThemedText
+                        variant="caption"
+                        color="secondary"
+                        style={[styles.detailLabel, { marginTop: 12 }]}
                       >
                         App Version
-                      </Text>
+                      </ThemedText>
                       <ThemedText variant="body">
                         {selectedMessage.app_version}
                       </ThemedText>
                     </>
-                  )}
+                  ) : null}
                 </View>
 
                 {/* Subject */}
-                {selectedMessage.subject && (
+                {selectedMessage.subject ? (
                   <View
                     style={[
                       styles.detailCard,
                       { backgroundColor: theme.colors.surface },
                     ]}
                   >
-                    <Text
-                      style={[
-                        styles.detailLabel,
-                        { color: theme.colors.textSecondary },
-                      ]}
+                    <ThemedText
+                      variant="caption"
+                      color="secondary"
+                      style={styles.detailLabel}
                     >
                       Subject
-                    </Text>
+                    </ThemedText>
                     <ThemedText variant="body" weight="semiBold">
                       {selectedMessage.subject}
                     </ThemedText>
                   </View>
-                )}
+                ) : null}
 
                 {/* Message */}
                 <View
@@ -549,14 +573,13 @@ export default function SupportMessagesScreen() {
                     { backgroundColor: theme.colors.surface },
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.detailLabel,
-                      { color: theme.colors.textSecondary },
-                    ]}
+                  <ThemedText
+                    variant="caption"
+                    color="secondary"
+                    style={styles.detailLabel}
                   >
                     Message
-                  </Text>
+                  </ThemedText>
                   <ThemedText variant="body">
                     {selectedMessage.message}
                   </ThemedText>
@@ -569,14 +592,13 @@ export default function SupportMessagesScreen() {
                     { backgroundColor: theme.colors.surface },
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.detailLabel,
-                      { color: theme.colors.textSecondary },
-                    ]}
+                  <ThemedText
+                    variant="caption"
+                    color="secondary"
+                    style={styles.detailLabel}
                   >
                     Admin Notes
-                  </Text>
+                  </ThemedText>
                   <TextInput
                     style={[
                       styles.notesInput,
@@ -602,14 +624,13 @@ export default function SupportMessagesScreen() {
                     { backgroundColor: theme.colors.surface },
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.detailLabel,
-                      { color: theme.colors.textSecondary },
-                    ]}
+                  <ThemedText
+                    variant="caption"
+                    color="secondary"
+                    style={styles.detailLabel}
                   >
                     Update Status
-                  </Text>
+                  </ThemedText>
                   <View style={styles.statusActions}>
                     {(
                       ["pending", "in_progress", "resolved", "closed"] as const
@@ -656,7 +677,7 @@ export default function SupportMessagesScreen() {
                   </View>
                 </View>
               </ScrollView>
-            )}
+            ) : null}
           </SafeAreaView>
         </KeyboardAvoidingView>
       </Modal>
@@ -693,9 +714,15 @@ const styles = StyleSheet.create({
     borderRadius: DesignTokens.radius.full,
     borderWidth: 1,
   },
-  filterText: { fontSize: DesignTokens.typography.fontSize.sm, fontWeight: "600" },
+  filterText: {
+    fontSize: DesignTokens.typography.fontSize.sm,
+    fontWeight: "600",
+  },
   messagesList: { flex: 1 },
-  messagesContent: { padding: DesignTokens.spacing.base, gap: DesignTokens.spacing.md },
+  messagesContent: {
+    padding: DesignTokens.spacing.base,
+    gap: DesignTokens.spacing.md,
+  },
   emptyState: { alignItems: "center", paddingVertical: 60 },
   messageCard: {
     padding: DesignTokens.spacing.base,
@@ -721,13 +748,19 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
-  typeLabel: { fontSize: DesignTokens.typography.fontSize.sm, fontWeight: "600" },
+  typeLabel: {
+    fontSize: DesignTokens.typography.fontSize.sm,
+    fontWeight: "600",
+  },
   statusBadge: {
     paddingHorizontal: DesignTokens.spacing.sm + 2,
     paddingVertical: DesignTokens.spacing.xs,
     borderRadius: DesignTokens.radius.md,
   },
-  statusText: { fontSize: DesignTokens.typography.fontSize.xs, fontWeight: "600" },
+  statusText: {
+    fontSize: DesignTokens.typography.fontSize.xs,
+    fontWeight: "600",
+  },
   messageFooter: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -785,5 +818,8 @@ const styles = StyleSheet.create({
     minWidth: 100,
     alignItems: "center",
   },
-  statusButtonText: { fontSize: DesignTokens.typography.fontSize.sm, fontWeight: "600" },
+  statusButtonText: {
+    fontSize: DesignTokens.typography.fontSize.sm,
+    fontWeight: "600",
+  },
 });

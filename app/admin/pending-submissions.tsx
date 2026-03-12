@@ -1,9 +1,10 @@
-import EmptyState from "@/components/common/EmptyState";
+import { EmptyState } from "@/components/common/EmptyState";
 import OptimizedImage from "@/components/common/OptimizedImage";
 import { AdminListSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { AnimatedCard } from "@/components/ui/motion";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { ScreenLayout } from "@/components/ui/ScreenLayout";
 import { ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { DesignTokens } from "@/constants/designTokens";
@@ -32,11 +33,9 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function PendingSubmissionsScreen() {
   const { theme } = useTheme();
@@ -216,7 +215,7 @@ export default function PendingSubmissionsScreen() {
         ]}
       >
         {/* Image */}
-        {item.image_url && (
+        {item.image_url ? (
           <OptimizedImage
             source={item.image_url}
             style={[
@@ -227,7 +226,7 @@ export default function PendingSubmissionsScreen() {
             recyclingKey={`submission-${item.id}`}
             fallbackIcon="restaurant-outline"
           />
-        )}
+        ) : null}
 
         {/* Content */}
         <View style={styles.submissionContent}>
@@ -240,25 +239,29 @@ export default function PendingSubmissionsScreen() {
             >
               {item.name}
             </ThemedText>
-            {item.food_category && (
+            {item.food_category ? (
               <View
                 style={[
                   styles.categoryBadge,
                   { backgroundColor: theme.colors.primary + "20" },
                 ]}
               >
-                <Text
+                <ThemedText
+                  variant="small"
+                  weight="semiBold"
                   style={[styles.categoryText, { color: theme.colors.primary }]}
                 >
                   {item.food_category}
-                </Text>
+                </ThemedText>
               </View>
-            )}
+            ) : null}
           </View>
 
           {/* Description */}
-          {item.description && (
-            <Text
+          {item.description ? (
+            <ThemedText
+              variant="body"
+              color="secondary"
               style={[
                 styles.description,
                 { color: theme.colors.textSecondary },
@@ -266,8 +269,8 @@ export default function PendingSubmissionsScreen() {
               numberOfLines={2}
             >
               {item.description}
-            </Text>
-          )}
+            </ThemedText>
+          ) : null}
 
           {/* Details */}
           <View style={styles.detailsRow}>
@@ -276,31 +279,32 @@ export default function PendingSubmissionsScreen() {
               size={16}
               color={theme.colors.textSecondary}
             />
-            <Text
-              style={[styles.detailText, { color: theme.colors.textSecondary }]}
+            <ThemedText
+              variant="caption"
+              color="secondary"
+              style={styles.detailText}
               numberOfLines={1}
             >
               {item.address}
-            </Text>
+            </ThemedText>
           </View>
 
-          {item.phone && (
+          {item.phone ? (
             <View style={styles.detailsRow}>
               <Ionicons
                 name="call-outline"
                 size={16}
                 color={theme.colors.textSecondary}
               />
-              <Text
-                style={[
-                  styles.detailText,
-                  { color: theme.colors.textSecondary },
-                ]}
+              <ThemedText
+                variant="caption"
+                color="secondary"
+                style={styles.detailText}
               >
                 {item.phone}
-              </Text>
+              </ThemedText>
             </View>
-          )}
+          ) : null}
 
           <View style={styles.detailsRow}>
             <Ionicons
@@ -308,11 +312,13 @@ export default function PendingSubmissionsScreen() {
               size={16}
               color={theme.colors.textSecondary}
             />
-            <Text
-              style={[styles.detailText, { color: theme.colors.textSecondary }]}
+            <ThemedText
+              variant="caption"
+              color="secondary"
+              style={styles.detailText}
             >
               Submitted: {new Date(item.created_at).toLocaleDateString()}
-            </Text>
+            </ThemedText>
           </View>
 
           {/* Action Buttons */}
@@ -330,14 +336,16 @@ export default function PendingSubmissionsScreen() {
                 size={20}
                 color={theme.colors.textInverse}
               />
-              <Text
+              <ThemedText
+                variant="body"
+                weight="semiBold"
                 style={[
                   styles.actionButtonText,
                   { color: theme.colors.textInverse },
                 ]}
               >
                 Approve
-              </Text>
+              </ThemedText>
             </SimplePressable>
 
             <SimplePressable
@@ -353,14 +361,16 @@ export default function PendingSubmissionsScreen() {
                 size={20}
                 color={theme.colors.textInverse}
               />
-              <Text
+              <ThemedText
+                variant="body"
+                weight="semiBold"
                 style={[
                   styles.actionButtonText,
                   { color: theme.colors.textInverse },
                 ]}
               >
                 Reject
-              </Text>
+              </ThemedText>
             </SimplePressable>
           </View>
         </View>
@@ -370,45 +380,41 @@ export default function PendingSubmissionsScreen() {
 
   if (isLoading) {
     return (
-      <SafeAreaView
-        style={[styles.container, { backgroundColor: theme.colors.background }]}
-        edges={["top"]}
+      <ScreenLayout
+        noPadding
+        style={{ backgroundColor: theme.colors.background }}
       >
-        <View style={styles.headerShadowWrap}>
-          <PageHeader
-            title="Pending Submissions"
-            align="center"
-            containerStyle={{
-              backgroundColor: theme.colors.surface,
-              paddingHorizontal: 16,
-              paddingVertical: 12,
-            }}
-          />
-        </View>
+        <PageHeader
+          title="Pending Submissions"
+          subtitle="Review new dining spot submissions"
+          align="center"
+          containerStyle={{
+            borderBottomColor: theme.colors.border,
+            paddingHorizontal: 16,
+            paddingVertical: 14,
+          }}
+        />
         <AdminListSkeleton />
         {AlertComponent}
-      </SafeAreaView>
+      </ScreenLayout>
     );
   }
 
   return (
-    <SafeAreaView
-      style={[styles.container, { backgroundColor: theme.colors.background }]}
-      edges={["top"]}
-    >
-      <View style={styles.headerShadowWrap}>
-        <PageHeader
-          title="Pending Submissions"
-          align="center"
-          containerStyle={{
-            backgroundColor: theme.colors.surface,
-            paddingHorizontal: 16,
-            paddingVertical: 12,
-          }}
-        />
-      </View>
+    <ScreenLayout style={styles.container} edges={["top"]} noPadding>
+      <PageHeader
+        title="Pending Submissions"
+        subtitle="Review new dining spot submissions"
+        align="center"
+        containerStyle={{
+          borderBottomColor: theme.colors.border,
+          paddingHorizontal: 16,
+          paddingVertical: 14,
+        }}
+      />
 
       {/* Content */}
+      {AlertComponent}
       {submissions.length === 0 ? (
         <ScrollView
           contentContainerStyle={styles.emptyContainer}
@@ -433,7 +439,6 @@ export default function PendingSubmissionsScreen() {
           data={submissions}
           renderItem={renderSubmissionItem}
           keyExtractor={(item) => item.id}
-          estimatedItemSize={200}
           contentContainerStyle={styles.listContent}
           refreshControl={
             <RefreshControl
@@ -470,20 +475,20 @@ export default function PendingSubmissionsScreen() {
               Reject Submission
             </ThemedText>
 
-            {selectedSubmission && (
-              <Text
-                style={[
-                  styles.modalSubtitle,
-                  { color: theme.colors.textSecondary },
-                ]}
+            {selectedSubmission ? (
+              <ThemedText
+                variant="body"
+                color="secondary"
+                align="center"
+                style={styles.modalSubtitle}
               >
                 {selectedSubmission.name}
-              </Text>
-            )}
+              </ThemedText>
+            ) : null}
 
-            <Text style={[styles.modalLabel, { color: theme.colors.text }]}>
+            <ThemedText variant="subtitle" style={styles.modalLabel}>
               Rejection Reason *
-            </Text>
+            </ThemedText>
             <TextInput
               style={[
                 styles.reasonInput,
@@ -511,11 +516,13 @@ export default function PendingSubmissionsScreen() {
                 onPress={() => setShowRejectModal(false)}
                 disabled={isProcessing}
               >
-                <Text
+                <ThemedText
+                  variant="body"
+                  weight="semiBold"
                   style={[styles.modalButtonText, { color: theme.colors.text }]}
                 >
                   Cancel
-                </Text>
+                </ThemedText>
               </SimplePressable>
 
               <SimplePressable
@@ -529,58 +536,29 @@ export default function PendingSubmissionsScreen() {
                 {isProcessing ? (
                   <ActivityIndicator color={theme.colors.textInverse} />
                 ) : (
-                  <Text
+                  <ThemedText
+                    variant="body"
+                    weight="semiBold"
                     style={[
                       styles.modalButtonTextPrimary,
                       { color: theme.colors.textInverse },
                     ]}
                   >
                     Reject
-                  </Text>
+                  </ThemedText>
                 )}
               </SimplePressable>
             </View>
           </View>
         </KeyboardAvoidingView>
       </Modal>
-
-      {AlertComponent}
-    </SafeAreaView>
+    </ScreenLayout>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: DesignTokens.spacing.base,
-    paddingVertical: DesignTokens.spacing.md,
-  },
-  headerShadowWrap: {
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.06,
-    shadowRadius: 3,
-    elevation: 2,
-  },
-  backButton: {
-    width: DesignTokens.spacing["2xl"] + DesignTokens.spacing.xs,
-    height: DesignTokens.spacing["2xl"] + DesignTokens.spacing.xs,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerTitle: {
-    flex: 1,
-    textAlign: "center",
-  },
-  loadingContainer: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
   },
   listContent: {
     padding: DesignTokens.spacing.base,
@@ -654,14 +632,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: DesignTokens.spacing["2xl"],
-  },
-  emptyTitle: {
-    marginTop: 16,
-    marginBottom: 8,
-  },
-  emptyText: {
-    fontSize: DesignTokens.typography.fontSize.base,
-    textAlign: "center",
   },
   modalOverlay: {
     flex: 1,

@@ -1,4 +1,4 @@
-import EmptyState from "@/components/common/EmptyState";
+import { EmptyState } from "@/components/common/EmptyState";
 import { AdminListSkeleton } from "@/components/features/dashboard/AdminOwnerSkeletons";
 import { AnimatedCard, AnimatedTabTransition } from "@/components/ui/motion";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
@@ -30,7 +30,6 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -44,6 +43,10 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 type FilterType = "all" | ReportTargetType;
+type UserProfileLookup = {
+  full_name?: string | null;
+  email?: string | null;
+};
 
 export default function ReportsScreen() {
   const { theme } = useTheme();
@@ -180,7 +183,23 @@ export default function ReportsScreen() {
       }
 
       try {
-        const { data, error } = await supabase
+        const profilesClient = supabase as typeof supabase & {
+          from: (table: "users_profiles") => {
+            select: (columns: string) => {
+              eq: (
+                column: string,
+                value: string,
+              ) => {
+                maybeSingle: () => Promise<{
+                  data: UserProfileLookup | null;
+                  error: { message: string } | null;
+                }>;
+              };
+            };
+          };
+        };
+
+        const { data, error } = await profilesClient
           .from("users_profiles")
           .select("full_name,email")
           .eq("id", selectedReport.target_id)
@@ -193,12 +212,7 @@ export default function ReportsScreen() {
           return;
         }
 
-        setTargetUserProfile(
-          (data as {
-            full_name?: string | null;
-            email?: string | null;
-          } | null) ?? { full_name: null, email: null },
-        );
+        setTargetUserProfile(data ?? { full_name: null, email: null });
       } catch {
         if (isActive) {
           setTargetUserProfile({ full_name: null, email: null });
@@ -266,12 +280,13 @@ export default function ReportsScreen() {
       return;
     }
 
-    Alert.alert(
-      actionType === "hide" ? "Hide Review" : "Delete Review",
-      actionType === "hide"
-        ? "This will hide the review from public view. It can be restored later."
-        : "This will permanently delete the review. This action cannot be undone.",
-      [
+    showAlert({
+      title: actionType === "hide" ? "Hide Review" : "Delete Review",
+      message:
+        actionType === "hide"
+          ? "This will hide the review from public view. It can be restored later."
+          : "This will permanently delete the review. This action cannot be undone.",
+      buttons: [
         { text: "Cancel", style: "cancel" },
         {
           text: actionType === "hide" ? "Hide" : "Delete",
@@ -290,7 +305,6 @@ export default function ReportsScreen() {
               }
 
               if (result.success) {
-                // Also resolve the report
                 await updateReportStatus(selectedReport.id, "resolved", reason);
 
                 showAlert({
@@ -320,7 +334,7 @@ export default function ReportsScreen() {
           },
         },
       ],
-    );
+    });
   };
 
   const getTargetTypeIcon = (
@@ -406,7 +420,7 @@ export default function ReportsScreen() {
       >
         <AnimatedTabTransition>
           {/* Stats Overview */}
-          {stats && (
+          {stats ? (
             <View style={styles.statsRow}>
               <View
                 style={[
@@ -414,19 +428,20 @@ export default function ReportsScreen() {
                   { backgroundColor: theme.colors.surface },
                 ]}
               >
-                <Text
+                <ThemedText
+                  variant="h3"
+                  weight="bold"
                   style={[styles.statValue, { color: theme.colors.warning }]}
                 >
                   {stats.pending}
-                </Text>
-                <Text
-                  style={[
-                    styles.statLabel,
-                    { color: theme.colors.textSecondary },
-                  ]}
+                </ThemedText>
+                <ThemedText
+                  variant="small"
+                  color="secondary"
+                  style={styles.statLabel}
                 >
                   Pending
-                </Text>
+                </ThemedText>
               </View>
               <View
                 style={[
@@ -434,17 +449,20 @@ export default function ReportsScreen() {
                   { backgroundColor: theme.colors.surface },
                 ]}
               >
-                <Text style={[styles.statValue, { color: theme.colors.info }]}>
+                <ThemedText
+                  variant="h3"
+                  weight="bold"
+                  style={[styles.statValue, { color: theme.colors.info }]}
+                >
                   {stats.underReview}
-                </Text>
-                <Text
-                  style={[
-                    styles.statLabel,
-                    { color: theme.colors.textSecondary },
-                  ]}
+                </ThemedText>
+                <ThemedText
+                  variant="small"
+                  color="secondary"
+                  style={styles.statLabel}
                 >
                   In Review
-                </Text>
+                </ThemedText>
               </View>
               <View
                 style={[
@@ -452,22 +470,23 @@ export default function ReportsScreen() {
                   { backgroundColor: theme.colors.surface },
                 ]}
               >
-                <Text
+                <ThemedText
+                  variant="h3"
+                  weight="bold"
                   style={[styles.statValue, { color: theme.colors.success }]}
                 >
                   {stats.resolvedThisWeek}
-                </Text>
-                <Text
-                  style={[
-                    styles.statLabel,
-                    { color: theme.colors.textSecondary },
-                  ]}
+                </ThemedText>
+                <ThemedText
+                  variant="small"
+                  color="secondary"
+                  style={styles.statLabel}
                 >
                   Resolved (7d)
-                </Text>
+                </ThemedText>
               </View>
             </View>
-          )}
+          ) : null}
 
           {/* Filter Tabs */}
           <View style={styles.filterContainer}>
@@ -494,7 +513,9 @@ export default function ReportsScreen() {
                   ]}
                   onPress={() => setFilter(filterOption)}
                 >
-                  <Text
+                  <ThemedText
+                    variant="small"
+                    weight="semiBold"
                     style={[
                       styles.filterChipText,
                       {
@@ -512,7 +533,7 @@ export default function ReportsScreen() {
                         : filterOption.charAt(0).toUpperCase() +
                           filterOption.slice(1) +
                           "s"}
-                  </Text>
+                  </ThemedText>
                 </SimplePressable>
               ))}
             </ScrollView>
@@ -565,22 +586,20 @@ export default function ReportsScreen() {
                         />
                       </View>
                       <View style={styles.reportInfo}>
-                        <Text
-                          style={[
-                            styles.reportCategory,
-                            { color: theme.colors.text },
-                          ]}
+                        <ThemedText
+                          variant="body"
+                          weight="semiBold"
+                          style={styles.reportCategory}
                         >
                           {REPORT_CATEGORIES[report.category].label}
-                        </Text>
-                        <Text
-                          style={[
-                            styles.reportType,
-                            { color: theme.colors.textSecondary },
-                          ]}
+                        </ThemedText>
+                        <ThemedText
+                          variant="caption"
+                          color="secondary"
+                          style={styles.reportType}
                         >
                           {report.target_type.replace("_", " ")} report
-                        </Text>
+                        </ThemedText>
                       </View>
                       <View
                         style={[
@@ -593,7 +612,9 @@ export default function ReportsScreen() {
                           },
                         ]}
                       >
-                        <Text
+                        <ThemedText
+                          variant="small"
+                          weight="semiBold"
                           style={[
                             styles.statusText,
                             {
@@ -607,12 +628,13 @@ export default function ReportsScreen() {
                           {report.status === "under_review"
                             ? "In Review"
                             : "Pending"}
-                        </Text>
+                        </ThemedText>
                       </View>
                     </View>
 
-                    {report.description && (
-                      <Text
+                    {report.description ? (
+                      <ThemedText
+                        variant="body"
                         style={[
                           styles.reportDescription,
                           { color: theme.colors.text },
@@ -620,17 +642,16 @@ export default function ReportsScreen() {
                         numberOfLines={2}
                       >
                         {report.description}
-                      </Text>
-                    )}
+                      </ThemedText>
+                    ) : null}
 
-                    <Text
-                      style={[
-                        styles.reportDate,
-                        { color: theme.colors.textSecondary },
-                      ]}
+                    <ThemedText
+                      variant="caption"
+                      color="secondary"
+                      style={styles.reportDate}
                     >
                       Reported {formatDate(report.created_at)}
-                    </Text>
+                    </ThemedText>
                   </SimplePressable>
                 </AnimatedCard>
               ))
@@ -649,7 +670,7 @@ export default function ReportsScreen() {
           setTargetStoreName(null);
         }}
       >
-        {selectedReport && (
+        {selectedReport ? (
           <SafeAreaView
             style={[
               styles.modalContainer,
@@ -804,7 +825,7 @@ export default function ReportsScreen() {
                 </View>
 
                 {/* Description */}
-                {selectedReport.description && (
+                {selectedReport.description ? (
                   <View
                     style={[
                       styles.detailCard,
@@ -828,7 +849,7 @@ export default function ReportsScreen() {
                       {selectedReport.description}
                     </Text>
                   </View>
-                )}
+                ) : null}
 
                 {selectedReport.target_type === "user" &&
                 selectedReport.metadata &&
@@ -1082,7 +1103,7 @@ export default function ReportsScreen() {
               </View>
             </KeyboardAvoidingView>
           </SafeAreaView>
-        )}
+        ) : null}
       </Modal>
     </ScreenLayout>
   );
