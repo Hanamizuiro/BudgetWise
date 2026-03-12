@@ -663,6 +663,9 @@ function RestaurantBottomSheet({
         <ReviewsTab
           restaurantId={currentSpot.id}
           onWriteReview={handleWriteReview}
+          spotType={
+            "service_category" in currentSpot ? "campus_service" : "dining"
+          }
         />
       );
     }

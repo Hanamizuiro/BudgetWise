@@ -44,7 +44,10 @@ export default function ReviewModerationScreen() {
   const { theme } = useTheme();
   const { width } = useWindowDimensions();
   const isCompact = width <= DesignTokens.density.compactWidth;
-  const styles = useMemo(() => createStyles(theme, isCompact), [theme, isCompact]);
+  const styles = useMemo(
+    () => createStyles(theme, isCompact),
+    [theme, isCompact],
+  );
   const { user } = useAuth();
   const router = useRouter();
   const { showAlert, AlertComponent } = useCustomAlert();
@@ -62,6 +65,38 @@ export default function ReviewModerationScreen() {
   const [editMode, setEditMode] = useState(false);
   const [editedComment, setEditedComment] = useState("");
   const [moderationReason, setModerationReason] = useState("");
+
+  const applyLocalReviewPatch = useCallback(
+    (reviewId: string, patch: Partial<ReviewWithProfile>) => {
+      setReviews((prev) =>
+        prev
+          .map((review) =>
+            review.id === reviewId
+              ? {
+                  ...review,
+                  ...patch,
+                }
+              : review,
+          )
+          .filter((review) => {
+            const isHidden = !!review.is_hidden;
+            if (filter === "visible") return !isHidden;
+            if (filter === "hidden") return isHidden;
+            return true;
+          }),
+      );
+
+      setSelectedReview((prev) =>
+        prev?.id === reviewId
+          ? {
+              ...prev,
+              ...patch,
+            }
+          : prev,
+      );
+    },
+    [filter],
+  );
 
   const loadReviews = useCallback(async () => {
     try {
@@ -160,6 +195,7 @@ export default function ReviewModerationScreen() {
       }
 
       let didPatchVisibleRow = false;
+      const shouldHideRow = !!nextRow?.is_hidden;
       setReviews((prev) => {
         const next = prev
           .map((review) => {
@@ -174,6 +210,13 @@ export default function ReviewModerationScreen() {
             return true;
           });
         return next;
+      });
+
+      setSelectedReview((prev) => {
+        if (!prev || prev.id !== reviewId) return prev;
+        if (payload.eventType === "DELETE") return null;
+        if (shouldHideRow && filter === "visible") return null;
+        return { ...prev, ...(nextRow || {}) };
       });
 
       if (!didPatchVisibleRow && page === 1) {
@@ -214,6 +257,12 @@ export default function ReviewModerationScreen() {
       const result = await hideReview(selectedReview.id, moderationReason);
 
       if (result.success) {
+        const hiddenAt = new Date().toISOString();
+        applyLocalReviewPatch(selectedReview.id, {
+          is_hidden: true,
+          moderation_reason: moderationReason,
+          moderated_at: hiddenAt,
+        });
         showAlert({
           title: "Success",
           message: "Review hidden successfully",
@@ -221,7 +270,6 @@ export default function ReviewModerationScreen() {
         });
         setSelectedReview(null);
         setModerationReason("");
-        loadReviews();
       } else {
         showAlert({
           title: "Error",
@@ -248,13 +296,17 @@ export default function ReviewModerationScreen() {
       const result = await unhideReview(selectedReview.id);
 
       if (result.success) {
+        applyLocalReviewPatch(selectedReview.id, {
+          is_hidden: false,
+          moderation_reason: null,
+          moderated_at: new Date().toISOString(),
+        });
         showAlert({
           title: "Success",
           message: "Review restored successfully",
           buttons: [{ text: "OK" }],
         });
         setSelectedReview(null);
-        loadReviews();
       } else {
         showAlert({
           title: "Error",
@@ -290,13 +342,16 @@ export default function ReviewModerationScreen() {
               const result = await adminDeleteReview(selectedReview.id);
 
               if (result.success) {
+                setReviews((prev) =>
+                  prev.filter((review) => review.id !== selectedReview.id),
+                );
+                setTotalReviews((prev) => Math.max(0, prev - 1));
                 showAlert({
                   title: "Success",
                   message: "Review deleted successfully",
                   buttons: [{ text: "OK" }],
                 });
                 setSelectedReview(null);
-                loadReviews();
               } else {
                 showAlert({
                   title: "Error",
@@ -340,6 +395,11 @@ export default function ReviewModerationScreen() {
       );
 
       if (result.success) {
+        applyLocalReviewPatch(selectedReview.id, {
+          comment: editedComment,
+          moderation_reason: moderationReason,
+          moderated_at: new Date().toISOString(),
+        });
         showAlert({
           title: "Success",
           message: "Review updated successfully",
@@ -349,7 +409,6 @@ export default function ReviewModerationScreen() {
         setEditMode(false);
         setEditedComment("");
         setModerationReason("");
-        loadReviews();
       } else {
         showAlert({
           title: "Error",
@@ -408,7 +467,10 @@ export default function ReviewModerationScreen() {
 
   if (!isAdmin || isLoading) {
     return (
-      <ScreenLayout noPadding style={{ backgroundColor: theme.colors.background }}>
+      <ScreenLayout
+        noPadding
+        style={{ backgroundColor: theme.colors.background }}
+      >
         {AlertComponent}
         <AdminListSkeleton />
       </ScreenLayout>
@@ -515,140 +577,140 @@ export default function ReviewModerationScreen() {
                 ]}
                 onPress={() => setSelectedReview(review)}
               >
-              {review.is_hidden && (
-                <View
-                  style={[
-                    styles.hiddenBanner,
-                    { backgroundColor: theme.colors.warning },
-                  ]}
-                >
-                  <Ionicons
-                    name="eye-off"
-                    size={12}
-                    color={theme.colors.textInverse}
-                  />
-                  <Text
+                {review.is_hidden && (
+                  <View
                     style={[
-                      styles.hiddenBannerText,
-                      { color: theme.colors.textInverse },
+                      styles.hiddenBanner,
+                      { backgroundColor: theme.colors.warning },
                     ]}
                   >
-                    Hidden
-                  </Text>
-                </View>
-              )}
-
-              <View style={styles.reviewHeader}>
-                <View style={styles.userInfo}>
-                  {review.user_avatar ? (
-                    <OptimizedImage
-                      source={review.user_avatar}
-                      style={styles.avatar}
-                      recyclingKey={`admin-avatar-${review.id}`}
-                      fallbackIcon="person"
-                    />
-                  ) : (
-                    <View
-                      style={[
-                        styles.avatarPlaceholder,
-                        { backgroundColor: theme.colors.primary + "30" },
-                      ]}
-                    >
-                      <Ionicons
-                        name="person"
-                        size={20}
-                        color={theme.colors.primary}
-                      />
-                    </View>
-                  )}
-                  <View style={styles.userDetails}>
-                    <Text
-                      style={[styles.userName, { color: theme.colors.text }]}
-                    >
-                      {review.user_name || "Anonymous"}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.restaurantName,
-                        { color: theme.colors.textSecondary },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {(review as any).dining_spots?.name ||
-                        "Unknown Restaurant"}
-                    </Text>
-                  </View>
-                </View>
-                {renderStars(review.rating)}
-              </View>
-
-              {review.title && (
-                <Text
-                  style={[styles.reviewTitle, { color: theme.colors.text }]}
-                >
-                  {review.title}
-                </Text>
-              )}
-
-              {review.comment && (
-                <Text
-                  style={[styles.reviewComment, { color: theme.colors.text }]}
-                  numberOfLines={3}
-                >
-                  {review.comment}
-                </Text>
-              )}
-
-              <View style={styles.reviewFooter}>
-                <Text
-                  style={[
-                    styles.reviewDate,
-                    { color: theme.colors.textSecondary },
-                  ]}
-                >
-                  {formatDate(review.created_at)}
-                </Text>
-                {review.is_verified && (
-                  <View style={styles.verifiedBadge}>
                     <Ionicons
-                      name="checkmark-circle"
-                      size={14}
-                      color={theme.colors.success}
+                      name="eye-off"
+                      size={12}
+                      color={theme.colors.textInverse}
                     />
                     <Text
                       style={[
-                        styles.verifiedText,
-                        { color: theme.colors.success },
+                        styles.hiddenBannerText,
+                        { color: theme.colors.textInverse },
                       ]}
                     >
-                      Verified
+                      Hidden
                     </Text>
                   </View>
                 )}
-              </View>
 
-              {review.moderation_reason && (
-                <View
-                  style={[
-                    styles.moderationNote,
-                    { backgroundColor: theme.colors.warningBackground },
-                  ]}
-                >
-                  <Ionicons
-                    name="warning"
-                    size={14}
-                    color={theme.colors.warning}
-                  />
+                <View style={styles.reviewHeader}>
+                  <View style={styles.userInfo}>
+                    {review.user_avatar ? (
+                      <OptimizedImage
+                        source={review.user_avatar}
+                        style={styles.avatar}
+                        recyclingKey={`admin-avatar-${review.id}`}
+                        fallbackIcon="person"
+                      />
+                    ) : (
+                      <View
+                        style={[
+                          styles.avatarPlaceholder,
+                          { backgroundColor: theme.colors.primary + "30" },
+                        ]}
+                      >
+                        <Ionicons
+                          name="person"
+                          size={20}
+                          color={theme.colors.primary}
+                        />
+                      </View>
+                    )}
+                    <View style={styles.userDetails}>
+                      <Text
+                        style={[styles.userName, { color: theme.colors.text }]}
+                      >
+                        {review.user_name || "Anonymous"}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.restaurantName,
+                          { color: theme.colors.textSecondary },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {(review as any).dining_spots?.name ||
+                          "Unknown Restaurant"}
+                      </Text>
+                    </View>
+                  </View>
+                  {renderStars(review.rating)}
+                </View>
+
+                {review.title && (
+                  <Text
+                    style={[styles.reviewTitle, { color: theme.colors.text }]}
+                  >
+                    {review.title}
+                  </Text>
+                )}
+
+                {review.comment && (
+                  <Text
+                    style={[styles.reviewComment, { color: theme.colors.text }]}
+                    numberOfLines={3}
+                  >
+                    {review.comment}
+                  </Text>
+                )}
+
+                <View style={styles.reviewFooter}>
                   <Text
                     style={[
-                      styles.moderationNoteText,
-                      { color: theme.colors.warning },
+                      styles.reviewDate,
+                      { color: theme.colors.textSecondary },
                     ]}
                   >
-                    {review.moderation_reason}
+                    {formatDate(review.created_at)}
                   </Text>
+                  {review.is_verified && (
+                    <View style={styles.verifiedBadge}>
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={14}
+                        color={theme.colors.success}
+                      />
+                      <Text
+                        style={[
+                          styles.verifiedText,
+                          { color: theme.colors.success },
+                        ]}
+                      >
+                        Verified
+                      </Text>
+                    </View>
+                  )}
                 </View>
-              )}
+
+                {review.moderation_reason && (
+                  <View
+                    style={[
+                      styles.moderationNote,
+                      { backgroundColor: theme.colors.warningBackground },
+                    ]}
+                  >
+                    <Ionicons
+                      name="warning"
+                      size={14}
+                      color={theme.colors.warning}
+                    />
+                    <Text
+                      style={[
+                        styles.moderationNoteText,
+                        { color: theme.colors.warning },
+                      ]}
+                    >
+                      {review.moderation_reason}
+                    </Text>
+                  </View>
+                )}
               </SimplePressable>
             </AnimatedCard>
           ))
@@ -1073,253 +1135,252 @@ const createStyles = (
   isCompact: boolean,
 ) =>
   StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  loadingText: {
-    marginTop: 16,
-    fontSize: 16,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-  },
-  backButton: {
-    padding: 8,
-  },
-  headerContent: {
-    flex: 1,
-    alignItems: "center",
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: "bold",
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    padding: isCompact ? DesignTokens.spacing.base : DesignTokens.spacing.lg,
-  },
-  filterContainer: {
-    flexDirection: "row",
-    gap: DesignTokens.spacing.sm,
-    marginBottom: DesignTokens.spacing.base,
-  },
-  filterTab: {
-    flex: 1,
-    paddingVertical: DesignTokens.spacing.sm + 2,
-    paddingHorizontal: DesignTokens.spacing.md,
-    borderRadius: DesignTokens.radius.sm,
-    borderWidth: 1,
-    alignItems: "center",
-  },
-  filterTabText: {
-    fontSize: DesignTokens.typography.fontSize.sm,
-    fontWeight: "500",
-  },
-  reviewCount: {
-    fontSize: DesignTokens.typography.fontSize.sm,
-    marginBottom: DesignTokens.spacing.base,
-  },
-  emptyState: {
-    padding: 40,
-    borderRadius: 12,
-    alignItems: "center",
-    gap: 12,
-  },
-  emptyText: {
-    fontSize: 16,
-  },
-  reviewCard: {
-    padding: isCompact ? DesignTokens.spacing.md : DesignTokens.spacing.base,
-    borderRadius: DesignTokens.radius.md,
-    marginBottom: DesignTokens.spacing.md,
-    position: "relative",
-    overflow: "hidden",
-    minHeight: isCompact
-      ? DesignTokens.density.compactCardMinHeight
-      : DesignTokens.density.comfyCardMinHeight,
-  },
-  hiddenBanner: {
-    position: "absolute",
-    top: 0,
-    right: 0,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderBottomLeftRadius: 8,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  hiddenBannerText: {
-    fontSize: 11,
-    fontWeight: "600",
-  },
-  reviewHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    marginBottom: 12,
-  },
-  userInfo: {
-    flexDirection: "row",
-    alignItems: "center",
-    flex: 1,
-  },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-  },
-  avatarPlaceholder: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  userDetails: {
-    marginLeft: 12,
-    flex: 1,
-  },
-  userName: {
-    fontSize: 15,
-    fontWeight: "600",
-  },
-  restaurantName: {
-    fontSize: 13,
-    marginTop: 2,
-  },
-  starsContainer: {
-    flexDirection: "row",
-    gap: 2,
-  },
-  reviewTitle: {
-    fontSize: 16,
-    fontWeight: "600",
-    marginBottom: 8,
-  },
-  reviewComment: {
-    fontSize: 14,
-    lineHeight: 20,
-    marginBottom: 12,
-  },
-  reviewFooter: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  reviewDate: {
-    fontSize: 12,
-  },
-  verifiedBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  verifiedText: {
-    fontSize: 12,
-    fontWeight: "500",
-  },
-  moderationNote: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: DesignTokens.spacing.xs + 2,
-    marginTop: DesignTokens.spacing.md,
-    padding: DesignTokens.spacing.sm,
-    borderRadius: DesignTokens.radius.xs + 2,
-  },
-  moderationNoteText: {
-    fontSize: 12,
-    flex: 1,
-  },
-  modalContainer: {
-    flex: 1,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-  },
-  modalClose: {
-    padding: 8,
-  },
-  modalContent: {
-    flex: 1,
-    padding: 20,
-  },
-  detailCard: {
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 16,
-  },
-  detailLabel: {
-    fontSize: 14,
-    fontWeight: "500",
-    marginBottom: 8,
-  },
-  fullComment: {
-    fontSize: 15,
-    lineHeight: 22,
-  },
-  editInput: {
-    padding: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    fontSize: 14,
-    minHeight: 120,
-  },
-  reasonInput: {
-    padding: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    fontSize: 14,
-    minHeight: 60,
-    textAlignVertical: "top",
-  },
-  reviewPhoto: {
-    width: 120,
-    height: 120,
-    borderRadius: 8,
-    marginRight: 8,
-  },
-  modalFooter: {
-    flexDirection: "row",
-    padding: 20,
-    gap: 12,
-    borderTopWidth: 1,
-  },
-  footerButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 14,
-    borderRadius: 8,
-    gap: 8,
-  },
-  footerButtonText: {
-    fontSize: 15,
-    fontWeight: "600",
-  },
-  actionIconButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-});
-
+    container: {
+      flex: 1,
+    },
+    loadingContainer: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    loadingText: {
+      marginTop: 16,
+      fontSize: 16,
+    },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 20,
+      paddingBottom: 16,
+      borderBottomWidth: 1,
+    },
+    backButton: {
+      padding: 8,
+    },
+    headerContent: {
+      flex: 1,
+      alignItems: "center",
+    },
+    headerTitle: {
+      fontSize: 20,
+      fontWeight: "bold",
+    },
+    scrollView: {
+      flex: 1,
+    },
+    scrollContent: {
+      padding: isCompact ? DesignTokens.spacing.base : DesignTokens.spacing.lg,
+    },
+    filterContainer: {
+      flexDirection: "row",
+      gap: DesignTokens.spacing.sm,
+      marginBottom: DesignTokens.spacing.base,
+    },
+    filterTab: {
+      flex: 1,
+      paddingVertical: DesignTokens.spacing.sm + 2,
+      paddingHorizontal: DesignTokens.spacing.md,
+      borderRadius: DesignTokens.radius.sm,
+      borderWidth: 1,
+      alignItems: "center",
+    },
+    filterTabText: {
+      fontSize: DesignTokens.typography.fontSize.sm,
+      fontWeight: "500",
+    },
+    reviewCount: {
+      fontSize: DesignTokens.typography.fontSize.sm,
+      marginBottom: DesignTokens.spacing.base,
+    },
+    emptyState: {
+      padding: 40,
+      borderRadius: 12,
+      alignItems: "center",
+      gap: 12,
+    },
+    emptyText: {
+      fontSize: 16,
+    },
+    reviewCard: {
+      padding: isCompact ? DesignTokens.spacing.md : DesignTokens.spacing.base,
+      borderRadius: DesignTokens.radius.md,
+      marginBottom: DesignTokens.spacing.md,
+      position: "relative",
+      overflow: "hidden",
+      minHeight: isCompact
+        ? DesignTokens.density.compactCardMinHeight
+        : DesignTokens.density.comfyCardMinHeight,
+    },
+    hiddenBanner: {
+      position: "absolute",
+      top: 0,
+      right: 0,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderBottomLeftRadius: 8,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+    },
+    hiddenBannerText: {
+      fontSize: 11,
+      fontWeight: "600",
+    },
+    reviewHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "flex-start",
+      marginBottom: 12,
+    },
+    userInfo: {
+      flexDirection: "row",
+      alignItems: "center",
+      flex: 1,
+    },
+    avatar: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+    },
+    avatarPlaceholder: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    userDetails: {
+      marginLeft: 12,
+      flex: 1,
+    },
+    userName: {
+      fontSize: 15,
+      fontWeight: "600",
+    },
+    restaurantName: {
+      fontSize: 13,
+      marginTop: 2,
+    },
+    starsContainer: {
+      flexDirection: "row",
+      gap: 2,
+    },
+    reviewTitle: {
+      fontSize: 16,
+      fontWeight: "600",
+      marginBottom: 8,
+    },
+    reviewComment: {
+      fontSize: 14,
+      lineHeight: 20,
+      marginBottom: 12,
+    },
+    reviewFooter: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    reviewDate: {
+      fontSize: 12,
+    },
+    verifiedBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+    },
+    verifiedText: {
+      fontSize: 12,
+      fontWeight: "500",
+    },
+    moderationNote: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: DesignTokens.spacing.xs + 2,
+      marginTop: DesignTokens.spacing.md,
+      padding: DesignTokens.spacing.sm,
+      borderRadius: DesignTokens.radius.xs + 2,
+    },
+    moderationNoteText: {
+      fontSize: 12,
+      flex: 1,
+    },
+    modalContainer: {
+      flex: 1,
+    },
+    modalHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 20,
+      paddingTop: 20,
+      paddingBottom: 16,
+      borderBottomWidth: 1,
+    },
+    modalClose: {
+      padding: 8,
+    },
+    modalContent: {
+      flex: 1,
+      padding: 20,
+    },
+    detailCard: {
+      padding: 16,
+      borderRadius: 12,
+      marginBottom: 16,
+    },
+    detailLabel: {
+      fontSize: 14,
+      fontWeight: "500",
+      marginBottom: 8,
+    },
+    fullComment: {
+      fontSize: 15,
+      lineHeight: 22,
+    },
+    editInput: {
+      padding: 12,
+      borderRadius: 8,
+      borderWidth: 1,
+      fontSize: 14,
+      minHeight: 120,
+    },
+    reasonInput: {
+      padding: 12,
+      borderRadius: 8,
+      borderWidth: 1,
+      fontSize: 14,
+      minHeight: 60,
+      textAlignVertical: "top",
+    },
+    reviewPhoto: {
+      width: 120,
+      height: 120,
+      borderRadius: 8,
+      marginRight: 8,
+    },
+    modalFooter: {
+      flexDirection: "row",
+      padding: 20,
+      gap: 12,
+      borderTopWidth: 1,
+    },
+    footerButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      padding: 14,
+      borderRadius: 8,
+      gap: 8,
+    },
+    footerButtonText: {
+      fontSize: 15,
+      fontWeight: "600",
+    },
+    actionIconButton: {
+      width: 48,
+      height: 48,
+      borderRadius: 8,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+  });

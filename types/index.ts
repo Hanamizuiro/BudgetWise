@@ -5,36 +5,36 @@
 
 // Re-export database types for Supabase operations
 export type {
-    Database,
-    Enums,
-    FunctionArgs,
-    FunctionReturns,
-    Tables,
-    TablesInsert,
-    TablesUpdate
+  Database,
+  Enums,
+  FunctionArgs,
+  FunctionReturns,
+  Tables,
+  TablesInsert,
+  TablesUpdate,
 } from "./database";
 
 // Re-export Mapbox types
 export type {
-    CameraProps,
-    CameraRef,
-    CircleLayerProps,
-    CircleLayerStyle,
-    DirectionsManeuver,
-    DirectionsRoute,
-    DirectionsStep,
-    ImagesProps,
-    LineLayerProps,
-    LineLayerStyle,
-    MapViewProps,
-    MapViewRef,
-    MapboxLocation,
-    MarkerViewProps,
-    PointAnnotationProps,
-    ShapeSourceProps,
-    SymbolLayerProps,
-    SymbolLayerStyle,
-    UserLocationProps
+  CameraProps,
+  CameraRef,
+  CircleLayerProps,
+  CircleLayerStyle,
+  DirectionsManeuver,
+  DirectionsRoute,
+  DirectionsStep,
+  ImagesProps,
+  LineLayerProps,
+  LineLayerStyle,
+  MapViewProps,
+  MapViewRef,
+  MapboxLocation,
+  MarkerViewProps,
+  PointAnnotationProps,
+  ShapeSourceProps,
+  SymbolLayerProps,
+  SymbolLayerStyle,
+  UserLocationProps,
 } from "./mapbox";
 
 /**
@@ -299,6 +299,11 @@ export type Review = {
   is_verified?: boolean; // Admin moderation - verified as legitimate
   moderation_reason?: string | null; // Admin moderation - reason for moderation action
   moderated_at?: string | null; // Admin moderation - timestamp of moderation
+  reply_text?: string | null;
+  reply_author_id?: string | null;
+  reply_author_role?: "owner" | "admin" | "collaborator" | null;
+  reply_created_at?: string | null;
+  reply_updated_at?: string | null;
   created_at: string;
   updated_at: string;
   user?: {
@@ -506,6 +511,8 @@ export type ReviewWithProfile = Review & {
   user_name: string | null;
   user_avatar: string | null;
   user_avatar_url?: string | null;
+  reply_author_name?: string | null;
+  reply_author_avatar?: string | null;
   // User's vote on this review (if they've voted)
   user_vote?: "helpful" | "unhelpful" | null;
 };

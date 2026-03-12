@@ -4,31 +4,29 @@ import { AnimatedCard } from "@/components/ui/motion";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import {
-    createServiceItem,
-    deleteServiceItem,
-    getServiceItems,
-    ServiceItem,
-    updateServiceItem,
+  createServiceItem,
+  deleteServiceItem,
+  getServiceItems,
+  ServiceItem,
+  updateServiceItem,
 } from "@/services/adminService";
-import {
-    type RealtimePayload,
-} from "@/services/realtimeSync";
+import { type RealtimePayload } from "@/services/realtimeSync";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { logger } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    useWindowDimensions,
-    View
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
 } from "react-native";
 
 interface ServiceItemsTabProps {
@@ -147,12 +145,15 @@ export default function ServiceItemsTab({
     loadItems({ showLoader: true });
   }, [loadItems]);
 
-  const onServiceItemsRealtimeEvent = useCallback((payload: RealtimePayload) => {
-    logger.log(
-      "[ServiceItemsTab] Service item changed, refreshing items:",
-      payload.eventType,
-    );
-  }, []);
+  const onServiceItemsRealtimeEvent = useCallback(
+    (payload: RealtimePayload) => {
+      logger.log(
+        "[ServiceItemsTab] Service item changed, refreshing items:",
+        payload.eventType,
+      );
+    },
+    [],
+  );
 
   useRealtimeRefresh({
     tables: [],
@@ -161,9 +162,10 @@ export default function ServiceItemsTab({
     subscriptions: [{ table: "service_items" }],
     onEvent: onServiceItemsRealtimeEvent,
     shouldRefresh: (payload) => {
-      const serviceItem = (payload.new || payload.old) as
-        | { dining_spot_id?: string | null; campus_service_id?: string | null }
-        | null;
+      const serviceItem = (payload.new || payload.old) as {
+        dining_spot_id?: string | null;
+        campus_service_id?: string | null;
+      } | null;
       return (
         serviceItem?.campus_service_id === diningSpotId ||
         serviceItem?.dining_spot_id === diningSpotId
@@ -208,7 +210,10 @@ export default function ServiceItemsTab({
             },
             () => {
               if (attemptsLeft > 0) {
-                setTimeout(() => scrollToHighlightedItem(attemptsLeft - 1), 120);
+                setTimeout(
+                  () => scrollToHighlightedItem(attemptsLeft - 1),
+                  120,
+                );
               } else {
                 logger.warn("[ServiceItemsTab] Failed to measure item");
               }
@@ -230,7 +235,10 @@ export default function ServiceItemsTab({
             },
             () => {
               if (attemptsLeft > 0) {
-                setTimeout(() => scrollToHighlightedItem(attemptsLeft - 1), 120);
+                setTimeout(
+                  () => scrollToHighlightedItem(attemptsLeft - 1),
+                  120,
+                );
               } else {
                 logger.warn("[ServiceItemsTab] Failed to measure item");
               }
@@ -244,13 +252,19 @@ export default function ServiceItemsTab({
             containerRef.current,
             (_left: number, top: number) => {
               hasScrolledRef.current = true;
-              logger.log("[ServiceItemsTab] Calling parent onScrollTo with y:", top);
+              logger.log(
+                "[ServiceItemsTab] Calling parent onScrollTo with y:",
+                top,
+              );
               onScrollTo(Math.max(top - 12, 0));
               clearHighlightLater();
             },
             () => {
               if (attemptsLeft > 0) {
-                setTimeout(() => scrollToHighlightedItem(attemptsLeft - 1), 120);
+                setTimeout(
+                  () => scrollToHighlightedItem(attemptsLeft - 1),
+                  120,
+                );
               } else {
                 logger.warn("[ServiceItemsTab] Failed to measure item");
               }
@@ -344,7 +358,10 @@ export default function ServiceItemsTab({
 
       if (result.success) {
         if (result.queued) {
-          Alert.alert("Saved Offline", result.message || "Changes will sync once online.");
+          Alert.alert(
+            "Saved Offline",
+            result.message || "Changes will sync once online.",
+          );
         }
         closeModal();
         void loadItems();
@@ -372,7 +389,10 @@ export default function ServiceItemsTab({
             const result = await deleteServiceItem(item.id);
             if (result.success) {
               if (result.queued) {
-                Alert.alert("Saved Offline", result.message || "Changes will sync once online.");
+                Alert.alert(
+                  "Saved Offline",
+                  result.message || "Changes will sync once online.",
+                );
               }
               void loadItems();
             } else {
@@ -390,7 +410,10 @@ export default function ServiceItemsTab({
     });
     if (result.success) {
       if (result.queued) {
-        Alert.alert("Saved Offline", result.message || "Changes will sync once online.");
+        Alert.alert(
+          "Saved Offline",
+          result.message || "Changes will sync once online.",
+        );
       }
       void loadItems();
     }
@@ -527,105 +550,109 @@ export default function ServiceItemsTab({
                         onPress={() => isAdmin && openEditModal(item)}
                         activeOpacity={isAdmin ? 0.7 : 1}
                       >
-                      <View style={styles.itemHeader}>
-                        <View style={styles.itemTitleRow}>
-                          <Text
-                            style={[
-                              styles.itemName,
-                              { color: theme.colors.text },
-                            ]}
-                          >
-                            {item.name}
-                          </Text>
-                          {!item.is_available && (
-                            <View style={styles.statusRow}>
-                              <View
-                                style={[
-                                  styles.unavailableBadge,
-                                  {
-                                    borderColor: theme.colors.border,
-                                    backgroundColor: theme.colors.background,
-                                  },
-                                ]}
-                              >
-                                <Text
+                        <View style={styles.itemHeader}>
+                          <View style={styles.itemTitleRow}>
+                            <Text
+                              style={[
+                                styles.itemName,
+                                { color: theme.colors.text },
+                              ]}
+                            >
+                              {item.name}
+                            </Text>
+                            {!item.is_available && (
+                              <View style={styles.statusRow}>
+                                <View
                                   style={[
-                                    styles.unavailableText,
-                                    { color: theme.colors.textSecondary },
+                                    styles.unavailableBadge,
+                                    {
+                                      borderColor: theme.colors.border,
+                                      backgroundColor: theme.colors.background,
+                                    },
                                   ]}
                                 >
-                                  Sold Out
-                                </Text>
+                                  <Text
+                                    style={[
+                                      styles.unavailableText,
+                                      { color: theme.colors.textSecondary },
+                                    ]}
+                                  >
+                                    Sold Out
+                                  </Text>
+                                </View>
                               </View>
+                            )}
+                          </View>
+
+                          {item.price !== null && (
+                            <View style={styles.priceContainer}>
+                              <Text
+                                style={[
+                                  styles.itemPrice,
+                                  { color: theme.colors.primary },
+                                ]}
+                              >
+                                ₱{item.price.toFixed(0)}
+                              </Text>
                             </View>
                           )}
                         </View>
 
-                        {item.price !== null && (
-                          <View style={styles.priceContainer}>
-                            <Text
+                        {item.description ? (
+                          <Text
+                            style={[
+                              styles.itemDescription,
+                              { color: theme.colors.textSecondary },
+                            ]}
+                            numberOfLines={3}
+                          >
+                            {item.description}
+                          </Text>
+                        ) : null}
+
+                        {isAdmin ? (
+                          <View
+                            style={[
+                              styles.itemActions,
+                              { borderTopColor: theme.colors.border },
+                            ]}
+                          >
+                            <SimplePressable
+                              onPress={() => toggleAvailability(item)}
                               style={[
-                                styles.itemPrice,
-                                { color: theme.colors.primary },
+                                styles.actionBtn,
+                                {
+                                  backgroundColor: theme.colors.surfaceVariant,
+                                },
                               ]}
                             >
-                              ₱{item.price.toFixed(0)}
-                            </Text>
+                              <Ionicons
+                                name={
+                                  item.is_available
+                                    ? "eye-outline"
+                                    : "eye-off-outline"
+                                }
+                                size={18}
+                                color={theme.colors.textSecondary}
+                              />
+                            </SimplePressable>
+                            <SimplePressable
+                              onPress={() => handleDelete(item)}
+                              style={[
+                                styles.actionBtn,
+                                {
+                                  backgroundColor: theme.colors.surfaceVariant,
+                                },
+                              ]}
+                            >
+                              <Ionicons
+                                name="trash-outline"
+                                size={18}
+                                color={theme.colors.error}
+                              />
+                            </SimplePressable>
                           </View>
-                        )}
-                      </View>
-
-                      {item.description ? (
-                        <Text
-                          style={[
-                            styles.itemDescription,
-                            { color: theme.colors.textSecondary },
-                          ]}
-                          numberOfLines={3}
-                        >
-                          {item.description}
-                        </Text>
-                      ) : null}
-
-                      {isAdmin ? (
-                        <View
-                          style={[
-                            styles.itemActions,
-                            { borderTopColor: theme.colors.border },
-                          ]}
-                        >
-                          <SimplePressable
-                            onPress={() => toggleAvailability(item)}
-                            style={[
-                              styles.actionBtn,
-                              { backgroundColor: theme.colors.surfaceVariant },
-                            ]}
-                          >
-                            <Ionicons
-                              name={
-                                item.is_available
-                                  ? "eye-outline"
-                                  : "eye-off-outline"
-                              }
-                              size={18}
-                              color={theme.colors.textSecondary}
-                            />
-                          </SimplePressable>
-                          <SimplePressable
-                            onPress={() => handleDelete(item)}
-                            style={[
-                              styles.actionBtn,
-                              { backgroundColor: theme.colors.surfaceVariant },
-                            ]}
-                          >
-                            <Ionicons
-                              name="trash-outline"
-                              size={18}
-                              color={theme.colors.error}
-                            />
-                          </SimplePressable>
-                        </View>
-                      ) : null}
+                        ) : null}
                       </SimplePressable>
                     </AnimatedCard>
                   );
@@ -837,6 +864,14 @@ export default function ServiceItemsTab({
         ) : (
           <View style={styles.scrollContent}>{content}</View>
         )}
+      </View>
+    );
+  }
+
+  if (scrollEnabled === false) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.scrollContent}>{content}</View>
       </View>
     );
   }

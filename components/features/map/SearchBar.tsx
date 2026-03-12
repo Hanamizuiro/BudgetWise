@@ -28,7 +28,6 @@ import SearchHistory from "./search/SearchHistory";
 import SearchInput from "./search/SearchInput";
 import SearchSuggestions from "./search/SearchSuggestions";
 import SearchSuggestionsSkeleton from "./search/SearchSuggestionsSkeleton";
-import ServiceCategoryFilters from "./search/ServiceCategoryFilters";
 
 interface SearchBarProps {
   budget: string;
@@ -837,11 +836,6 @@ function SearchBar({
     }, 100);
   };
 
-  const handleServiceCategoryPress = (category: string) => {
-    onBudgetChange(category);
-    inputRef.current?.focus();
-  };
-
   const handleBudgetChange = (value: string) => {
     onBudgetChange(value);
     setNoResults(false);
@@ -967,15 +961,6 @@ function SearchBar({
         activeLayerMode={activeLayerMode}
         onSubmitEditing={handleSubmitSearch}
       />
-
-      {activeLayerMode === "services" &&
-        !deferredBudget.trim() &&
-        !showSuggestions &&
-        !showHistory && (
-          <ServiceCategoryFilters
-            onCategoryPress={handleServiceCategoryPress}
-          />
-        )}
 
       {noResults && deferredBudget.trim().length > 0 && !isSearching ? (
         <NoResults

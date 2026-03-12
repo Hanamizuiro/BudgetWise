@@ -1000,6 +1000,9 @@ export default function RestaurantDetailScreen({
               useBottomSheet={false}
               refreshTrigger={refreshKey}
               scrollEnabled={false}
+              spotType={
+                "service_category" in spot ? "campus_service" : "dining"
+              }
             />
           )}
           {activeTab === "services" && (

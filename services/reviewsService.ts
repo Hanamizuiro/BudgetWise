@@ -1,24 +1,29 @@
 import { LIMITS } from "@/constants/config";
+import { checkIsAdmin } from "@/services/adminService";
 import { trackReviewAdded } from "@/services/analyticsService";
 import {
-    Review,
-    ReviewSortOption,
-    ReviewVote,
-    ReviewWithProfile,
+  Review,
+  ReviewSortOption,
+  ReviewVote,
+  ReviewWithProfile,
 } from "@/types";
 import { logger } from "@/utils/logger";
 import { validateNoProfanity } from "@/utils/profanityFilter";
 import { sanitizeInput } from "@/utils/security";
 import { isOnline } from "./networkDetector";
-import { cacheReviews, getCachedReviewsOffline, syncQueue } from "./offlineCache";
+import {
+  cacheReviews,
+  getCachedReviewsOffline,
+  syncQueue,
+} from "./offlineCache";
 import { supabase } from "./supabase";
 
 // Re-export types for backward compatibility
 export type {
-    Review,
-    ReviewSortOption,
-    ReviewVote,
-    ReviewWithProfile
+  Review,
+  ReviewSortOption,
+  ReviewVote,
+  ReviewWithProfile,
 } from "@/types";
 
 // Network check helper - returns error result if offline
@@ -76,6 +81,189 @@ const ensureReviewProfiles = (reviews: Review[]): ReviewWithProfile[] => {
   });
 };
 
+const REVIEW_REPLY_MAX_LENGTH = LIMITS.MAX_COMMENT_LENGTH;
+
+export type ReviewReplyPermission = {
+  allowed: boolean;
+  role?: "admin" | "owner" | "collaborator";
+  error?: string;
+};
+
+type ReviewAuthorProfile = {
+  full_name: string | null;
+  avatar_url: string | null;
+};
+
+const enrichReviewsWithReplyAuthors = async (
+  reviews: ReviewWithProfile[],
+): Promise<ReviewWithProfile[]> => {
+  const replyAuthorIds = Array.from(
+    new Set(
+      reviews
+        .map((review) => review.reply_author_id)
+        .filter((id): id is string => typeof id === "string" && id.length > 0),
+    ),
+  );
+
+  if (replyAuthorIds.length === 0) {
+    return reviews;
+  }
+
+  try {
+    const { data: profiles, error } = await supabase
+      .from("users_profiles")
+      .select("id, full_name, avatar_url")
+      .in("id", replyAuthorIds);
+
+    if (error) {
+      logger.warn("[Reviews] Failed to fetch reply author profiles:", error);
+      return reviews;
+    }
+
+    const profileMap = new Map<string, ReviewAuthorProfile>(
+      (profiles || []).map((profile) => [
+        profile.id,
+        {
+          full_name: profile.full_name ?? null,
+          avatar_url: profile.avatar_url ?? null,
+        },
+      ]),
+    );
+
+    return reviews.map((review) => {
+      if (!review.reply_author_id) return review;
+
+      const profile = profileMap.get(review.reply_author_id);
+      return {
+        ...review,
+        reply_author_name:
+          profile?.full_name || review.reply_author_name || null,
+        reply_author_avatar:
+          profile?.avatar_url || review.reply_author_avatar || null,
+      };
+    });
+  } catch (error) {
+    logger.warn("[Reviews] Unexpected error enriching reply authors:", error);
+    return reviews;
+  }
+};
+
+export const getCurrentUserReviewReplyPermissionForSpot = async (
+  spotId: string,
+  spotType: "dining" | "campus_service" = "dining",
+): Promise<ReviewReplyPermission> => {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { allowed: false, error: "User not authenticated" };
+  }
+
+  const isAdmin = await checkIsAdmin(user.id);
+  if (isAdmin) {
+    return { allowed: true, role: "admin" };
+  }
+
+  if (spotType === "campus_service") {
+    const { data: campusService, error } = await supabase
+      .from("campus_services")
+      .select("owner_id")
+      .eq("id", spotId)
+      .maybeSingle();
+
+    if (error) {
+      logger.error(
+        "[Reviews] Failed to check campus service reply permission:",
+        error,
+      );
+      return { allowed: false, error: "Unable to verify permissions" };
+    }
+
+    return campusService?.owner_id === user.id
+      ? { allowed: true, role: "owner" }
+      : { allowed: false };
+  }
+
+  const { data: diningSpot, error: spotError } = await supabase
+    .from("dining_spots")
+    .select("owner_id")
+    .eq("id", spotId)
+    .maybeSingle();
+
+  if (spotError) {
+    logger.error(
+      "[Reviews] Failed to check dining spot reply permission:",
+      spotError,
+    );
+    return { allowed: false, error: "Unable to verify permissions" };
+  }
+
+  if (diningSpot?.owner_id === user.id) {
+    return { allowed: true, role: "owner" };
+  }
+
+  const { data: collaborator, error: collaboratorError } = await supabase
+    .from("restaurant_collaborators")
+    .select("id")
+    .eq("dining_spot_id", spotId)
+    .eq("user_id", user.id)
+    .eq("status", "accepted")
+    .maybeSingle();
+
+  if (collaboratorError) {
+    logger.error(
+      "[Reviews] Failed to check collaborator reply permission:",
+      collaboratorError,
+    );
+    return { allowed: false, error: "Unable to verify permissions" };
+  }
+
+  return collaborator
+    ? { allowed: true, role: "collaborator" }
+    : { allowed: false };
+};
+
+const getCurrentUserReviewReplyPermission = async (
+  reviewId: string,
+): Promise<ReviewReplyPermission> => {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { allowed: false, error: "User not authenticated" };
+  }
+
+  const isAdmin = await checkIsAdmin(user.id);
+  if (isAdmin) {
+    return { allowed: true, role: "admin" };
+  }
+
+  const { data: reviewRow, error } = await supabase
+    .from("reviews")
+    .select("dining_spot_id, campus_service_id")
+    .eq("id", reviewId)
+    .maybeSingle();
+
+  if (error || !reviewRow) {
+    logger.error("[Reviews] Failed to resolve reply permission review:", error);
+    return { allowed: false, error: "Review not found" };
+  }
+
+  const targetSpotId = reviewRow.dining_spot_id || reviewRow.campus_service_id;
+  const targetSpotType = reviewRow.dining_spot_id ? "dining" : "campus_service";
+
+  if (!targetSpotId) {
+    return { allowed: false, error: "Review is not linked to a valid spot" };
+  }
+
+  return getCurrentUserReviewReplyPermissionForSpot(
+    targetSpotId,
+    targetSpotType,
+  );
+};
+
 /**
  * Get reviews for a restaurant with profile data via Supabase join
  * Uses cache-first pattern for offline support
@@ -104,15 +292,12 @@ export const getRestaurantReviews = async (
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
 
-  const {
-    data,
-    error,
-    count,
-  } = await supabase
+  const { data, error, count } = await supabase
     .from("reviews_with_profiles")
     .select("*", { count: "exact" })
     .eq("dining_spot_id", restaurantId)
     .eq("is_visible", true)
+    .or("is_hidden.is.null,is_hidden.eq.false")
     .order("created_at", { ascending: false })
     .range(from, to);
 
@@ -131,7 +316,9 @@ export const getRestaurantReviews = async (
     return { data: [], hasMore: false, total: 0 };
   }
 
-  const reviews = (data || []) as ReviewWithProfile[];
+  const reviews = await enrichReviewsWithReplyAuthors(
+    (data || []) as ReviewWithProfile[],
+  );
 
   // Cache the first page for offline use
   if (page === 1 && reviews.length > 0) {
@@ -272,7 +459,6 @@ export const createReview = async (
     .insert(insertData)
     .select("id")
     .single();
-
 
   if (error) {
     if (error.code === "23505") {
@@ -501,7 +687,165 @@ export const getUserReviews = async (): Promise<ReviewWithProfile[]> => {
     return [];
   }
 
-  return data || [];
+  return enrichReviewsWithReplyAuthors((data || []) as ReviewWithProfile[]);
+};
+
+export const upsertReviewReply = async (
+  reviewId: string,
+  replyText: string,
+): Promise<{ success: boolean; error?: string }> => {
+  const offlineError = checkOnline("reply to review");
+  if (offlineError) return offlineError;
+
+  const permission = await getCurrentUserReviewReplyPermission(reviewId);
+  if (!permission.allowed || !permission.role) {
+    return {
+      success: false,
+      error:
+        permission.error ||
+        "You do not have permission to reply to this review",
+    };
+  }
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { success: false, error: "User not authenticated" };
+  }
+
+  const trimmed = replyText.trim();
+  if (!trimmed) {
+    return { success: false, error: "Reply cannot be empty" };
+  }
+
+  if (trimmed.length > REVIEW_REPLY_MAX_LENGTH) {
+    return {
+      success: false,
+      error: `Reply must be ${REVIEW_REPLY_MAX_LENGTH} characters or less`,
+    };
+  }
+
+  const profanityError = validateNoProfanity(trimmed, "Reply");
+  if (profanityError) {
+    return { success: false, error: profanityError };
+  }
+
+  const sanitizedReply = sanitizeInput(trimmed, {
+    maxLength: REVIEW_REPLY_MAX_LENGTH,
+    allowNewlines: true,
+  });
+
+  const timestamp = new Date().toISOString();
+  const { error } = await supabase
+    .from("reviews")
+    .update({
+      reply_text: sanitizedReply,
+      reply_author_id: user.id,
+      reply_author_role: permission.role,
+      reply_created_at: timestamp,
+      reply_updated_at: timestamp,
+    })
+    .eq("id", reviewId);
+
+  if (error) {
+    logger.error("[Reviews] Error saving review reply:", error);
+    return { success: false, error: error.message };
+  }
+
+  try {
+    const { data: reviewRow } = await supabase
+      .from("reviews")
+      .select(
+        "id, user_id, dining_spot_id, campus_service_id, reply_text, reply_author_role",
+      )
+      .eq("id", reviewId)
+      .maybeSingle();
+
+    if (reviewRow?.user_id && reviewRow.user_id !== user.id) {
+      let restaurantName: string | null = null;
+      if (reviewRow.dining_spot_id) {
+        const { data: diningSpot } = await supabase
+          .from("dining_spots")
+          .select("id, name")
+          .eq("id", reviewRow.dining_spot_id)
+          .maybeSingle();
+        restaurantName = diningSpot?.name ?? null;
+      } else if (reviewRow.campus_service_id) {
+        const { data: campusService } = await supabase
+          .from("campus_services")
+          .select("id, name")
+          .eq("id", reviewRow.campus_service_id)
+          .maybeSingle();
+        restaurantName = campusService?.name ?? null;
+      }
+
+      await supabase.rpc("create_user_notification_event", {
+        p_user_id: reviewRow.user_id,
+        p_notification_type: "review_reply",
+        p_title: "New Review Reply",
+        p_body: `There is a new reply to your review at ${restaurantName || "a store"}`,
+        p_priority: "normal",
+        p_event_key: `review-reply:${reviewId}:${timestamp}`,
+        p_collapse_key: `review-reply:${reviewId}`,
+        p_metadata: {
+          type: "review_reply",
+          reviewId,
+          restaurantId: reviewRow.dining_spot_id || reviewRow.campus_service_id,
+        },
+        p_restaurant_id:
+          reviewRow.dining_spot_id || reviewRow.campus_service_id,
+        p_restaurant_name: restaurantName,
+        p_deep_link: reviewRow.dining_spot_id
+          ? `/(tabs)/map?spotId=${reviewRow.dining_spot_id}&tab=reviews`
+          : reviewRow.campus_service_id
+            ? `/(tabs)/map?spotId=${reviewRow.campus_service_id}&tab=reviews`
+            : null,
+      });
+    }
+  } catch (notifyError) {
+    logger.warn(
+      "[Reviews] Saved reply but failed to queue notification:",
+      notifyError,
+    );
+  }
+
+  return { success: true };
+};
+
+export const deleteReviewReply = async (
+  reviewId: string,
+): Promise<{ success: boolean; error?: string }> => {
+  const offlineError = checkOnline("delete review reply");
+  if (offlineError) return offlineError;
+
+  const permission = await getCurrentUserReviewReplyPermission(reviewId);
+  if (!permission.allowed) {
+    return {
+      success: false,
+      error:
+        permission.error || "You do not have permission to remove this reply",
+    };
+  }
+
+  const { error } = await supabase
+    .from("reviews")
+    .update({
+      reply_text: null,
+      reply_author_id: null,
+      reply_author_role: null,
+      reply_created_at: null,
+      reply_updated_at: new Date().toISOString(),
+    })
+    .eq("id", reviewId);
+
+  if (error) {
+    logger.error("[Reviews] Error deleting review reply:", error);
+    return { success: false, error: error.message };
+  }
+
+  return { success: true };
 };
 
 /**
@@ -531,7 +875,10 @@ export const getReviewStats = async (restaurantId: string) => {
 
     // No row is not an exception path; return safe defaults.
     if (!data) {
-      logger.log("[Reviews] No review stats row found for restaurant:", restaurantId);
+      logger.log(
+        "[Reviews] No review stats row found for restaurant:",
+        restaurantId,
+      );
       return { average_rating: 0, total_reviews: 0 };
     }
 
@@ -572,6 +919,7 @@ export const hideReview = async (
     .from("reviews")
     .update({
       is_hidden: true,
+      is_visible: false,
       moderation_reason: reason,
       moderated_by: user.id,
       moderated_at: new Date().toISOString(),
@@ -609,6 +957,7 @@ export const unhideReview = async (
     .from("reviews")
     .update({
       is_hidden: false,
+      is_visible: true,
       moderation_reason: null,
       moderated_by: user.id,
       moderated_at: new Date().toISOString(),
@@ -737,7 +1086,10 @@ export const getAllReviewsForAdmin = async (options?: {
     ),
   );
 
-  let profileMap = new Map<string, { full_name: string | null; avatar_url: string | null }>();
+  let profileMap = new Map<
+    string,
+    { full_name: string | null; avatar_url: string | null }
+  >();
   if (userIds.length > 0) {
     const { data: profiles, error: profileError } = await supabase
       .from("users_profiles")
@@ -745,7 +1097,10 @@ export const getAllReviewsForAdmin = async (options?: {
       .in("id", userIds);
 
     if (profileError) {
-      logger.warn("[Reviews] Failed to fetch review author profiles for admin list:", profileError);
+      logger.warn(
+        "[Reviews] Failed to fetch review author profiles for admin list:",
+        profileError,
+      );
     } else if (profiles) {
       profileMap = new Map(
         profiles.map((profile) => [
@@ -759,10 +1114,16 @@ export const getAllReviewsForAdmin = async (options?: {
     }
   }
 
-  const enrichedReviews = reviews.map((review) => {
+  const reviewsWithReplyAuthors = await enrichReviewsWithReplyAuthors(reviews);
+
+  const enrichedReviews = reviewsWithReplyAuthors.map((review) => {
     const profile = profileMap.get(review.user_id);
     const fallbackName = profile?.full_name || review.user_name;
-    const avatar = profile?.avatar_url || review.user_avatar || review.user_avatar_url || null;
+    const avatar =
+      profile?.avatar_url ||
+      review.user_avatar ||
+      review.user_avatar_url ||
+      null;
     return {
       ...review,
       user_name: fallbackName || "Anonymous",
@@ -772,7 +1133,10 @@ export const getAllReviewsForAdmin = async (options?: {
   });
 
   // Calculate next cursor for pagination
-  const lastItem = enrichedReviews.length > 0 ? enrichedReviews[enrichedReviews.length - 1] : null;
+  const lastItem =
+    enrichedReviews.length > 0
+      ? enrichedReviews[enrichedReviews.length - 1]
+      : null;
   const nextCursor = lastItem
     ? { created_at: lastItem.created_at, id: lastItem.id }
     : undefined;
@@ -1012,9 +1376,11 @@ export const getRestaurantReviewsSorted = async (
   let query = supabase
     .from("reviews_with_profiles")
     .select("*")
-    .or(`dining_spot_id.eq.${restaurantId},campus_service_id.eq.${restaurantId}`)
-    .eq("is_visible", true);
-
+    .or(
+      `dining_spot_id.eq.${restaurantId},campus_service_id.eq.${restaurantId}`,
+    )
+    .eq("is_visible", true)
+    .or("is_hidden.is.null,is_hidden.eq.false");
 
   // Apply sorting
   switch (sortBy) {
@@ -1049,7 +1415,9 @@ export const getRestaurantReviewsSorted = async (
     );
   }
 
-  const reviews = (data || []) as ReviewWithProfile[];
+  const reviews = await enrichReviewsWithReplyAuthors(
+    (data || []) as ReviewWithProfile[],
+  );
 
   // Cache the reviews for offline use
   if (reviews.length > 0) {

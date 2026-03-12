@@ -12,10 +12,13 @@ import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { type RealtimePayload } from "@/services/realtimeSync";
 import {
+  deleteReviewReply,
   deleteReview,
+  getCurrentUserReviewReplyPermissionForSpot,
   getRestaurantReviewsSorted,
   ReviewSortOption,
   ReviewWithProfile,
+  upsertReviewReply,
 } from "@/services/reviewsService";
 import { useNetworkCompat as useNetwork } from "@/stores/networkStore";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
@@ -26,10 +29,12 @@ import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 
@@ -39,6 +44,7 @@ interface ReviewsTabProps {
   useBottomSheet?: boolean; // Whether this is used in BottomSheet context
   refreshTrigger?: number; // Used to trigger refresh when reviews are updated
   scrollEnabled?: boolean;
+  spotType?: "dining" | "campus_service";
 }
 
 export default function ReviewsTab({
@@ -47,6 +53,7 @@ export default function ReviewsTab({
   useBottomSheet = true,
   refreshTrigger,
   scrollEnabled = true,
+  spotType = "dining",
 }: ReviewsTabProps) {
   const { user } = useAuth();
   const { theme } = useTheme();
@@ -58,6 +65,12 @@ export default function ReviewsTab({
   const [sortBy, setSortBy] = useState<ReviewSortOption>("newest");
   const [selectedReviewForReport, setSelectedReviewForReport] =
     useState<ReviewWithProfile | null>(null);
+  const [replyPermission, setReplyPermission] = useState<{
+    allowed: boolean;
+    role?: "admin" | "owner" | "collaborator";
+  }>({ allowed: false });
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [savingReplyId, setSavingReplyId] = useState<string | null>(null);
 
   const palette = useMemo(
     () => ({
@@ -95,6 +108,20 @@ export default function ReviewsTab({
     }
   }, [restaurantId, user, sortBy]);
 
+  const loadReplyPermission = useCallback(async () => {
+    if (!user) {
+      setReplyPermission({ allowed: false });
+      return;
+    }
+
+    const permission = await getCurrentUserReviewReplyPermissionForSpot(
+      restaurantId,
+      spotType,
+    );
+
+    setReplyPermission({ allowed: permission.allowed, role: permission.role });
+  }, [restaurantId, spotType, user]);
+
   // Use standardized pull-to-refresh with haptic feedback
   const { isRefreshing: refreshing, handleRefresh } =
     usePullToRefresh(fetchReviews);
@@ -103,6 +130,10 @@ export default function ReviewsTab({
     fetchReviews();
   }, [fetchReviews]);
 
+  useEffect(() => {
+    loadReplyPermission();
+  }, [loadReplyPermission]);
+
   // Fetch reviews when refreshTrigger changes
   useEffect(() => {
     if (refreshTrigger !== undefined) {
@@ -110,12 +141,63 @@ export default function ReviewsTab({
     }
   }, [refreshTrigger, fetchReviews]);
 
-  const onReviewRealtimeEvent = useCallback((payload: RealtimePayload) => {
-    logger.log(
-      "[ReviewsTab] Review changed, refreshing reviews:",
-      payload.eventType,
-    );
-  }, []);
+  const onReviewRealtimeEvent = useCallback(
+    (payload: RealtimePayload) => {
+      logger.log(
+        "[ReviewsTab] Review changed, refreshing reviews:",
+        payload.eventType,
+      );
+
+      const changedReview = (payload.new ||
+        payload.old) as ReviewWithProfile | null;
+      if (!changedReview) return;
+
+      const isRelevant =
+        changedReview.dining_spot_id === restaurantId ||
+        changedReview.campus_service_id === restaurantId;
+
+      if (!isRelevant) return;
+
+      if (user && changedReview.user_id === user.id) {
+        setUserReview((prev) =>
+          payload.eventType === "DELETE"
+            ? null
+            : changedReview.is_hidden || changedReview.is_visible === false
+              ? null
+              : {
+                  ...(prev || {}),
+                  ...changedReview,
+                },
+        );
+        return;
+      }
+
+      setReviews((prev) => {
+        if (payload.eventType === "DELETE") {
+          return prev.filter((review) => review.id !== changedReview.id);
+        }
+
+        if (changedReview.is_hidden || changedReview.is_visible === false) {
+          return prev.filter((review) => review.id !== changedReview.id);
+        }
+
+        const existingIndex = prev.findIndex(
+          (review) => review.id === changedReview.id,
+        );
+        if (existingIndex >= 0) {
+          const next = [...prev];
+          next[existingIndex] = {
+            ...next[existingIndex],
+            ...changedReview,
+          };
+          return next;
+        }
+
+        return [changedReview, ...prev];
+      });
+    },
+    [restaurantId, user],
+  );
 
   const shouldRefreshReviews = useCallback(
     (payload: RealtimePayload) => {
@@ -185,6 +267,82 @@ export default function ReviewsTab({
       });
     },
     [showAlert, fetchReviews],
+  );
+
+  const handleReplySave = useCallback(
+    async (review: ReviewWithProfile) => {
+      const draft = (replyDrafts[review.id] ?? review.reply_text ?? "").trim();
+
+      setSavingReplyId(review.id);
+      try {
+        const result = await upsertReviewReply(review.id, draft);
+        if (!result.success) {
+          throw new Error(result.error || "Failed to save reply");
+        }
+
+        haptics.success();
+        await fetchReviews();
+      } catch (error) {
+        logger.error("[ReviewsTab] Error saving reply:", error);
+        haptics.error();
+        showAlert({
+          title: "Couldn't Save Reply",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Please try again in a moment.",
+          buttons: [{ text: "OK" }],
+        });
+      } finally {
+        setSavingReplyId(null);
+      }
+    },
+    [fetchReviews, replyDrafts, showAlert],
+  );
+
+  const handleReplyDelete = useCallback(
+    async (reviewId: string) => {
+      setSavingReplyId(reviewId);
+      try {
+        const result = await deleteReviewReply(reviewId);
+        if (!result.success) {
+          throw new Error(result.error || "Failed to delete reply");
+        }
+
+        haptics.success();
+        setReplyDrafts((prev) => ({ ...prev, [reviewId]: "" }));
+        await fetchReviews();
+      } catch (error) {
+        logger.error("[ReviewsTab] Error deleting reply:", error);
+        haptics.error();
+        showAlert({
+          title: "Couldn't Remove Reply",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Please try again in a moment.",
+          buttons: [{ text: "OK" }],
+        });
+      } finally {
+        setSavingReplyId(null);
+      }
+    },
+    [fetchReviews, showAlert],
+  );
+
+  const formatReplyRole = useCallback(
+    (role?: string | null) => {
+      switch (role) {
+        case "admin":
+          return "Admin";
+        case "collaborator":
+          return "Store Team";
+        case "owner":
+        default:
+          return spotType === "campus_service" ? "Service Owner" : "Owner";
+      }
+    },
+    [spotType],
   );
 
   const renderStars = useCallback((rating: number) => {
@@ -354,6 +512,50 @@ export default function ReviewsTab({
             </Text>
           )}
 
+          {item.reply_text && (
+            <View
+              style={[
+                styles.replyCard,
+                {
+                  backgroundColor: theme.colors.backgroundSecondary,
+                  borderColor: theme.colors.border,
+                },
+              ]}
+            >
+              <View style={styles.replyHeader}>
+                <View style={styles.replyTitleRow}>
+                  <Ionicons
+                    name="chatbubble-ellipses-outline"
+                    size={16}
+                    color={theme.colors.primary}
+                  />
+                  <Text
+                    style={[styles.replyTitle, { color: theme.colors.text }]}
+                  >
+                    {item.reply_author_name ||
+                      formatReplyRole(item.reply_author_role)}
+                  </Text>
+                </View>
+                <Text
+                  style={[
+                    styles.replyMeta,
+                    { color: theme.colors.textSecondary },
+                  ]}
+                >
+                  {formatReplyRole(item.reply_author_role)}
+                </Text>
+              </View>
+              <Text
+                style={[
+                  styles.replyBody,
+                  { color: theme.colors.textSecondary },
+                ]}
+              >
+                {item.reply_text}
+              </Text>
+            </View>
+          )}
+
           {/* Photo Gallery */}
           {item.photo_urls && item.photo_urls.length > 0 && (
             <ScrollView
@@ -389,10 +591,109 @@ export default function ReviewsTab({
               isOwnReview={isUserReview}
             />
           )}
+
+          {replyPermission.allowed && (
+            <View
+              style={[
+                styles.replyComposer,
+                {
+                  backgroundColor: theme.colors.backgroundSecondary,
+                  borderColor: theme.colors.border,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.replyComposerLabel,
+                  { color: theme.colors.text },
+                ]}
+              >
+                {item.reply_text ? "Update reply" : "Reply as store"}
+              </Text>
+              <TextInput
+                style={[
+                  styles.replyInput,
+                  {
+                    color: theme.colors.text,
+                    borderColor: theme.colors.border,
+                    backgroundColor: theme.colors.surface,
+                  },
+                ]}
+                placeholder="Write a helpful response to this review..."
+                placeholderTextColor={theme.colors.textSecondary}
+                multiline
+                value={replyDrafts[item.id] ?? item.reply_text ?? ""}
+                onChangeText={(value) =>
+                  setReplyDrafts((prev) => ({ ...prev, [item.id]: value }))
+                }
+                textAlignVertical="top"
+              />
+              <View style={styles.replyActionsRow}>
+                {item.reply_text ? (
+                  <SimplePressable
+                    onPress={() => handleReplyDelete(item.id)}
+                    style={[
+                      styles.replyDeleteButton,
+                      { borderColor: theme.colors.error },
+                    ]}
+                    disabled={savingReplyId === item.id}
+                  >
+                    <Text
+                      style={[
+                        styles.replyDeleteText,
+                        { color: theme.colors.error },
+                      ]}
+                    >
+                      Remove
+                    </Text>
+                  </SimplePressable>
+                ) : (
+                  <View style={styles.replyActionsSpacer} />
+                )}
+                <SimplePressable
+                  onPress={() => handleReplySave(item)}
+                  style={[
+                    styles.replySaveButton,
+                    { backgroundColor: theme.colors.primary },
+                  ]}
+                  disabled={savingReplyId === item.id}
+                >
+                  {savingReplyId === item.id ? (
+                    <ActivityIndicator
+                      size="small"
+                      color={theme.colors.textInverse}
+                    />
+                  ) : (
+                    <Text
+                      style={[
+                        styles.replySaveText,
+                        { color: theme.colors.textInverse },
+                      ]}
+                    >
+                      {item.reply_text ? "Update" : "Post Reply"}
+                    </Text>
+                  )}
+                </SimplePressable>
+              </View>
+            </View>
+          )}
         </AnimatedCard>
       );
     },
-    [user, theme, palette, onWriteReview, handleDeleteReview, renderStars],
+    [
+      user,
+      theme,
+      palette,
+      onWriteReview,
+      handleDeleteReview,
+      renderStars,
+      replyPermission.allowed,
+      replyDrafts,
+      savingReplyId,
+      handleReplyDelete,
+      handleReplySave,
+      formatReplyRole,
+    ],
   );
 
   const renderEmpty = () => (
@@ -556,7 +857,6 @@ export default function ReviewsTab({
           />
         }
         scrollEnabled={scrollEnabled}
-        estimatedItemSize={180}
         {...FLASHLIST_CONFIG}
       />
       <ReportModal
@@ -697,6 +997,89 @@ const styles = StyleSheet.create({
   reviewComment: {
     fontSize: 15,
     lineHeight: 22,
+  },
+  replyCard: {
+    marginTop: 14,
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  replyHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 8,
+    gap: 8,
+  },
+  replyTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flex: 1,
+  },
+  replyTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  replyMeta: {
+    fontSize: 11,
+    fontWeight: "600",
+    textTransform: "uppercase",
+  },
+  replyBody: {
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  replyComposer: {
+    marginTop: 16,
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 14,
+    gap: 10,
+  },
+  replyComposerLabel: {
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  replyInput: {
+    minHeight: 92,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  replyActionsRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 12,
+  },
+  replyActionsSpacer: {
+    flex: 1,
+  },
+  replyDeleteButton: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  replyDeleteText: {
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  replySaveButton: {
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    minWidth: 110,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  replySaveText: {
+    fontSize: 13,
+    fontWeight: "700",
   },
   photoGallery: {
     marginTop: 16,
