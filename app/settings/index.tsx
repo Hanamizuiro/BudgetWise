@@ -10,7 +10,6 @@ import MapSettingsSection from "@/components/features/settings/MapSettingsSectio
 import SchoolEmailVerificationModal from "@/components/features/settings/SchoolEmailVerificationModal";
 import SecuritySection from "@/components/features/settings/SecuritySection";
 import SupportSection from "@/components/features/settings/SupportSection";
-import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import { useCustomAlert } from "@/components/ui/CustomAlert";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ThemedText } from "@/components/ui/ThemedComponents";
@@ -18,6 +17,7 @@ import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useToast } from "@/components/ui/Toast";
 import { APP_INFO } from "@/constants/config";
 import { useAuth } from "@/contexts/AuthContext";
+import { useRealtimeRefresh } from "@/hooks/useRealtimeRefresh";
 import {
   DeleteAccountFormData,
   InviteCodeFormData,

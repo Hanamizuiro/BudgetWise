@@ -4,13 +4,13 @@ import {
   UserProfile,
 } from "@/services/authService";
 import {
-  getNetworkStatus,
-  initializeNetworkMonitoring,
-} from "@/services/networkDetector";
-import {
   resetBiometricSettings,
   setStoredBiometricEmail,
 } from "@/services/biometricAuth";
+import {
+  getNetworkStatus,
+  initializeNetworkMonitoring,
+} from "@/services/networkDetector";
 import { supabase } from "@/services/supabase";
 import { withTimeout } from "@/utils/async";
 import { logger } from "@/utils/logger";

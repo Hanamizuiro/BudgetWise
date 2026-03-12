@@ -9,11 +9,6 @@ import { SimplePressable } from "@/components/ui/ThemedPressable";
 import { useTheme } from "@/contexts";
 import { loginSchema, type LoginFormData } from "@/lib/validations";
 import { signIn, signInWithGoogle } from "@/services/authService";
-import {
-  authenticateWithBiometrics,
-  getBiometricLoginState,
-} from "@/services/biometricAuth";
-import { supabase } from "@/services/supabase";
 import { haptics } from "@/utils/haptics";
 import { logger } from "@/utils/logger";
 import {
@@ -24,7 +19,7 @@ import {
 import { safePush } from "@/utils/router";
 import { Ionicons } from "@expo/vector-icons";
 import { zodResolver } from "@hookform/resolvers/zod";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
   Image,
@@ -40,94 +35,6 @@ export default function LoginScreen() {
   const { showAlert, AlertComponent } = useCustomAlert();
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [biometricAvailable, setBiometricAvailable] = useState(false);
-  const [biometricName, setBiometricName] = useState<string>("Biometric");
-  const [biometricIcon, setBiometricIcon] = useState<"finger-print" | "scan">(
-    "finger-print",
-  );
-
-  // Check biometric availability on mount
-  const checkBiometricAvailability = useCallback(async () => {
-    try {
-      const loginState = await getBiometricLoginState();
-
-      setBiometricAvailable(loginState.isReady);
-      setBiometricName(loginState.biometricName);
-      setBiometricIcon(
-        loginState.biometricTypes.includes("facial") ? "scan" : "finger-print",
-      );
-    } catch (error) {
-      logger.error("[Login] Error checking biometric availability:", error);
-    }
-  }, []);
-
-  useEffect(() => {
-    checkBiometricAvailability();
-  }, [checkBiometricAvailability]);
-
-  // Handle biometric login
-  const handleBiometricLogin = async () => {
-    await haptics.medium();
-    setIsLoading(true);
-
-    try {
-      const result = await authenticateWithBiometrics(
-        `Sign in with ${biometricName}`,
-      );
-
-      if (result.success) {
-        const loginState = await getBiometricLoginState();
-
-        if (loginState.isReady) {
-          // Try to refresh the existing session
-          const { data: sessionData, error: refreshError } =
-            await supabase.auth.refreshSession();
-
-          if (refreshError || !sessionData.session) {
-            await haptics.error();
-            showAlert({
-              title: "Session Expired",
-              message:
-                "Your session has expired. Please sign in with your email and password.",
-              buttons: [{ text: "OK" }],
-            });
-            setBiometricAvailable(false);
-          } else {
-            await haptics.success();
-            logger.log("[Login] Biometric login successful (token-based)");
-            // Session is now refreshed, navigation handled by _layout.tsx
-          }
-        } else {
-          await haptics.warning();
-          showAlert({
-            title: "Setup Required",
-            message:
-              "Please sign in once on this device before using biometric sign-in.",
-            buttons: [{ text: "OK" }],
-          });
-        }
-      } else if (result.errorCode !== "USER_CANCEL") {
-        await haptics.warning();
-        showAlert({
-          title: "Authentication Failed",
-          message:
-            result.error || "Please try again or use your email and password.",
-          buttons: [{ text: "OK" }],
-        });
-      }
-    } catch (error) {
-      await haptics.error();
-      logger.error("[Login] Biometric login error:", error);
-      showAlert({
-        title: "Error",
-        message:
-          "An error occurred. Please try signing in with your email and password.",
-        buttons: [{ text: "OK" }],
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   // React Hook Form with Zod validation
   const {
@@ -415,29 +322,6 @@ export default function LoginScreen() {
               Continue with Google
             </ThemedButton>
 
-            {/* Biometric Login Button */}
-            {biometricAvailable && (
-              <Animated.View entering={FadeIn.delay(100).duration(300)}>
-                <ThemedButton
-                  variant="outline"
-                  size="large"
-                  onPress={handleBiometricLogin}
-                  disabled={isLoading}
-                  fullWidth
-                  style={styles.biometricButton}
-                  leftIcon={
-                    <Ionicons
-                      name={biometricIcon}
-                      size={24}
-                      color={colors.primary}
-                    />
-                  }
-                >
-                  Sign in with {biometricName}
-                </ThemedButton>
-              </Animated.View>
-            )}
-
             {/* Sign Up Link */}
             <View style={styles.signUpContainer}>
               <ThemedText variant="body" color="secondary">
@@ -511,9 +395,6 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     marginRight: 12,
-  },
-  biometricButton: {
-    marginTop: 12,
   },
   signUpContainer: {
     flexDirection: "row",

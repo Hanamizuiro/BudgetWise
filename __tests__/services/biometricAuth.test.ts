@@ -26,20 +26,20 @@ jest.mock("@/services/secureStorage", () => ({
 
 // Import after mocks
 import {
-  configureBiometricLogin,
-  getBiometricLoginState,
-  getBiometricCapabilities,
-  getStoredBiometricEmail,
-  getBiometricTypeName,
   authenticateWithBiometrics,
-  isBiometricEnabled,
-  setBiometricEnabled,
+  BiometricType,
+  configureBiometricLogin,
+  getBiometricCapabilities,
+  getBiometricLoginState,
+  getBiometricTypeName,
+  getStoredBiometricEmail,
   hasBiometricPromptBeenShown,
+  isBiometricEnabled,
   markBiometricPromptShown,
   resetBiometricSettings,
-  BiometricType,
+  setBiometricEnabled,
 } from "@/services/biometricAuth";
-import { secureGet, secureSet, secureRemove } from "@/services/secureStorage";
+import { secureGet, secureRemove, secureSet } from "@/services/secureStorage";
 
 const mockLocalAuthentication = LocalAuthentication as jest.Mocked<
   typeof LocalAuthentication

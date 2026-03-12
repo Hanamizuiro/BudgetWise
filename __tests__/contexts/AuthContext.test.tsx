@@ -8,7 +8,7 @@ import * as authService from "@/services/authService";
 import * as biometricAuth from "@/services/biometricAuth";
 import * as networkDetector from "@/services/networkDetector";
 import { supabase } from "@/services/supabase";
-import { renderHook, act, waitFor } from "@testing-library/react-native";
+import { act, renderHook, waitFor } from "@testing-library/react-native";
 import React, { ReactNode } from "react";
 
 // Mock dependencies

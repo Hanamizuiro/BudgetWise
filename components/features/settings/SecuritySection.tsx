@@ -1,8 +1,5 @@
+import { ThemedCard, ThemedText } from "@/components/ui/ThemedComponents";
 import { SimplePressable } from "@/components/ui/ThemedPressable";
-import {
-  ThemedCard,
-  ThemedText,
-} from "@/components/ui/ThemedComponents";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
