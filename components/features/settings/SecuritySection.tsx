@@ -1,7 +1,6 @@
 import { SimplePressable } from "@/components/ui/ThemedPressable";
 import {
   ThemedCard,
-  ThemedSwitch,
   ThemedText,
 } from "@/components/ui/ThemedComponents";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
@@ -18,22 +17,12 @@ interface SecuritySectionProps {
     | "pending"
     | "not_linked";
   onSchoolEmailPress: () => void;
-  biometricAvailable: boolean;
-  biometricEnabled: boolean;
-  biometricBusy?: boolean;
-  biometricName: string;
-  onBiometricToggle: (value: boolean) => void;
 }
 
 export default function SecuritySection({
   onChangePassword,
   schoolVerificationStatus,
   onSchoolEmailPress,
-  biometricAvailable,
-  biometricEnabled,
-  biometricBusy = false,
-  biometricName,
-  onBiometricToggle,
 }: SecuritySectionProps) {
   const { theme } = useTheme();
   const colors = theme.colors;
@@ -145,42 +134,6 @@ export default function SecuritySection({
         </SimplePressable>
 
         <View style={[styles.divider, { backgroundColor: colors.border }]} />
-
-        <View style={styles.settingRow}>
-          <View style={styles.settingLeft}>
-            <View
-              style={[
-                styles.iconCircle,
-                { backgroundColor: colors.successBackground },
-              ]}
-            >
-              <Ionicons
-                name={
-                  biometricName.includes("Face")
-                    ? "scan-outline"
-                    : "finger-print-outline"
-                }
-                size={20}
-                color={colors.success}
-              />
-            </View>
-            <View style={styles.settingContent}>
-              <ThemedText variant="body" weight="medium">
-                Biometric Login
-              </ThemedText>
-              <ThemedText variant="small" color="secondary">
-                {biometricAvailable
-                  ? `Use ${biometricName} to unlock saved sign-in`
-                  : "Biometrics are not available on this device yet"}
-              </ThemedText>
-            </View>
-          </View>
-          <ThemedSwitch
-            value={biometricEnabled}
-            onValueChange={onBiometricToggle}
-            disabled={biometricBusy || !biometricAvailable}
-          />
-        </View>
       </ThemedCard>
     </Animated.View>
   );

@@ -29,10 +29,6 @@ import {
   reauthenticateWithPassword,
 } from "@/services/authService";
 import {
-  configureBiometricLogin,
-  getBiometricLoginState,
-} from "@/services/biometricAuth";
-import {
   acceptInvite,
   getMyCollaborations,
   leaveCollaboration,
@@ -77,10 +73,6 @@ export default function SettingsScreen() {
   const [showOfflineMapsModal, setShowOfflineMapsModal] = useState(false);
   const [schoolEmailModalVisible, setSchoolEmailModalVisible] = useState(false);
   const [schoolEmailBusy, setSchoolEmailBusy] = useState(false);
-  const [biometricBusy, setBiometricBusy] = useState(false);
-  const [biometricAvailable, setBiometricAvailable] = useState(false);
-  const [biometricEnabled, setBiometricEnabled] = useState(false);
-  const [biometricName, setBiometricName] = useState("Biometric");
   const [showVerificationCodeStep, setShowVerificationCodeStep] =
     useState(false);
   const { mapStyle: currentMapStyle, setMapStyle } = useAppSettingsStore();
@@ -144,24 +136,6 @@ export default function SettingsScreen() {
     checkOwnerStatus();
   }, [checkOwnerStatus]);
 
-  const refreshBiometricState = useCallback(async () => {
-    try {
-      const loginState = await getBiometricLoginState();
-      setBiometricAvailable(loginState.isAvailable);
-      setBiometricEnabled(loginState.isReady);
-      setBiometricName(loginState.biometricName);
-    } catch (error) {
-      logger.error("[Settings] Failed to refresh biometric state:", error);
-      setBiometricAvailable(false);
-      setBiometricEnabled(false);
-      setBiometricName("Biometric");
-    }
-  }, []);
-
-  useEffect(() => {
-    void refreshBiometricState();
-  }, [refreshBiometricState]);
-
   // Handlers
   const handleMapStyleChange = useCallback(
     async (
@@ -184,47 +158,6 @@ export default function SettingsScreen() {
 
   const handleOpenNotificationSettings = () => {
     safePush("/settings/notification-settings");
-  };
-
-  const handleBiometricToggle = async (value: boolean) => {
-    if (!user?.email) {
-      showToast({
-        message: "Please sign in again before changing biometric login.",
-        type: "error",
-      });
-      return;
-    }
-
-    setBiometricBusy(true);
-    try {
-      const success = await configureBiometricLogin(value, user.email);
-
-      if (!success) {
-        showToast({
-          message: value
-            ? `Couldn't enable ${biometricName}. Please try again.`
-            : "Couldn't disable biometric login. Please try again.",
-          type: "error",
-        });
-        return;
-      }
-
-      await refreshBiometricState();
-      showToast({
-        message: value
-          ? `${biometricName} login enabled`
-          : "Biometric login disabled",
-        type: "success",
-      });
-    } catch (error) {
-      logger.error("[Settings] Failed to update biometric login:", error);
-      showToast({
-        message: "Failed to update biometric login. Please try again.",
-        type: "error",
-      });
-    } finally {
-      setBiometricBusy(false);
-    }
   };
 
   const handleHelpSupport = () => {
@@ -665,11 +598,6 @@ export default function SettingsScreen() {
           onChangePassword={handleChangePassword}
           schoolVerificationStatus={schoolVerificationStatus}
           onSchoolEmailPress={handleOpenSchoolEmailModal}
-          biometricAvailable={biometricAvailable}
-          biometricEnabled={biometricEnabled}
-          biometricBusy={biometricBusy}
-          biometricName={biometricName}
-          onBiometricToggle={handleBiometricToggle}
         />
 
         {!isOwner && (

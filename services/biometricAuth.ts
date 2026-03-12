@@ -16,6 +16,13 @@ const LEGACY_BIOMETRIC_ENABLED_KEY = "biometric_auth_enabled";
 const BIOMETRIC_PROMPT_SHOWN_KEY = "biometric_prompt_shown";
 const BIOMETRIC_USER_EMAIL_KEY = "biometric_user_email";
 
+const clearLegacyBiometricFlags = async (): Promise<void> => {
+  await Promise.all([
+    secureRemove(BIOMETRIC_ENABLED_KEY),
+    secureRemove(LEGACY_BIOMETRIC_ENABLED_KEY),
+  ]);
+};
+
 export type BiometricType = "fingerprint" | "facial" | "iris" | "none";
 
 export interface BiometricAuthResult {
@@ -184,34 +191,10 @@ export const authenticateWithBiometrics = async (
  */
 export const isBiometricEnabled = async (): Promise<boolean> => {
   try {
-    const [value, legacyValue] = await Promise.all([
-      secureGet(BIOMETRIC_ENABLED_KEY),
-      secureGet(LEGACY_BIOMETRIC_ENABLED_KEY),
-    ]);
+    const storedEmail = await getStoredBiometricEmail();
 
-    if (value === "true") {
-      if (legacyValue !== null) {
-        await secureRemove(LEGACY_BIOMETRIC_ENABLED_KEY);
-      }
-      return true;
-    }
-
-    if (value === "false") {
-      if (legacyValue !== null) {
-        await secureRemove(LEGACY_BIOMETRIC_ENABLED_KEY);
-      }
-      return false;
-    }
-
-    if (legacyValue === "true") {
-      await Promise.all([
-        secureSet(BIOMETRIC_ENABLED_KEY, "true"),
-        secureRemove(LEGACY_BIOMETRIC_ENABLED_KEY),
-      ]);
-      return true;
-    }
-
-    return false;
+    await clearLegacyBiometricFlags();
+    return !!storedEmail;
   } catch {
     return false;
   }
@@ -229,6 +212,8 @@ export const setStoredBiometricEmail = async (
   email: string | null,
 ): Promise<boolean> => {
   try {
+    await clearLegacyBiometricFlags();
+
     if (!email) {
       return await secureRemove(BIOMETRIC_USER_EMAIL_KEY);
     }
@@ -244,13 +229,13 @@ export const setStoredBiometricEmail = async (
 
 export const getBiometricLoginState =
   async (): Promise<BiometricLoginState> => {
-    const [capabilities, isEnabled, storedEmail] = await Promise.all([
+    const [capabilities, storedEmail] = await Promise.all([
       getBiometricCapabilities(),
-      isBiometricEnabled(),
       getStoredBiometricEmail(),
     ]);
 
     const biometricName = getBiometricTypeName(capabilities.biometricTypes);
+    const isEnabled = !!storedEmail;
 
     return {
       ...capabilities,
@@ -268,28 +253,10 @@ export const setBiometricEnabled = async (
   enabled: boolean,
 ): Promise<boolean> => {
   try {
-    if (enabled) {
-      // Verify biometrics work before enabling
-      const result = await authenticateWithBiometrics(
-        "Verify to enable biometric login",
-      );
-      if (!result.success) {
-        return false;
-      }
-    }
-
-    const saved = await secureSet(
-      BIOMETRIC_ENABLED_KEY,
-      enabled ? "true" : "false",
-    );
-    if (!saved) {
-      return false;
-    }
-
-    await secureRemove(LEGACY_BIOMETRIC_ENABLED_KEY);
+    await clearLegacyBiometricFlags();
     logger.log(
-      "[Biometric] Biometric authentication",
-      enabled ? "enabled" : "disabled",
+      "[Biometric] App biometric toggle removed; using device enrollment state",
+      enabled,
     );
     return true;
   } catch (error) {
@@ -308,12 +275,6 @@ export const configureBiometricLogin = async (
       return false;
     }
 
-    const success = await setBiometricEnabled(enabled);
-
-    if (!success) {
-      return false;
-    }
-
     if (enabled) {
       if (!email) {
         return false;
@@ -323,13 +284,14 @@ export const configureBiometricLogin = async (
       const saved = await setStoredBiometricEmail(normalizedEmail);
 
       if (!saved) {
-        await secureSet(BIOMETRIC_ENABLED_KEY, "false");
         return false;
       }
 
+      logger.log("[Biometric] Stored account for device biometric sign-in");
       return true;
     }
 
+    logger.log("[Biometric] Cleared device biometric sign-in account");
     return await setStoredBiometricEmail(null);
   } catch (error) {
     logger.error("[Biometric] Error configuring biometric login:", error);
@@ -361,10 +323,11 @@ export const markBiometricPromptShown = async (): Promise<void> => {
  */
 export const resetBiometricSettings = async (): Promise<void> => {
   try {
-    await secureRemove(BIOMETRIC_ENABLED_KEY);
-    await secureRemove(LEGACY_BIOMETRIC_ENABLED_KEY);
-    await secureRemove(BIOMETRIC_USER_EMAIL_KEY);
-    await secureRemove(BIOMETRIC_PROMPT_SHOWN_KEY);
+    await Promise.all([
+      clearLegacyBiometricFlags(),
+      secureRemove(BIOMETRIC_USER_EMAIL_KEY),
+      secureRemove(BIOMETRIC_PROMPT_SHOWN_KEY),
+    ]);
     logger.log("[Biometric] Settings reset");
   } catch (error) {
     logger.error("[Biometric] Error resetting settings:", error);

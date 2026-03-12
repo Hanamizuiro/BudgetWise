@@ -7,6 +7,10 @@ import {
   getNetworkStatus,
   initializeNetworkMonitoring,
 } from "@/services/networkDetector";
+import {
+  resetBiometricSettings,
+  setStoredBiometricEmail,
+} from "@/services/biometricAuth";
 import { supabase } from "@/services/supabase";
 import { withTimeout } from "@/utils/async";
 import { logger } from "@/utils/logger";
@@ -64,6 +68,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
     };
   }, []);
 
+  useEffect(() => {
+    if (!user?.email) {
+      return;
+    }
+
+    void setStoredBiometricEmail(user.email);
+  }, [user?.email]);
+
   const refreshProfile = async () => {
     if (user) {
       const userProfile = await getUserProfile(user.id);
@@ -81,6 +93,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
     try {
       await supabase.auth.signOut();
+      await resetBiometricSettings();
 
       setSession(null);
       setUser(null);

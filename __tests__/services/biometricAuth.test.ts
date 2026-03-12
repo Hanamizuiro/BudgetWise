@@ -297,24 +297,19 @@ describe("biometricAuth", () => {
   });
 
   describe("isBiometricEnabled", () => {
-    it("should return true when enabled", async () => {
-      mockSecureGet.mockResolvedValue("true");
+    it("should return true when a biometric account is stored", async () => {
+      mockSecureGet.mockResolvedValue("user@example.com");
+      mockSecureRemove.mockResolvedValue(true);
 
       const result = await isBiometricEnabled();
 
       expect(result).toBe(true);
+      expect(mockSecureGet).toHaveBeenCalledWith("biometric_user_email");
     });
 
-    it("should return false when disabled", async () => {
-      mockSecureGet.mockResolvedValue("false");
-
-      const result = await isBiometricEnabled();
-
-      expect(result).toBe(false);
-    });
-
-    it("should return false when not set", async () => {
+    it("should return false when no biometric account is stored", async () => {
       mockSecureGet.mockResolvedValue(null);
+      mockSecureRemove.mockResolvedValue(true);
 
       const result = await isBiometricEnabled();
 
@@ -329,15 +324,13 @@ describe("biometricAuth", () => {
       expect(result).toBe(false);
     });
 
-    it("should migrate legacy biometric enabled key", async () => {
-      mockSecureGet.mockResolvedValueOnce(null).mockResolvedValueOnce("true");
-      mockSecureSet.mockResolvedValue(true);
+    it("should clear legacy biometric flags", async () => {
+      mockSecureGet.mockResolvedValue("user@example.com");
       mockSecureRemove.mockResolvedValue(true);
 
-      const result = await isBiometricEnabled();
+      await isBiometricEnabled();
 
-      expect(result).toBe(true);
-      expect(mockSecureSet).toHaveBeenCalledWith("biometric_enabled", "true");
+      expect(mockSecureRemove).toHaveBeenCalledWith("biometric_enabled");
       expect(mockSecureRemove).toHaveBeenCalledWith("biometric_auth_enabled");
     });
   });
@@ -363,10 +356,7 @@ describe("biometricAuth", () => {
       mockLocalAuthentication.getEnrolledLevelAsync.mockResolvedValue(
         LocalAuthentication.SecurityLevel.BIOMETRIC_STRONG,
       );
-      mockSecureGet
-        .mockResolvedValueOnce("true")
-        .mockResolvedValueOnce(null)
-        .mockResolvedValueOnce("user@example.com");
+      mockSecureGet.mockResolvedValue("user@example.com");
 
       const result = await getBiometricLoginState();
 
@@ -378,66 +368,37 @@ describe("biometricAuth", () => {
   });
 
   describe("setBiometricEnabled", () => {
-    beforeEach(() => {
-      // Setup default successful capabilities and auth
-      mockLocalAuthentication.hasHardwareAsync.mockResolvedValue(true);
-      mockLocalAuthentication.isEnrolledAsync.mockResolvedValue(true);
-      mockLocalAuthentication.supportedAuthenticationTypesAsync.mockResolvedValue(
-        [LocalAuthentication.AuthenticationType.FINGERPRINT],
-      );
-      mockLocalAuthentication.getEnrolledLevelAsync.mockResolvedValue(
-        LocalAuthentication.SecurityLevel.BIOMETRIC_STRONG,
-      );
-    });
-
-    it("should enable biometrics after successful authentication", async () => {
-      mockLocalAuthentication.authenticateAsync.mockResolvedValue({
-        success: true,
-      });
-      mockSecureSet.mockResolvedValue(true);
+    it("should clear legacy flags when enabling biometric login", async () => {
+      mockSecureRemove.mockResolvedValue(true);
 
       const result = await setBiometricEnabled(true);
 
       expect(result).toBe(true);
-      expect(mockSecureSet).toHaveBeenCalledWith("biometric_enabled", "true");
+      expect(mockSecureRemove).toHaveBeenCalledWith("biometric_enabled");
+      expect(mockSecureRemove).toHaveBeenCalledWith("biometric_auth_enabled");
     });
 
-    it("should not enable if authentication fails", async () => {
-      mockLocalAuthentication.authenticateAsync.mockResolvedValue({
-        success: false,
-        error: "user_cancel",
-      });
+    it("should return false if legacy cleanup fails", async () => {
+      mockSecureRemove.mockRejectedValue(new Error("Storage error"));
 
       const result = await setBiometricEnabled(true);
 
       expect(result).toBe(false);
-      expect(mockSecureSet).not.toHaveBeenCalled();
     });
 
-    it("should disable without authentication", async () => {
-      mockSecureSet.mockResolvedValue(true);
+    it("should clear legacy flags when disabling biometric login", async () => {
+      mockSecureRemove.mockResolvedValue(true);
 
       const result = await setBiometricEnabled(false);
 
       expect(result).toBe(true);
-      expect(mockSecureSet).toHaveBeenCalledWith("biometric_enabled", "false");
-      expect(mockLocalAuthentication.authenticateAsync).not.toHaveBeenCalled();
+      expect(mockSecureRemove).toHaveBeenCalledWith("biometric_enabled");
+      expect(mockSecureRemove).toHaveBeenCalledWith("biometric_auth_enabled");
     });
   });
 
   describe("configureBiometricLogin", () => {
     beforeEach(() => {
-      mockLocalAuthentication.hasHardwareAsync.mockResolvedValue(true);
-      mockLocalAuthentication.isEnrolledAsync.mockResolvedValue(true);
-      mockLocalAuthentication.supportedAuthenticationTypesAsync.mockResolvedValue(
-        [LocalAuthentication.AuthenticationType.FINGERPRINT],
-      );
-      mockLocalAuthentication.getEnrolledLevelAsync.mockResolvedValue(
-        LocalAuthentication.SecurityLevel.BIOMETRIC_STRONG,
-      );
-      mockLocalAuthentication.authenticateAsync.mockResolvedValue({
-        success: true,
-      });
       mockSecureSet.mockResolvedValue(true);
       mockSecureRemove.mockResolvedValue(true);
     });
@@ -446,11 +407,12 @@ describe("biometricAuth", () => {
       const result = await configureBiometricLogin(true, "User@Example.com ");
 
       expect(result).toBe(true);
-      expect(mockSecureSet).toHaveBeenCalledWith("biometric_enabled", "true");
       expect(mockSecureSet).toHaveBeenCalledWith(
         "biometric_user_email",
         "user@example.com",
       );
+      expect(mockSecureRemove).toHaveBeenCalledWith("biometric_enabled");
+      expect(mockSecureRemove).toHaveBeenCalledWith("biometric_auth_enabled");
     });
 
     it("should remove stored email when disabling biometric login", async () => {

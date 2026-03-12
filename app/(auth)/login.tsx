@@ -11,9 +11,7 @@ import { loginSchema, type LoginFormData } from "@/lib/validations";
 import { signIn, signInWithGoogle } from "@/services/authService";
 import {
   authenticateWithBiometrics,
-  configureBiometricLogin,
   getBiometricLoginState,
-  getBiometricTypeName,
 } from "@/services/biometricAuth";
 import { supabase } from "@/services/supabase";
 import { haptics } from "@/utils/haptics";
@@ -104,7 +102,7 @@ export default function LoginScreen() {
           showAlert({
             title: "Setup Required",
             message:
-              "Please sign in with your email and password first, then enable biometric login in Settings.",
+              "Please sign in once on this device before using biometric sign-in.",
             buttons: [{ text: "OK" }],
           });
         }
@@ -179,16 +177,6 @@ export default function LoginScreen() {
         await haptics.success(); // Success feedback
         resetRateLimit(rateLimitKey); // Reset on success
         logger.log("[Login] Login successful");
-
-        const configured = await configureBiometricLogin(true, trimmedEmail);
-        if (configured) {
-          setBiometricAvailable(true);
-          const biometricTypeName = getBiometricTypeName(
-            (await getBiometricLoginState()).biometricTypes,
-          );
-          setBiometricName(biometricTypeName);
-          logger.log("[Login] Biometric login enabled (token-based)");
-        }
 
         // Navigation will be handled automatically by _layout.tsx
       }

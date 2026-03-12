@@ -5,6 +5,7 @@
 
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import * as authService from "@/services/authService";
+import * as biometricAuth from "@/services/biometricAuth";
 import * as networkDetector from "@/services/networkDetector";
 import { supabase } from "@/services/supabase";
 import { renderHook, act, waitFor } from "@testing-library/react-native";
@@ -27,6 +28,11 @@ jest.mock("@/services/authService", () => ({
   getUserProfile: jest.fn(),
 }));
 
+jest.mock("@/services/biometricAuth", () => ({
+  resetBiometricSettings: jest.fn().mockResolvedValue(undefined),
+  setStoredBiometricEmail: jest.fn().mockResolvedValue(true),
+}));
+
 jest.mock("@/services/networkDetector", () => ({
   initializeNetworkMonitoring: jest.fn(),
   isOnline: jest.fn(),
@@ -41,6 +47,7 @@ jest.mock("@react-native-async-storage/async-storage", () => ({
 // Type the mocked modules
 const mockedSupabase = supabase as jest.Mocked<typeof supabase>;
 const mockedAuthService = authService as jest.Mocked<typeof authService>;
+const mockedBiometricAuth = biometricAuth as jest.Mocked<typeof biometricAuth>;
 const mockedNetworkDetector = networkDetector as jest.Mocked<
   typeof networkDetector
 >;
@@ -160,6 +167,9 @@ describe("AuthContext", () => {
       expect(result.current.session).toEqual(mockSession);
       expect(result.current.user).toEqual(mockUser);
       expect(result.current.profile).toEqual(mockProfile);
+      expect(mockedBiometricAuth.setStoredBiometricEmail).toHaveBeenCalledWith(
+        mockUser.email,
+      );
     });
 
     it("should update state on auth state change", async () => {
@@ -235,6 +245,7 @@ describe("AuthContext", () => {
       });
 
       expect(mockedSupabase.auth.signOut).toHaveBeenCalled();
+      expect(mockedBiometricAuth.resetBiometricSettings).toHaveBeenCalled();
       expect(result.current.session).toBeNull();
       expect(result.current.user).toBeNull();
       expect(result.current.profile).toBeNull();
