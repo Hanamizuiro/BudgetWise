@@ -123,3 +123,5 @@ eas-build-*/
 
 expo-env.d.ts
 # @end expo-cli
+
+supabase/migrations/
