@@ -1,5 +1,0 @@
--- ============================================================================
--- Deprecated testing migration retained for history only.
--- DO NOT disable pickup eligibility in shared environments.
--- The hardened implementation is restored by later migrations.
--- ============================================================================
