@@ -819,11 +819,17 @@ MenuSectionRowComponent.displayName = "MenuSectionRow";
 const MenuSectionRow = memo(MenuSectionRowComponent);
 MenuSectionRow.displayName = "MenuSectionRow";
 
-export default function MenuManagementScreen() {
+type MenuManagementScreenProps = {
+  ownerOnlyOverride?: boolean;
+};
+
+export default function MenuManagementScreen({
+  ownerOnlyOverride = false,
+}: MenuManagementScreenProps) {
   const { theme } = useTheme();
   const router = useRouter();
   const params = useLocalSearchParams<{ ownerOnly?: string }>();
-  const isOwnerOnly = params.ownerOnly === "true";
+  const isOwnerOnly = ownerOnlyOverride || params.ownerOnly === "true";
   const insets = useSafeAreaInsets();
 
   const { showAlert, AlertComponent } = useCustomAlert();

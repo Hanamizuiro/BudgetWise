@@ -1,7 +1,7 @@
 /**
  * Type-safe routing utilities for Expo Router
  * Eliminates the need for 'as any' casts and provides compile-time route safety
- * 
+ *
  * @module utils/router
  */
 
@@ -51,6 +51,7 @@ export type AppRoute =
   | "/(owner)/visit-feedback"
   | "/(owner)/join-team"
   | "/(owner)/manage-collaborators"
+  | "/(owner)/menu-management"
 
   // Settings & User Actions
   | "/settings"
@@ -101,9 +102,14 @@ export type RoutesWithParams = {
 /**
  * Define routes with query parameters
  */
-export type RouteWithParams<T extends keyof RoutesWithParams = keyof RoutesWithParams> =
+export type RouteWithParams<
+  T extends keyof RoutesWithParams = keyof RoutesWithParams,
+> =
   | { pathname: T; params: RoutesWithParams[T] }
-  | { pathname: Exclude<AppRoute, keyof RoutesWithParams>; params?: Record<string, string> };
+  | {
+      pathname: Exclude<AppRoute, keyof RoutesWithParams>;
+      params?: Record<string, string>;
+    };
 
 /**
  * Helper type to convert our route types to expo-router's Href
@@ -180,10 +186,12 @@ export const navigateToTab = (route: TabRoute): void => {
  */
 export const navigateToPreferences = (isFirstTime: boolean = false): void => {
   if (isFirstTime) {
-    router.push(toHref({
-      pathname: "/(tabs)/preferences",
-      params: { firstTime: "true" },
-    }));
+    router.push(
+      toHref({
+        pathname: "/(tabs)/preferences",
+        params: { firstTime: "true" },
+      }),
+    );
   } else {
     router.push(toHref("/(tabs)/preferences"));
   }
@@ -208,10 +216,12 @@ export const navigateToOwnerDashboard = (): void => {
  * @param restaurantId The restaurant ID to edit
  */
 export const navigateToEditRestaurant = (restaurantId: string): void => {
-  router.push(toHref({
-    pathname: "/(owner)/edit-restaurant",
-    params: { restaurantId },
-  }));
+  router.push(
+    toHref({
+      pathname: "/(owner)/edit-restaurant",
+      params: { restaurantId },
+    }),
+  );
 };
 
 // ============================================================================

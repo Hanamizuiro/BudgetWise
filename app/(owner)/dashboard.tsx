@@ -1871,12 +1871,7 @@ export default function OwnerDashboardScreen() {
 
           <SimplePressable
             style={[styles.actionCard, { backgroundColor: colors.surface }]}
-            onPress={() =>
-              safePush({
-                pathname: "/admin/menu-management",
-                params: { ownerOnly: "true" },
-              })
-            }
+            onPress={() => safePush("/(owner)/menu-management")}
           >
             <View
               style={[
