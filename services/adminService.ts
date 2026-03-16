@@ -70,6 +70,10 @@ const parseRpcResult = (value: unknown): RpcResult | null => {
     success:
       typeof candidate.success === "boolean" ? candidate.success : undefined,
     error: typeof candidate.error === "string" ? candidate.error : undefined,
+    dining_spot_id:
+      typeof candidate.dining_spot_id === "string"
+        ? candidate.dining_spot_id
+        : undefined,
   };
 };
 
@@ -156,6 +160,7 @@ export type AdminAuditLogEntry = {
 type RpcResult = {
   success?: boolean;
   error?: string;
+  dining_spot_id?: string;
 };
 
 type UserProfileLookup = {
@@ -844,101 +849,46 @@ export const approveRestaurantSubmission = async (
   try {
     requireOnline("approve restaurant submission");
 
-    // Step 1: Get the submission details
-    const { data: submission, error: fetchError } = await supabase
-      .from("restaurant_submissions")
-      .select(
-        `
-                *,
-                restaurant_owners (
-                    id,
-                    user_id
-                )
-            `,
-      )
-      .eq("id", submissionId)
-      .maybeSingle();
+    const { data, error } = await supabase.rpc(
+      "approve_restaurant_submission",
+      {
+        submission_uuid: submissionId,
+        admin_uuid: adminUserId,
+      },
+    );
 
-    if (fetchError) {
-      logger.error("[Admin] Error fetching submission:", fetchError);
+    if (error) {
+      logger.error("[Admin] Error approving submission via RPC:", error);
       return null;
     }
 
-    if (!submission) {
-      logger.error("[Admin] Submission not found:", submissionId);
+    const rpcResult = parseRpcResult(data);
+    if (!rpcResult) {
+      logger.error("[Admin] Unexpected approval RPC result:", data);
       return null;
     }
 
-    // Type the submission with owner details
-    type SubmissionWithOwner = typeof submission & {
-      restaurant_owners: { id: string; user_id: string };
-    };
-
-    // Get the actual user_id from restaurant_owners (not the owner record id)
-    const userId = (submission as SubmissionWithOwner).restaurant_owners
-      ?.user_id;
-
-    // Step 2: Create the dining spot with the correct owner_id (user_id)
-    const { data: diningSpot, error: createError } = await supabase
-      .from("dining_spots")
-      .insert({
-        name: submission.name,
-        description: submission.description,
-        address: submission.address,
-        latitude: submission.latitude,
-        longitude: submission.longitude,
-        food_category: submission.food_category,
-        image_url: submission.image_url,
-        logo_image: submission.logo_image,
-        phone: submission.phone,
-        website: submission.website,
-        foodpanda_url: submission.foodpanda_url,
-        hours: submission.hours,
-        owner_id: userId, // Use user_id, not restaurant_owner.id
-        is_visible: true,
-      })
-      .select("id")
-      .single();
-
-    if (createError || !diningSpot) {
-      logger.error("[Admin] Error creating dining spot:", createError);
+    if (!rpcResult.success) {
+      logger.error(
+        "[Admin] Approval RPC rejected submission:",
+        rpcResult.error,
+      );
       return null;
     }
 
-    // Step 3: Update the submission status
-    const { error: updateError } = await supabase
-      .from("restaurant_submissions")
-      .update({
-        submission_status: "approved",
-        dining_spot_id: diningSpot.id,
-        reviewed_at: new Date().toISOString(),
-        reviewed_by: adminUserId,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", submissionId);
-
-    if (updateError) {
-      logger.error("[Admin] Error updating submission status:", updateError);
-      // Rollback: delete the created dining spot
-      await supabase.from("dining_spots").delete().eq("id", diningSpot.id);
+    if (!rpcResult.dining_spot_id) {
+      logger.error("[Admin] Approval RPC missing dining_spot_id:", data);
       return null;
     }
 
-    // Step 4: Log the audit action (ignore errors)
-    try {
-      await supabase.from("admin_audit_logs").insert({
-        admin_user_id: adminUserId,
-        action_type: "approve_submission",
-        target_type: "restaurant_submission",
-        target_id: submissionId,
-        new_values: { dining_spot_id: diningSpot.id },
-        notes: `Approved submission and created dining spot: ${submission.name}`,
-      });
-    } catch {
-      // Ignore audit log errors
-    }
+    clearDiningSpotsCache();
+    clearRecommendationsCache();
+    invalidateDiningSpotCaches(rpcResult.dining_spot_id, {
+      clearPersistentCache: false,
+    });
+    invalidateOwnedRestaurantsCache();
 
-    return diningSpot.id;
+    return rpcResult.dining_spot_id;
   } catch (error) {
     logger.error("[Admin] Error in approveRestaurantSubmission:", error);
     return null;

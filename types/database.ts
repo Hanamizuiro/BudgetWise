@@ -2220,6 +2220,13 @@ export type Database = {
           distance_miles: number;
         }[];
       };
+      approve_restaurant_submission: {
+        Args: {
+          submission_uuid: string;
+          admin_uuid: string;
+        };
+        Returns: Json;
+      };
       create_user_notification_event: {
         Args: {
           p_user_id: string;
