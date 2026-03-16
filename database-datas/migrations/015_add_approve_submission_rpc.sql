@@ -2,7 +2,10 @@
 -- Description: Moves admin submission approval into a SECURITY DEFINER function
 --              so admins can approve submissions without direct dining_spots INSERT policies.
 
-DROP FUNCTION IF EXISTS approve_restaurant_submission(UUID, UUID);
+DROP FUNCTION IF EXISTS public.approve_restaurant_submission(UUID, UUID);
+DROP FUNCTION IF EXISTS public.approve_restaurant_submission(UUID);
+DROP FUNCTION IF EXISTS public.approve_restaurant_submission(TEXT, TEXT);
+DROP FUNCTION IF EXISTS public.approve_restaurant_submission(TEXT);
 
 CREATE OR REPLACE FUNCTION approve_restaurant_submission(
   submission_uuid UUID,
