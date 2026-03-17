@@ -405,6 +405,10 @@ export default function RestaurantDetailScreen({
         return;
       }
 
+      const isPickupDisabled =
+        "pickup_orders_enabled" in spot && spot.pickup_orders_enabled === false;
+      isPickupDisabledByOwnerRef.current = isPickupDisabled;
+
       let ownerId =
         "owner_id" in spot && typeof spot.owner_id === "string"
           ? spot.owner_id.trim()
@@ -413,13 +417,19 @@ export default function RestaurantDetailScreen({
       if (!ownerId) {
         const { data: ownerRow } = await supabase
           .from("dining_spots")
-          .select("owner_id")
+          .select("owner_id, pickup_orders_enabled")
           .eq("id", spot.id)
           .maybeSingle();
+
         ownerId =
           ownerRow && typeof ownerRow.owner_id === "string"
             ? ownerRow.owner_id.trim()
             : "";
+
+        // If the database row says pickup is disabled, set our local ref so handlePickupPress knows
+        if (ownerRow && ownerRow.pickup_orders_enabled === false) {
+          isPickupDisabledByOwnerRef.current = true;
+        }
       }
 
       if (active) setHasAssignedOwnerForPickup(ownerId.length > 0);
@@ -498,6 +508,8 @@ export default function RestaurantDetailScreen({
     }
   };
 
+  const isPickupDisabledByOwnerRef = useRef(false);
+
   const handlePickupPress = () => {
     if ("service_category" in spot) return;
     const currentSpot = spot;
@@ -526,6 +538,16 @@ export default function RestaurantDetailScreen({
           message:
             "This stall has no assigned owner yet, so pickup ordering is disabled.",
           icon: "storefront-outline",
+          buttons: [{ text: "OK", style: "default" }],
+        });
+        return;
+      }
+
+      if (isPickupDisabledByOwnerRef.current) {
+        showAlert({
+          title: "Pickup Off",
+          message: "Pickup orders are currently disabled by the stall owner.",
+          icon: "bag-remove-outline",
           buttons: [{ text: "OK", style: "default" }],
         });
         return;
@@ -866,7 +888,10 @@ export default function RestaurantDetailScreen({
               </Text>
             </SimplePressable>
 
-            {"service_category" in spot || !hasAssignedOwnerForPickup ? null : (
+            {"service_category" in spot ||
+            !hasAssignedOwnerForPickup ||
+            ("pickup_orders_enabled" in spot &&
+              spot.pickup_orders_enabled === false) ? null : (
               <SimplePressable
                 style={[
                   styles.actionCard,

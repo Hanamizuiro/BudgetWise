@@ -31,9 +31,11 @@ import { getReviewStats } from "@/services/reviewsService";
 import {
   getDiningSpotVisibility,
   getOwnerStatus,
+  getPickupOrdersEnabled,
   getUserSubmissions,
   SpotSubmission,
   toggleDiningSpotVisibility,
+  togglePickupOrdersEnabled,
 } from "@/services/spotSubmissionService";
 import { useThemeCompat as useTheme } from "@/stores/themeStore";
 import { haptics } from "@/utils/haptics";
@@ -101,6 +103,8 @@ export default function OwnerDashboardScreen() {
   const [loadingPriceHistory, setLoadingPriceHistory] = useState(false);
   const [isVisible, setIsVisible] = useState(true);
   const [togglingVisibility, setTogglingVisibility] = useState(false);
+  const [isPickupEnabled, setIsPickupEnabled] = useState(true);
+  const [togglingPickup, setTogglingPickup] = useState(false);
   const [restaurantStats, setRestaurantStats] =
     useState<RestaurantStats | null>(null);
   const [pendingPickupCount, setPendingPickupCount] = useState(0);
@@ -185,12 +189,14 @@ export default function OwnerDashboardScreen() {
 
       const [
         { isVisible: visible },
+        { isEnabled: pickupEnabled },
         reviewStats,
         { count: favCount },
         pendingCount,
         collabs,
       ] = await Promise.all([
         getDiningSpotVisibility(restaurantId),
+        getPickupOrdersEnabled(restaurantId),
         getReviewStats(restaurantId),
         getRestaurantFavoritesCount(restaurantId),
         getOwnerPendingPickupOrdersCount(restaurantId),
@@ -200,6 +206,7 @@ export default function OwnerDashboardScreen() {
       ]);
 
       setIsVisible(visible ?? true);
+      setIsPickupEnabled(pickupEnabled ?? true);
       setRestaurantStats({
         averageRating: reviewStats.average_rating,
         totalReviews: reviewStats.total_reviews,
@@ -451,6 +458,44 @@ export default function OwnerDashboardScreen() {
     reconcileIntervalMs: 12000,
     onRefresh: () => loadRestaurants(),
   });
+
+  const handleTogglePickup = async (value: boolean) => {
+    if (!canManageStallOperations) return;
+
+    const restaurantId = getRestaurantId(selectedRestaurant);
+    if (!restaurantId) return;
+
+    setTogglingPickup(true);
+
+    try {
+      const result = await togglePickupOrdersEnabled(restaurantId, value);
+
+      if (result.success) {
+        setIsPickupEnabled(value);
+        showToast({
+          message: value
+            ? "Pickup orders enabled"
+            : "Pickup orders disabled",
+          type: "success",
+        });
+        haptics.success();
+      } else {
+        throw new Error(result.error || "Failed to toggle pickup orders");
+      }
+    } catch (err) {
+      logger.error("[Dashboard] Error toggling pickup orders:", err);
+      showToast({
+        message:
+          err instanceof Error
+            ? err.message
+            : "Failed to toggle pickup orders",
+        type: "error",
+      });
+      haptics.error();
+    } finally {
+      setTogglingPickup(false);
+    }
+  };
 
   const handleToggleVisibility = async () => {
     if (!canManageStallOperations) {
@@ -1683,6 +1728,72 @@ export default function OwnerDashboardScreen() {
                 >
                   Your stall is currently hidden and will not appear in search
                   results
+                </ThemedText>
+              </View>
+            )}
+          </View>
+        ) : null}
+
+        {/* Pickup Orders Settings - Owner Only */}
+        {canManageStallOperations ? (
+          <View style={[styles.card, { backgroundColor: colors.surface, marginTop: -16 }]}>
+            <ThemedText
+              variant="body"
+              weight="semiBold"
+              style={styles.sectionLabel}
+            >
+              Order Features
+            </ThemedText>
+            <View
+              style={[
+                styles.visibilityContainer,
+                {
+                  backgroundColor: colors.background,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <View style={styles.visibilityLeft}>
+                <Ionicons
+                  name={isPickupEnabled ? "bag-check-outline" : "bag-remove-outline"}
+                  size={24}
+                  color={isPickupEnabled ? colors.primary : colors.textSecondary}
+                />
+                <View style={styles.visibilityTextContainer}>
+                  <ThemedText variant="body" weight="semiBold">
+                    {isPickupEnabled ? "Pickup Available" : "Pickup Disabled"}
+                  </ThemedText>
+                  <ThemedText variant="small" color="secondary">
+                    {isPickupEnabled
+                      ? "Customers can place pickup orders"
+                      : "Pickup ordering is turned off"}
+                  </ThemedText>
+                </View>
+              </View>
+              {togglingPickup ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <Switch
+                  value={isPickupEnabled}
+                  onValueChange={handleTogglePickup}
+                  trackColor={{ false: "#767577", true: colors.primary + "80" }}
+                  thumbColor={isPickupEnabled ? colors.primary : "#f4f3f4"}
+                />
+              )}
+            </View>
+            {!isPickupEnabled && (
+              <View
+                style={[
+                  styles.warningBanner,
+                  { backgroundColor: "#FFF3E0", borderColor: "#FF9800" },
+                ]}
+              >
+                <Ionicons name="information-circle" size={20} color="#FF9800" />
+                <ThemedText
+                  variant="small"
+                  style={{ color: "#FF9800", flex: 1 }}
+                >
+                  Customers cannot place new pickup orders until re-enabled.
                 </ThemedText>
               </View>
             )}

@@ -38,14 +38,25 @@ export default function PickupKioskScreen() {
     };
   }, []);
 
+  const [isPickupDisabledByOwner, setIsPickupDisabledByOwner] = useState(false);
+
   const checkOwnerAssignment = useCallback(async () => {
     if (!spotId) {
-      if (isMountedRef.current) setIsOwnerAssigned(false);
+      if (isMountedRef.current) {
+        setIsOwnerAssigned(false);
+        setIsPickupDisabledByOwner(false);
+      }
       return;
     }
 
     const spot = await getDiningSpotById(spotId);
     if (!isMountedRef.current) return;
+
+    if (spot && "pickup_orders_enabled" in spot && spot.pickup_orders_enabled === false) {
+      setIsPickupDisabledByOwner(true);
+    } else {
+      setIsPickupDisabledByOwner(false);
+    }
 
     let ownerId =
       typeof spot?.owner_id === "string" ? spot.owner_id.trim() : "";
@@ -54,7 +65,7 @@ export default function PickupKioskScreen() {
     if (!ownerId) {
       const { data: ownerRow, error } = await supabase
         .from("dining_spots")
-        .select("owner_id")
+        .select("owner_id, pickup_orders_enabled")
         .eq("id", spotId)
         .maybeSingle();
       if (!error) {
@@ -62,6 +73,10 @@ export default function PickupKioskScreen() {
           ownerRow && typeof ownerRow.owner_id === "string"
             ? ownerRow.owner_id.trim()
             : "";
+        
+        if (ownerRow && ownerRow.pickup_orders_enabled === false) {
+          if (isMountedRef.current) setIsPickupDisabledByOwner(true);
+        }
       }
     }
 
@@ -140,6 +155,32 @@ export default function PickupKioskScreen() {
           <ActivityIndicator size="large" color={colors.primary} />
           <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
             Checking stall pickup availability...
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (isPickupDisabledByOwner) {
+    return (
+      <SafeAreaView
+        style={[styles.container, { backgroundColor: colors.background }]}
+      >
+        <View style={styles.header}>
+          <SimplePressable onPress={() => router.back()}>
+            <Ionicons name="arrow-back" size={24} color={colors.text} />
+          </SimplePressable>
+          <Text style={[styles.headerTitle, { color: colors.text }]}>
+            Pikcup Hub
+          </Text>
+          <View style={{ width: 24 }} />
+        </View>
+        <View style={styles.emptyWrap}>
+          <Text style={[styles.emptyTitle, { color: colors.text }]}>
+            Pickup unavailable
+          </Text>
+          <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
+            The owner of {spotName || "this stall"} has temporarily disabled new pickup orders. Please try again later.
           </Text>
         </View>
       </SafeAreaView>

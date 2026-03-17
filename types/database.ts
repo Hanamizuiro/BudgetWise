@@ -51,6 +51,7 @@ export type Database = {
           total_reviews: number;
           is_visible: boolean;
           has_menu: boolean;
+          pickup_orders_enabled: boolean;
           owner_id: string | null;
           created_at: string;
           updated_at: string;
@@ -78,6 +79,7 @@ export type Database = {
           total_reviews?: number;
           is_visible?: boolean;
           has_menu?: boolean;
+          pickup_orders_enabled?: boolean;
           owner_id?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -105,6 +107,7 @@ export type Database = {
           total_reviews?: number;
           is_visible?: boolean;
           has_menu?: boolean;
+          pickup_orders_enabled?: boolean;
           owner_id?: string | null;
           created_at?: string;
           updated_at?: string;

@@ -129,6 +129,9 @@ export type DiningSpot = {
   /** Whether menu items exist for this spot */
   has_menu?: boolean;
 
+  /** Whether pickup orders are enabled for this spot */
+  pickup_orders_enabled?: boolean;
+
   /** Owner user ID */
   owner_id?: string | null;
 

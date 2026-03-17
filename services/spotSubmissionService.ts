@@ -756,3 +756,97 @@ export const getDiningSpotVisibility = async (
     return { isVisible: null, error: "An unexpected error occurred" };
   }
 };
+
+/**
+ * Toggle pickup orders feature for a dining spot
+ */
+export const togglePickupOrdersEnabled = async (
+  diningSpotId: string,
+  isEnabled: boolean,
+): Promise<{ success: boolean; error?: string }> => {
+  // Validate diningSpotId
+  if (!diningSpotId) {
+    return {
+      success: false,
+      error: "Invalid dining spot ID",
+    };
+  }
+
+  // Check network connectivity first
+  const offlineError = checkOnline("update pickup orders setting");
+  if (offlineError) return offlineError;
+
+  try {
+    const { data, error } = await supabase
+      .from("dining_spots")
+      .update({
+        pickup_orders_enabled: isEnabled,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", diningSpotId)
+      .select("pickup_orders_enabled")
+      .maybeSingle();
+
+    if (error) {
+      logger.error("[SpotSubmission] Error toggling pickup orders:", error);
+      return {
+        success: false,
+        error: error.message || "Failed to update pickup order setting.",
+      };
+    }
+
+    // Verify the update actually took effect
+    if (data?.pickup_orders_enabled !== isEnabled) {
+      logger.error(
+        "[SpotSubmission] Pickup orders update didn't take effect - possible RLS issue",
+      );
+      return {
+        success: false,
+        error:
+          "Failed to update pickup setting. You may not have permission to modify this restaurant.",
+      };
+    }
+
+    // Clear the dining spots cache so the map refreshes with updated settings
+    await clearDiningSpotsCache();
+
+    logger.log(
+      `[SpotSubmission] Pickup orders enabled updated to ${isEnabled} for ${diningSpotId}`,
+    );
+    return { success: true };
+  } catch (error) {
+    logger.error(
+      "[SpotSubmission] Error in togglePickupOrdersEnabled:",
+      error,
+    );
+    return {
+      success: false,
+      error: "An unexpected error occurred",
+    };
+  }
+};
+
+/**
+ * Get pickup orders enabled status of a dining spot
+ */
+export const getPickupOrdersEnabled = async (
+  diningSpotId: string,
+): Promise<{ isEnabled: boolean | null; error?: string }> => {
+  try {
+    const { data, error } = await supabase
+      .from("dining_spots")
+      .select("pickup_orders_enabled")
+      .eq("id", diningSpotId)
+      .maybeSingle();
+
+    if (error) {
+      logger.error("[SpotSubmission] Error getting pickup orders status:", error);
+      return { isEnabled: null, error: error.message };
+    }
+
+    return { isEnabled: data?.pickup_orders_enabled ?? true };
+  } catch (error) {
+    logger.error("[SpotSubmission] Error in getPickupOrdersEnabled:", error);
+    return { isEnabled: null, error: "An unexpected error occurred" };
+  }
+};
