@@ -887,6 +887,7 @@ export default function DiningSpotsScreen() {
             <SimplePressable
               style={[
                 styles.actionButton,
+                styles.actionButtonFilled,
                 { backgroundColor: theme.colors.primary },
               ]}
               onPress={() => handleEdit(item)}
@@ -908,6 +909,7 @@ export default function DiningSpotsScreen() {
             <SimplePressable
               style={[
                 styles.actionButton,
+                styles.actionButtonFilled,
                 { backgroundColor: theme.colors.error },
               ]}
               onPress={() => handleDelete(item)}
@@ -969,7 +971,8 @@ export default function DiningSpotsScreen() {
         containerStyle={{
           borderBottomColor: theme.colors.border,
           paddingHorizontal: 16,
-          paddingVertical: 14,
+          paddingTop: 18,
+          paddingBottom: 16,
         }}
       />
 
@@ -1656,12 +1659,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: DesignTokens.spacing.base,
     paddingVertical: DesignTokens.spacing.md,
-    margin: DesignTokens.spacing.base,
+    marginHorizontal: DesignTokens.spacing.base,
+    marginTop: DesignTokens.spacing.lg,
+    marginBottom: DesignTokens.spacing.base,
     borderRadius: DesignTokens.radius.md,
     gap: DesignTokens.spacing.md,
   },
   searchInput: { flex: 1, fontSize: DesignTokens.typography.fontSize.base },
-  listContent: { padding: DesignTokens.spacing.base },
+  listContent: {
+    paddingHorizontal: DesignTokens.spacing.base,
+    paddingTop: 4,
+    paddingBottom: DesignTokens.spacing.base,
+  },
   spotCard: {
     borderRadius: DesignTokens.radius.md,
     marginBottom: DesignTokens.spacing.base,
@@ -1716,15 +1725,22 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "500",
   },
-  spotActions: { flexDirection: "row", gap: DesignTokens.spacing.sm },
+  spotActions: {
+    flexDirection: "row",
+    gap: DesignTokens.spacing.sm,
+    width: "100%",
+  },
   actionButton: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     paddingHorizontal: DesignTokens.spacing.md,
-    paddingVertical: DesignTokens.spacing.sm,
+    paddingVertical: DesignTokens.spacing.md,
     borderRadius: DesignTokens.radius.sm,
     gap: DesignTokens.spacing.xs,
+    minHeight: 52,
   },
+  actionButtonFilled: { flex: 1 },
   actionButtonText: {
     fontSize: DesignTokens.typography.fontSize.sm,
     fontWeight: "600",
