@@ -237,5 +237,78 @@ describe("adminService", () => {
 
       expect(result).toEqual({ success: true, diningSpotId: "spot-123" });
     });
+
+    it("recovers when a matching dining spot already exists from a partial approval", async () => {
+      mockRpc.mockResolvedValue({
+        data: {
+          success: false,
+          error: "A stall with a similar name already exists",
+        },
+        error: null,
+      });
+
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnThis(),
+        maybeSingle: jest.fn().mockResolvedValue({
+          data: {
+            id: "submission-123",
+            submission_status: "pending",
+            dining_spot_id: null,
+          },
+          error: null,
+        }),
+      });
+
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnThis(),
+        maybeSingle: jest.fn().mockResolvedValue({
+          data: {
+            id: "submission-123",
+            name: "Kamping",
+            description: "Healthiest Chicken",
+            address: "Inside Vista Mall",
+            latitude: 14.8384505,
+            longitude: 120.8579886,
+            submission_status: "pending",
+          },
+          error: null,
+        }),
+      });
+
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnThis(),
+        ilike: jest.fn().mockReturnThis(),
+        maybeSingle: jest.fn().mockResolvedValue({
+          data: {
+            id: "spot-123",
+            name: "Kamping",
+            address: "Inside Vista Mall",
+            latitude: 14.8384505,
+            longitude: 120.8579886,
+          },
+          error: null,
+        }),
+      });
+
+      const updateEq = jest.fn().mockResolvedValue({ error: null });
+      const update = jest.fn().mockReturnValue({ eq: updateEq });
+      mockFrom.mockReturnValueOnce({ update });
+
+      const result = await approveRestaurantSubmission(
+        "submission-123",
+        "admin-123",
+      );
+
+      expect(result).toEqual({ success: true, diningSpotId: "spot-123" });
+      expect(update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          submission_status: "approved",
+          dining_spot_id: "spot-123",
+          reviewed_by: "admin-123",
+        }),
+      );
+    });
   });
 });

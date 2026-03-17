@@ -913,6 +913,14 @@ export const approveRestaurantSubmission = async (
         return reconciledResult;
       }
 
+      const recoveredResult = await recoverPartialApprovedSubmission(
+        submissionId,
+        adminUserId,
+      );
+      if (recoveredResult) {
+        return recoveredResult;
+      }
+
       return await approveRestaurantSubmissionFallback(
         submissionId,
         adminUserId,
@@ -980,6 +988,94 @@ const getApprovedSubmissionResult = async (
   }
 
   return null;
+};
+
+const recoverPartialApprovedSubmission = async (
+  submissionId: string,
+  adminUserId: string,
+): Promise<SubmissionApprovalResult | null> => {
+  const { data: submission, error: submissionError } = await supabase
+    .from("restaurant_submissions")
+    .select(
+      "id, name, address, latitude, longitude, submission_status, dining_spot_id",
+    )
+    .eq("id", submissionId)
+    .maybeSingle();
+
+  if (submissionError || !submission) {
+    logger.warn(
+      "[Admin] Could not load submission for partial approval recovery:",
+      submissionError,
+    );
+    return null;
+  }
+
+  if (submission.submission_status !== "pending" || submission.dining_spot_id) {
+    return null;
+  }
+
+  const { data: matchingSpot, error: matchingSpotError } = await supabase
+    .from("dining_spots")
+    .select("id, name, address, latitude, longitude")
+    .ilike("name", submission.name)
+    .maybeSingle();
+
+  if (matchingSpotError || !matchingSpot?.id) {
+    logger.warn(
+      "[Admin] Could not find matching dining spot for approval recovery:",
+      matchingSpotError,
+    );
+    return null;
+  }
+
+  const normalizedSubmissionAddress = (submission.address || "")
+    .trim()
+    .toLowerCase();
+  const normalizedSpotAddress = (matchingSpot.address || "")
+    .trim()
+    .toLowerCase();
+  const sameAddress =
+    normalizedSubmissionAddress.length > 0 &&
+    normalizedSubmissionAddress === normalizedSpotAddress;
+  const sameLatitude =
+    Math.abs(Number(matchingSpot.latitude) - Number(submission.latitude)) <
+    0.0001;
+  const sameLongitude =
+    Math.abs(Number(matchingSpot.longitude) - Number(submission.longitude)) <
+    0.0001;
+
+  if (!sameAddress && !(sameLatitude && sameLongitude)) {
+    return null;
+  }
+
+  const now = new Date().toISOString();
+  const { error: updateError } = await supabase
+    .from("restaurant_submissions")
+    .update({
+      submission_status: "approved",
+      dining_spot_id: matchingSpot.id,
+      reviewed_at: now,
+      reviewed_by: adminUserId,
+      updated_at: now,
+    })
+    .eq("id", submissionId);
+
+  if (updateError) {
+    logger.warn(
+      "[Admin] Could not backfill recovered submission approval:",
+      updateError,
+    );
+    return null;
+  }
+
+  clearDiningSpotsCache();
+  clearRecommendationsCache();
+  invalidateDiningSpotCaches(matchingSpot.id, {
+    clearPersistentCache: false,
+  });
+  invalidateOwnedRestaurantsCache();
+
+  return { success: true, diningSpotId: matchingSpot.id };
 };
 
 const approveRestaurantSubmissionFallback = async (
