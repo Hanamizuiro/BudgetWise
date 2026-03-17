@@ -140,6 +140,29 @@ export default function PendingSubmissionsScreen() {
                 });
                 loadSubmissions(); // Reload list
               } else {
+                // The RPC may have succeeded on the DB side (SECURITY DEFINER
+                // bypasses RLS) but the client didn't recognise the success.
+                // Check whether the submission is still pending before falling
+                // back to client-side finalization.
+                const refreshed = await getPendingSubmissions();
+                const stillPending = refreshed.some(
+                  (s) => s.id === submission.id,
+                );
+
+                if (!stillPending) {
+                  // Submission already approved by the RPC — treat as success.
+                  setSubmissions((current) =>
+                    current.filter((item) => item.id !== submission.id),
+                  );
+                  haptics.success();
+                  showAlert({
+                    title: "Approved!",
+                    message: `"${submission.name}" is now live on BudgetWise. The owner has been notified.`,
+                    buttons: [{ text: "OK" }],
+                  });
+                  return;
+                }
+
                 const matchedSpot =
                   await findExistingDiningSpotMatch(submission);
                 if (matchedSpot) {
@@ -149,6 +172,25 @@ export default function PendingSubmissionsScreen() {
                     matchedSpot.id,
                   );
                   if (!finalized) {
+                    // Re-check once more — the RPC might have committed
+                    // between the first check and this point.
+                    const recheckRefreshed = await getPendingSubmissions();
+                    const recheckStillPending = recheckRefreshed.some(
+                      (s) => s.id === submission.id,
+                    );
+                    if (!recheckStillPending) {
+                      setSubmissions((current) =>
+                        current.filter((item) => item.id !== submission.id),
+                      );
+                      haptics.success();
+                      showAlert({
+                        title: "Approved!",
+                        message: `"${submission.name}" is now live on BudgetWise.`,
+                        buttons: [{ text: "OK" }],
+                      });
+                      return;
+                    }
+
                     haptics.error();
                     showAlert({
                       title: "Approval Incomplete",
