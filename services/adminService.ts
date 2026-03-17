@@ -1137,6 +1137,31 @@ export const findExistingDiningSpotMatch = async (
   return sameAddress || (sameLatitude && sameLongitude) ? matchingSpot : null;
 };
 
+export const finalizeApprovedSubmission = async (
+  submissionId: string,
+  adminUserId: string,
+  diningSpotId: string,
+): Promise<boolean> => {
+  const now = new Date().toISOString();
+  const { error } = await supabase
+    .from("restaurant_submissions")
+    .update({
+      submission_status: "approved",
+      dining_spot_id: diningSpotId,
+      reviewed_at: now,
+      reviewed_by: adminUserId,
+      updated_at: now,
+    })
+    .eq("id", submissionId);
+
+  if (error) {
+    logger.error("[Admin] Could not finalize approved submission:", error);
+    return false;
+  }
+
+  return true;
+};
+
 const approveRestaurantSubmissionFallback = async (
   submissionId: string,
   adminUserId: string,

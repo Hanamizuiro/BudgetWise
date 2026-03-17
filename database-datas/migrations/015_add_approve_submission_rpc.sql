@@ -66,39 +66,59 @@ BEGIN
   FROM restaurant_owners
   WHERE id = v_submission.owner_id;
 
-  INSERT INTO dining_spots (
-    name,
-    description,
-    address,
-    latitude,
-    longitude,
-    food_category,
-    image_url,
-    logo_image,
-    phone,
-    website,
-    foodpanda_url,
-    hours,
-    owner_id,
-    is_visible
-  )
-  VALUES (
-    v_submission.name,
-    v_submission.description,
-    v_submission.address,
-    v_submission.latitude,
-    v_submission.longitude,
-    v_submission.food_category,
-    v_submission.image_url,
-    v_submission.logo_image,
-    v_submission.phone,
-    v_submission.website,
-    v_submission.foodpanda_url,
-    v_submission.hours,
-    v_owner_user_id,
-    true
-  )
-  RETURNING id INTO v_dining_spot_id;
+  BEGIN
+    INSERT INTO dining_spots (
+      name,
+      description,
+      address,
+      latitude,
+      longitude,
+      food_category,
+      image_url,
+      logo_image,
+      phone,
+      website,
+      foodpanda_url,
+      hours,
+      owner_id,
+      is_visible
+    )
+    VALUES (
+      v_submission.name,
+      v_submission.description,
+      v_submission.address,
+      v_submission.latitude,
+      v_submission.longitude,
+      v_submission.food_category,
+      v_submission.image_url,
+      v_submission.logo_image,
+      v_submission.phone,
+      v_submission.website,
+      v_submission.foodpanda_url,
+      v_submission.hours,
+      v_owner_user_id,
+      true
+    )
+    RETURNING id INTO v_dining_spot_id;
+  EXCEPTION WHEN unique_violation THEN
+    SELECT id
+      INTO v_dining_spot_id
+    FROM dining_spots
+    WHERE lower(name) = lower(v_submission.name)
+      AND (
+        lower(coalesce(address, '')) = lower(coalesce(v_submission.address, ''))
+        OR (
+          abs(latitude - v_submission.latitude) < 0.0001
+          AND abs(longitude - v_submission.longitude) < 0.0001
+        )
+      )
+    ORDER BY created_at DESC
+    LIMIT 1;
+
+    IF v_dining_spot_id IS NULL THEN
+      RAISE;
+    END IF;
+  END;
 
   UPDATE restaurant_submissions
   SET submission_status = 'approved',

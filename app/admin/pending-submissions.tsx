@@ -12,6 +12,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
   approveRestaurantSubmission,
+  finalizeApprovedSubmission,
   findExistingDiningSpotMatch,
   getPendingSubmissions,
   rejectRestaurantSubmission,
@@ -126,6 +127,11 @@ export default function PendingSubmissionsScreen() {
                 const matchedSpot =
                   await findExistingDiningSpotMatch(submission);
                 if (matchedSpot) {
+                  await finalizeApprovedSubmission(
+                    submission.id,
+                    user.id,
+                    matchedSpot.id,
+                  );
                   haptics.success();
                   showAlert({
                     title: "Approved!",

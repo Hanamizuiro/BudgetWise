@@ -1,6 +1,7 @@
 import * as networkDetector from "@/services/networkDetector";
 import {
   approveRestaurantSubmission,
+  finalizeApprovedSubmission,
   findExistingDiningSpotMatch,
   getPendingSubmissions,
 } from "@/services/adminService";
@@ -444,6 +445,29 @@ describe("adminService", () => {
 
       expect(result).toEqual(
         expect.objectContaining({ id: "spot-123", name: "Wasabi" }),
+      );
+    });
+  });
+
+  describe("finalizeApprovedSubmission", () => {
+    it("marks the submission as approved with the matched dining spot id", async () => {
+      const updateEq = jest.fn().mockResolvedValue({ error: null });
+      const update = jest.fn().mockReturnValue({ eq: updateEq });
+      mockFrom.mockReturnValueOnce({ update });
+
+      const result = await finalizeApprovedSubmission(
+        "submission-123",
+        "admin-123",
+        "spot-123",
+      );
+
+      expect(result).toBe(true);
+      expect(update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          submission_status: "approved",
+          dining_spot_id: "spot-123",
+          reviewed_by: "admin-123",
+        }),
       );
     });
   });
