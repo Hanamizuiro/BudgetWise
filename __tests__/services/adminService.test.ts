@@ -1,6 +1,7 @@
 import * as networkDetector from "@/services/networkDetector";
 import {
   approveRestaurantSubmission,
+  findExistingDiningSpotMatch,
   getPendingSubmissions,
 } from "@/services/adminService";
 import { supabase } from "@/services/supabase";
@@ -414,6 +415,36 @@ describe("adminService", () => {
       );
 
       expect(result).toEqual({ success: true, diningSpotId: "spot-123" });
+    });
+  });
+
+  describe("findExistingDiningSpotMatch", () => {
+    it("returns a matching spot when name and address match", async () => {
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnThis(),
+        ilike: jest.fn().mockReturnThis(),
+        maybeSingle: jest.fn().mockResolvedValue({
+          data: {
+            id: "spot-123",
+            name: "Wasabi",
+            address: "Vista Mall",
+            latitude: 14.1,
+            longitude: 121.2,
+          },
+          error: null,
+        }),
+      });
+
+      const result = await findExistingDiningSpotMatch({
+        name: "Wasabi",
+        address: "Vista Mall",
+        latitude: 14.1,
+        longitude: 121.2,
+      });
+
+      expect(result).toEqual(
+        expect.objectContaining({ id: "spot-123", name: "Wasabi" }),
+      );
     });
   });
 });

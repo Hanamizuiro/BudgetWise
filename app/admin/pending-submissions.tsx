@@ -12,6 +12,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
   approveRestaurantSubmission,
+  findExistingDiningSpotMatch,
   getPendingSubmissions,
   rejectRestaurantSubmission,
   RestaurantSubmission,
@@ -116,12 +117,25 @@ export default function PendingSubmissionsScreen() {
               if (approvalResult.success && approvalResult.diningSpotId) {
                 haptics.success();
                 showAlert({
-                  title: "Approved! 🎉",
+                  title: "Approved!",
                   message: `"${submission.name}" is now live on BudgetWise. The owner has been notified.`,
                   buttons: [{ text: "OK" }],
                 });
                 loadSubmissions(); // Reload list
               } else {
+                const matchedSpot =
+                  await findExistingDiningSpotMatch(submission);
+                if (matchedSpot) {
+                  haptics.success();
+                  showAlert({
+                    title: "Approved!",
+                    message: `"${submission.name}" is now live on BudgetWise. The owner has been notified.`,
+                    buttons: [{ text: "OK" }],
+                  });
+                  loadSubmissions();
+                  return;
+                }
+
                 haptics.error();
                 showAlert({
                   title: "Approval Failed",

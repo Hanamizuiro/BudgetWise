@@ -481,6 +481,14 @@ export type DiningSpotWithOwner = {
   } | null;
 };
 
+export type ExistingDiningSpotMatch = {
+  id: string;
+  name: string;
+  address: string | null;
+  latitude: number;
+  longitude: number;
+};
+
 // Get all dining spots with owner info for admin management
 export const getDiningSpotsWithOwners = async (): Promise<
   DiningSpotWithOwner[]
@@ -1089,6 +1097,44 @@ const recoverPartialApprovedSubmission = async (
   invalidateOwnedRestaurantsCache();
 
   return { success: true, diningSpotId: matchingSpot.id };
+};
+
+export const findExistingDiningSpotMatch = async (
+  submission: Pick<
+    RestaurantSubmission,
+    "name" | "address" | "latitude" | "longitude"
+  >,
+): Promise<ExistingDiningSpotMatch | null> => {
+  const { data: matchingSpot, error } = await supabase
+    .from("dining_spots")
+    .select("id, name, address, latitude, longitude")
+    .ilike("name", submission.name)
+    .maybeSingle();
+
+  if (error || !matchingSpot?.id) {
+    if (error) {
+      logger.warn("[Admin] Could not query existing dining spot match:", error);
+    }
+    return null;
+  }
+
+  const normalizedSubmissionAddress = (submission.address || "")
+    .trim()
+    .toLowerCase();
+  const normalizedSpotAddress = (matchingSpot.address || "")
+    .trim()
+    .toLowerCase();
+  const sameAddress =
+    normalizedSubmissionAddress.length > 0 &&
+    normalizedSubmissionAddress === normalizedSpotAddress;
+  const sameLatitude =
+    Math.abs(Number(matchingSpot.latitude) - Number(submission.latitude)) <
+    0.0001;
+  const sameLongitude =
+    Math.abs(Number(matchingSpot.longitude) - Number(submission.longitude)) <
+    0.0001;
+
+  return sameAddress || (sameLatitude && sameLongitude) ? matchingSpot : null;
 };
 
 const approveRestaurantSubmissionFallback = async (
