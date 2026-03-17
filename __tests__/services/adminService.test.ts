@@ -105,6 +105,45 @@ describe("adminService", () => {
         error: { message: 'record "new" has no field "restaurant_image"' },
       });
 
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnThis(),
+        maybeSingle: jest.fn().mockResolvedValue({
+          data: {
+            id: "submission-123",
+            submission_status: "pending",
+            dining_spot_id: null,
+          },
+          error: null,
+        }),
+      });
+
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnThis(),
+        maybeSingle: jest.fn().mockResolvedValue({
+          data: {
+            id: "submission-123",
+            name: "Test Spot",
+            address: "Food Court",
+            latitude: 14.1,
+            longitude: 121.2,
+            submission_status: "pending",
+            dining_spot_id: null,
+          },
+          error: null,
+        }),
+      });
+
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnThis(),
+        ilike: jest.fn().mockReturnThis(),
+        maybeSingle: jest.fn().mockResolvedValue({
+          data: null,
+          error: null,
+        }),
+      });
+
       const fetchSubmission = {
         id: "submission-123",
         owner_id: "owner-123",
@@ -195,6 +234,45 @@ describe("adminService", () => {
       mockRpc.mockResolvedValue({
         data: null,
         error: { message: "permission denied" },
+      });
+
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnThis(),
+        maybeSingle: jest.fn().mockResolvedValue({
+          data: {
+            id: "submission-123",
+            submission_status: "pending",
+            dining_spot_id: null,
+          },
+          error: null,
+        }),
+      });
+
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnThis(),
+        maybeSingle: jest.fn().mockResolvedValue({
+          data: {
+            id: "submission-123",
+            name: "Test Spot",
+            address: "Food Court",
+            latitude: 14.1,
+            longitude: 121.2,
+            submission_status: "pending",
+            dining_spot_id: null,
+          },
+          error: null,
+        }),
+      });
+
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnThis(),
+        ilike: jest.fn().mockReturnThis(),
+        maybeSingle: jest.fn().mockResolvedValue({
+          data: null,
+          error: null,
+        }),
       });
 
       const result = await approveRestaurantSubmission(
@@ -309,6 +387,33 @@ describe("adminService", () => {
           reviewed_by: "admin-123",
         }),
       );
+    });
+
+    it("recovers from top-level rpc errors when the stall was already created", async () => {
+      mockRpc.mockResolvedValue({
+        data: null,
+        error: { message: "A stall with a similar name already exists" },
+      });
+
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnThis(),
+        maybeSingle: jest.fn().mockResolvedValue({
+          data: {
+            id: "submission-123",
+            submission_status: "approved",
+            dining_spot_id: "spot-123",
+          },
+          error: null,
+        }),
+      });
+
+      const result = await approveRestaurantSubmission(
+        "submission-123",
+        "admin-123",
+      );
+
+      expect(result).toEqual({ success: true, diningSpotId: "spot-123" });
     });
   });
 });

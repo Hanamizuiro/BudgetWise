@@ -882,6 +882,19 @@ export const approveRestaurantSubmission = async (
 
     if (error) {
       logger.error("[Admin] Error approving submission via RPC:", error);
+      const reconciledResult = await getApprovedSubmissionResult(submissionId);
+      if (reconciledResult) {
+        return reconciledResult;
+      }
+
+      const recoveredResult = await recoverPartialApprovedSubmission(
+        submissionId,
+        adminUserId,
+      );
+      if (recoveredResult) {
+        return recoveredResult;
+      }
+
       return await approveRestaurantSubmissionFallback(
         submissionId,
         adminUserId,
