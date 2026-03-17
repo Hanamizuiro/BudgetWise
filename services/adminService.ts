@@ -892,6 +892,11 @@ export const approveRestaurantSubmission = async (
     const rpcResult = parseRpcResult(data);
     if (!rpcResult) {
       logger.error("[Admin] Unexpected approval RPC result:", data);
+      const reconciledResult = await getApprovedSubmissionResult(submissionId);
+      if (reconciledResult) {
+        return reconciledResult;
+      }
+
       return await approveRestaurantSubmissionFallback(
         submissionId,
         adminUserId,
@@ -903,6 +908,11 @@ export const approveRestaurantSubmission = async (
         "[Admin] Approval RPC rejected submission:",
         rpcResult.error,
       );
+      const reconciledResult = await getApprovedSubmissionResult(submissionId);
+      if (reconciledResult) {
+        return reconciledResult;
+      }
+
       return await approveRestaurantSubmissionFallback(
         submissionId,
         adminUserId,
@@ -935,6 +945,41 @@ export const approveRestaurantSubmission = async (
       message,
     );
   }
+};
+
+const getApprovedSubmissionResult = async (
+  submissionId: string,
+): Promise<SubmissionApprovalResult | null> => {
+  const { data: submission, error } = await supabase
+    .from("restaurant_submissions")
+    .select("id, submission_status, dining_spot_id")
+    .eq("id", submissionId)
+    .maybeSingle();
+
+  if (error) {
+    logger.warn(
+      "[Admin] Could not reconcile submission approval state:",
+      error,
+    );
+    return null;
+  }
+
+  if (
+    submission?.submission_status === "approved" &&
+    typeof submission.dining_spot_id === "string" &&
+    submission.dining_spot_id.length > 0
+  ) {
+    clearDiningSpotsCache();
+    clearRecommendationsCache();
+    invalidateDiningSpotCaches(submission.dining_spot_id, {
+      clearPersistentCache: false,
+    });
+    invalidateOwnedRestaurantsCache();
+
+    return { success: true, diningSpotId: submission.dining_spot_id };
+  }
+
+  return null;
 };
 
 const approveRestaurantSubmissionFallback = async (

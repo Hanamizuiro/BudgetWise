@@ -207,5 +207,35 @@ describe("adminService", () => {
         error: "permission denied",
       });
     });
+
+    it("treats duplicate-name rpc errors as success when the submission is already approved", async () => {
+      mockRpc.mockResolvedValue({
+        data: {
+          success: false,
+          error: "A stall with a similar name already exists",
+        },
+        error: null,
+      });
+
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnThis(),
+        maybeSingle: jest.fn().mockResolvedValue({
+          data: {
+            id: "submission-123",
+            submission_status: "approved",
+            dining_spot_id: "spot-123",
+          },
+          error: null,
+        }),
+      });
+
+      const result = await approveRestaurantSubmission(
+        "submission-123",
+        "admin-123",
+      );
+
+      expect(result).toEqual({ success: true, diningSpotId: "spot-123" });
+    });
   });
 });

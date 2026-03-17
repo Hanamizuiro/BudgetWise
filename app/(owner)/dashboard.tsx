@@ -2166,7 +2166,11 @@ export default function OwnerDashboardScreen() {
 
         {/* Analytics Dashboard - Views & Engagement */}
         {selectedRestaurant && getRestaurantId(selectedRestaurant) ? (
-          <AnalyticsCharts spotId={getRestaurantId(selectedRestaurant) || ""} />
+          <View style={styles.analyticsSection}>
+            <AnalyticsCharts
+              spotId={getRestaurantId(selectedRestaurant) || ""}
+            />
+          </View>
         ) : null}
 
         {/* Restaurant Stats */}
@@ -2373,6 +2377,7 @@ const styles = StyleSheet.create({
   backButton: { padding: 4, width: 32 },
   content: { padding: 20 },
   card: { borderRadius: 20, padding: 20, marginBottom: 20 },
+  analyticsSection: { marginBottom: 20 },
   sectionLabel: { marginBottom: 14, fontSize: 16 },
   restaurantSelector: {
     flexDirection: "row",
