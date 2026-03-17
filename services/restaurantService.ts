@@ -402,14 +402,15 @@ export const getDiningSpots = async (
  */
 export const getDiningSpotById = async (
   id: string,
+  options?: { bypassCache?: boolean },
 ): Promise<DiningSpot | null> => {
   const cached = diningSpotByIdCache.get(id);
-  if (cached && isCacheFresh(cached.timestamp, SPOT_BY_ID_CACHE_TTL_MS)) {
+  if (!options?.bypassCache && cached && isCacheFresh(cached.timestamp, SPOT_BY_ID_CACHE_TTL_MS)) {
     return cached.data;
   }
 
   const inflight = diningSpotByIdInflight.get(id);
-  if (inflight) {
+  if (!options?.bypassCache && inflight) {
     return inflight;
   }
 

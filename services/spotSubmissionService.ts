@@ -7,6 +7,7 @@ import {
 } from "@/utils/validation";
 import { isOnline } from "./networkDetector";
 import { clearDiningSpotsCache } from "./offlineCache";
+import { invalidateDiningSpotCaches } from "./restaurantService";
 import { supabase } from "./supabase";
 
 // Network check helper - returns error result if offline
@@ -807,8 +808,8 @@ export const togglePickupOrdersEnabled = async (
       };
     }
 
-    // Clear the dining spots cache so the map refreshes with updated settings
-    await clearDiningSpotsCache();
+    // Clear both memory and persistent caches so all screens refresh immediately
+    invalidateDiningSpotCaches(diningSpotId, { clearPersistentCache: true });
 
     logger.log(
       `[SpotSubmission] Pickup orders enabled updated to ${isEnabled} for ${diningSpotId}`,

@@ -40,7 +40,7 @@ export default function PickupKioskScreen() {
 
   const [isPickupDisabledByOwner, setIsPickupDisabledByOwner] = useState(false);
 
-  const checkOwnerAssignment = useCallback(async () => {
+  const checkOwnerAssignment = useCallback(async (bypassCache: boolean = false) => {
     if (!spotId) {
       if (isMountedRef.current) {
         setIsOwnerAssigned(false);
@@ -49,7 +49,7 @@ export default function PickupKioskScreen() {
       return;
     }
 
-    const spot = await getDiningSpotById(spotId);
+    const spot = await getDiningSpotById(spotId, { bypassCache });
     if (!isMountedRef.current) return;
 
     if (spot && "pickup_orders_enabled" in spot && spot.pickup_orders_enabled === false) {
@@ -107,7 +107,7 @@ export default function PickupKioskScreen() {
       : [],
     shouldRefresh: shouldRefreshOwnerAssignment,
     onRefresh: () => {
-      void checkOwnerAssignment();
+      void checkOwnerAssignment(true);
     },
   });
 

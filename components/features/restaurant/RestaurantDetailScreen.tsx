@@ -200,7 +200,7 @@ export default function RestaurantDetailScreen({
 
   const refreshSpotData = useCallback(
     async (includeLivePrice = false) => {
-      const freshSpot = await getDiningSpotById(spot.id);
+      const freshSpot = await getDiningSpotById(spot.id, { bypassCache: true });
       if (freshSpot && isMountedRef.current) {
         let nextSpot: DiningSpot = freshSpot;
 
