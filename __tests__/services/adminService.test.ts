@@ -470,5 +470,21 @@ describe("adminService", () => {
         }),
       );
     });
+
+    it("returns false when the submission finalization update fails", async () => {
+      const updateEq = jest.fn().mockResolvedValue({
+        error: { message: "permission denied" },
+      });
+      const update = jest.fn().mockReturnValue({ eq: updateEq });
+      mockFrom.mockReturnValueOnce({ update });
+
+      const result = await finalizeApprovedSubmission(
+        "submission-123",
+        "admin-123",
+        "spot-123",
+      );
+
+      expect(result).toBe(false);
+    });
   });
 });

@@ -26,7 +26,7 @@ import { FLASHLIST_CONFIG } from "@/utils/performance";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
 import { useFocusEffect } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -50,18 +50,29 @@ export default function PendingSubmissionsScreen() {
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [rejectionReason, setRejectionReason] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
+  const latestLoadRequestRef = useRef(0);
 
   const submissionsRealtimeVersion = useRealtimeTableVersion(
     "restaurant_submissions",
   );
 
   const loadSubmissions = useCallback(async () => {
+    const requestId = latestLoadRequestRef.current + 1;
+    latestLoadRequestRef.current = requestId;
+
     try {
       logger.log("[PendingSubmissions] Loading submissions...");
       const data = await getPendingSubmissions();
+      if (latestLoadRequestRef.current !== requestId) {
+        logger.log("[PendingSubmissions] Ignoring stale submissions response");
+        return;
+      }
       logger.log("[PendingSubmissions] Loaded submissions:", data.length);
       setSubmissions(data);
     } catch (error) {
+      if (latestLoadRequestRef.current !== requestId) {
+        return;
+      }
       logger.error("[PendingSubmissions] Error loading submissions:", error);
       showAlert({
         title: "Couldn't Load Submissions",
@@ -70,7 +81,9 @@ export default function PendingSubmissionsScreen() {
         buttons: [{ text: "OK" }],
       });
     } finally {
-      setIsLoading(false);
+      if (latestLoadRequestRef.current === requestId) {
+        setIsLoading(false);
+      }
     }
   }, [showAlert]);
 
@@ -116,6 +129,9 @@ export default function PendingSubmissionsScreen() {
                 user.id,
               );
               if (approvalResult.success && approvalResult.diningSpotId) {
+                setSubmissions((current) =>
+                  current.filter((item) => item.id !== submission.id),
+                );
                 haptics.success();
                 showAlert({
                   title: "Approved!",
@@ -127,10 +143,24 @@ export default function PendingSubmissionsScreen() {
                 const matchedSpot =
                   await findExistingDiningSpotMatch(submission);
                 if (matchedSpot) {
-                  await finalizeApprovedSubmission(
+                  const finalized = await finalizeApprovedSubmission(
                     submission.id,
                     user.id,
                     matchedSpot.id,
+                  );
+                  if (!finalized) {
+                    haptics.error();
+                    showAlert({
+                      title: "Approval Incomplete",
+                      message:
+                        "The stall was created, but we couldn't finish marking this submission as approved. Please refresh and try again.",
+                      buttons: [{ text: "OK" }],
+                    });
+                    return;
+                  }
+
+                  setSubmissions((current) =>
+                    current.filter((item) => item.id !== submission.id),
                   );
                   haptics.success();
                   showAlert({
