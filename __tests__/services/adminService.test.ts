@@ -1,9 +1,11 @@
 import * as networkDetector from "@/services/networkDetector";
 import {
+  approveRestaurantOwner,
   approveRestaurantSubmission,
-  finalizeApprovedSubmission,
-  findExistingDiningSpotMatch,
   getPendingSubmissions,
+  rejectRestaurantOwner,
+  rejectRestaurantSubmission,
+  updateDiningSpot,
 } from "@/services/adminService";
 import { supabase } from "@/services/supabase";
 
@@ -416,75 +418,6 @@ describe("adminService", () => {
       );
 
       expect(result).toEqual({ success: true, diningSpotId: "spot-123" });
-    });
-  });
-
-  describe("findExistingDiningSpotMatch", () => {
-    it("returns a matching spot when name and address match", async () => {
-      mockFrom.mockReturnValueOnce({
-        select: jest.fn().mockReturnThis(),
-        ilike: jest.fn().mockReturnThis(),
-        maybeSingle: jest.fn().mockResolvedValue({
-          data: {
-            id: "spot-123",
-            name: "Wasabi",
-            address: "Vista Mall",
-            latitude: 14.1,
-            longitude: 121.2,
-          },
-          error: null,
-        }),
-      });
-
-      const result = await findExistingDiningSpotMatch({
-        name: "Wasabi",
-        address: "Vista Mall",
-        latitude: 14.1,
-        longitude: 121.2,
-      });
-
-      expect(result).toEqual(
-        expect.objectContaining({ id: "spot-123", name: "Wasabi" }),
-      );
-    });
-  });
-
-  describe("finalizeApprovedSubmission", () => {
-    it("marks the submission as approved with the matched dining spot id", async () => {
-      const updateEq = jest.fn().mockResolvedValue({ error: null });
-      const update = jest.fn().mockReturnValue({ eq: updateEq });
-      mockFrom.mockReturnValueOnce({ update });
-
-      const result = await finalizeApprovedSubmission(
-        "submission-123",
-        "admin-123",
-        "spot-123",
-      );
-
-      expect(result).toBe(true);
-      expect(update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          submission_status: "approved",
-          dining_spot_id: "spot-123",
-          reviewed_by: "admin-123",
-        }),
-      );
-    });
-
-    it("returns false when the submission finalization update fails", async () => {
-      const updateEq = jest.fn().mockResolvedValue({
-        error: { message: "permission denied" },
-      });
-      const update = jest.fn().mockReturnValue({ eq: updateEq });
-      mockFrom.mockReturnValueOnce({ update });
-
-      const result = await finalizeApprovedSubmission(
-        "submission-123",
-        "admin-123",
-        "spot-123",
-      );
-
-      expect(result).toBe(false);
     });
   });
 });

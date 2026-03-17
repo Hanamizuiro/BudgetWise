@@ -5,8 +5,6 @@ import PendingSubmissionsScreen from "@/app/admin/pending-submissions";
 
 const mockShowAlert = jest.fn();
 const mockApproveRestaurantSubmission = jest.fn();
-const mockFindExistingDiningSpotMatch = jest.fn();
-const mockFinalizeApprovedSubmission = jest.fn();
 const mockGetPendingSubmissions = jest.fn();
 
 jest.mock("@/components/common/EmptyState", () => ({
@@ -65,10 +63,6 @@ jest.mock("@/hooks/usePullToRefresh", () => ({
 jest.mock("@/services/adminService", () => ({
   approveRestaurantSubmission: (...args: any[]) =>
     mockApproveRestaurantSubmission(...args),
-  findExistingDiningSpotMatch: (...args: any[]) =>
-    mockFindExistingDiningSpotMatch(...args),
-  finalizeApprovedSubmission: (...args: any[]) =>
-    mockFinalizeApprovedSubmission(...args),
   getPendingSubmissions: (...args: any[]) => mockGetPendingSubmissions(...args),
   rejectRestaurantSubmission: jest.fn(),
 }));

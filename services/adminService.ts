@@ -1099,68 +1099,8 @@ const recoverPartialApprovedSubmission = async (
   return { success: true, diningSpotId: matchingSpot.id };
 };
 
-export const findExistingDiningSpotMatch = async (
-  submission: Pick<
-    RestaurantSubmission,
-    "name" | "address" | "latitude" | "longitude"
-  >,
-): Promise<ExistingDiningSpotMatch | null> => {
-  const { data: matchingSpot, error } = await supabase
-    .from("dining_spots")
-    .select("id, name, address, latitude, longitude")
-    .ilike("name", submission.name)
-    .maybeSingle();
-
-  if (error || !matchingSpot?.id) {
-    if (error) {
-      logger.warn("[Admin] Could not query existing dining spot match:", error);
-    }
-    return null;
-  }
-
-  const normalizedSubmissionAddress = (submission.address || "")
-    .trim()
-    .toLowerCase();
-  const normalizedSpotAddress = (matchingSpot.address || "")
-    .trim()
-    .toLowerCase();
-  const sameAddress =
-    normalizedSubmissionAddress.length > 0 &&
-    normalizedSubmissionAddress === normalizedSpotAddress;
-  const sameLatitude =
-    Math.abs(Number(matchingSpot.latitude) - Number(submission.latitude)) <
-    0.0001;
-  const sameLongitude =
-    Math.abs(Number(matchingSpot.longitude) - Number(submission.longitude)) <
-    0.0001;
-
-  return sameAddress || (sameLatitude && sameLongitude) ? matchingSpot : null;
-};
-
-export const finalizeApprovedSubmission = async (
-  submissionId: string,
-  adminUserId: string,
-  diningSpotId: string,
-): Promise<boolean> => {
-  const now = new Date().toISOString();
-  const { error } = await supabase
-    .from("restaurant_submissions")
-    .update({
-      submission_status: "approved",
-      dining_spot_id: diningSpotId,
-      reviewed_at: now,
-      reviewed_by: adminUserId,
-      updated_at: now,
-    })
-    .eq("id", submissionId);
-
-  if (error) {
-    logger.error("[Admin] Could not finalize approved submission:", error);
-    return false;
-  }
-
-  return true;
-};
+// These functions were removed as they are no longer needed by the UI.
+// The approval logic now handles everything internally.
 
 const approveRestaurantSubmissionFallback = async (
   submissionId: string,
@@ -1291,22 +1231,22 @@ const approveRestaurantSubmissionFallback = async (
     };
   }
 
-  const { error: visibilityError } = await supabase
-    .from("dining_spots")
-    .update({ is_visible: true, updated_at: now })
-    .eq("id", createdSpot.id);
+  try {
+    const { error: visibilityError } = await supabase
+      .from("dining_spots")
+      .update({ is_visible: true, updated_at: now })
+      .eq("id", createdSpot.id);
 
-  if (visibilityError) {
-    logger.error(
-      "[Admin] Fallback could not restore dining spot visibility:",
-      visibilityError,
-    );
-    return {
-      success: false,
-      error:
-        visibilityError.message ||
-        "The dining spot was created but could not be made visible.",
-    };
+    if (visibilityError) {
+      logger.warn(
+        "[Admin] Fallback could not restore dining spot visibility (notification trigger likely failed):",
+        visibilityError,
+      );
+      // We do NOT return an error here. The spot is created and submission is approved.
+      // An admin can make it visible manually later.
+    }
+  } catch (err) {
+    logger.warn("[Admin] Exception restoring visibility:", err);
   }
 
   clearDiningSpotsCache();

@@ -12,8 +12,6 @@ import { useAuth } from "@/contexts/AuthContext";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import {
   approveRestaurantSubmission,
-  finalizeApprovedSubmission,
-  findExistingDiningSpotMatch,
   getPendingSubmissions,
   rejectRestaurantSubmission,
   RestaurantSubmission,
@@ -128,7 +126,9 @@ export default function PendingSubmissionsScreen() {
                 submission.id,
                 user.id,
               );
+
               if (approvalResult.success && approvalResult.diningSpotId) {
+                // RPC succeeded — remove from list immediately and reload.
                 setSubmissions((current) =>
                   current.filter((item) => item.id !== submission.id),
                 );
@@ -138,91 +138,40 @@ export default function PendingSubmissionsScreen() {
                   message: `"${submission.name}" is now live on BudgetWise. The owner has been notified.`,
                   buttons: [{ text: "OK" }],
                 });
-                loadSubmissions(); // Reload list
-              } else {
-                // The RPC may have succeeded on the DB side (SECURITY DEFINER
-                // bypasses RLS) but the client didn't recognise the success.
-                // Check whether the submission is still pending before falling
-                // back to client-side finalization.
-                const refreshed = await getPendingSubmissions();
-                const stillPending = refreshed.some(
-                  (s) => s.id === submission.id,
-                );
+                loadSubmissions();
+                return;
+              }
 
-                if (!stillPending) {
-                  // Submission already approved by the RPC — treat as success.
-                  setSubmissions((current) =>
-                    current.filter((item) => item.id !== submission.id),
-                  );
-                  haptics.success();
-                  showAlert({
-                    title: "Approved!",
-                    message: `"${submission.name}" is now live on BudgetWise. The owner has been notified.`,
-                    buttons: [{ text: "OK" }],
-                  });
-                  return;
-                }
+              // The service returned failure.  Reconcile with the database:
+              // the RPC or its internal fallback may have actually committed
+              // the approval even though the client-visible result was not
+              // recognised as success.
+              const refreshed = await getPendingSubmissions();
+              const stillPending = refreshed.some(
+                (s) => s.id === submission.id,
+              );
 
-                const matchedSpot =
-                  await findExistingDiningSpotMatch(submission);
-                if (matchedSpot) {
-                  const finalized = await finalizeApprovedSubmission(
-                    submission.id,
-                    user.id,
-                    matchedSpot.id,
-                  );
-                  if (!finalized) {
-                    // Re-check once more — the RPC might have committed
-                    // between the first check and this point.
-                    const recheckRefreshed = await getPendingSubmissions();
-                    const recheckStillPending = recheckRefreshed.some(
-                      (s) => s.id === submission.id,
-                    );
-                    if (!recheckStillPending) {
-                      setSubmissions((current) =>
-                        current.filter((item) => item.id !== submission.id),
-                      );
-                      haptics.success();
-                      showAlert({
-                        title: "Approved!",
-                        message: `"${submission.name}" is now live on BudgetWise.`,
-                        buttons: [{ text: "OK" }],
-                      });
-                      return;
-                    }
-
-                    haptics.error();
-                    showAlert({
-                      title: "Approval Incomplete",
-                      message:
-                        "The stall was created, but we couldn't finish marking this submission as approved. Please refresh and try again.",
-                      buttons: [{ text: "OK" }],
-                    });
-                    return;
-                  }
-
-                  setSubmissions((current) =>
-                    current.filter((item) => item.id !== submission.id),
-                  );
-                  haptics.success();
-                  showAlert({
-                    title: "Approved!",
-                    message: `"${submission.name}" is now live on BudgetWise. The owner has been notified.`,
-                    buttons: [{ text: "OK" }],
-                  });
-                  loadSubmissions();
-                  return;
-                }
-
-                haptics.error();
+              if (!stillPending) {
+                // Submission is no longer pending — treat as success.
+                setSubmissions(refreshed);
+                haptics.success();
                 showAlert({
-                  title: "Approval Failed",
-                  message:
-                    approvalResult.error ||
-                    "We couldn't approve this submission right now. Please try again in a moment.",
+                  title: "Approved!",
+                  message: `"${submission.name}" is now live on BudgetWise. The owner has been notified.`,
                   buttons: [{ text: "OK" }],
                 });
+                return;
               }
+
+              // Genuinely still pending — show the error.
+              haptics.error();
+              showAlert({
+                title: "Approval Failed",
+                message:
+                  approvalResult.error ||
+                  "We couldn't approve this submission right now. Please try again in a moment.",
+                buttons: [{ text: "OK" }],
+              });
             } catch (error) {
               logger.error("[PendingSubmissions] Error approving:", error);
               haptics.error();
