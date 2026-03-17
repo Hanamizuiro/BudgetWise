@@ -227,6 +227,23 @@ type RestaurantSubmissionRow = RestaurantSubmission & {
   restaurant_owners?: { id: string; user_id: string } | null;
 };
 
+type DiningSpotInsertPayload = {
+  name: string;
+  description: string | null;
+  address: string;
+  latitude: number;
+  longitude: number;
+  food_category: string | null;
+  image_url: string | null;
+  logo_image: string | null;
+  phone: string | null;
+  website: string | null;
+  foodpanda_url: string | null;
+  hours: string | null;
+  owner_id: string | null;
+  is_visible: boolean;
+};
+
 type _RestaurantSubmissionsClient = typeof supabase & {
   from: (table: "restaurant_submissions") => {
     select: (
@@ -859,13 +876,20 @@ export const approveRestaurantSubmission = async (
 
     if (error) {
       logger.error("[Admin] Error approving submission via RPC:", error);
-      return null;
+      return await approveRestaurantSubmissionFallback(
+        submissionId,
+        adminUserId,
+        error.message,
+      );
     }
 
     const rpcResult = parseRpcResult(data);
     if (!rpcResult) {
       logger.error("[Admin] Unexpected approval RPC result:", data);
-      return null;
+      return await approveRestaurantSubmissionFallback(
+        submissionId,
+        adminUserId,
+      );
     }
 
     if (!rpcResult.success) {
@@ -873,12 +897,19 @@ export const approveRestaurantSubmission = async (
         "[Admin] Approval RPC rejected submission:",
         rpcResult.error,
       );
-      return null;
+      return await approveRestaurantSubmissionFallback(
+        submissionId,
+        adminUserId,
+        rpcResult.error,
+      );
     }
 
     if (!rpcResult.dining_spot_id) {
       logger.error("[Admin] Approval RPC missing dining_spot_id:", data);
-      return null;
+      return await approveRestaurantSubmissionFallback(
+        submissionId,
+        adminUserId,
+      );
     }
 
     clearDiningSpotsCache();
@@ -891,8 +922,137 @@ export const approveRestaurantSubmission = async (
     return rpcResult.dining_spot_id;
   } catch (error) {
     logger.error("[Admin] Error in approveRestaurantSubmission:", error);
+    const message = error instanceof Error ? error.message : undefined;
+    return await approveRestaurantSubmissionFallback(
+      submissionId,
+      adminUserId,
+      message,
+    );
+  }
+};
+
+const approveRestaurantSubmissionFallback = async (
+  submissionId: string,
+  adminUserId: string,
+  rpcErrorMessage?: string,
+): Promise<string | null> => {
+  const shouldUseFallback =
+    !rpcErrorMessage ||
+    /user_notifications|restaurant_image|title|message|notification/i.test(
+      rpcErrorMessage,
+    );
+
+  if (!shouldUseFallback) {
     return null;
   }
+
+  logger.warn(
+    "[Admin] Falling back to client approval flow for submission:",
+    submissionId,
+    rpcErrorMessage || "unknown rpc error",
+  );
+
+  const { data: submission, error: submissionError } = await supabase
+    .from("restaurant_submissions")
+    .select("*")
+    .eq("id", submissionId)
+    .maybeSingle();
+
+  if (submissionError || !submission) {
+    logger.error(
+      "[Admin] Fallback could not load submission:",
+      submissionError,
+    );
+    return null;
+  }
+
+  if (submission.submission_status !== "pending") {
+    logger.warn(
+      "[Admin] Fallback approval skipped non-pending submission:",
+      submission.submission_status,
+    );
+    return submission.dining_spot_id;
+  }
+
+  const { data: owner, error: ownerError } = await supabase
+    .from("restaurant_owners")
+    .select("user_id")
+    .eq("id", submission.owner_id)
+    .maybeSingle();
+
+  if (ownerError) {
+    logger.error("[Admin] Fallback could not load owner user id:", ownerError);
+    return null;
+  }
+
+  const diningSpotPayload: DiningSpotInsertPayload = {
+    name: submission.name,
+    description: submission.description,
+    address: submission.address,
+    latitude: submission.latitude,
+    longitude: submission.longitude,
+    food_category: submission.food_category,
+    image_url: submission.image_url,
+    logo_image: submission.logo_image,
+    phone: submission.phone,
+    website: submission.website,
+    foodpanda_url: submission.foodpanda_url,
+    hours: submission.hours,
+    owner_id: owner?.user_id ?? null,
+    is_visible: false,
+  };
+
+  const { data: createdSpot, error: createError } = await supabase
+    .from("dining_spots")
+    .insert(diningSpotPayload)
+    .select("id")
+    .single();
+
+  if (createError || !createdSpot?.id) {
+    logger.error("[Admin] Fallback could not create dining spot:", createError);
+    return null;
+  }
+
+  const now = new Date().toISOString();
+  const { error: submissionUpdateError } = await supabase
+    .from("restaurant_submissions")
+    .update({
+      submission_status: "approved",
+      dining_spot_id: createdSpot.id,
+      reviewed_at: now,
+      reviewed_by: adminUserId,
+      updated_at: now,
+    })
+    .eq("id", submissionId);
+
+  if (submissionUpdateError) {
+    logger.error(
+      "[Admin] Fallback could not update submission status:",
+      submissionUpdateError,
+    );
+    return null;
+  }
+
+  const { error: visibilityError } = await supabase
+    .from("dining_spots")
+    .update({ is_visible: true, updated_at: now })
+    .eq("id", createdSpot.id);
+
+  if (visibilityError) {
+    logger.error(
+      "[Admin] Fallback could not restore dining spot visibility:",
+      visibilityError,
+    );
+  }
+
+  clearDiningSpotsCache();
+  clearRecommendationsCache();
+  invalidateDiningSpotCaches(createdSpot.id, {
+    clearPersistentCache: false,
+  });
+  invalidateOwnedRestaurantsCache();
+
+  return createdSpot.id;
 };
 
 export const rejectRestaurantSubmission = async (

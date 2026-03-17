@@ -99,6 +99,98 @@ describe("adminService", () => {
       expect(result).toBe("spot-123");
     });
 
+    it("falls back to a direct approval flow when the RPC fails", async () => {
+      mockRpc.mockResolvedValue({
+        data: null,
+        error: { message: 'record "new" has no field "restaurant_image"' },
+      });
+
+      const fetchSubmission = {
+        id: "submission-123",
+        owner_id: "owner-123",
+        name: "Test Spot",
+        description: "Great food",
+        address: "Food Court",
+        latitude: 14.1,
+        longitude: 121.2,
+        food_category: "Filipino",
+        image_url: "https://example.com/spot.jpg",
+        logo_image: null,
+        phone: "09171234567",
+        website: null,
+        foodpanda_url: null,
+        hours: "9 AM - 5 PM",
+        submission_status: "pending",
+        reviewed_at: null,
+        reviewed_by: null,
+        admin_notes: null,
+        rejection_reason: null,
+        dining_spot_id: null,
+        created_at: "2026-03-17T00:00:00.000Z",
+        updated_at: "2026-03-17T00:00:00.000Z",
+      };
+
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnThis(),
+        maybeSingle: jest.fn().mockResolvedValue({
+          data: fetchSubmission,
+          error: null,
+        }),
+      });
+
+      mockFrom.mockReturnValueOnce({
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnThis(),
+        maybeSingle: jest.fn().mockResolvedValue({
+          data: { user_id: "owner-user-123" },
+          error: null,
+        }),
+      });
+
+      const insertSingle = jest.fn().mockResolvedValue({
+        data: { id: "spot-123" },
+        error: null,
+      });
+      const insertSelect = jest.fn().mockReturnValue({ single: insertSingle });
+      const insert = jest.fn().mockReturnValue({ select: insertSelect });
+      mockFrom.mockReturnValueOnce({ insert });
+
+      const updateSubmissionEq = jest.fn().mockResolvedValue({ error: null });
+      const updateSubmission = jest
+        .fn()
+        .mockReturnValue({ eq: updateSubmissionEq });
+      mockFrom.mockReturnValueOnce({ update: updateSubmission });
+
+      const updateSpotEq = jest.fn().mockResolvedValue({ error: null });
+      const updateSpot = jest.fn().mockReturnValue({ eq: updateSpotEq });
+      mockFrom.mockReturnValueOnce({ update: updateSpot });
+
+      const result = await approveRestaurantSubmission(
+        "submission-123",
+        "admin-123",
+      );
+
+      expect(result).toBe("spot-123");
+      expect(insert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "Test Spot",
+          owner_id: "owner-user-123",
+          is_visible: false,
+        }),
+      );
+      expect(updateSubmission).toHaveBeenCalledWith(
+        expect.objectContaining({
+          submission_status: "approved",
+          reviewed_by: "admin-123",
+          dining_spot_id: "spot-123",
+        }),
+      );
+      expect(updateSpot).toHaveBeenCalledWith(
+        expect.objectContaining({ is_visible: true }),
+      );
+    });
+
     it("returns null when the approval RPC fails", async () => {
       mockRpc.mockResolvedValue({
         data: null,

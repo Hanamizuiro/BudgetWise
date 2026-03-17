@@ -25,36 +25,48 @@ BEGIN
             
             INSERT INTO user_notifications (
                 user_id,
-                type,
-                title,
-                message,
                 restaurant_id,
                 restaurant_name,
-                restaurant_image,
-                created_at,
-                is_read,
-                -- Explicitly setting nullable columns to NULL for clarity/safety, 
-                -- though Postgres does this by default if omitted.
-                change_percent,
+                notification_type,
+                type,
+                menu_item_id,
+                menu_item_name,
                 old_price,
                 new_price,
-                menu_item_id,
-                menu_item_name
+                change_percent,
+                change_type,
+                is_read,
+                event_key,
+                collapse_key,
+                deep_link,
+                image_url,
+                priority,
+                created_at,
+                metadata
             ) VALUES (
                 user_record.id,
-                'new_restaurant',
-                'New Dining Spot!',
-                'Check out ' || NEW.name || ' - now open!',
                 NEW.id,
                 NEW.name,
-                NEW.image_url,
-                NOW(),
+                'new_restaurant',
+                'new_restaurant',
+                NULL,
+                NULL,
+                NULL,
+                NULL,
+                NULL,
+                NULL,
                 FALSE,
-                NULL, -- change_percent
-                NULL, -- old_price
-                NULL, -- new_price
-                NULL, -- menu_item_id
-                NULL  -- menu_item_name
+                'new_restaurant:' || NEW.id::text,
+                'new_restaurant',
+                '/restaurant/' || NEW.id::text,
+                NEW.image_url,
+                'medium',
+                NOW(),
+                jsonb_build_object(
+                    'type', 'new_restaurant',
+                    'restaurantId', NEW.id,
+                    'restaurantName', NEW.name
+                )
             );
             
         END LOOP;
