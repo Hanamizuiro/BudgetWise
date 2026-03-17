@@ -109,11 +109,11 @@ export default function PendingSubmissionsScreen() {
           onPress: async () => {
             setIsProcessing(true);
             try {
-              const diningSpotId = await approveRestaurantSubmission(
+              const approvalResult = await approveRestaurantSubmission(
                 submission.id,
                 user.id,
               );
-              if (diningSpotId) {
+              if (approvalResult.success && approvalResult.diningSpotId) {
                 haptics.success();
                 showAlert({
                   title: "Approved! 🎉",
@@ -126,6 +126,7 @@ export default function PendingSubmissionsScreen() {
                 showAlert({
                   title: "Approval Failed",
                   message:
+                    approvalResult.error ||
                     "We couldn't approve this submission right now. Please try again in a moment.",
                   buttons: [{ text: "OK" }],
                 });

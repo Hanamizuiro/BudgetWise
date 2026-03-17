@@ -96,7 +96,7 @@ describe("adminService", () => {
         admin_uuid: "admin-123",
       });
       expect(mockFrom).not.toHaveBeenCalledWith("dining_spots");
-      expect(result).toBe("spot-123");
+      expect(result).toEqual({ success: true, diningSpotId: "spot-123" });
     });
 
     it("falls back to a direct approval flow when the RPC fails", async () => {
@@ -171,7 +171,7 @@ describe("adminService", () => {
         "admin-123",
       );
 
-      expect(result).toBe("spot-123");
+      expect(result).toEqual({ success: true, diningSpotId: "spot-123" });
       expect(insert).toHaveBeenCalledWith(
         expect.objectContaining({
           name: "Test Spot",
@@ -191,7 +191,7 @@ describe("adminService", () => {
       );
     });
 
-    it("returns null when the approval RPC fails", async () => {
+    it("returns the backend error when the approval RPC fails", async () => {
       mockRpc.mockResolvedValue({
         data: null,
         error: { message: "permission denied" },
@@ -202,7 +202,10 @@ describe("adminService", () => {
         "admin-123",
       );
 
-      expect(result).toBeNull();
+      expect(result).toEqual({
+        success: false,
+        error: "permission denied",
+      });
     });
   });
 });

@@ -157,6 +157,12 @@ export type AdminAuditLogEntry = {
   created_at: string;
 };
 
+export type SubmissionApprovalResult = {
+  success: boolean;
+  diningSpotId?: string;
+  error?: string;
+};
+
 type RpcResult = {
   success?: boolean;
   error?: string;
@@ -862,7 +868,7 @@ export const getAllSubmissions = async (): Promise<RestaurantSubmission[]> => {
 export const approveRestaurantSubmission = async (
   submissionId: string,
   adminUserId: string,
-): Promise<string | null> => {
+): Promise<SubmissionApprovalResult> => {
   try {
     requireOnline("approve restaurant submission");
 
@@ -919,7 +925,7 @@ export const approveRestaurantSubmission = async (
     });
     invalidateOwnedRestaurantsCache();
 
-    return rpcResult.dining_spot_id;
+    return { success: true, diningSpotId: rpcResult.dining_spot_id };
   } catch (error) {
     logger.error("[Admin] Error in approveRestaurantSubmission:", error);
     const message = error instanceof Error ? error.message : undefined;
@@ -935,7 +941,7 @@ const approveRestaurantSubmissionFallback = async (
   submissionId: string,
   adminUserId: string,
   rpcErrorMessage?: string,
-): Promise<string | null> => {
+): Promise<SubmissionApprovalResult> => {
   const shouldUseFallback =
     !rpcErrorMessage ||
     /user_notifications|restaurant_image|title|message|notification/i.test(
@@ -943,7 +949,11 @@ const approveRestaurantSubmissionFallback = async (
     );
 
   if (!shouldUseFallback) {
-    return null;
+    return {
+      success: false,
+      error:
+        rpcErrorMessage || "Approval failed during secure server approval.",
+    };
   }
 
   logger.warn(
@@ -963,7 +973,12 @@ const approveRestaurantSubmissionFallback = async (
       "[Admin] Fallback could not load submission:",
       submissionError,
     );
-    return null;
+    return {
+      success: false,
+      error:
+        submissionError?.message ||
+        "Could not load this submission for approval.",
+    };
   }
 
   if (submission.submission_status !== "pending") {
@@ -971,7 +986,12 @@ const approveRestaurantSubmissionFallback = async (
       "[Admin] Fallback approval skipped non-pending submission:",
       submission.submission_status,
     );
-    return submission.dining_spot_id;
+    return submission.dining_spot_id
+      ? { success: true, diningSpotId: submission.dining_spot_id }
+      : {
+          success: false,
+          error: `Submission is already ${submission.submission_status}.`,
+        };
   }
 
   const { data: owner, error: ownerError } = await supabase
@@ -982,7 +1002,10 @@ const approveRestaurantSubmissionFallback = async (
 
   if (ownerError) {
     logger.error("[Admin] Fallback could not load owner user id:", ownerError);
-    return null;
+    return {
+      success: false,
+      error: ownerError.message || "Could not resolve the submission owner.",
+    };
   }
 
   const diningSpotPayload: DiningSpotInsertPayload = {
@@ -1010,7 +1033,12 @@ const approveRestaurantSubmissionFallback = async (
 
   if (createError || !createdSpot?.id) {
     logger.error("[Admin] Fallback could not create dining spot:", createError);
-    return null;
+    return {
+      success: false,
+      error:
+        createError?.message ||
+        "Could not create the dining spot record during approval.",
+    };
   }
 
   const now = new Date().toISOString();
@@ -1030,7 +1058,12 @@ const approveRestaurantSubmissionFallback = async (
       "[Admin] Fallback could not update submission status:",
       submissionUpdateError,
     );
-    return null;
+    return {
+      success: false,
+      error:
+        submissionUpdateError.message ||
+        "Could not mark the submission as approved.",
+    };
   }
 
   const { error: visibilityError } = await supabase
@@ -1043,6 +1076,12 @@ const approveRestaurantSubmissionFallback = async (
       "[Admin] Fallback could not restore dining spot visibility:",
       visibilityError,
     );
+    return {
+      success: false,
+      error:
+        visibilityError.message ||
+        "The dining spot was created but could not be made visible.",
+    };
   }
 
   clearDiningSpotsCache();
@@ -1052,7 +1091,7 @@ const approveRestaurantSubmissionFallback = async (
   });
   invalidateOwnedRestaurantsCache();
 
-  return createdSpot.id;
+  return { success: true, diningSpotId: createdSpot.id };
 };
 
 export const rejectRestaurantSubmission = async (
